@@ -3,7 +3,7 @@
 ## 1. Utilisable seul
 - Fait : chercher dans sa base depuis la fenêtre (onglet « Chercher »), avec la source et la preuve.
 - Recherche par le sens, en plus des mots exacts.
-- Lecteur de PDF fourni avec le logiciel (aujourd'hui : seulement si `pdftotext` est déjà présent).
+- Fait : lecteur de PDF fourni avec le logiciel (pypdfium2). Reste : les PDF faits d'images.
 - Examen des projets GitHub cités dans les vidéos : utilité, faisabilité, risques.
 - [x] Essai complet sur une vraie vidéo, du lien aux faits vérifiés (15/12/2026).
 - [x] Moteur qui plante : 3 essais, puis la vidéo en cause va dans « erreurs » ; si aucune n'est en cause, la file est gardée et un essai est refait toutes les 30 min.

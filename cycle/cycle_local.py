@@ -241,6 +241,11 @@ def test_lecture():
     assert qwen_verif.juger(rep(), page, "8 Go par défaut")[0] == "non_verifie"
     assert qwen_verif.juger(rep(elements=[{"element": "Paper", "present": False}]), page, "4 Go")[0] == "non_verifie"
     assert qwen_doc.pdf_en_texte(b"%PDF-1.4 casse") == "" and qwen_doc.lisible("Réglage à 0,05") and not qwen_doc.lisible("ab\ufffd\x01cd")
+    lignes_pdf = b"BT /F 12 Tf 40 700 Td (npm install --save-dev essai) Tj 0 -20 Td (claude mcp add essai) Tj 0 -20 Td (" + b"mot " * 60 + b") Tj ET"
+    pdf = (b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj "
+           b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 2000 800]/Contents 4 0 R/Resources<</Font<</F<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>>>endobj "
+           b"4 0 obj<</Length " + str(len(lignes_pdf)).encode() + b">>stream\n" + lignes_pdf + b"\nendstream endobj\ntrailer<</Root 1 0 R>>\n%%EOF")
+    assert qwen_doc.pdf_en_texte(pdf).splitlines()[:2] == ["npm install --save-dev essai", "claude mcp add essai"]
     assert "Description de la vidéo" in qwen_tri.CONSIGNE
     corps = "Ouvrez le menu puis cliquez sur Exporter pour rendre la vidéo. " * 1500
     assert qwen_doc.apres_sommaire(corps) == 0 and qwen_doc.apres_sommaire("Chapitre du montage 12 " * 1300 + corps) >= 28_000

@@ -10,7 +10,6 @@ Arrêt à tout moment : chaque manque fini est écrit tout de suite (manques.jso
 """
 import json
 import re
-import shutil
 import sys
 import time
 import urllib.parse
@@ -105,8 +104,7 @@ def telecharger(url):
 
 
 PDF_MAX = 100_000_000
-# shortcut: pas de lecteur de PDF livré (celui de Git ou du PATH s'il existe, sinon PDF ignorés), à fournir avec l'installateur
-PDFTOTEXT = shutil.which("pdftotext") or r"C:\Program Files\Git\mingw64\bin\pdftotext.exe"
+LIRE_PDF = Path(__file__).resolve().parent / "lire_pdf.py"  # pypdfium2, fourni dans bibliotheques\\
 
 
 def pdf_en_texte(brut):
@@ -117,8 +115,11 @@ def pdf_en_texte(brut):
         f = Path(d) / "page.pdf"
         f.write_bytes(brut)
         try:
-            s = subprocess.run([PDFTOTEXT, "-enc", "UTF-8", "-nopgbrk", str(f), "-"], capture_output=True, timeout=120,
-                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout.decode("utf-8", "replace")
+            r = subprocess.run([sys.executable, "-I", str(LIRE_PDF), str(f)], capture_output=True, timeout=120,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            s = r.stdout.decode("utf-8", "replace")
+            if r.returncode:  # une panne du lecteur ne doit pas passer pour un PDF vide
+                journal(f"PDF illisible : {r.stderr.decode('utf-8', 'replace').strip()[-150:]}")
         except (OSError, subprocess.TimeoutExpired) as e:
             journal(f"PDF illisible : {type(e).__name__}")
             return ""

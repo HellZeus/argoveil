@@ -26,3 +26,6 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## pypdfium2 5.15.2 et PDFium
+`cycle/bibliotheques/` contient [pypdfium2](https://github.com/pypdfium2-team/pypdfium2) (BSD-3-Clause ou Apache-2.0) et PDFium, le moteur PDF de Chrome, non modifiés (Windows 64 bits). Textes des licences, dépendances comprises : `cycle/bibliotheques/pypdfium2_licences/`.

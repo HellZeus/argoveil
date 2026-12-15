@@ -21,6 +21,9 @@ MOTIFS = {
     "dossier personnel": r"[A-Za-z]:[\\/]+Users[\\/]+(?!Public\b)\w+",
 }
 
+# Bibliothèques d'autres auteurs : leur adresse fait partie de la mention de droits, à garder. Le reste y est fouillé aussi.
+TIERS = "cycle/bibliotheques/"
+
 
 def fouiller(texte, mots=()):
     trouves = [(n, m.start()) for n, motif in MOTIFS.items() for m in re.finditer(motif, texte)]
@@ -42,7 +45,10 @@ def main():
     tous, mauvais = fichiers(), 0
     for p in tous:
         texte = str(p.relative_to(RACINE)) + "\n" + p.read_bytes().decode("utf-8", "replace")
+        tiers = p.relative_to(RACINE).as_posix().startswith(TIERS)
         for quoi, ou in fouiller(texte, mots):
+            if tiers and quoi == "adresse e-mail":
+                continue
             mauvais += 1
             print(f"{p.relative_to(RACINE)}, ligne {texte.count(chr(10), 0, ou)} : {quoi}")  # la valeur n'est pas affichée
     print(f"{len(tous)} fichiers fouillés, {mauvais} problème(s)")
