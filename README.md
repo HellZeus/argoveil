@@ -18,7 +18,7 @@ Une vidéo de tutoriel peut se tromper, dater ou faire de la pub. Retrouver plus
 | Non vérifié | Rien de solide trouvé, ou simple avis |
 
 ## Comment ça marche
-1. **Regarder** : le son est transcrit, les images sont décrites et le texte à l'écran est lu.
+1. **Regarder** : le son est transcrit, les images sont décrites, et le texte à l'écran et la description de la vidéo sont lus.
 2. **Trier** : une IA installée sur ton ordinateur relève seulement ce qui sert à tes buts.
 3. **Vérifier** : elle cherche des pages web et doit recopier la phrase exacte qui prouve l'information. Sans preuve, pas de « Vérifié ».
 4. **Compléter** : les mots jamais expliqués dans les vidéos sont cherchés dans des pages web et des PDF.

@@ -5,7 +5,7 @@ Variables d'environnement données par app/travailleur.py à chaque sous-program
 - CYCLE_REGLAGES : chemin de reglages.json.
 - CYCLE_YT2MD : dossier du code YT2MD installé (contient worker/, models/, .venv/).
 - CYCLE_ANALYSES : dossier des analyses finies (<id>.md + <id>.json), = CYCLE_DONNEES\analyses.
-- CYCLE_TRAVAIL : dossier de travail du moteur vidéo, = CYCLE_DONNEES\travail.
+- CYCLE_TRAVAIL : dossier de travail du moteur vidéo, dans le cache de YT2MD (`cache\argoveil_<signature>`), qui refuse tout fichier hors de son dossier.
 
 reglages.json (exemple) :
 {

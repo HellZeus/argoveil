@@ -241,6 +241,7 @@ def test_lecture():
     assert qwen_verif.juger(rep(), page, "8 Go par défaut")[0] == "non_verifie"
     assert qwen_verif.juger(rep(elements=[{"element": "Paper", "present": False}]), page, "4 Go")[0] == "non_verifie"
     assert qwen_doc.pdf_en_texte(b"%PDF-1.4 casse") == "" and qwen_doc.lisible("Réglage à 0,05") and not qwen_doc.lisible("ab\ufffd\x01cd")
+    assert "Description de la vidéo" in qwen_tri.CONSIGNE
     corps = "Ouvrez le menu puis cliquez sur Exporter pour rendre la vidéo. " * 1500
     assert qwen_doc.apres_sommaire(corps) == 0 and qwen_doc.apres_sommaire("Chapitre du montage 12 " * 1300 + corps) >= 28_000
 

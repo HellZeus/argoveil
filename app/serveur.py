@@ -315,8 +315,9 @@ def ia_publique(t, r):
 def etat(t):
     d = t.donnees
     av = {p.stem: T.lire_json(p, {}) for p in (d / "avancement").glob("*.json")} if (d / "avancement").exists() else {}
-    video = T.lire_json(d / "travail" / "fenetre.json", {}) or {}
-    video_vivante = (d / "travail" / "fenetre.json").exists() and time.time() - (d / "travail" / "fenetre.json").stat().st_mtime < 90
+    suivi = t.dossier_travail(t.reglages()) / "fenetre.json"
+    video = T.lire_json(suivi, {}) or {}
+    video_vivante = suivi.exists() and time.time() - suivi.stat().st_mtime < 90
     faits = {}
     base = d / "base" / "faits.jsonl"
     if base.exists():

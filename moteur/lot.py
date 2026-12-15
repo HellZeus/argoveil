@@ -10,6 +10,7 @@ import sys
 from time import perf_counter, sleep
 import traceback
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # lancé avec -I : le dossier du script n'est pas dans le chemin
 import base_lot as base
 import file
 from media import audio_windows, slice_wave
@@ -46,6 +47,16 @@ def lignes_texte_ecran(images, minute):
     lignes = [f"- {minute(i['debut_ms'] // 1000 * 1000)} " + " | ".join(i["screenText"])
               for i in images if isinstance(i.get("screenText"), list) and any(i["screenText"])]
     return ["", "## Texte lu à l'écran", "", *lignes] if lignes else []
+
+
+def lignes_description(texte):
+    """Section .md « Description de la vidéo » : le texte de l'auteur, sans les lignes de mots-dièse, 4000 caractères au plus."""
+    lignes = [" ".join(l.split()) for l in texte.splitlines()]
+    lignes = [l for l in lignes if l and not all(m.startswith("#") for m in l.split())]
+    texte = "\n".join(f"- {l}" for l in lignes)
+    if len(texte) > 4000:
+        texte = texte[:4000].rsplit("\n", 1)[0][:4000]
+    return ["", "## Description de la vidéo", "", *texte.split("\n")] if texte else []
 
 
 def fenetre(identifier, phase, duree_ms, transcript=(), images=(), fait=0, total=0, debut=None):
@@ -233,6 +244,9 @@ def rapport(identifier, audio, workers):
     for item in images:
         lines.append(f"- {minute(item['debut_ms'])} {resume_image(item)}")
     lines.extend(lignes_texte_ecran(images, minute))  # commandes et valeurs lues à l'écran
+    description = LOT / f"{identifier}.description"
+    if description.is_file():
+        lines.extend(lignes_description(description.read_text(encoding="utf-8", errors="replace")))
     (SORTIES / f"{identifier}.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     json_save(SORTIES / f"{identifier}.json", data)
     partiel.unlink(missing_ok=True)

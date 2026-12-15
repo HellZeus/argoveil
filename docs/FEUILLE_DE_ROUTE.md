@@ -5,6 +5,8 @@
 - Recherche par le sens, en plus des mots exacts.
 - Lecteur de PDF fourni avec le logiciel (aujourd'hui : seulement si `pdftotext` est déjà présent).
 - Examen des projets GitHub cités dans les vidéos : utilité, faisabilité, risques.
+- [x] Essai complet sur une vraie vidéo, du lien aux faits vérifiés (15/12/2026).
+- [ ] Si le moteur vidéo s'arrête dès le lancement, la vidéo doit aller dans « erreurs » au lieu d'être relancée sans fin.
 
 ## 2. Facile à installer
 - Un seul installateur : IA locale, lecteur de vidéos et fenêtre de suivi.

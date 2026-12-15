@@ -25,6 +25,8 @@ une technique, un chiffre. Pas d'intro, pas de « abonnez-vous ». Une opinion =
 Si l'analyse a une section « Texte lu à l'écran » (recopiée mot pour mot depuis les images), utilise-la en
 priorité pour les commandes, chemins, noms de réglages et valeurs exacts ; quand l'écran et la parole
 diffèrent, préfère l'écran (la parole déforme souvent les noms et les chiffres).
+Si elle a une section « Description de la vidéo » (écrite par l'auteur), recopie de là les commandes et les adresses
+exactes : elle passe avant l'écran, souvent coupé. N'en relève ni la pub, ni les liens d'affiliation, ni les appels à s'abonner.
 Relève aussi les notions importantes citées SANS être expliquées (mot technique, plugin, technique).
 Réponds en JSON seulement, en français :
 {"faits": [{"theme": "@THEMES@",

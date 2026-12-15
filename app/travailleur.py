@@ -76,10 +76,17 @@ class Travailleur:
         with open(self.donnees / "journal.log", "a", encoding="utf-8") as f:
             f.write(ligne + "\n")
 
+    def dossier_travail(self, r):
+        """Vidéos et sons provisoires : YT2MD refuse (sécurité) tout fichier hors de son dossier, donc dans son cache,
+        un dossier par base de données."""
+        if not r["yt2md"]:
+            return self.donnees / "travail"
+        return Path(r["yt2md"]) / "cache" / ("argoveil_" + hashlib.sha1(str(self.donnees.resolve()).lower().encode()).hexdigest()[:8])
+
     def env(self, r):
         e = dict(os.environ)
         e.update(CYCLE_DONNEES=str(self.donnees), CYCLE_REGLAGES=str(self.chemin_reglages), CYCLE_YT2MD=r["yt2md"],
-                 CYCLE_ANALYSES=str(self.donnees / "analyses"), CYCLE_TRAVAIL=str(self.donnees / "travail"),
+                 CYCLE_ANALYSES=str(self.donnees / "analyses"), CYCLE_TRAVAIL=str(self.dossier_travail(r)),
                  PYTHONUTF8="1")
         return e
 
@@ -116,7 +123,7 @@ class Travailleur:
 
     def preparer_lot(self):
         """Écrit la liste des vidéos à analyser pour le moteur (ids_actifs.txt + liens\\<id>.txt)."""
-        travail = self.donnees / "travail"
+        travail = self.dossier_travail(self.reglages())
         (travail / "liens").mkdir(parents=True, exist_ok=True)
         ids = []
         for f in sorted((self.file / "a_faire").glob("*.txt"), key=lambda p: p.stat().st_mtime):
@@ -233,6 +240,12 @@ def test():
         assert len(ident("https://www.tiktok.com/@x/video/1")) == 11
         assert t.ajouter(["https://youtu.be/abcdefghijk", "pas un lien", "https://youtu.be/abcdefghijk"]) == 1
         assert t.preparer_lot() == ["abcdefghijk"]
+        moteur = Path(d) / "yt2md"
+        assert t.dossier_travail({"yt2md": str(moteur)}).is_relative_to(moteur) and t.dossier_travail({"yt2md": ""}) == t.donnees / "travail"
+        # lancé avec -I : le moteur vidéo doit trouver ses fichiers voisins (il s'arrête ensuite sur la variable absente)
+        s = subprocess.run([sys.executable, "-I", "-c", f"import runpy; runpy.run_path({str(RACINE / 'moteur' / 'lot.py')!r})"],
+                           capture_output=True, text=True, env={k: v for k, v in os.environ.items() if not k.startswith("CYCLE_")})
+        assert "No module named 'base_lot'" not in s.stderr, s.stderr[-300:]
         t.tour()
         assert t.etat == "attente du premier lancement"
         ecrire_json(t.chemin_reglages, {"premier_lancement_fait": True})

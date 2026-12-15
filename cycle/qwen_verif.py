@@ -44,7 +44,7 @@ CONSIGNE = """Tu vérifies UN fait pour une base de connaissances. On te donne l
 "citation" = UNE phrase de l'extrait recopiée MOT POUR MOT (au moins 20 caractères) ; "" si "absent". N'invente rien.
 Réponds en JSON seulement :
 {"elements": [{"element": "...", "present": true}], "verdict": "confirme|partiel|contredit|absent", "citation": "...", "raison": "courte, en français"}"""
-DANS_VIDEO_CONSIGNE = """On te donne un fait et un extrait de l'analyse de la vidéo d'où il vient (transcription, texte lu à l'écran et description des images).
+DANS_VIDEO_CONSIGNE = """On te donne un fait et un extrait de l'analyse de la vidéo d'où il vient (transcription, images, texte à l'écran, description écrite par l'auteur).
 Dis si la vidéo DIT ou MONTRE bien ce fait : "dit" ; si le fait DÉFORME la vidéo (elle dit autre chose,
 un autre chiffre, un autre nom) : "deforme" ; si l'extrait n'en parle pas du tout : "absent".
 "citation" = UNE phrase de l'extrait recopiée MOT POUR MOT (au moins 20 caractères) ; "" si "absent". N'invente rien.

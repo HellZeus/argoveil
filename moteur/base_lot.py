@@ -114,6 +114,20 @@ def supprimer_partage(identifier):
             traceback.print_exc(file=log)
 
 
+def garder_description(identifier):
+    """Description écrite par l'auteur (souvent les commandes exactes) -> <id>.description. Jamais bloquant : sans elle, l'analyse continue."""
+    fichier = lot / f"{identifier}.description"
+    if fichier.exists():
+        return
+    try:
+        texte = run([Path(sys.executable).with_name("python.exe"), "-X", "utf8", "-m", "yt_dlp", "--no-playlist", "--skip-download",
+                     "--ignore-no-formats-error", "--retries", "1", "--print", "%(description|)s", source_video(identifier)],
+                    timeout=60, capture=True)
+        fichier.write_text(texte or "", encoding="utf-8")  # vide aussi : pas redemandée
+    except (OSError, subprocess.SubprocessError):
+        traceback.print_exc(file=log)
+
+
 def get_short(identifier):
     path = lot / f"{identifier}.mp4"
     if not path.exists() and not copier_partage(identifier, path):
@@ -132,6 +146,7 @@ def get_short(identifier):
             titre = carrousel(identifier, url, path)
         if titre and titre.strip():
             (lot / f"{identifier}.titre.txt").write_text(titre.strip(), encoding="utf-8")
+    garder_description(identifier)
     return path
 
 
