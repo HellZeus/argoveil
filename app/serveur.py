@@ -14,10 +14,11 @@ import time
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 ICI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI))
+import chercher as R  # noqa: E402
 import travailleur as T  # noqa: E402
 
 PORT = 8771
@@ -339,12 +340,28 @@ def fabrique(t):
             self.end_headers()
             self.wfile.write(corps)
 
+        def maison(self):
+            """Un site web ne doit pas pouvoir lire la base en faisant passer son adresse pour celle de cet ordinateur."""
+            if self.headers.get("Host") in (f"127.0.0.1:{PORT}", f"localhost:{PORT}"):
+                return True
+            self.send_response(403)
+            self.end_headers()
+            return False
+
         def do_GET(self):
+            if not self.maison():
+                return
+            if self.path.startswith("/chercher?"):
+                q = {k: v[0][:300] for k, v in parse_qs(urlparse(self.path).query).items()}
+                r = R.chercher(R.lire(t.donnees / "base" / "faits.jsonl"), q.get("q", ""), q.get("statut", ""), q.get("theme", ""))
+                return self.envoyer(json.dumps(r, ensure_ascii=False).encode("utf-8"))
             if self.path.startswith("/etat"):
                 return self.envoyer(json.dumps(etat(t), ensure_ascii=False).encode("utf-8"))
             self.envoyer((ICI / "page.html").read_bytes(), "text/html; charset=utf-8")
 
         def do_POST(self):
+            if not self.maison():
+                return
             # Seulement depuis la fenêtre du logiciel (même machine) : refus des autres origines
             if self.headers.get("Origin") not in (None, f"http://127.0.0.1:{PORT}"):
                 self.send_response(403)
@@ -426,6 +443,15 @@ def test():
         try:
             urllib.request.urlopen(mauvais)
             raise AssertionError("une autre origine a pu agir")
+        except urllib.error.HTTPError as err:
+            assert err.code == 403
+        (Path(d) / "base").mkdir(exist_ok=True)
+        (Path(d) / "base" / "faits.jsonl").write_text(json.dumps({"id": "F1", "theme": "x", "sujet": "Été", "texte": "couper les blancs", "statut": "probable"}), encoding="utf-8")
+        lire = lambda chemin, **h: json.loads(urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{PORT}{chemin}", headers=h)).read())  # noqa: E731
+        assert lire("/chercher?q=%C3%A9t%C3%A9")["faits"][0]["id"] == "F1" and lire("/chercher?q=ete&statut=verifie")["total"] == 0
+        try:
+            lire("/chercher?q=ete", Host="exemple.com")
+            raise AssertionError("un autre site a pu lire la base")
         except urllib.error.HTTPError as err:
             assert err.code == 403
         assert b"<html" in urllib.request.urlopen(f"http://127.0.0.1:{PORT}/").read()[:200].lower()

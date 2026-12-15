@@ -15,6 +15,7 @@
 
 ## Organisation
 - `app\` : fenêtre (`serveur.py`, `page.html`), travailleur (pause, reprise, ordre des étapes), détection des jeux (`garde.py`).
+- `app\chercher.py` : onglet « Chercher », recherche par les mots (SQLite FTS5, sans IA, marche pendant une pause). Mesuré sur 29 questions et 3 981 faits : bonne réponse en premier 16 fois, dans les 5 premières 22 fois, 0,13 s au plus.
 - `moteur\` : analyse vidéo (copie adaptée du lot YT2MD). Elle reprend image par image après une pause.
 - `cycle\` : tri, vérification et pages web par Qwen. Chaque étape reprend au fait près.
 - `REGLAGES_FORMAT.md` : le contrat entre les trois.
@@ -32,7 +33,7 @@
 - **Annuler** : `app\banc.avant_epreuve_reelle_20261214.py`, `BANC_FORMAT.avant_epreuve_reelle_20261214.md` et `README.avant_epreuve_reelle_20261214.md` sont les copies d'avant. Les remettre à la place des fichiers actuels et supprimer `app\epreuve\reelle.json`. Sans `reelle.json`, le banc ne fait que l'épreuve synthétique.
 
 ## Tests
-`python -I app\garde.py test`, `python -I app\travailleur.py test`, `python -I app\serveur.py test`, `python -I cycle\cycle_local.py test`, `python -I app\banc.py test`.
+`python -I app\garde.py test`, `python -I app\travailleur.py test`, `python -I app\serveur.py test`, `python -I app\chercher.py test`, `python -I cycle\cycle_local.py test`, `python -I app\banc.py test`.
 
 ## Confidentialité
 - Aucune donnée de l'auteur dans le paquet. Fouille avant chaque version : le script de fouille ne doit trouver aucun chemin, adresse ou nom de l’auteur.

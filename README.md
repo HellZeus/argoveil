@@ -39,7 +39,8 @@ Double-clic sur `LANCER.vbs` : une fenêtre s'ouvre avec un petit tuto, puis tes
 - [x] Analyse, tri, vérification, pages web, recherche de vidéos
 - [x] Pause pendant les jeux et reprise
 - [x] Banc d'essai qui choisit l'IA adaptée à la machine
-- [ ] Recherche dans la base depuis la fenêtre
+- [x] Recherche dans la base depuis la fenêtre, par les mots, avec la source et la preuve
+- [ ] Recherche par le sens
 - [ ] Installateur unique
 - [ ] Base commune : chaque information est validée par d'autres personnes avant d'être partagée
 

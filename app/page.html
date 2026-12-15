@@ -62,6 +62,15 @@
   .disque label:has(input:checked) { border-color:var(--bleu); background:#1d2b45; }
   .disque.grise label { opacity:.6; cursor:not-allowed; }
   .disque small { display:block; color:var(--gris); margin-top:4px; }
+  .ligneR { display:flex; gap:10px; flex-wrap:wrap; align-items:end; }
+  .ligneR > div { flex:1; min-width:150px; } .ligneR > .large { flex:4; min-width:260px; } .ligneR label { margin-top:0; }
+  .fait { border-top:1px solid var(--bord); padding:14px 0; overflow-wrap:anywhere; }
+  .fait h3 { font-size:15px; margin:0 0 4px; display:inline; } .fait p { margin:6px 0; line-height:1.5; }
+  .badge { display:inline-block; padding:2px 9px; border-radius:10px; font-size:12px; font-weight:600; margin-right:8px; background:#2a2f3c; color:#c9cddb; }
+  .badge.verifie { background:#173a2b; color:var(--vert); } .badge.probable, .badge.montre { background:#1d2b45; color:var(--bleu); }
+  .badge.conflit { background:#3a2a12; color:var(--orange); } .badge.faux { background:#3d1d22; color:var(--rouge); }
+  a { color:var(--bleu); } a:focus-visible, summary:focus-visible { outline:2px solid var(--bleu); outline-offset:2px; }
+  summary { cursor:pointer; color:var(--gris); font-size:12px; }
   .actions { display:flex; gap:10px; flex-wrap:wrap; margin:10px 0; }
 </style>
 </head>
@@ -79,6 +88,7 @@
   </header>
   <nav>
     <button class="actif" data-onglet="suivi">Suivi</button>
+    <button data-onglet="chercher">Chercher</button>
     <button data-onglet="videos">Vidéos</button>
     <button data-onglet="buts">Mes buts</button>
     <button data-onglet="reglages">Réglages</button>
@@ -92,6 +102,16 @@
       <section class="carte" style="margin-top:14px"><h2>Le cycle</h2><div class="grille" id="cycle"></div></section>
       <section class="carte" style="margin-top:14px"><h2>Ma base</h2><div class="grille" id="base"></div></section>
       <section class="carte" style="margin-top:14px"><h2>Journal</h2><div class="lignes" id="journal"></div></section>
+    </div>
+    <div data-page="chercher" class="cache">
+      <section class="carte"><h2>Chercher dans ma base</h2>
+        <form id="formR" class="ligneR" role="search">
+          <div class="large"><label for="rQ">Ta question ou quelques mots</label><input id="rQ" type="text" maxlength="300" autocomplete="off" placeholder="couper les silences d'une vidéo"></div>
+          <div><label for="rStatut">Fiabilité</label><select id="rStatut"><option value="">Toutes</option></select></div>
+          <div><label for="rTheme">Sujet</label><select id="rTheme"><option value="">Tous</option></select></div>
+          <button>Chercher</button></form>
+        <p id="rBilan" class="detail" role="status" style="margin-top:12px"></p><div id="rFaits"></div>
+      </section>
     </div>
     <div data-page="videos" class="cache">
       <section class="carte"><h2>Ajouter des vidéos</h2>
@@ -324,6 +344,7 @@ async function finirTuto() {
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('actif', x === b));
   document.querySelectorAll('[data-page]').forEach(p => p.classList.toggle('cache', p.dataset.page !== b.dataset.onglet));
+  if (b.dataset.onglet === 'chercher') { chercher(); $('rQ').focus(); }
   if (b.dataset.onglet === 'buts') $('formButs').innerHTML = formChoix(E.reglages).split('<label>Quand une pause')[0];
   if (b.dataset.onglet === 'reglages') $('formReglages').innerHTML = formChoix(E.reglages);
 });
@@ -333,6 +354,33 @@ async function ajouter() { const n = $('liens').value; await api('/ajouter', {li
   $('ajoutOk').textContent = `File : ${E.file.a_faire} vidéo(s) à faire`; }
 async function enregistrerButs() { const c = lireChoix(); await api('/reglages', {buts: c.buts, base: c.base}); $('butsOk').textContent = 'Enregistré'; }
 async function enregistrerReglages() { await api('/reglages', lireChoix()); $('reglOk').textContent = 'Enregistré'; }
+
+/* ---------- Chercher ---------- */
+const STATUTS = {verifie: 'Vérifié', probable: 'Probable', montre: 'Montré en vidéo', conflit: 'En conflit', non_verifie: 'Non vérifié', faux: 'Faux'};
+$('rStatut').insertAdjacentHTML('beforeend', Object.entries(STATUTS).map(([k, n]) => `<option value="${k}">${n}</option>`).join(''));
+const lien = (u, texte) => /^https?:\/\//i.test(u || '') ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${texte}</a>` : '';
+let numR = 0;
+async function chercher() {
+  const n = ++numR, q = $('rQ').value.trim(), theme = $('rTheme').value;
+  let r;
+  try {
+    const rep = await fetch('/chercher?' + new URLSearchParams({q, statut: $('rStatut').value, theme}), {cache: 'no-store'});
+    if (!rep.ok) throw 0;
+    r = await rep.json();
+  } catch { if (n === numR) { $('rBilan').textContent = 'La recherche n’a pas marché. Vérifie que le logiciel tourne, puis réessaie.'; $('rFaits').innerHTML = ''; } return; }
+  if (n !== numR) return;  // une recherche plus récente est partie
+  $('rTheme').innerHTML = '<option value="">Tous</option>' + r.themes.map(t => `<option ${t === theme ? 'selected' : ''}>${esc(t)}</option>`).join('');
+  $('rBilan').textContent = !r.themes.length ? 'Ta base est encore vide : elle se remplit quand le logiciel analyse des vidéos.'
+    : !r.total ? 'Aucun résultat. Essaie avec moins de mots, ou d’autres mots.'
+    : (q ? `${r.total} résultat${r.total > 1 ? 's' : ''}` : `${r.total} fait${r.total > 1 ? 's' : ''}, du plus récent au plus ancien`) + (r.total > r.faits.length ? ` (les ${r.faits.length} premiers sont affichés)` : '');
+  $('rFaits').innerHTML = r.faits.map(f => {
+    const s = f.source || {}, liens = [lien(f.preuve, 'Voir la preuve'), s.url !== f.preuve ? lien(s.url, /^doc_/.test(s.video || '') ? 'Voir la page' : 'Voir la vidéo') : ''].filter(Boolean).join(' · ');
+    return `<article class="fait"><span class="badge ${esc(f.statut)}">${esc(STATUTS[f.statut] || f.statut)}</span><h3>${esc(f.sujet)}</h3>
+      <p>${esc(f.texte)}</p><div class="detail">${esc(f.theme)}${s.minutage ? ' · à ' + esc(s.minutage) : ''}${f.proche ? ' · seulement une partie de tes mots' : ''}${liens ? ' · ' + liens : ''}</div>
+      ${f.note ? `<details><summary>Pourquoi ce statut</summary><p class="detail">${esc(f.note)}</p></details>` : ''}</article>`; }).join('');
+}
+$('formR').onsubmit = e => { e.preventDefault(); chercher(); };
+$('rStatut').onchange = $('rTheme').onchange = chercher;
 
 const NOMS = {tri: 'Tri par Qwen', verif: 'Vérification par Qwen', pages: 'Pages web', recherche: 'Recherche de vidéos'};
 function dessiner() {

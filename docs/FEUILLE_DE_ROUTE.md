@@ -1,7 +1,7 @@
 # Feuille de route
 
 ## 1. Utilisable seul
-- Chercher dans sa base depuis la fenêtre, avec la source et la preuve.
+- Fait : chercher dans sa base depuis la fenêtre (onglet « Chercher »), avec la source et la preuve.
 - Recherche par le sens, en plus des mots exacts.
 - Lecteur de PDF fourni avec le logiciel (aujourd'hui : seulement si `pdftotext` est déjà présent).
 - Examen des projets GitHub cités dans les vidéos : utilité, faisabilité, risques.
