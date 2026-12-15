@@ -17,6 +17,8 @@ ICI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI))  # lancé avec -I : le dossier du script n'est pas dans le chemin
 import garde  # noqa: E402
 RACINE = ICI.parent
+ESSAIS_MAX = 3          # arrêts anormaux de suite d'une même étape avant de ne plus la relancer tout de suite
+ATTENTE_PANNE_S = 1800  # puis un nouvel essai toutes les 30 min
 SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 DEFAUT = {"premier_lancement_fait": False, "base": "ma_base", "buts": {}, "reprise": "auto", "delai_reprise_min": 5,
           "pause_programmes": [], "heures": {"debut": "00:00", "fin": "23:59"}, "yt2md": "",
@@ -59,6 +61,7 @@ class Travailleur:
         self.banc_en_cours = False   # le banc ou le téléchargement du modèle prend la carte graphique et le disque
         self.accord = False          # la personne a cliqué « Reprendre » (mode « demander »)
         self.raison, self.libre_depuis, self.etat = "", None, "démarrage"
+        self.echecs, self.panne_fin, self.debut_etape = {}, 0.0, 0.0  # arrêts anormaux de suite, par étape
         self.journal = []
         self.arret = threading.Event()
 
@@ -156,8 +159,29 @@ class Travailleur:
             return "Analyse des vidéos", [self.python_moteur(r), "-I", str(RACINE / "moteur" / "lot.py")]
         return None
 
+    def noter_echec(self, code):
+        """Étape arrêtée sur une erreur. Après ESSAIS_MAX fois de suite : la vidéo en cours va dans « erreurs » ;
+        si aucune vidéo n'est en cause (moteur en panne dès le lancement), la file est gardée et on attend."""
+        if code == 0:
+            self.echecs.pop(self.etape, None)
+            return
+        self.echecs[self.etape] = self.echecs.get(self.etape, 0) + 1
+        if self.echecs[self.etape] < ESSAIS_MAX:
+            return
+        if self.etape == "Analyse des vidéos":
+            suivi = self.dossier_travail(self.reglages()) / "progression.json"
+            video = (lire_json(suivi, {}) or {}).get("video") if suivi.exists() and suivi.stat().st_mtime >= self.debut_etape else ""
+            fiche = self.file / "a_faire" / f"{video}.txt"
+            if video and fiche.exists():
+                os.replace(fiche, self.file / "erreurs" / fiche.name)
+                self.noter(f"vidéo en échec : {video} (le moteur s'est arrêté {ESSAIS_MAX} fois dessus)")
+                self.echecs.pop(self.etape)
+                return
+        self.panne_fin = time.time() + ATTENTE_PANNE_S
+        self.noter(f"panne : {self.etape} s'est arrêtée {self.echecs[self.etape]} fois de suite (détail dans erreurs.log)")
+
     def lancer(self, nom, cmd, r):
-        self.etape = nom
+        self.etape, self.debut_etape = nom, time.time()
         cwd = RACINE / ("moteur" if "lot.py" in cmd[-1] else "cycle")
         self.proc = subprocess.Popen(cmd, cwd=cwd, env=self.env(r), creationflags=SANS_FENETRE,
                                      stdout=subprocess.DEVNULL, stderr=open(self.donnees / "erreurs.log", "a"))
@@ -189,6 +213,7 @@ class Travailleur:
             if self.proc:
                 self.arreter(raison)
             self.raison, self.libre_depuis, self.accord = raison, None, False
+            self.panne_fin = 0.0  # après une pause, nouvel essai sans attendre
             self.etat = "pause"
             return
         if self.raison:  # la pause vient de finir : on attend le délai, ou l'accord de la personne
@@ -207,7 +232,13 @@ class Travailleur:
             return
         if self.proc:  # étape finie
             self.noter(f"fin : {self.etape} (code {self.proc.returncode})")
-            self.proc = None
+            code, self.proc = self.proc.returncode, None
+            self.ranger_videos()
+            self.noter_echec(code)
+        if time.time() < self.panne_fin:
+            self.etape = ""
+            self.etat = f"en panne, nouvel essai dans {int((self.panne_fin - time.time()) // 60) + 1} min (détail dans erreurs.log)"
+            return
         self.ranger_videos()
         suite = self.prochaine_etape(r)
         if suite:
@@ -265,6 +296,34 @@ def test():
         t.banc_en_cours = True
         t.tour()
         assert t.etat == "banc d'essai en cours", t.etat
+        # moteur qui plante : jamais relancé sans fin (vraies étapes qui s'arrêtent sur une erreur)
+        t.banc_requis = t.banc_en_cours = False
+        ecrire_json(t.chemin_reglages, {"premier_lancement_fait": True, "yt2md": str(moteur)})
+        vrai, garde.raison_pause = garde.raison_pause, lambda *a: ""
+        t.raison, t.a_faire_cycle = "", lambda r: {}
+        suivi = t.dossier_travail(t.reglages()) / "progression.json"
+
+        def planter(video):
+            """Fait tourner la boucle avec un moteur qui plante ; renvoie le nombre de lancements (10 = sans fin)."""
+            code = "import sys; sys.exit(3)" if not video else (
+                f"import pathlib, sys; pathlib.Path({str(suivi)!r}).write_text('{{\"video\": \"{video}\"}}'); sys.exit(3)")
+            lancer, n = t.lancer, []
+            t.lancer = lambda nom, cmd, r: (n.append(1), lancer(nom, [sys.executable, "-c", code], r))
+            while len(n) < 10:
+                t.tour()
+                if not t.proc:
+                    break
+                t.proc.wait()
+            t.lancer = lancer
+            return len(n)
+        assert planter("") == ESSAIS_MAX and t.etat.startswith("en panne"), t.etat
+        assert (t.file / "a_faire" / "abcdefghijk.txt").exists()  # aucune vidéo en cause : rien n'est perdu
+        t.panne_fin = 0.0
+        assert planter("") == 1 and t.etat.startswith("en panne")  # au nouvel essai : un seul lancement, puis attente
+        t.panne_fin, t.echecs = 0.0, {}
+        assert planter("abcdefghijk") == ESSAIS_MAX and t.etat == "rien à faire", t.etat
+        assert (t.file / "erreurs" / "abcdefghijk.txt").exists()
+        garde.raison_pause = vrai
         # arrêt réel d'un arbre de processus : un faux travail qui dort
         t.proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], creationflags=SANS_FENETRE)
         t.etape = "essai"
