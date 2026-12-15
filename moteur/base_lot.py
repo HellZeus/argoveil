@@ -1,0 +1,310 @@
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from time import perf_counter, sleep
+import traceback
+
+import numpy as np
+
+# Logiciel du cycle : dossiers donnés par app/travailleur.py (aucun chemin écrit en dur).
+lot = Path(os.environ["CYCLE_TRAVAIL"])
+lot.mkdir(parents=True, exist_ok=True)
+root = Path(os.environ["CYCLE_YT2MD"])
+sys.path.insert(0, str(root / "worker"))
+os.environ["HF_HOME"] = str(root / "models" / ".hub")
+os.environ["HF_HUB_OFFLINE"] = "1"
+os.environ["TRANSFORMERS_OFFLINE"] = "1"
+os.environ["TOKENIZERS_PARALLELISM"] = "false"
+os.environ["PYTHONUTF8"] = "1"
+log = (lot / "calcul.log").open("w", encoding="utf-8", buffering=1)
+sys.stdout = sys.stderr = log
+
+from native_vision import NativeVision
+from runtime import LocalRuntime, model_locks, validate_visual
+from timestamps import audio_context, utterances
+
+
+CONFIG = {
+    "device": "cuda:0", "visionBackend": "llama_cpp", "ffmpegBinary": "ffmpeg",
+    "visionQuantization": "nf4", "visionMaxPixels": 393216, "visionMaxNewTokens": 1024,
+    "modelsDir": str(root / "models"), "nativeVisionDir": str(root / "models/native-vision"),
+    "cacheDir": str(lot), "asrModel": "Qwen/Qwen3-ASR-1.7B-hf", "asrCompile": False,
+    "asrLanguage": "auto", "asrAlignerModel": "Qwen/Qwen3-ForcedAligner-0.6B-hf",
+    "visionModel": "Qwen/Qwen3.5-9B",
+}
+
+
+def status(step, detail):
+    temp = lot / "progression.tmp"
+    temp.write_text(f"{step}|{detail}", encoding="utf-8")
+    for attempt in range(40):
+        try:
+            os.replace(temp, lot / "progression.txt")
+            return
+        except PermissionError:
+            if attempt == 39:
+                print(f"Progression indisponible : {detail}", file=log)
+            else:
+                sleep(0.025)
+
+
+def run(args, timeout=90, capture=False):
+    return subprocess.run(list(map(str, args)), check=True, timeout=timeout, encoding="utf-8", errors="replace",
+                          stdout=subprocess.PIPE if capture else log, stderr=log,
+                          creationflags=subprocess.CREATE_NO_WINDOW).stdout
+
+
+def source_video(identifier):
+    lien = lot / "liens" / f"{identifier}.txt"
+    if lien.is_file():
+        return lien.read_text(encoding="utf-8").strip()
+    return f"https://www.youtube.com/watch?v={identifier}"
+
+
+TAILLE_GROUPE = 5  # images par groupe pour l'analyse ; la fenêtre la lit dans fenetre.json
+PARTAGE_VIDEOS = None  # pas de partage réseau dans le logiciel
+
+
+def video_partage(identifier):
+    """Vidéo téléchargée d'avance par un partage ; elle porte son nom final seulement une fois complète."""
+    if PARTAGE_VIDEOS is None:
+        return None
+    try:
+        for source in PARTAGE_VIDEOS.glob(f"{identifier}.*"):
+            if source.stem == identifier and source.suffix.lower() in {".mp4", ".webm", ".mkv", ".mov"}:
+                return source
+    except OSError:
+        pass  # partage injoignable : on télécharge comme avant
+    return None
+
+
+def copier_partage(identifier, path):
+    source = video_partage(identifier)
+    if source is None:
+        return False
+    temporaire = path.with_name(f"{identifier}.copie.tmp")
+    try:
+        shutil.copyfile(source, temporaire)
+        if temporaire.stat().st_size != source.stat().st_size:
+            raise OSError(f"copie incomplète de {source}")
+        temporaire.replace(path)
+        print(f"{identifier} : vidéo copiée depuis le partage ({source.name})", file=log)
+        return True
+    except OSError:
+        traceback.print_exc(file=log)
+        temporaire.unlink(missing_ok=True)
+        return False  # téléchargement normal
+
+
+def supprimer_partage(identifier):
+    """Rendu fini : le PC efface la copie du partage de cette vidéo, et seulement elle."""
+    source = video_partage(identifier)
+    if source is not None:
+        try:
+            source.unlink()
+            print(f"{identifier} : copie du partage supprimée ({source.name})", file=log)
+        except OSError:
+            traceback.print_exc(file=log)
+
+
+def get_short(identifier):
+    path = lot / f"{identifier}.mp4"
+    if not path.exists() and not copier_partage(identifier, path):
+        node = root.parent / "node" / "node.exe"  # moteur JavaScript de YouTube, s'il est installé à côté
+        url = source_video(identifier)
+        format_video = "bv*[ext=mp4][height<=1280]+ba[ext=m4a]/b[ext=mp4]/b"
+        try:
+            titre = run([Path(sys.executable).with_name("python.exe"), "-m", "yt_dlp", "--no-playlist",
+                         "--print", "after_move:%(title)s", "--js-runtimes", f"node:{node}",
+                         "--retries", "2", "--fragment-retries", "2", "-f", format_video,
+                         "--merge-output-format", "mp4", "--remux-video", "mp4", "-o",
+                         lot / f"{identifier}.%(ext)s", url], timeout=300, capture=True)
+        except subprocess.CalledProcessError:
+            if "instagram.com" not in url:
+                raise
+            titre = carrousel(identifier, url, path)
+        if titre and titre.strip():
+            (lot / f"{identifier}.titre.txt").write_text(titre.strip(), encoding="utf-8")
+    return path
+
+
+def carrousel(identifier, url, path):
+    """Publication Instagram en photos (pas de vidéo) : diaporama muet de 3 s par image."""
+    dossier = lot / f"{identifier}_photos"
+    dossier.mkdir(exist_ok=True)
+    titre = run([Path(sys.executable).with_name("python.exe"), "-m", "yt_dlp", "--no-playlist",
+                 "--ignore-no-formats-error", "--write-thumbnail", "--skip-download", "--no-simulate", "--convert-thumbnails", "jpg",
+                 "--print", "%(title)s", "-o", dossier / "%(playlist_index)02d.%(ext)s", url],
+                timeout=300, capture=True)
+    if not list(dossier.glob("*.jpg")):
+        raise ValueError("Publication Instagram sans vidéo ni image téléchargeable")
+    run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-framerate", "1/3", "-i", dossier / "%02d.jpg",
+         "-vf", "scale=1080:1350:force_original_aspect_ratio=decrease,pad=1080:1350:(ow-iw)/2:(oh-ih)/2,fps=1",
+         "-c:v", "h264_nvenc", "-pix_fmt", "yuv420p", path], timeout=300)
+    return "Carrousel de photos : " + (titre.strip().splitlines() or [""])[0]
+
+
+def prepare(source, name):
+    began = perf_counter()
+    folder = lot / name
+    folder.mkdir(exist_ok=True)
+    audio = folder / "audio.wav"
+    duration = float(run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                          "-of", "default=noprint_wrappers=1:nokey=1", source], capture=True))
+    end = round(duration * 1000)
+    # 90 s ne suffisait pas pour une vidéo de 33 min (AV1) ; le délai suit la durée.
+    delai = 90 + duration
+    sans_son = folder / "sans_son"
+    if run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index",
+            "-of", "csv=p=0", source], capture=True).strip():
+        sans_son.unlink(missing_ok=True)
+        run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", source,
+             "-map", "0:a:0", "-vn", "-af", "aresample=16000:async=1:first_pts=0", "-ac", 1,
+             "-c:a", "pcm_s16le", audio], timeout=delai)
+    else:
+        # Vidéo sans piste son : silence de même durée, la transcription est sautée (voir lot.retranscrire).
+        sans_son.touch()
+        run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=16000:cl=mono",
+             "-t", duration, "-c:a", "pcm_s16le", audio], timeout=delai)
+    paths, frames = images(source, folder, end)
+    signature = hashlib.sha256(audio.read_bytes() + b"".join(p.read_bytes() for p in paths)).hexdigest()
+    return (audio, paths, frames, end, signature, perf_counter()-began)
+
+
+# Durées et compteurs par vidéo, lus par lot.fenetre (n'entrent pas dans les rendus).
+ETAPES = {}
+
+# Clé du cache des images (sous-dossier de la vidéo) : la changer refait les images, jamais le son.
+CLE_IMAGES = "scene1"
+GRILLE = 30           # images par seconde parcourues pour chercher les changements
+ECART = 9             # 0,3 s sur la grille : plus près d'une image gardée, on n'ajoute rien
+SEUIL = 0.04          # part de l'écran qui change (cases de 32 px) pour un changement qui reste en place
+COUPE = 0.30          # au-delà : changement de plan ou nouvelle capture, gardé même s'il bouge encore
+STABLE = 0.005        # 0,2 s plus tard l'écran ne bouge plus : nouveau texte ou objet, pas un geste
+
+
+def ecart_ecran(image, ref, marge=2):
+    """Part des cases 8x8 (32 px en 640) qui changent, en tolérant un déplacement de 2 px (tête, bouche)."""
+    hauteur, largeur = image.shape
+    centre = image[marge:-marge, marge:-marge]
+    diff = np.min([np.abs(centre - ref[marge+dy:hauteur-marge+dy, marge+dx:largeur-marge+dx])
+                   for dy in range(-marge, marge+1) for dx in range(-marge, marge+1)], axis=0)
+    h, w = diff.shape[0] // 8 * 8, diff.shape[1] // 8 * 8
+    return (diff[:h, :w].reshape(h // 8, 8, w // 8, 8).mean(axis=(1, 3)) > 20).mean()
+
+
+def changements(source, delai):
+    """Numéros d'image (grille de 30/s) où l'écran change vraiment, en plus de l'image de chaque seconde."""
+    largeur, hauteur = 160, 284
+    lecteur = subprocess.Popen(["ffmpeg", "-nostdin", "-loglevel", "error", "-i", str(source), "-an", "-vf",
+                                f"fps={GRILLE},scale={largeur}:{hauteur}:flags=area,format=gray", "-f", "rawvideo", "-"],
+                               stdout=subprocess.PIPE, stderr=log, creationflags=subprocess.CREATE_NO_WINDOW)
+    gardes, attente, ref, dernier, n = [], deque(), None, 0, 0
+
+    def examiner():
+        # attente[0] = image n ; attente[k] = image n+k (jusqu'à la seconde suivante comprise)
+        nonlocal ref, dernier, n
+        image, prochaine = attente.popleft(), (n // GRILLE + 1) * GRILLE
+        apres = attente[prochaine - n - 1] if prochaine - n - 1 < len(attente) else None
+        suite = attente[5] if len(attente) > 5 else None
+        if n % GRILLE == 0:  # image de la seconde, toujours gardée (comme avant)
+            ref, dernier = image, n
+        elif n - dernier >= ECART and prochaine - n >= ECART:
+            score = ecart_ecran(image, ref)
+            # Utile seulement si l'image de la seconde suivante ne montre pas déjà la même chose.
+            if score > SEUIL and (apres is None or ecart_ecran(image, apres) > SEUIL) and (
+                    score > COUPE or (suite is not None and ecart_ecran(suite, image) < STABLE)):
+                gardes.append(n)
+                ref, dernier = image, n
+        n += 1
+
+    while len(brut := lecteur.stdout.read(largeur * hauteur)) == largeur * hauteur:
+        attente.append(np.frombuffer(brut, np.uint8).reshape(hauteur, largeur).astype(np.int16))
+        if len(attente) > GRILLE:  # assez d'avance pour voir la seconde suivante
+            examiner()
+    while attente:
+        examiner()
+    if lecteur.wait(timeout=delai):
+        raise RuntimeError("ffmpeg : lecture des changements d'écran impossible")
+    return gardes
+
+
+def images(source, folder, end):
+    """1 image par seconde (comme avant) + chaque vrai changement d'écran, chacune à son instant réel."""
+    dossier = folder / CLE_IMAGES
+    dossier.mkdir(parents=True, exist_ok=True)
+    delai = 90 + end / 1000
+    t0 = perf_counter()
+    run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", source, "-an", "-vf",
+         "fps=1,scale=640:-2", "-frames:v", math.ceil(end / 1000), dossier / "s%05d.jpg"], timeout=delai)
+    liste = [(i * 1000, p) for i, p in enumerate(sorted(dossier.glob("s*.jpg"))) if i * 1000 < end]
+    if not liste:
+        raise ValueError("Aucune image extraite")
+    t1 = perf_counter()
+    ajouts = [n for n in changements(source, delai) if n * 1000 // GRILLE < end]
+    t2 = perf_counter()
+    for ancien in dossier.glob("c*.jpg"):
+        ancien.unlink()  # un essai précédent ne doit pas se mêler au compte
+    if ajouts:
+        filtre = dossier / "ajouts.txt"
+        termes = [f"eq(n,{n})" for n in ajouts]
+        # ffmpeg refuse une somme de plus de 100 termes (« Cannot allocate memory », 17jI955bGDw le 10/12) :
+        # mêmes images, regroupées par 10 entre parenthèses (essayé jusqu'à 20 000 termes).
+        while len(termes) > 10:
+            termes = ["(" + "+".join(termes[k:k+10]) + ")" for k in range(0, len(termes), 10)]
+        filtre.write_text(f"fps={GRILLE},select='" + "+".join(termes) + "',scale=640:-2", encoding="utf-8")
+        run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", source, "-an", "-/vf", filtre,
+             "-fps_mode", "vfr", dossier / "c%05d.jpg"], timeout=delai)
+        extraits = sorted(dossier.glob("c*.jpg"))[:len(ajouts)]
+        if len(extraits) != len(ajouts):
+            raise ValueError(f"Changements d'écran : {len(extraits)} images extraites pour {len(ajouts)}")
+        liste += [(round(n * 1000 / GRILLE), p) for n, p in zip(ajouts, extraits)]
+    liste.sort(key=lambda x: x[0])
+    # État pour la fenêtre seulement : durées des étapes, nombre d'images et de changements.
+    ETAPES.setdefault(folder.name, {}).update(changements_s=round(t2 - t1), extraction_s=round(t1 - t0 + perf_counter() - t2),
+                                              nb_images=len(liste), nb_changements=len(ajouts))
+    frames =[{"index": i, "startMs": ms, "endMs": liste[i+1][0] if i + 1 < len(liste) else min(ms + 1000, end),
+               "ptsMs": ms} for i, (ms, _) in enumerate(liste)]
+    return [p for _, p in liste], frames
+
+
+def analyse(prepared, locks, step, title, key):
+    audio, paths, frames, end, _, _ = prepared
+    began = perf_counter()
+    status(step, f"{title} · transcription RTX")
+    transcriber = LocalRuntime(CONFIG, locks)
+    try:
+        result = transcriber.transcribe(audio)
+    finally:
+        transcriber.unload()
+    window = {"startMs": 0, "endMs": end, "coreStartMs": 0, "coreEndMs": end, "index": 0}
+    transcript, words = utterances(result, window)
+    status(step, f"{title} · images RTX")
+    vision = NativeVision(CONFIG, locks["vision"]["native"])
+    observations = []
+    try:
+        vision.start()
+        for start in range(0, len(frames), TAILLE_GROUPE):
+            group = frames[start:start+TAILLE_GROUPE]
+            observation = vision.observe(paths[start:start+TAILLE_GROUPE], group,
+                                         audio_context(transcript, group[0]["startMs"], group[-1]["endMs"]))
+            observations.append(validate_visual(observation["observation"]))
+    finally:
+        vision.close()
+    (lot / f"analyse_{key}.json").write_text(
+        json.dumps({"transcript": transcript, "words": words, "images": observations}, ensure_ascii=False, indent=2),
+        encoding="utf-8")
+    return perf_counter()-began
+
+
+
+
+
+

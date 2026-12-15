@@ -1,0 +1,294 @@
+"""Base de connaissances du cycle (logiciel partagé). Tout se range dans CYCLE_DONNEES\\base\\ :
+faits.jsonl (les faits), manques.jsonl (notions à chercher), candidats\\ (faits à vérifier), lots\\, themes\\, SOMMAIRE.md.
+
+Les chemins viennent des variables d'environnement : CYCLE_DONNEES, CYCLE_REGLAGES, CYCLE_YT2MD, CYCLE_ANALYSES.
+Les sujets suivis sont dans reglages.json, clé "buts" : {"nom-du-theme": "phrase du but"}. Un thème sans but est ignoré.
+Annuler : supprimer le dossier base\\ (rien d'autre n'est touché).
+"""
+import json
+import os
+import re
+from collections import defaultdict
+from datetime import date, datetime
+from pathlib import Path
+
+TYPES = {"outil", "astuce", "chiffre", "avis", "pub"}
+STATUTS = {"verifie": "Vérifié", "probable": "Probable (une seule source moyenne)",
+           "montre": "Montré en vidéo (à essayer, pas de preuve web)", "non_verifie": "Non vérifié",
+           "conflit": "En conflit", "faux": "Faux ou dépassé"}
+# « Vérifié » = une source officielle, ou deux sources reconnues de sites différents ; sinon « Probable ».
+# Comparaison sur la fin du nom de site (fr.minecraft.wiki -> minecraft.wiki). Ces listes sont publiques.
+OFFICIELLES = ("docs.papermc.io", "papermc.io", "minecraft.wiki", "minecraft.net", "geysermc.org", "mythiccraft.io",
+               "purpurmc.org", "luckperms.net", "essentialsx.net", "enginehub.org", "code.claude.com", "docs.claude.com",
+               "docs.anthropic.com", "anthropic.com", "claude.com", "docs.blender.org", "create.roblox.com",
+               "learn.microsoft.com", "help.autodesk.com", "qwen.readthedocs.io", "developers.openai.com")
+RECONNUES = ("github.com", "gitlab.com", "modrinth.com", "hangar.papermc.io", "spigotmc.org", "bukkit.org",
+             "curseforge.com", "stackoverflow.com", "wikipedia.org")
+CHAMPS = ("theme", "sujet", "texte", "type", "source", "statut", "preuve", "note")
+KEENABLE = "https://api.keenable.ai/mcp"  # moteur de recherche web public, sans clé
+MIN_EXPERT = 15  # faits vérifiés minimum avant de dire « à jour »
+
+
+# ---------- chemins et réglages (tout vient de l'environnement) ----------
+def _env(nom):
+    v = os.environ.get(nom)
+    if not v:
+        raise RuntimeError(f"variable d'environnement {nom} absente")
+    return Path(v)
+
+
+def donnees():
+    return _env("CYCLE_DONNEES")
+
+
+def base():
+    d = donnees() / "base"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def analyses():
+    return Path(os.environ.get("CYCLE_ANALYSES") or donnees() / "analyses")
+
+
+def reglages():
+    return json.loads(_env("CYCLE_REGLAGES").read_text(encoding="utf-8"))
+
+
+def nv():
+    return _env("CYCLE_YT2MD") / "models" / "native-vision"
+
+
+def ytdlp():
+    return _env("CYCLE_YT2MD") / ".venv" / "Scripts" / "yt-dlp.exe"
+
+
+def buts():
+    return reglages().get("buts") or {}
+
+
+def but_du_theme(theme):
+    """Le but du thème (reglages.json) ; "" si le thème n'a pas de but : il est alors ignoré."""
+    for nom, but in buts().items():
+        if theme.startswith(nom.strip()):
+            return str(but).strip()
+    return ""
+
+
+# ---------- écriture sûre : l'arrêt à tout moment ne doit rien casser ----------
+def ecrire_atomique(chemin, texte):
+    """Fichier temporaire puis remplacement : on voit l'ancien fichier ou le nouveau, jamais la moitié."""
+    chemin = Path(chemin)
+    chemin.parent.mkdir(parents=True, exist_ok=True)
+    tmp = chemin.with_name(chemin.name + ".tmp")
+    with open(tmp, "w", encoding="utf-8", newline="") as f:
+        f.write(texte)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, chemin)
+
+
+def ajouter_ligne(fichier, ligne):
+    """Ajoute une ligne en fin de fichier ; si une ligne était restée coupée, on la termine d'abord."""
+    fichier = Path(fichier)
+    fichier.parent.mkdir(parents=True, exist_ok=True)
+    with open(fichier, "a+b") as f:
+        if f.seek(0, 2):
+            f.seek(-1, 2)
+            if f.read(1) != b"\n":
+                f.write(b"\n")
+        f.write(ligne.encode("utf-8") + b"\n")
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def mots(fichier):
+    fichier = Path(fichier)
+    return set(fichier.read_text(encoding="utf-8").split()) if fichier.exists() else set()
+
+
+def lire(fichier):
+    """Lignes JSON d'un fichier ; une dernière ligne coupée par un arrêt est ignorée."""
+    fichier = Path(fichier)
+    if not fichier.exists():
+        return []
+    res = []
+    for l in fichier.read_text(encoding="utf-8").splitlines():
+        try:
+            if l.strip():
+                res.append(json.loads(l))
+        except ValueError:
+            continue
+    return res
+
+
+def ecrire_jsonl(fichier, lignes):
+    ecrire_atomique(fichier, "".join(json.dumps(x, ensure_ascii=False) + "\n" for x in lignes))
+
+
+def manques_fichier():
+    return base() / "manques.jsonl"
+
+
+class Suivi:
+    """Avancement d'une étape, lu par la fenêtre : CYCLE_DONNEES\\avancement\\<etape>.json (écrit à chaque unité)."""
+
+    def __init__(self, etape, total, fait=0):
+        self.etat = {"etape": etape, "total": total, "fait": fait, "ecoule_s": 0, "en_cours": "", "derniers": [], "fini": False}
+        self.debut = datetime.now().timestamp()
+        self.chemin = donnees() / "avancement" / f"{etape}.json"
+        self._ecrire()
+
+    def _ecrire(self):
+        self.etat["ecoule_s"] = int(datetime.now().timestamp() - self.debut)
+        ecrire_atomique(self.chemin, json.dumps(self.etat, ensure_ascii=False))
+
+    def en_cours(self, texte):
+        self.etat["en_cours"] = texte[:150]
+        self._ecrire()
+
+    def fait(self, ligne):
+        self.etat["fait"] += 1
+        self.etat["derniers"] = (self.etat["derniers"] + [f"{datetime.now():%H:%M}  {ligne}"])[-15:]
+        self._ecrire()
+
+    def fin(self):
+        self.etat.update(fini=True, en_cours="")
+        self._ecrire()
+
+
+# ---------- niveaux de source ----------
+def site(url):
+    from urllib.parse import urlparse
+    return urlparse(url).netloc.lower().removeprefix("www.")
+
+
+def niveau(url):
+    s = site(url)
+    fin = lambda d: s == d or s.endswith("." + d)  # noqa: E731
+    if any(fin(d) for d in RECONNUES):  # testé d'abord : hangar.papermc.io est reconnu, pas officiel
+        return "reconnue"
+    return "officielle" if any(fin(d) for d in OFFICIELLES) else "autre"
+
+
+def valider(f):
+    manque = [c for c in CHAMPS if c not in f]
+    if manque:
+        raise ValueError(f"champs manquants {manque} : {f}")
+    if f["type"] not in TYPES or f["statut"] not in STATUTS:
+        raise ValueError(f"type ou statut inconnu : {f}")
+    if not re.fullmatch(r"[a-z0-9-]+", f["theme"]):
+        raise ValueError(f"thème en minuscules-tirets attendu : {f['theme']}")
+    if not isinstance(f["source"], dict) or not f["source"].get("video"):
+        raise ValueError(f"source.video manquante : {f}")
+    if f["statut"] == "verifie" and not f["preuve"].startswith("http"):
+        raise ValueError(f"un fait vérifié doit avoir un lien de preuve : {f}")
+    if f["type"] in ("avis", "pub") and f["statut"] == "verifie":
+        raise ValueError(f"un avis ou une pub n'est jamais « vérifié » : {f}")
+
+
+# ---------- la base ----------
+def ajouter(nouveaux, lot, sans_fait=()):
+    """Ajoute les faits d'un lot et marque les vidéos traitées. Sans danger si on le rejoue : un lot déjà ajouté
+    (champ "lot" dans faits.jsonl) n'est jamais ajouté deux fois."""
+    for f in nouveaux:
+        valider(f)
+    chemin = base() / "faits.jsonl"
+    faits = lire(chemin)
+    if nouveaux and not any(f.get("lot") == lot for f in faits):
+        ajout = [{"id": f"F{i:05}", **f, "lot": lot, "date": f.get("date") or date.today().isoformat()}
+                 for i, f in enumerate(nouveaux, len(faits) + 1)]
+        ecrire_jsonl(chemin, faits + ajout)
+    videos = {f["source"]["video"] for f in nouveaux} | set(sans_fait)
+    deja = mots(base() / "traites.txt")
+    for v in sorted(videos - deja):
+        ajouter_ligne(base() / "traites.txt", v)
+
+
+def manque(theme, notion, pourquoi, source=""):
+    """Note une notion citée sans être expliquée (sans doublon). Elle sera lue par l'étape « pages »."""
+    if any(m["notion"].lower() == notion.lower() and m["theme"] == theme for m in lire(manques_fichier())):
+        return False
+    ajouter_ligne(manques_fichier(), json.dumps({
+        "theme": theme, "notion": notion, "pourquoi": pourquoi, "source": source, "statut": "ouvert",
+        "videos": [], "date": date.today().isoformat()}, ensure_ascii=False))
+    return True
+
+
+def bilan(theme, fs, compte, manques_ouverts):
+    """« à creuser », « à jour » ou « hors projet », avec la raison. Hors projet = thème sans but dans les réglages."""
+    if not but_du_theme(theme):
+        return "hors projet", "aucun but n'est réglé pour ce thème"
+    videos = list(dict.fromkeys(f["source"]["video"] for f in fs))
+    recents = videos[-5:]
+    apport = sum(1 for f in fs if f["source"]["video"] in recents and f["statut"] == "verifie")
+    if compte["conflit"]:
+        return "à creuser", f"{compte['conflit']} conflit(s) à trancher"
+    if manques_ouverts:
+        return "à creuser", f"{manques_ouverts} notion(s) qui manquent encore"
+    if compte["verifie"] < MIN_EXPERT:
+        return "à creuser", f"seulement {compte['verifie']} faits vérifiés (il en faut {MIN_EXPERT})"
+    if len(videos) >= 5 and apport <= 2:
+        return "à jour", f"les 5 dernières vidéos n'ont apporté que {apport} fait(s) vérifié(s)"
+    return "à creuser", f"les dernières vidéos apportent encore {apport} faits vérifiés"
+
+
+def generer():
+    """Refait SOMMAIRE.md et un fichier .md par thème, depuis faits.jsonl."""
+    faits = lire(base() / "faits.jsonl")
+    par_theme = defaultdict(list)
+    for f in faits:
+        par_theme[f["theme"]].append(f)
+    dossier = base() / "themes"
+    dossier.mkdir(exist_ok=True)
+    for vieux in dossier.glob("*.md"):
+        if vieux.stem not in par_theme:
+            vieux.unlink()  # fichier généré, refait à chaque fois
+    ouverts = defaultdict(int)
+    for m in lire(manques_fichier()):
+        if m["statut"] in ("ouvert", "doc_a_lire", "doc_lue"):
+            ouverts[m["theme"]] += 1
+    sommaire = ["# Sommaire de la base de connaissances", "",
+                "Fichier généré : ne pas modifier à la main. Seuls les faits « Vérifié » s'utilisent tels quels.", "",
+                "| Thème | Bilan | Pourquoi | Vérifiés | Non vérifiés | En conflit | Faux |", "|---|---|---|---|---|---|---|"]
+    for theme in sorted(par_theme):
+        fs = par_theme[theme]
+        compte = {s: sum(f["statut"] == s for f in fs) for s in STATUTS}
+        etat, pourquoi = bilan(theme, fs, compte, ouverts[theme])
+        sommaire.append(f"| [{theme}](themes/{theme}.md) | {etat} | {pourquoi} | {compte['verifie']} | "
+                        f"{compte['non_verifie']} | {compte['conflit']} | {compte['faux']} |")
+        page = [f"# {theme}", "", "Généré depuis `faits.jsonl` : ne pas modifier à la main.", ""]
+        for statut, titre in STATUTS.items():
+            groupe = [f for f in fs if f["statut"] == statut]
+            if not groupe:
+                continue
+            page += [f"## {titre}", ""]
+            for f in sorted(groupe, key=lambda f: f["sujet"]):
+                s = f["source"]
+                src = f"[{s['video']}{' ' + s['minutage'] if s.get('minutage') else ''}]({s.get('url', '')})"
+                fin = f" Preuve : {f['preuve']}." if f["preuve"] else ""
+                note = f" ({f['note']})" if f["note"] else ""
+                page.append(f"- **{f['id']} · {f['sujet']}** ({f['type']}) : {f['texte']}{note} Source : {src}.{fin} "
+                            f"Daté du {f['date']}.")
+            page.append("")
+        ecrire_atomique(dossier / f"{theme}.md", "\n".join(page))
+    ecrire_atomique(base() / "SOMMAIRE.md", "\n".join(sommaire) + "\n")
+
+
+def recherche_web(requete, site=None, maxi=10, exclure=(), objectif=""):
+    """Recherche web Keenable (gratuite, sans clé) : [{title, url, snippet, …}]. Lève OSError/ValueError si ça échoue.
+    objectif : le but de l'utilisateur, que le moteur utilise pour classer les pages."""
+    import urllib.request
+    args = {"query": requete, "max_results": maxi, "output_format": "json"}
+    if objectif:
+        args["objective"] = objectif
+    if site:
+        args["site"] = site
+    if exclure:
+        args["exclude_domains"] = list(exclure)
+    appel = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "search_web_pages", "arguments": args}}
+    req = urllib.request.Request(KEENABLE, json.dumps(appel).encode(), {
+        "Content-Type": "application/json", "Accept": "application/json, text/event-stream"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        rep = json.loads(r.read().decode("utf-8"))
+    return json.loads(rep["result"]["content"][0]["text"]).get("results", [])

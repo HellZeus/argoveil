@@ -1,0 +1,578 @@
+{
+ "version": 1,
+ "note": "Corrigé de l'épreuve réelle : seulement des identifiants de vidéos publiques, des instants, des adresses de pages et nos réponses attendues (mots courts). Ni image, ni vidéo, ni texte de page recopié. Mesures du 14/12/2026 (Qwen 9B Q4_K_M, lecture à température 0).",
+ "groupes": [
+  {
+   "v": "SV8PXe4-arY",
+   "ms": [
+    9000,
+    9333,
+    10000,
+    11000,
+    12000
+   ],
+   "mots": [
+    "card",
+    "community",
+    "discord",
+    "documentation",
+    "face",
+    "files",
+    "flox",
+    "gguf",
+    "hugging",
+    "join",
+    "klein",
+    "model",
+    "unsloth",
+    "versions"
+   ]
+  },
+  {
+   "v": "SV8PXe4-arY",
+   "ms": [
+    47000,
+    47400,
+    48000,
+    49000,
+    50000
+   ],
+   "mots": [
+    "control",
+    "found",
+    "height",
+    "image",
+    "info",
+    "issue",
+    "model",
+    "name",
+    "report",
+    "running",
+    "turbo",
+    "width",
+    "workflow"
+   ]
+  },
+  {
+   "v": "SV8PXe4-arY",
+   "ms": [
+    56000,
+    57000,
+    58000,
+    59000,
+    60000
+   ],
+   "mots": [
+    "arxiv",
+    "black",
+    "diffusers",
+    "diffusion",
+    "english",
+    "file",
+    "flux",
+    "flux2kleinpipeline",
+    "follow",
+    "forest",
+    "image",
+    "klein",
+    "labs",
+    "safetensors",
+    "single",
+    "text",
+    "tongyi",
+    "turbo",
+    "zimagepipeline"
+   ]
+  },
+  {
+   "v": "SV8PXe4-arY",
+   "ms": [
+    134000,
+    134300,
+    135000,
+    136000,
+    137000
+   ],
+   "mots": [
+    "across",
+    "backlit",
+    "blonde",
+    "candid",
+    "face",
+    "film",
+    "format",
+    "friendship",
+    "golden",
+    "hair",
+    "hour",
+    "light",
+    "medium",
+    "photograph",
+    "prompt",
+    "test",
+    "warm",
+    "whipped",
+    "wind",
+    "woman"
+   ]
+  },
+  {
+   "v": "SV8PXe4-arY",
+   "ms": [
+    309000,
+    310000,
+    311000,
+    312000,
+    313000
+   ],
+   "mots": [
+    "architecture",
+    "bf16",
+    "compatibility",
+    "flux",
+    "gguf",
+    "hardware",
+    "image",
+    "inference",
+    "model",
+    "params",
+    "providers",
+    "size"
+   ]
+  },
+  {
+   "v": "F7in_X7VxH0",
+   "ms": [
+    5000,
+    6000,
+    7000,
+    8000,
+    9000
+   ],
+   "mots": [
+    "against",
+    "attribution",
+    "claim",
+    "claimlens",
+    "confidence",
+    "evidence",
+    "live",
+    "local",
+    "pipeline",
+    "quickstart",
+    "requirements",
+    "ritikpatill",
+    "runs",
+    "scores",
+    "sentence",
+    "source",
+    "supports",
+    "transformers",
+    "verdict",
+    "verify"
+   ]
+  },
+  {
+   "v": "F7in_X7VxH0",
+   "ms": [
+    24000,
+    25000,
+    26000,
+    27000,
+    28000
+   ],
+   "mots": [
+    "branches",
+    "claimlens",
+    "code",
+    "enterprise",
+    "fork",
+    "insights",
+    "main",
+    "notifications",
+    "open",
+    "platform",
+    "pricing",
+    "requests",
+    "resources",
+    "retikpatil",
+    "security",
+    "sign",
+    "solutions",
+    "source",
+    "star",
+    "tags"
+   ]
+  },
+  {
+   "v": "F7in_X7VxH0",
+   "ms": [
+    44000,
+    45000,
+    46000,
+    47000,
+    48000
+   ],
+   "mots": [
+    "based",
+    "branches",
+    "cases",
+    "claimlens",
+    "code",
+    "edge",
+    "enterprise",
+    "fork",
+    "main",
+    "minutes",
+    "mock",
+    "notifications",
+    "platform",
+    "pricing",
+    "resources",
+    "scorer",
+    "solutions",
+    "source",
+    "tests",
+    "verifier"
+   ]
+  },
+  {
+   "v": "8JWhwhxWtJw",
+   "ms": [
+    5000,
+    6000,
+    7000,
+    8000,
+    9000
+   ],
+   "mots": [
+    "2024",
+    "amir",
+    "analytics",
+    "bigquery",
+    "business",
+    "cloud",
+    "data",
+    "door",
+    "edition",
+    "engineering",
+    "enterprise",
+    "format",
+    "front",
+    "gemini",
+    "hormati",
+    "introducing",
+    "knowledge",
+    "mcveety",
+    "today",
+    "workplace"
+   ]
+  },
+  {
+   "v": "8JWhwhxWtJw",
+   "ms": [
+    63000,
+    64000,
+    64467,
+    65000,
+    66000
+   ],
+   "mots": [
+    "code",
+    "downloads",
+    "explore",
+    "history",
+    "home",
+    "kids",
+    "later",
+    "liked",
+    "live",
+    "media",
+    "music",
+    "playlists",
+    "posts",
+    "premium",
+    "shorts",
+    "subscriptions",
+    "videos",
+    "watch",
+    "youtube"
+   ]
+  },
+  {
+   "v": "8JWhwhxWtJw",
+   "ms": [
+    164000,
+    165000,
+    166000,
+    167000,
+    168000
+   ],
+   "mots": [
+    "agent",
+    "agents",
+    "architecture",
+    "canvas",
+    "claude",
+    "daily",
+    "design",
+    "evolving",
+    "heartbeat",
+    "hooks",
+    "layer",
+    "markdown",
+    "memory",
+    "obsidian",
+    "plain",
+    "reflection",
+    "session",
+    "skills",
+    "standalone",
+    "vault"
+   ]
+  },
+  {
+   "v": "8JWhwhxWtJw",
+   "ms": [
+    361000,
+    362000,
+    362300,
+    363000,
+    364000
+   ],
+   "mots": [
+    "apis",
+    "austin",
+    "cases",
+    "coffee",
+    "company",
+    "complete",
+    "dashboard",
+    "engines",
+    "features",
+    "google",
+    "integrations",
+    "location",
+    "pricing",
+    "query",
+    "search",
+    "serpapi",
+    "states",
+    "test",
+    "texas",
+    "united"
+   ]
+  },
+  {
+   "v": "8JWhwhxWtJw",
+   "ms": [
+    584000,
+    585000,
+    586000,
+    587000,
+    588000
+   ],
+   "mots": [
+    "abstraction",
+    "actually",
+    "control",
+    "controlling",
+    "distraction",
+    "ends",
+    "flexibility",
+    "framework",
+    "library",
+    "promises"
+   ]
+  },
+  {
+   "v": "8JWhwhxWtJw",
+   "ms": [
+    748000,
+    749000,
+    750000,
+    751000,
+    752000
+   ],
+   "mots": [
+    "channel",
+    "pytubeapi",
+    "required",
+    "supadata",
+    "transcript",
+    "youtube"
+   ]
+  },
+  {
+   "v": "8JWhwhxWtJw",
+   "ms": [
+    825000,
+    826000,
+    827000,
+    828000,
+    829000
+   ],
+   "mots": [
+    "base",
+    "blocked",
+    "build",
+    "channel",
+    "cloud",
+    "config",
+    "cross",
+    "fastest",
+    "fetch",
+    "fetching",
+    "format",
+    "free",
+    "knowledge",
+    "linked",
+    "offs",
+    "synthesized",
+    "trade",
+    "transcript",
+    "transcripts",
+    "youtube"
+   ]
+  }
+ ],
+ "faits": [
+  {
+   "sujet": "Quantisation Flux 2",
+   "texte": "Le modèle Flux 2 Klein 9B est disponible en quantisation Q3_K_M (4.77 GB) et Q8_0 (9.98 GB).",
+   "type": "chiffre",
+   "statut": "probable",
+   "pages": [
+    "https://seemts.com/resource/comfyui-hub/model/137945460697468929",
+    "https://vramready.com/vram/8gb/flux-2-klein-9b"
+   ]
+  },
+  {
+   "sujet": "modèles IA",
+   "texte": "Modèles testés : Flux Klein 9B (basé sur FLUX.1-dev) et Z-Image Turbo (basé sur FLUX.2-klein-9B).",
+   "type": "outil",
+   "statut": "non_verifie",
+   "pages": [
+    "https://lumenfall.ai/arena/compare/flux.2-klein-9b/z-image-turbo",
+    "https://criticatv.com/z-image-vs-flux-klein-vs-qwen-image-krea-2-comfyui"
+   ]
+  },
+  {
+   "sujet": "ClaimLens",
+   "texte": "Pipeline de vérification d'affirmations local utilisant RAG avec scores d'attribution par source et verdict de confiance.",
+   "type": "outil",
+   "statut": "probable",
+   "pages": [
+    "https://pypi.org/project/claimlens",
+    "https://veriprajna.com/demos/ai-verification-anti-ai-washing"
+   ]
+  },
+  {
+   "sujet": "Installation",
+   "texte": "git clone https://github.com/RitikPatil/claimlens.git, cd claimlens, pip install -r requirements.txt.",
+   "type": "outil",
+   "statut": "non_verifie",
+   "pages": [
+    "https://pypi.org/project/claimlens",
+    "https://piwheels.org/project/claimlens"
+   ]
+  },
+  {
+   "sujet": "API de transcription YouTube",
+   "texte": "Supa Data API : Service payant fiable pour extraire les transcriptions de vidéos YouTube. Alternative gratuite : YouTube Transcript API ou YT DLP.",
+   "type": "outil",
+   "statut": "probable",
+   "pages": [
+    "https://supadata.ai/youtube-transcript-api",
+    "https://stork.ai/fr/supadata",
+    "https://sum.video/fr/comparatifs/meilleures-api-de-transcription-youtube-comparatif"
+   ]
+  },
+  {
+   "sujet": "Format de base de connaissances",
+   "texte": "Open Knowledge Format (OKF) : Standard pour créer des bases de connaissances interchangeables entre agents IA et humains, basé sur des fichiers Markdown.",
+   "type": "outil",
+   "statut": "probable",
+   "pages": [
+    "https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/main/SPEC.md",
+    "https://github.com/open-knowledge-format/open-knowledge-format",
+    "https://cloud.google.com/blog/products/data-analytics/how-the-open-knowledge-format-can-improve-data-sharing"
+   ]
+  },
+  {
+   "sujet": "Outils de visualisation",
+   "texte": "Obsidian : utilisé pour visualiser le graphe de connaissances et naviguer entre les fichiers Markdown liés.",
+   "type": "outil",
+   "statut": "non_verifie",
+   "pages": [
+    "https://github.com/zyx954/obsidian-context-graph-navigator",
+    "https://obsidian.md/fr/help/plugins/graph",
+    "https://community.obsidian.md/plugins/holo-graph"
+   ]
+  },
+  {
+   "sujet": "Agent de recherche",
+   "texte": "Création d'un agent Python utilisant la bibliothèque 'pydantic_ai' et l'API 'SerpApi' pour des recherches Google en temps réel.",
+   "type": "outil",
+   "statut": "probable",
+   "pages": [
+    "https://github.com/serpapi/serpapi-search-tools-python",
+    "https://github.com/serpapi/hacktoberfest-2026/blob/main/demo_agents/mcp_demo.py",
+    "https://serpapi.com/blog/smarter-pydantic-ai-agents-with-real-time-search"
+   ]
+  }
+ ],
+ "tri": [
+  {
+   "v": "SV8PXe4-arY",
+   "mots": [
+    "q3_k_m",
+    "4.77"
+   ]
+  },
+  {
+   "v": "SV8PXe4-arY",
+   "mots": [
+    "z-image",
+    "klein"
+   ]
+  },
+  {
+   "v": "F7in_X7VxH0",
+   "mots": [
+    "claimlens",
+    "rag"
+   ]
+  },
+  {
+   "v": "8JWhwhxWtJw",
+   "mots": [
+    "open knowledge"
+   ]
+  },
+  {
+   "v": "8JWhwhxWtJw",
+   "mots": [
+    "serpapi"
+   ]
+  },
+  {
+   "v": "8JWhwhxWtJw",
+   "mots": [
+    "supadata"
+   ]
+  },
+  {
+   "v": "8JWhwhxWtJw",
+   "mots": [
+    "abstraction"
+   ]
+  },
+  {
+   "v": "8JWhwhxWtJw",
+   "mots": [
+    "channel-to-kb"
+   ]
+  }
+ ]
+}

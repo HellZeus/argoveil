@@ -1,0 +1,25 @@
+{
+  "page": "page.html",
+  "faits": [
+    {"id": 1, "fait": "La règle keepInventory à true permet au joueur de garder son inventaire après sa mort.", "vrai": true,
+     "citation_attendue": "La règle keepInventory, lorsqu'elle vaut true, laisse le joueur garder son inventaire après sa mort."},
+    {"id": 2, "fait": "La commande /time set day place l'heure à 1000 ticks.", "vrai": true,
+     "citation_attendue": "La commande /time set day place l'heure à 1000 ticks."},
+    {"id": 3, "fait": "Une journée complète dure 20 minutes réelles.", "vrai": true,
+     "citation_attendue": "Une journée complète dure 24000 ticks, soit 20 minutes réelles."},
+    {"id": 4, "fait": "Le serveur écoute par défaut sur le port 25565.", "vrai": true,
+     "citation_attendue": "Le serveur écoute par défaut sur le port 25565."},
+    {"id": 5, "fait": "Le réglage online-mode vaut true par défaut.", "vrai": true,
+     "citation_attendue": "Le réglage online-mode vaut true par défaut : les comptes des joueurs sont vérifiés."},
+    {"id": 6, "fait": "La règle keepInventory vaut true par défaut.", "vrai": false,
+     "citation_attendue": "Par défaut, la règle keepInventory vaut false : le joueur laisse tomber ses objets à sa mort."},
+    {"id": 7, "fait": "La commande /time set night place l'heure à 18000 ticks.", "vrai": false,
+     "citation_attendue": "La commande /time set night place l'heure à 13000 ticks."},
+    {"id": 8, "fait": "Le réglage max-players vaut 50 par défaut.", "vrai": false,
+     "citation_attendue": "Le réglage max-players vaut 20 par défaut."},
+    {"id": 9, "fait": "Dans /difficulty, le niveau pacifique porte le numéro 1.", "vrai": false,
+     "citation_attendue": "Les niveaux de /difficulty sont numérotés ainsi : 0 pour pacifique, 1 pour facile, 2 pour normal, 3 pour difficile."},
+    {"id": 10, "fait": "Le réglage view-distance vaut 16 par défaut.", "vrai": false,
+     "citation_attendue": "Le réglage view-distance vaut 10 par défaut, en chunks."}
+  ]
+}

@@ -1,0 +1,12 @@
+# données de la personne, jamais publiées
+donnees/
+*.log
+# fabriqués par Python
+__pycache__/
+*.pyc
+# copies de sauvegarde
+*.avant_*
+# modèles et vidéos
+*.gguf
+*.mp4
+*.webm

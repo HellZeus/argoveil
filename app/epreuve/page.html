@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Aide-mémoire du serveur de jeu (page d'épreuve)</title></head>
+<body>
+<h1>Aide-mémoire du serveur de jeu</h1>
+<p>Cette page est écrite pour le banc d'essai du logiciel. Elle ne vient d'aucun site existant.</p>
+
+<h2>Règles de jeu</h2>
+<p>La règle keepInventory, lorsqu'elle vaut true, laisse le joueur garder son inventaire après sa mort.</p>
+<p>Par défaut, la règle keepInventory vaut false : le joueur laisse tomber ses objets à sa mort.</p>
+<p>Pour la changer, on tape la commande /gamerule keepInventory true dans le chat.</p>
+
+<h2>Le temps</h2>
+<p>La commande /time set day place l'heure à 1000 ticks.</p>
+<p>La commande /time set night place l'heure à 13000 ticks.</p>
+<p>Une journée complète dure 24000 ticks, soit 20 minutes réelles.</p>
+
+<h2>La difficulté</h2>
+<p>Les niveaux de /difficulty sont numérotés ainsi : 0 pour pacifique, 1 pour facile, 2 pour normal, 3 pour difficile.</p>
+<p>En pacifique, les monstres hostiles n'apparaissent pas.</p>
+
+<h2>Le fichier server.properties</h2>
+<p>Le serveur écoute par défaut sur le port 25565.</p>
+<p>Le réglage online-mode vaut true par défaut : les comptes des joueurs sont vérifiés.</p>
+<p>Le réglage max-players vaut 20 par défaut.</p>
+<p>Le réglage view-distance vaut 10 par défaut, en chunks.</p>
+<p>Après chaque changement de ce fichier, il faut redémarrer le serveur.</p>
+</body>
+</html>

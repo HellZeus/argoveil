@@ -1,0 +1,515 @@
+"""Le logiciel « Argoveil » : fenêtre locale (http://127.0.0.1:8771) + travailleur en fond.
+Lancer : pythonw serveur.py [dossier_des_donnees]   (par défaut : <logiciel>\\donnees)
+Ouvre la fenêtre ; si le logiciel tourne déjà, ouvre juste la fenêtre.  Test : python -I serveur.py test"""
+import ctypes
+import importlib
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import threading
+import time
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlparse
+
+ICI = Path(__file__).resolve().parent
+sys.path.insert(0, str(ICI))
+import travailleur as T  # noqa: E402
+
+PORT = 8771
+EDGE = Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
+SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+# Sujets proposés à cocher (pour la base commune) : thèmes publics, sans donnée personnelle
+SUJETS_COMMUNS = {
+    "minecraft-serveur": "Faire tourner un serveur Minecraft fluide, beau et sans mod à installer.",
+    "minecraft-plugins": "Bien choisir, régler et combiner les plugins d'un serveur (Paper, Spigot).",
+    "outils-ia": "Bien utiliser les assistants d'IA : astuces, réglages, nouveautés.",
+    "video-montage": "Monter des vidéos courtes efficaces (shorts, publicités).",
+}
+
+
+# ---------- Banc d'essai (phase 2) ----------
+# Les modules machine, banc, telechargement sont écrits à part : s'ils manquent, la fenêtre le dit et le tuto continue.
+MODS = {}
+DEBIT_SUPPOSE_MO_S = 12  # estimation de la durée de téléchargement (environ 100 Mbit/s) : dite comme telle à l'écran
+S = {"banc": {"etat": "inactif", "texte": "", "fait": 0, "total": 0, "resultats": None},
+     "machine": None, "vitesses": {}, "verrou": threading.Lock()}
+
+
+def charger_modules():
+    for n in ("machine", "banc", "telechargement"):
+        if n in MODS:  # déjà là (les tests y mettent de faux modules)
+            continue
+        try:
+            MODS[n] = importlib.import_module(n)
+        except Exception:  # noqa: BLE001 — module absent ou cassé : « banc pas encore installé »
+            pass
+
+
+def catalogue():
+    return T.lire_json(ICI / "catalogue.json", []) or []
+
+
+def besoin_go():
+    """Place nécessaire sur le disque : un modèle texte + images, plus un modèle de son de chaque rôle
+    (le plus léger pour « min », le plus gros pour « max »)."""
+    par_role = {}
+    for m in catalogue():
+        par_role.setdefault(m.get("role", "texte_images"), []).append(m.get("taille_go", 0))
+    if not par_role:
+        return {"min": 6, "max": 15}
+    return {"min": round(sum(min(t) for t in par_role.values()), 1), "max": round(sum(max(t) for t in par_role.values()), 1)}
+
+
+def mesurer_machine():
+    try:
+        S["machine"] = MODS["machine"].mesurer()
+    except Exception as e:  # noqa: BLE001
+        S["machine"] = {"erreur": f"{type(e).__name__}", "disques": []}
+    return S["machine"]
+
+
+def disques_publics():
+    b = besoin_go()["max"]
+    sortie = []
+    for d in ((S["machine"] or {}).get("disques") or []):
+        ok = d["libre_go"] >= b
+        sortie.append({**d, "necessaire_go": b, "ok": ok, "vitesse_mo_s": S["vitesses"].get(d["lettre"]),
+                       "raison": "" if ok else f"Pas assez de place : {d['libre_go']:.0f} Go libres, il en faut {b:g}."})
+    return sortie
+
+
+# --- clé d'IA : jamais dans reglages.json, jamais dans les journaux, jamais renvoyée à la page ---
+class _Blob(ctypes.Structure):
+    _fields_ = [("cbData", ctypes.c_uint32), ("pbData", ctypes.POINTER(ctypes.c_char))]
+
+
+def _dpapi(octets, proteger):
+    """Coffre de Windows (DPAPI) : lisible seulement par cette session Windows."""
+    tampon = ctypes.create_string_buffer(octets, len(octets))
+    entree, sortie = _Blob(len(octets), ctypes.cast(tampon, ctypes.POINTER(ctypes.c_char))), _Blob()
+    f = ctypes.windll.crypt32.CryptProtectData if proteger else ctypes.windll.crypt32.CryptUnprotectData
+    if not f(ctypes.byref(entree), None, None, None, None, 0, ctypes.byref(sortie)):
+        raise OSError("coffre de Windows indisponible")
+    try:
+        return ctypes.string_at(sortie.pbData, sortie.cbData)
+    finally:
+        ctypes.windll.kernel32.LocalFree(sortie.pbData)
+
+
+def fichier_cle(donnees):
+    return Path(donnees) / "ia_cle.dpapi"
+
+
+def cle_enregistrer(donnees, cle):
+    f = fichier_cle(donnees)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_bytes(_dpapi(cle.encode("utf-8"), True))
+
+
+def cle_lire(donnees):
+    try:
+        return _dpapi(fichier_cle(donnees).read_bytes(), False).decode("utf-8")
+    except (OSError, ValueError):
+        return ""
+
+
+def cle_effacer(donnees):
+    fichier_cle(donnees).unlink(missing_ok=True)
+
+
+def url_chat(base):
+    """URL de base saisie -> /v1/chat/completions (compatible OpenAI). https obligatoire, sauf sur cet ordinateur."""
+    u = urlparse(base.strip())
+    if u.scheme not in ("http", "https") or not u.hostname or (u.scheme == "http" and u.hostname not in ("localhost", "127.0.0.1")):
+        raise ValueError("adresse refusée : il faut https:// (http n'est permis que pour cet ordinateur)")
+    b = base.strip().rstrip("/")
+    return b + ("/chat/completions" if b.endswith("/v1") else "/v1/chat/completions")
+
+
+def appel_ia(base, cle, modele, texte):
+    import urllib.request
+    corps = json.dumps({"model": modele, "temperature": 0, "messages": [
+        {"role": "system", "content": "Tu choisis le modèle et la méthode pour cette machine. Réponds seulement par un JSON "
+                                      '{"modele": "...", "encodage": "...", "taille_groupe": "...", "pourquoi": "..."}.'},
+        {"role": "user", "content": texte}]}).encode("utf-8")
+    req = urllib.request.Request(url_chat(base), corps, {"Content-Type": "application/json", "Authorization": f"Bearer {cle}"})
+    with urllib.request.urlopen(req, timeout=60) as rep:
+        return json.loads(rep.read())["choices"][0]["message"]["content"]
+
+
+def choisir(t, r, res):
+    """Choix du modèle : par l'IA reliée par clé si possible, sinon par les règles du logiciel."""
+    B = MODS["banc"]
+    regles = B.choisir(res)
+    cle = cle_lire(t.donnees) if r["ia_reliee"] == "cle" else ""
+    if r["ia_reliee"] == "mcp":
+        t.noter("IA par connecteur : pas encore livré (phase 4), le logiciel choisit avec ses règles")
+    if not cle:
+        return regles
+    try:
+        rep = appel_ia(r["ia_url"], cle, r["ia_modele"], B.pour_ia(res))
+        j = json.loads(re.search(r"\{.*\}", rep, re.S).group(0))
+        ok = {m["id"] for m in res["modeles"] if not m.get("refuse")}
+        if j.get("modele") not in ok:
+            raise ValueError("modèle choisi absent ou refusé")
+        return {**regles, **{k: j[k] for k in ("modele", "encodage", "taille_groupe", "pourquoi") if j.get(k)}, "par": "ia"}
+    except Exception as e:  # noqa: BLE001 — jamais le texte de l'erreur brute : il pourrait citer la clé
+        code = getattr(e, "code", "")
+        t.noter(f"l'IA reliée n'a pas pu choisir ({type(e).__name__} {code}) : règles du logiciel")
+        return {**regles, "pourquoi": f"L'IA reliée n'a pas répondu correctement ; choix par les règles. {regles.get('pourquoi', '')}"}
+
+
+def presenter(res):
+    cat = {m["id"]: m for m in catalogue()}
+    return {"modeles": [{**m, "nom": cat.get(m["id"], {}).get("nom", m["id"]), "taille_go": cat.get(m["id"], {}).get("taille_go")}
+                        for m in res.get("modeles", [])],
+            "choix": res.get("choix", {}), "methodes": res.get("methodes", {}), "date": res.get("date", "")}
+
+
+def maj_banc(**kw):
+    with S["verrou"]:
+        S["banc"].update(kw)
+
+
+def dossiers(t, r):
+    modeles = Path(r["dossier_modeles"] or f"{r['disque']}:\\CycleConnaissances\\modeles")
+    return modeles, Path(f"{r['disque']}:\\CycleConnaissances\\essai")
+
+
+def noter_choix(t, res, choix):
+    res["choix"] = choix
+    T.ecrire_json(t.donnees / "banc" / "resultats.json", res)
+    r = t.reglages()
+    T.ecrire_json(t.chemin_reglages, {**r, "banc": {"fait": True, "date": f"{datetime.now():%Y-%m-%d %H:%M}", "choix": choix}})
+    maj_banc(resultats=presenter(res))
+
+
+def fil_banc(t):
+    t.banc_en_cours = True
+    try:
+        r = t.reglages()
+        modeles, essai = dossiers(t, r)
+        res = MODS["banc"].lancer(str(modeles), str(essai), avance=lambda texte, fait=0, total=0: maj_banc(texte=texte, fait=fait, total=total))
+        maj_banc(texte="Choix du modèle", fait=1, total=1)
+        noter_choix(t, res, choisir(t, r, res))
+        maj_banc(etat="fini", texte="Banc d'essai terminé", fait=1, total=1)
+        t.noter("banc d'essai terminé")
+    except Exception as e:  # noqa: BLE001
+        maj_banc(etat="erreur", texte=f"Le banc d'essai s'est arrêté : {type(e).__name__} {e}")
+        t.noter(f"banc d'essai arrêté : {type(e).__name__}")
+    finally:
+        t.banc_en_cours = False
+
+
+def fil_telechargement(t):
+    t.banc_en_cours = True
+    try:
+        r = t.reglages()
+        id_ = r["banc"]["choix"]["modele"]
+        entree = next(m for m in catalogue() if m["id"] == id_)
+        modeles, _ = dossiers(t, r)
+        maj_banc(etat="telechargement", texte=f"Téléchargement de {entree.get('nom', id_)}", fait=0, total=1)
+        MODS["telechargement"].telecharger(entree, str(modeles), avance=lambda f, tot: maj_banc(fait=f, total=tot or 1))
+        T.ecrire_json(t.chemin_reglages, {**t.reglages(), "banc": {**t.reglages()["banc"], "telecharge": True},
+                                          "modele_gguf": (entree.get("fichiers") or [{}])[0].get("nom", r["modele_gguf"])})
+        maj_banc(etat="fini", texte="Modèle téléchargé", fait=1, total=1)
+        t.noter("modèle choisi téléchargé")
+    except Exception as e:  # noqa: BLE001
+        maj_banc(etat="erreur", texte=f"Le téléchargement s'est arrêté : {type(e).__name__} {e}")
+    finally:
+        t.banc_en_cours = False
+
+
+def fil_vitesse(lettre):
+    S["vitesses"][lettre] = "en cours"
+    try:
+        S["vitesses"][lettre] = round(float(MODS["machine"].vitesse_disque(lettre)))
+    except Exception:  # noqa: BLE001
+        S["vitesses"][lettre] = "échec"
+
+
+def action_banc(t, chemin, corps):
+    """Les POST du banc d'essai. Renvoie un message d'erreur en clair, ou None."""
+    r, banc = t.reglages(), S["banc"]
+    if chemin == "/mesurer":
+        if "machine" not in MODS:
+            return "Le banc d'essai n'est pas encore installé."
+        mesurer_machine()
+    if chemin == "/vitesse":
+        lettre = str(corps.get("lettre", "")).upper()
+        if "machine" not in MODS or lettre not in [d["lettre"] for d in disques_publics()]:
+            return "Disque inconnu ou banc pas encore installé."
+        threading.Thread(target=fil_vitesse, args=(lettre,), daemon=True).start()
+    elif chemin == "/disque":
+        d = next((x for x in disques_publics() if x["lettre"] == str(corps.get("lettre", "")).upper()), None)
+        if not d or not d["ok"]:
+            return (d or {}).get("raison") or "Disque inconnu."
+        T.ecrire_json(t.chemin_reglages, {**r, "disque": d["lettre"], "dossier_modeles": ""})
+    elif chemin == "/ia":
+        if corps.get("effacer"):
+            cle_effacer(t.donnees)
+        mode = corps.get("mode", r["ia_reliee"])
+        if mode not in ("aucune", "mcp", "cle"):
+            return "Choix d'IA inconnu."
+        maj = {"ia_reliee": mode}
+        if mode == "cle":
+            url = str(corps.get("url", r["ia_url"])).strip()
+            try:
+                url_chat(url)
+            except ValueError as e:
+                return str(e)
+            maj.update(ia_url=url, ia_modele=str(corps.get("modele", r["ia_modele"])).strip())
+            if corps.get("cle"):
+                try:
+                    cle_enregistrer(t.donnees, str(corps["cle"]).strip())
+                except OSError as e:
+                    return f"Je n'ai pas pu mettre la clé dans le coffre de Windows ({e}). Elle n'est pas gardée."
+            if not fichier_cle(t.donnees).exists():
+                return "Il faut saisir la clé."
+        T.ecrire_json(t.chemin_reglages, {**r, **maj})
+    elif chemin in ("/banc/lancer", "/banc/telecharger"):
+        if "banc" not in MODS:
+            return "Le banc d'essai n'est pas encore installé."
+        if banc["etat"] in ("en_cours", "telechargement"):
+            return "Une opération est déjà en cours."
+        if chemin == "/banc/lancer":
+            if not r["disque"]:
+                return "Choisis d'abord un disque."
+            maj_banc(etat="en_cours", texte="Démarrage…", fait=0, total=0)
+            threading.Thread(target=fil_banc, args=(t,), daemon=True).start()
+        else:
+            if "telechargement" not in MODS or not r["banc"].get("choix"):
+                return "Rien à télécharger : fais d'abord le banc d'essai."
+            threading.Thread(target=fil_telechargement, args=(t,), daemon=True).start()
+    elif chemin == "/banc/changer":
+        res = T.lire_json(t.donnees / "banc" / "resultats.json")
+        m = next((x for x in (res or {}).get("modeles", []) if x["id"] == corps.get("modele") and not x.get("refuse")), None)
+        if not m:
+            return "Ce modèle est refusé ou inconnu."
+        noter_choix(t, res, {**res.get("choix", {}), "modele": m["id"], "par": "moi", "pourquoi": "Choisi par toi dans la liste."})
+    return None
+
+
+def etat_banc(t):
+    r, b = t.reglages(), besoin_go()
+    banc = dict(S["banc"])
+    return {**banc, "installe": "banc" in MODS and "machine" in MODS, "telechargement_installe": "telechargement" in MODS,
+            "disques": disques_publics(), "disque": r["disque"], "besoin_go": b,
+            "estimation": {"place_go": b["max"], "banc_min": "15 à 40", "telechargement_min": round(b["max"] * 1024 / DEBIT_SUPPOSE_MO_S / 60),
+                           "debit_mo_s": DEBIT_SUPPOSE_MO_S},
+            "fait_reglages": bool((r["banc"] or {}).get("fait")), "telecharge": bool((r["banc"] or {}).get("telecharge"))}
+
+
+def ia_publique(t, r):
+    """Jamais la clé : seulement si elle existe et où elle est gardée."""
+    return {"mode": r["ia_reliee"], "url": r["ia_url"], "modele": r["ia_modele"], "cle_enregistree": fichier_cle(t.donnees).exists(),
+            "cle_endroit": str(fichier_cle(t.donnees))}
+
+
+def etat(t):
+    d = t.donnees
+    av = {p.stem: T.lire_json(p, {}) for p in (d / "avancement").glob("*.json")} if (d / "avancement").exists() else {}
+    video = T.lire_json(d / "travail" / "fenetre.json", {}) or {}
+    video_vivante = (d / "travail" / "fenetre.json").exists() and time.time() - (d / "travail" / "fenetre.json").stat().st_mtime < 90
+    faits = {}
+    base = d / "base" / "faits.jsonl"
+    if base.exists():
+        for l in base.read_text(encoding="utf-8").splitlines():
+            if l.strip():
+                s = json.loads(l).get("statut", "?")
+                faits[s] = faits.get(s, 0) + 1
+    return {**t.etat_public(), "reglages": t.reglages(), "avancement": av, "faits": faits,
+            "video": {**{k: video.get(k) for k in ("titre", "url", "phase", "fait", "total", "ecoule_s", "estime_s")},
+                      "transcription": (video.get("transcription") or [])[-3:], "images": (video.get("images") or [])[-3:],
+                      "vivante": video_vivante},
+            "sujets_communs": SUJETS_COMMUNS, "banc": etat_banc(t), "ia": ia_publique(t, t.reglages())}
+
+
+def fabrique(t):
+    class Page(BaseHTTPRequestHandler):
+        def envoyer(self, corps, type_="application/json"):
+            self.send_response(200)
+            self.send_header("Content-Type", type_)
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(corps)
+
+        def do_GET(self):
+            if self.path.startswith("/etat"):
+                return self.envoyer(json.dumps(etat(t), ensure_ascii=False).encode("utf-8"))
+            self.envoyer((ICI / "page.html").read_bytes(), "text/html; charset=utf-8")
+
+        def do_POST(self):
+            # Seulement depuis la fenêtre du logiciel (même machine) : refus des autres origines
+            if self.headers.get("Origin") not in (None, f"http://127.0.0.1:{PORT}"):
+                self.send_response(403)
+                self.end_headers()
+                return
+            n = int(self.headers.get("Content-Length") or 0)
+            try:
+                corps = json.loads(self.rfile.read(n) or b"{}")
+            except ValueError:
+                corps = {}
+            if self.path == "/reglages":
+                r = {**t.reglages(), **{k: v for k, v in corps.items() if k in T.DEFAUT}}
+                T.ecrire_json(t.chemin_reglages, r)
+                t.noter("réglages enregistrés")
+            elif self.path in ("/mesurer", "/vitesse", "/disque", "/ia", "/banc/lancer", "/banc/telecharger", "/banc/changer"):
+                erreur = action_banc(t, self.path, corps)
+                if erreur:
+                    return self.envoyer(json.dumps({**etat(t), "erreur": erreur}, ensure_ascii=False).encode("utf-8"))
+            elif self.path == "/ajouter":
+                t.ajouter(str(corps.get("liens", "")).split())
+            elif self.path == "/pause":
+                t.pause_main = True
+            elif self.path == "/reprendre":
+                t.pause_main, t.accord = False, True
+            self.envoyer(json.dumps(etat(t), ensure_ascii=False).encode("utf-8"))
+
+        def log_message(self, *a):
+            pass
+    return Page
+
+
+def deja_lance():
+    with socket.socket() as s:
+        return s.connect_ex(("127.0.0.1", PORT)) == 0
+
+
+def ouvrir():
+    url = f"http://127.0.0.1:{PORT}"
+    if EDGE.exists():
+        subprocess.Popen([str(EDGE), f"--app={url}", "--window-size=1200,900"], creationflags=SANS_FENETRE)
+    else:
+        os.startfile(url)
+
+
+def demarrer(donnees, fenetre=True):
+    t = T.Travailleur(donnees)
+    os.environ["CYCLE_DONNEES"] = str(t.donnees)  # banc.lancer() y écrit banc\resultats.json
+    charger_modules()
+    t.banc_requis = "banc" in MODS
+    res = T.lire_json(t.donnees / "banc" / "resultats.json")
+    if res:
+        S["banc"].update(etat="fini", texte="Dernier banc d'essai", resultats=presenter(res))
+    threading.Thread(target=t.boucle, daemon=True).start()
+    serveur = ThreadingHTTPServer(("127.0.0.1", PORT), fabrique(t))
+    if fenetre:
+        threading.Timer(1, ouvrir).start()
+    try:
+        serveur.serve_forever()
+    finally:
+        t.arret.set()
+
+
+def test():
+    import tempfile
+    import urllib.request
+    global PORT
+    PORT = 8779
+    with tempfile.TemporaryDirectory() as d:
+        th = threading.Thread(target=demarrer, args=(d, False), daemon=True)
+        th.start()
+        time.sleep(1.5)
+        e = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/etat").read())
+        assert e["etat"] in ("démarrage", "attente du premier lancement"), e["etat"]
+        req = urllib.request.Request(f"http://127.0.0.1:{PORT}/ajouter", json.dumps({"liens": "https://youtu.be/abcdefghijk"}).encode(),
+                                     {"Content-Type": "application/json"})
+        e = json.loads(urllib.request.urlopen(req).read())
+        assert e["file"]["a_faire"] == 1, e["file"]
+        mauvais = urllib.request.Request(f"http://127.0.0.1:{PORT}/pause", b"{}", {"Origin": "http://exemple.com"})
+        try:
+            urllib.request.urlopen(mauvais)
+            raise AssertionError("une autre origine a pu agir")
+        except urllib.error.HTTPError as err:
+            assert err.code == 403
+        assert b"<html" in urllib.request.urlopen(f"http://127.0.0.1:{PORT}/").read()[:200].lower()
+        test_banc(d)
+    print("test ok")
+
+
+def test_banc(d):
+    """Banc d'essai avec de faux modules machine et banc : jamais le vrai banc ni Qwen."""
+    import types
+    import urllib.request
+    global appel_ia
+    d = Path(d)
+    res = {"date": "2026-01-01", "machine": {}, "methodes": {"encodage": {"choix": "nvenc"}},
+           "modeles": [{"id": "a", "vitesse_faits_min": 30, "vitesse_images_min": 12, "precision": 0.9, "citations_exactes": 0.8, "refuse": False, "raison": ""},
+                       {"id": "b", "vitesse_faits_min": 90, "vitesse_images_min": 40, "precision": 0.4, "citations_exactes": 0.1, "refuse": True, "raison": "précision 0,4 sous 0,7"}],
+           "choix": {}}
+    def lancer(dm, de, avance=lambda *a: None, essayer_modele=None):
+        avance("Essai du modèle a", 1, 2)
+        time.sleep(0.4)
+        avance("Fin", 2, 2)
+        return json.loads(json.dumps(res))
+    MODS["machine"] = types.SimpleNamespace(
+        mesurer=lambda: {"gpu": [], "cpu": {}, "ram_go": 16, "disques": [{"lettre": "C", "libre_go": 3.0, "total_go": 100.0}, {"lettre": "D", "libre_go": 200.0, "total_go": 500.0}]},
+        vitesse_disque=lambda l: 321.4)
+    MODS["banc"] = types.SimpleNamespace(lancer=lancer, pour_ia=lambda r: "resume", choisir=lambda r: {"modele": "a", "encodage": "nvenc", "taille_groupe": "5", "par": "regles", "pourquoi": "règles"})
+
+    def poster(chemin, corps=None, origine=None):
+        h = {"Content-Type": "application/json"}
+        return json.loads(urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{PORT}{chemin}", json.dumps(corps or {}).encode(), h)).read())
+
+    e = poster("/mesurer")
+    c, dd = e["banc"]["disques"]
+    assert not c["ok"] and "Pas assez de place" in c["raison"] and dd["ok"], e["banc"]["disques"]
+    assert "Pas assez" in poster("/disque", {"lettre": "C"})["erreur"]
+    assert poster("/disque", {"lettre": "D"})["reglages"]["disque"] == "D"
+    poster("/vitesse", {"lettre": "D"})
+    time.sleep(0.5)
+    assert json.loads(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/etat").read())["banc"]["disques"][1]["vitesse_mo_s"] == 321
+    assert "inconnu" in poster("/vitesse", {"lettre": "Z"})["erreur"].lower()
+    # clé : jamais en clair dans reglages.json, /etat, le journal ni aucun fichier
+    secret = "sk-SECRET123456"
+    assert "https" in poster("/ia", {"mode": "cle", "url": "http://exemple.com", "modele": "m", "cle": secret})["erreur"]
+    e = poster("/ia", {"mode": "cle", "url": "https://api.exemple.com/v1", "modele": "m", "cle": secret})
+    assert e["ia"]["cle_enregistree"] and e["reglages"]["ia_reliee"] == "cle" and "erreur" not in e
+    assert cle_lire(d) == secret
+    appels = []
+    def faux_appel(base, cle, modele, texte):
+        appels.append((base, cle, modele, texte))
+        return 'Voici : {"modele": "a", "pourquoi": "le plus précis"}'
+    appel_ia = faux_appel
+    e = poster("/banc/lancer")
+    assert e["banc"]["etat"] == "en_cours"
+    time.sleep(0.2)
+    e = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/etat").read())
+    assert e["etat"] == "banc d'essai en cours" or e["banc"]["etat"] == "en_cours"
+    assert "déjà en cours" in poster("/banc/lancer")["erreur"]
+    for _ in range(30):
+        time.sleep(0.2)
+        e = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/etat").read())
+        if e["banc"]["etat"] != "en_cours":
+            break
+    b = e["banc"]
+    assert b["etat"] == "fini" and [m["id"] for m in b["resultats"]["modeles"]] == ["a", "b"], b
+    assert b["resultats"]["choix"]["par"] == "ia" and appels[0][1] == secret and appels[0][3] == "resume"
+    assert e["reglages"]["banc"]["fait"] and (d / "banc" / "resultats.json").exists()
+    assert "refusé" in poster("/banc/changer", {"modele": "b"})["erreur"]
+    assert poster("/banc/changer", {"modele": "a"})["banc"]["resultats"]["choix"]["par"] == "moi"
+    # la clé n'existe nulle part en clair
+    for f in d.rglob("*"):
+        if f.is_file():
+            assert secret.encode() not in f.read_bytes(), f
+    assert secret not in json.dumps(e)
+    assert not poster("/ia", {"mode": "cle", "effacer": True, "url": "https://x.exemple.com"})["ia"]["cle_enregistree"]
+    # banc pas installé : message clair, rien ne casse
+    del MODS["banc"]
+    assert "pas encore installé" in poster("/banc/lancer")["erreur"]
+    print("test banc ok")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["test"]:
+        test()
+    elif deja_lance():
+        ouvrir()
+    else:
+        demarrer(Path(sys.argv[1]) if sys.argv[1:] else ICI.parent / "donnees")

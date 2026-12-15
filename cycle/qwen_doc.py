@@ -1,0 +1,265 @@
+"""Étape « pages » : Qwen (local, gratuit) lit des pages web pour les notions qui manquent (manques.jsonl).
+
+Pour chaque manque « ouvert » ou « doc_a_lire » dont le thème a un but dans les réglages :
+  1. recherche web publique (sites officiels du thème si connus, sinon tout le web écrit, sans vidéos) ;
+  2. page enregistrée en texte dans base\\docs\\<nom>.txt ;
+  3. Qwen en tire des faits AVEC une citation recopiée mot pour mot ;
+  4. tout fait dont la citation n'est pas dans la page est rejeté ; les autres vont dans base\\candidats\\doc_<nom>.json ;
+  5. le manque passe en « doc_lue » ou « doc_introuvable ».
+Arrêt à tout moment : chaque manque fini est écrit tout de suite (manques.jsonl remplacé en une fois), et sauté ensuite.
+"""
+import json
+import re
+import shutil
+import sys
+import time
+import urllib.parse
+import urllib.request
+from datetime import datetime
+from html.parser import HTMLParser
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import connaissances as C  # noqa: E402
+import qwen_tri  # noqa: E402
+
+SITES = {"minecraft-": ("minecraft.wiki", "docs.papermc.io", "mythiccraft.io", "git.mythiccraft.io", "github.com"),
+         "outils-ia": ("code.claude.com", "docs.claude.com", "docs.anthropic.com")}
+VIDEO_SITES = ("youtube.com", "youtu.be", "tiktok.com", "instagram.com", "facebook.com", "twitch.tv")
+UA = {"User-Agent": "cycle_connaissances/1.0 (script local)"}  # minecraft.wiki refuse les faux navigateurs
+CONSIGNE = """Tu lis une page de documentation pour la base de connaissances de l'utilisateur.
+On te donne la notion cherchée, son but, puis le texte de la page.
+Relève seulement les faits concrets et réutilisables SUR CETTE NOTION : commande, réglage, valeur, règle, chiffre.
+Pour chaque fait, "citation" = UNE phrase de la page recopiée MOT POUR MOT (au moins 20 caractères), qui prouve le fait.
+N'invente rien : si la page ne dit rien d'utile, réponds {"faits": [], "notions": []}.
+Réponds en JSON seulement, en français (la citation reste dans la langue de la page) :
+{"faits": [{"theme": "...", "sujet": "court", "texte": "1 ou 2 phrases", "type": "outil|astuce|chiffre", "minutage": "", "citation": "..."}],
+ "notions": []}""" + qwen_tri.PAS_VIDE
+
+
+def sites_du_theme(theme):
+    return next((s for debut, s in SITES.items() if theme.startswith(debut)), ())
+
+
+def chercher_page(notion, sites, but=""):
+    """minecraft.wiki : recherche par son API officielle (MediaWiki). Autres sites : recherche web publique."""
+    for site in sites:
+        time.sleep(3)  # pause polie
+        if site == "minecraft.wiki":
+            q = urllib.parse.urlencode({"action": "opensearch", "search": notion, "limit": 1, "format": "json"})
+            with urllib.request.urlopen(urllib.request.Request("https://minecraft.wiki/api.php?" + q, headers=UA), timeout=30) as r:
+                liens = json.load(r)[3]
+            if liens:
+                return liens[0]
+            continue
+        objectif = f"Documentation écrite à jour sur {notion}, utile pour ce but : {but}" if but else ""
+        for r in C.recherche_web(f"{notion} documentation", site=site, maxi=5, objectif=objectif):
+            lien = r.get("url", "")
+            if site != "github.com" or "/wiki" in lien:
+                return lien
+    if not sites:
+        objectif = f"Guide ou documentation écrite à jour sur {notion}, utile pour ce but : {but}" if but else ""
+        for r in C.recherche_web(f"{notion} guide documentation", maxi=5, exclure=VIDEO_SITES, objectif=objectif):
+            if r.get("url", "").startswith("http"):
+                return r["url"]
+    return ""
+
+
+class _Texte(HTMLParser):
+    IGNORE = {"script", "style", "nav", "header", "footer", "noscript", "svg"}
+
+    def __init__(self):
+        super().__init__()
+        self.morceaux, self.saute = [], 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.IGNORE:
+            self.saute += 1
+        elif tag in ("p", "br", "li", "tr", "h1", "h2", "h3", "h4", "pre", "div"):
+            self.morceaux.append("\n")
+
+    def handle_endtag(self, tag):
+        if tag in self.IGNORE and self.saute:
+            self.saute -= 1
+
+    def handle_data(self, data):
+        if not self.saute:
+            self.morceaux.append(data)
+
+
+def html_en_texte(html):
+    p = _Texte()
+    p.feed(html)
+    return "\n".join(l for l in (re.sub(r"[ \t]+", " ", x).strip() for x in "".join(p.morceaux).splitlines()) if l)
+
+
+def telecharger(url):
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30) as r:
+        brut = r.read(3_000_000)
+        if brut[:1024].lstrip().startswith(b"%PDF-"):  # un PDF n'est pas une page web
+            brut += r.read(PDF_MAX)
+            return pdf_en_texte(brut) if len(brut) < PDF_MAX else ""
+        charset = r.headers.get_content_charset() or "utf-8"
+    texte = html_en_texte(brut.decode(charset, "replace"))
+    return texte if lisible(texte) else ""
+
+
+PDF_MAX = 100_000_000
+# shortcut: pas de lecteur de PDF livré (celui de Git ou du PATH s'il existe, sinon PDF ignorés), à fournir avec l'installateur
+PDFTOTEXT = shutil.which("pdftotext") or r"C:\Program Files\Git\mingw64\bin\pdftotext.exe"
+
+
+def pdf_en_texte(brut):
+    """Texte d'un PDF, ou "" (PDF scanné, protégé ou abîmé) : la page est alors traitée comme introuvable."""
+    import subprocess
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "page.pdf"
+        f.write_bytes(brut)
+        try:
+            s = subprocess.run([PDFTOTEXT, "-enc", "UTF-8", "-nopgbrk", str(f), "-"], capture_output=True, timeout=120,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout.decode("utf-8", "replace")
+        except (OSError, subprocess.TimeoutExpired) as e:
+            journal(f"PDF illisible : {type(e).__name__}")
+            return ""
+    s = re.sub("[\x00-\x08\ufffd]{4,}", " ", s)  # points de conduite d'un sommaire mal codés (manuel de Fusion)
+    texte = "\n".join(l for l in (re.sub(r"[ \t]+", " ", x).strip() for x in s.splitlines()) if l)
+    return texte if len(texte) >= 200 and lisible(texte) else ""
+
+
+def lisible(texte):
+    """Faux pour une image, une archive ou un autre fichier codé, lu comme du texte."""
+    mauvais = sum(c == "\ufffd" or (ord(c) < 32 and c not in "\n\t\r") for c in texte[:200_000])
+    return mauvais <= len(texte[:200_000]) / 100
+
+
+def apres_sommaire(texte):
+    """Où commence le vrai texte d'un long manuel : Qwen ne lit que le début, qui était tout entier le sommaire.
+    Un bloc de sommaire = beaucoup de numéros de page ; on saute ceux du début (couverture et préface tolérées avant)."""
+    if len(texte) <= 3 * qwen_tri.MORCEAU:
+        return 0
+    fin, ecart = 0, 0
+    for i in range(0, min(len(texte), 300_000), 2000):
+        mots = texte[i:i + 2000].split()
+        if sum(x.isdigit() for x in mots) > len(mots) * 0.08:
+            fin, ecart = i + 2000, 0
+        else:
+            ecart += 1
+            if ecart > 3:
+                break
+    return fin
+
+
+SUJET = """Une personne cherche une explication sur une notion vue dans une vidéo. On te donne cette notion, son contexte, et le début d'une page web.
+Réponds "non" seulement si la page parle d'autre chose : autre sens du mot, autre produit, autre domaine (exemple : « coupe » de montage vidéo et voiture coupé).
+Dans le doute, réponds "oui". Réponds en JSON : {"sujet_de_la_page": "quelques mots", "meme_sujet": "oui" ou "non"}"""
+SUJET_FORME = {"type": "json_object", "schema": {"type": "object", "required": ["sujet_de_la_page", "meme_sujet"], "properties": {
+    "sujet_de_la_page": {"type": "string", "maxLength": 120}, "meme_sujet": {"enum": ["oui", "non"]}}}}
+
+
+def bon_sujet(serveur, m, url, texte):
+    """Exemple : « Coupe auto » (montage) avait ramené le manuel d'un coupé Mercedes."""
+    rep = json.loads(qwen_tri.brut(serveur, f"Notion : {m['notion']}\nContexte : {m.get('pourquoi', '')}\nDomaine : {m['theme']}\n\n"
+                                            f"Page {url}\n{texte[:3000]}", SUJET, SUJET_FORME))
+    return rep["meme_sujet"] == "oui", rep["sujet_de_la_page"]
+
+
+def norm(s):
+    s = s.lower().translate(str.maketrans({"’": "'", "‘": "'", "ʼ": "'", "`": "'", "“": '"', "”": '"', "«": '"', "»": '"',
+                                           "–": "-", "—": "-", "−": "-", "‑": "-", " ": " "}))
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def citation_ok(citation, texte_page):
+    c = norm(str(citation or ""))
+    return len(c) >= 20 and c in norm(texte_page)
+
+
+def chiffres_ok(fait, texte_page):
+    """Tous les chiffres du fait sont dans la page : la citation seule ne le garantit pas."""
+    return qwen_tri.chiffres(fait.get("texte")) <= qwen_tri.chiffres(texte_page)
+
+
+def nom_fichier(notion):
+    return re.sub(r"[^a-z0-9]+", "_", notion.lower()).strip("_")[:60]
+
+
+def a_lire(tous=None):
+    """Manques à lire : thème avec un but, pas déjà essayés aujourd'hui (erreur réseau)."""
+    aujourdhui = datetime.now().date().isoformat()
+    return [m for m in (C.lire(C.manques_fichier()) if tous is None else tous)
+            if m["statut"] in ("ouvert", "doc_a_lire") and C.but_du_theme(m["theme"]) and m.get("doc_essai") != aujourdhui]
+
+
+def journal(msg):
+    with open(C.base() / "doc_rejets.log", "a", encoding="utf-8") as f:
+        f.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} {msg}\n")
+
+
+def lire_paquet(demarrer, maxi=15):
+    """Lit au plus maxi manques. demarrer() lance Qwen (seulement si une page est trouvée) et renvoie (processus, url).
+    Renvoie le nombre de pages qui ont donné des faits."""
+    tous = C.lire(C.manques_fichier())
+    choix = a_lire(tous)[:maxi]
+    suivi = C.Suivi("pages", len(choix))
+    proc = url_qwen = None
+    n = 0
+    try:
+        for m in choix:  # les objets de choix sont ceux de tous : on réécrit tous après chaque manque
+            suivi.en_cours(f"{m['notion'][:80]}")
+            try:
+                url = m.get("url") or chercher_page(m["notion"], sites_du_theme(m["theme"]), C.but_du_theme(m["theme"]))
+                texte = telecharger(url) if url else ""
+            except (OSError, ValueError, KeyError, IndexError) as e:  # réseau ou blocage : pas de conclusion
+                journal(f"{m['notion']} : erreur réseau {e}")
+                m["doc_essai"] = datetime.now().date().isoformat()  # pas de nouvel essai avant demain
+                C.ecrire_jsonl(C.manques_fichier(), tous)
+                suivi.fait(f"erreur réseau : {m['notion'][:70]}")
+                continue
+            if not texte:
+                m["statut"] = "doc_introuvable"
+                journal(f"{m['notion']} : aucune page trouvée")
+                C.ecrire_jsonl(C.manques_fichier(), tous)
+                suivi.fait(f"aucune page : {m['notion'][:70]}")
+                continue
+            nom = nom_fichier(m["notion"])
+            if proc is None:
+                proc, url_qwen = demarrer()
+            ok, sujet = bon_sujet(url_qwen, m, url, texte)
+            if not ok:  # page ni lue ni gardée
+                m["statut"] = "doc_introuvable"
+                journal(f"{nom} : page hors sujet ({sujet}) : {url}")
+                C.ecrire_jsonl(C.manques_fichier(), tous)
+                suivi.fait(f"page hors sujet : {m['notion'][:70]}")
+                continue
+            C.ecrire_atomique(C.base() / "docs" / f"{nom}.txt", url + "\n" + texte)
+            faits, vus = [], 0
+            but = C.but_du_theme(m["theme"])
+            debut = apres_sommaire(texte) if ".pdf" in url.lower() else 0
+            for i in range(debut, min(len(texte), debut + 3 * qwen_tri.MORCEAU), qwen_tri.MORCEAU):
+                f, _ = qwen_tri.demander(url_qwen, f"Notion : {m['notion']}\nBut : {but}\n\n{texte[i:i + qwen_tri.MORCEAU]}", CONSIGNE)
+                vus += len(f)
+                for x in f:
+                    if citation_ok(x.get("citation"), texte):
+                        x["theme"] = m["theme"]
+                        x["source"] = {"doc": url, "citation": x["citation"], "page": f"docs/{nom}.txt"}
+                        if not chiffres_ok(x, texte):  # chiffre absent de la page : vérification normale
+                            del x["citation"]
+                        faits.append(x)
+                    else:
+                        journal(f"{nom} : fait rejeté, citation introuvable : {str(x.get('citation'))[:120]!r}")
+            if faits:
+                C.ecrire_atomique(C.base() / "candidats" / f"doc_{nom}.json", json.dumps(
+                    {"video": f"doc_{nom}", "url": url, "faits": faits, "notions": []}, ensure_ascii=False, indent=1))
+                m["statut"] = "doc_lue"
+                n += 1
+            else:
+                m["statut"] = "doc_introuvable"
+            journal(f"{m['notion']} : {url} -> {len(faits)} gardés, {vus - len(faits)} rejetés")
+            C.ecrire_jsonl(C.manques_fichier(), tous)  # en dernier : un arrêt avant refait seulement ce manque
+            suivi.fait(f"{len(faits)} faits gardés : {m['notion'][:70]}")
+    finally:
+        if proc is not None:
+            proc.kill()
+    suivi.fin()
+    return n
