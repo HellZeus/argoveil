@@ -1,0 +1,62 @@
+# Chef d'orchestre
+
+**Quoi** : un programme qui tient la liste des faits à vérifier et en donne un à la fois à chaque ordinateur volontaire. Il contrôle la réponse, puis fait refaire la recherche par d'autres personnes avant de valider le fait. Il n'utilise pas d'IA et n'a pas besoin de carte graphique.
+
+**Pourquoi** : une petite machine toujours allumée distribue, les ordinateurs avec une carte graphique font le travail.
+
+**État** : distribution et validation faites. Ça marche en ligne de commande. Rien n'est relié à la fenêtre d'Argoveil.
+
+## Essayer
+Remplacer `DOSSIER` par un dossier vide, hors du logiciel.
+
+1. Ajouter des faits : `python chef/chef.py DOSSIER importer faits.jsonl`
+2. Inviter un volontaire : `python chef/chef.py DOSSIER inviter salon`
+3. Démarrer : `python chef/chef.py DOSSIER servir`
+4. Chez le volontaire : copier `DOSSIER/invitations/salon.json` dans son dossier de données sous le nom `chef.json`, puis `python chef/volontaire.py faire 5`
+   (variables `CYCLE_DONNEES`, `CYCLE_REGLAGES` et `CYCLE_YT2MD`, comme pour le cycle)
+5. Voir l'avancement : `python chef/chef.py DOSSIER etat`
+
+Le fichier d'invitation contient la clé du volontaire : ne le donner qu'à cette personne. `retirer salon` la coupe.
+
+## Validation par d'autres personnes
+Le même fait est donné à une autre personne, qui refait la recherche. Rien ne lui dit que quelqu'un a déjà répondu. On ne reçoit jamais deux fois le même fait.
+
+| Avis reçus | Suite |
+|---|---|
+| 2 personnes ont une preuve, dont au moins une source officielle | validé |
+| 3 personnes ont une preuve, et les deux dernières apportent 2 sites différents | validé |
+| Une contradiction est signalée | 1 personne de plus, puis l'équipe tranche |
+| 2 personnes ne trouvent rien, aucune n'a de preuve | arrêté, « sans preuve » |
+| 5 avis sans conclusion | l'équipe tranche |
+
+« Validé » et le statut sont deux choses : un fait validé par 3 personnes avec des sources moyennes reste « Probable ».
+
+- Voir les faits à trancher : `python chef/chef.py DOSSIER a_trancher`
+- Décider : `python chef/chef.py DOSSIER trancher 12 valide` (ou `refuse`)
+- Écrire les deux bases, sans nom de volontaire : `python chef/chef.py DOSSIER exporter` (`validee.jsonl` et `a_valider.jsonl`)
+- Ajouter des pièges : `python chef/chef.py DOSSIER pieges faux.jsonl`. Ce sont des faits **faux exprès**. Une tâche sur dix en est un, jamais deux fois le même pour une personne, et ils ne sont jamais rangés dans une base.
+- `etat` montre par volontaire les preuves inventées et les pièges ratés. Rien n'est automatique : l'équipe décide de `retirer` quelqu'un. Ses avis ne comptent alors plus pour les faits pas encore validés ; ceux déjà validés ne changent pas.
+
+## Ce qui est garanti
+- Une tâche n'est jamais donnée à deux personnes en même temps. Sans réponse au bout de 30 minutes, elle repart.
+- Une réponse envoyée deux fois compte une fois. Une réponse trop tardive est refusée.
+- Le chef peut être coupé net : tout est dans `chef.sqlite`, rien n'est perdu.
+- Le chef relit lui-même la page : la phrase citée et les chiffres du fait doivent y être. Il calcule lui-même le statut, celui du volontaire est ignoré.
+- Il n'ouvre que des pages web publiques, jamais une machine du réseau de la maison.
+- Après 6 distributions sans résultat, la tâche est mise de côté (« abandon ») ; `relancer` la remet en file.
+
+## Ce qui manque
+- Le chef ne comprend pas le sens : une vraie phrase de la page, mais qui ne prouve pas le fait, passe son contrôle. Les autres personnes et les pièges réduisent ce risque, sans le supprimer : si tout le monde utilise la même IA, tout le monde peut faire la même erreur.
+- Une personne avec deux invitations compterait pour deux : une seule invitation par personne.
+- Avec un seul volontaire, rien n'est jamais validé : il en faut 2 si la source est officielle, sinon 3.
+- Il distribue des faits, pas encore des vidéos.
+- Les PDF cités comme preuve ne sont pas relus : ils ne comptent pas.
+- Hors de la maison, il faut une adresse en `https` : le chef ne la fournit pas. Ne pas l'ouvrir directement sur Internet.
+
+## Tests
+`python -I chef/chef.py test` et `python -I chef/volontaire.py test` (ni IA, ni carte graphique).
+
+## Annuler
+Seulement la validation : remettre `chef.avant_validation_20261215.py`, `volontaire.avant_validation_20261215.py` et `README.avant_validation_20261215.md` à la place, et repartir d'un DOSSIER vide ou de sa copie d'avant.
+Tout :
+Supprimer le dossier `chef`, et `DOSSIER`. Aucun autre fichier du logiciel n'a été modifié, sauf une ligne dans `docs/FEUILLE_DE_ROUTE.md`.

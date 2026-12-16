@@ -1,17 +1,20 @@
 # Feuille de route
 
 ## 1. Utilisable seul
-- Fait : chercher dans sa base depuis la fenêtre (onglet « Chercher »), avec la source et la preuve.
-- Recherche par le sens, en plus des mots exacts.
+- Fait : chercher dans sa base depuis la fenêtre (onglet « Savoir »), avec la source et la preuve.
+- Fait : recherche par le sens, en plus des mots (doublons, longues pages, questions, onglet « Savoir » et connecteur). Reste : préparer la base sans grande carte graphique.
 - Fait : lecteur de PDF fourni avec le logiciel (pypdfium2). Reste : les PDF faits d'images.
-- Examen des projets GitHub cités dans les vidéos : utilité, faisabilité, risques.
+- Fait : projets GitHub vus dans les vidéos d'une question, confirmés et expliqués (texte seulement, rien n'est lancé).
 - [x] Essai complet sur une vraie vidéo, du lien aux faits vérifiés (15/12/2026).
 - [x] Moteur qui plante : 3 essais, puis la vidéo en cause va dans « erreurs » ; si aucune n'est en cause, la file est gardée et un essai est refait toutes les 30 min.
+- Fait : sujets libres, en priorité ou en pause, actualité du jour, et demandes venant de l'IA (16/12/2026).
 
 ## 2. Facile à installer
 - Un seul installateur : IA locale, lecteur de vidéos et fenêtre de suivi.
+- Fait : avis de mise à jour et téléchargement contrôlé (16/12/2026). Reste : publier une première version avec son installateur.
+- Fait : constellation de la base, et site en lecture seule pour des invités (16/12/2026).
 - Choix du disque, mesure de la machine, puis choix du modèle selon des essais réels.
-- Connecteur en lecture seule pour qu'une autre IA lise l'avancement et la base.
+- Fait : connecteur en lecture seule pour que l'IA de la personne lise sa base (16/12/2026, page « Mon IA »). Reste : l'avancement.
 
 ## 3. Base commune
 Deux bases : **validée** (pour tout le monde) et **à valider** (à part, bien marquée).
@@ -25,6 +28,8 @@ Deux bases : **validée** (pour tout le monde) et **à valider** (à part, bien 
 | Source officielle et phrase retrouvée | 1 autre personne |
 | Autre source | 2 autres personnes, avec 2 sources différentes |
 | Avis contraires | 1 personne de plus, puis l'équipe |
+
+- [x] Chef d'orchestre, première étape : une tâche part, revient, est contrôlée (15/12/2026, voir `chef/README.md`). Validation par d'autres personnes, pièges et décisions de l'équipe : faits aussi. Reste : la fenêtre, les vidéos, un essai avec l'IA.
 
 On ne valide jamais ses propres informations. Valider celles des autres compte comme une contribution.
 

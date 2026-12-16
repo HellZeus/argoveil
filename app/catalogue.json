@@ -686,5 +686,25 @@
   "licence": "Apache-2.0 (poids MiniCPM-V 4.5) ; la fiche du dépôt GGUF renvoie à une « MiniCPM Model License » à relire",
   "source": "https://huggingface.co/openbmb/MiniCPM-V-4_5-gguf",
   "verifie": "2026-12-14"
+ },
+ {
+  "id": "qwen3-embedding-0.6b",
+  "nom": "Qwen3-Embedding 0.6B (recherche par le sens)",
+  "role": "sens",
+  "taille_go": 0.6,
+  "vram_min_go": 1,
+  "fichiers": [
+   {
+    "url": "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF/resolve/370f27d7550e0def9b39c1f16d3fbaa13aa67728/Qwen3-Embedding-0.6B-Q8_0.gguf",
+    "nom": "Qwen3-Embedding-0.6B-Q8_0.gguf",
+    "taille": 639150592,
+    "sha256": "06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439"
+   }
+  ],
+  "licence": "Apache-2.0",
+  "source": "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF",
+  "verifie": "2026-12-16",
+  "compression": "Q8_0",
+  "famille": "qwen"
  }
 ]

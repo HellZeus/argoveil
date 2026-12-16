@@ -17,13 +17,16 @@ ICI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI))  # lancé avec -I : le dossier du script n'est pas dans le chemin
 import garde  # noqa: E402
 RACINE = ICI.parent
+LOT_MAX = 10            # vidéos analysées d'affilée avant de trier et vérifier
 ESSAIS_MAX = 3          # arrêts anormaux de suite d'une même étape avant de ne plus la relancer tout de suite
 ATTENTE_PANNE_S = 1800  # puis un nouvel essai toutes les 30 min
 SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-DEFAUT = {"premier_lancement_fait": False, "base": "ma_base", "buts": {}, "reprise": "auto", "delai_reprise_min": 5,
+DEFAUT = {"premier_lancement_fait": False, "base": "les_deux", "commune_demandee": "", "buts": {}, "pauses": [], "priorites": [], "veille": {}, "reprise": "auto", "delai_reprise_min": 5,
           "pause_programmes": [], "heures": {"debut": "00:00", "fin": "23:59"}, "yt2md": "",
           "modele_gguf": "Qwen3.5-9B-Q4_K_M.gguf",
           # phase 2 (banc d'essai) : jamais de clé ici, elle va dans le coffre de Windows
+          "maj": True,  # avis de mise à jour : une demande par jour à GitHub, sans donnée de la personne
+          "context7": False,  # envoie des noms de logiciels à un service extérieur : seulement si la personne le coche
           "ia_reliee": "aucune", "ia_url": "", "ia_modele": "", "disque": "", "dossier_modeles": "", "banc": {"fait": False}}
 
 
@@ -33,7 +36,13 @@ def ecrire_json(chemin, donnees):
     chemin.parent.mkdir(parents=True, exist_ok=True)
     tmp = chemin.with_suffix(chemin.suffix + ".tmp")
     tmp.write_text(json.dumps(donnees, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(tmp, chemin)
+    for n in range(40):  # Windows refuse si un autre programme lit le fichier à cet instant : on réessaie 2 s
+        try:
+            return os.replace(tmp, chemin)
+        except PermissionError:
+            if n == 39:
+                raise
+            time.sleep(0.05)
 
 
 def lire_json(chemin, defaut=None):
@@ -124,12 +133,13 @@ class Travailleur:
                 os.replace(f, self.file / "erreurs" / f.name)
                 self.noter(f"vidéo en échec : {f.stem} ({str(echecs[f.stem])[:120]})")
 
-    def preparer_lot(self):
-        """Écrit la liste des vidéos à analyser pour le moteur (ids_actifs.txt + liens\\<id>.txt)."""
+    def preparer_lot(self, seulement=""):
+        """Écrit la liste des vidéos à analyser pour le moteur (ids_actifs.txt + liens\\<id>.txt) : LOT_MAX au plus, pour qu'une
+        question posée entre-temps n'attende pas toute la file ; seulement = la vidéo de la question en cours."""
         travail = self.dossier_travail(self.reglages())
         (travail / "liens").mkdir(parents=True, exist_ok=True)
         ids = []
-        for f in sorted((self.file / "a_faire").glob("*.txt"), key=lambda p: p.stat().st_mtime):
+        for f in sorted((self.file / "a_faire").glob(f"{seulement or '*'}.txt"), key=lambda p: p.stat().st_mtime)[:LOT_MAX]:
             (travail / "liens" / f.name).write_text(f.read_text(encoding="utf-8"), encoding="utf-8")
             ids.append(f.stem)
         (travail / "ids_actifs.txt").write_text("\n".join(ids) + "\n", encoding="utf-8")
@@ -151,12 +161,19 @@ class Travailleur:
             return None
         # Chaque étape du savoir finie en entier d'abord ; les vidéos seulement quand tout est vérifié.
         restes = self.a_faire_cycle(r)
-        for cle, nom in (("tri", "Tri par Qwen"), ("verif", "Vérification par Qwen"), ("pages", "Pages web"),
-                         ("recherche", "Recherche de vidéos")):
-            if restes.get(cle):
-                return nom, [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), cle]
+        analyse = "Analyse des vidéos", [self.python_moteur(r), "-I", str(RACINE / "moteur" / "lot.py")]
+        for cle, nom in (("tri", "Tri par Qwen"), ("verif", "Vérification par Qwen"), ("veille", "Actualité du jour"), ("pages", "Pages web"), ("questions", "Demandes de ton IA"),
+                         ("video_question", ""), ("approfondir", "Recherche poussée"), ("recherche", "Recherche de vidéos"),
+                         ("depots", "Suivi des projets GitHub"), ("bouge", "Revérification des vieux faits")):
+            if cle == "video_question":  # la question de la personne passe avant le reste de la file
+                if restes.get(cle) and self.preparer_lot(restes[cle]):
+                    return analyse
+            elif restes.get(cle):
+                return nom, [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "revoir" if cle == "bouge" else cle]
         if any((self.file / "a_faire").glob("*.txt")) and self.preparer_lot():
-            return "Analyse des vidéos", [self.python_moteur(r), "-I", str(RACINE / "moteur" / "lot.py")]
+            return analyse
+        if restes.get("revoir"):  # en dernier : seulement quand il n'y a rien de neuf
+            return "Revérification des vieux faits", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "revoir"]
         return None
 
     def noter_echec(self, code):
@@ -271,6 +288,16 @@ def test():
         assert len(ident("https://www.tiktok.com/@x/video/1")) == 11
         assert t.ajouter(["https://youtu.be/abcdefghijk", "pas un lien", "https://youtu.be/abcdefghijk"]) == 1
         assert t.preparer_lot() == ["abcdefghijk"]
+        t.ajouter(["https://youtu.be/bbbbbbbbbbb"])
+        vrai_reste, t.a_faire_cycle = t.a_faire_cycle, lambda r: {"video_question": "bbbbbbbbbbb", "recherche": 3}
+        assert t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos"
+        assert (t.dossier_travail(t.reglages()) / "ids_actifs.txt").read_text(encoding="utf-8").split() == ["bbbbbbbbbbb"]  # la question d'abord
+        t.a_faire_cycle = lambda r: {"revoir": 2, "bouge": 1}
+        assert t.prochaine_etape({"yt2md": d})[1][-1] == "revoir"  # un projet a bougé : avant les vidéos
+        t.a_faire_cycle = lambda r: {"revoir": 2}
+        assert t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos"  # une vidéo attend : les vieux faits passent après
+        t.a_faire_cycle = vrai_reste
+        (t.file / "a_faire" / "bbbbbbbbbbb.txt").unlink()
         moteur = Path(d) / "yt2md"
         assert t.dossier_travail({"yt2md": str(moteur)}).is_relative_to(moteur) and t.dossier_travail({"yt2md": ""}) == t.donnees / "travail"
         # lancé avec -I : le moteur vidéo doit trouver ses fichiers voisins (il s'arrête ensuite sur la variable absente)
@@ -284,6 +311,7 @@ def test():
         t.tour()
         assert t.etat == "pause" and t.raison == "pause demandée"
         t.pause_main = False
+        vrai, garde.raison_pause = garde.raison_pause, lambda *a: ""  # le test ne dépend pas d'un jeu ouvert sur ce PC
         ecrire_json(t.chemin_reglages, {"premier_lancement_fait": True, "reprise": "demander"})
         t.tour()
         assert t.etat.startswith("attente de ton accord"), t.etat
@@ -299,7 +327,6 @@ def test():
         # moteur qui plante : jamais relancé sans fin (vraies étapes qui s'arrêtent sur une erreur)
         t.banc_requis = t.banc_en_cours = False
         ecrire_json(t.chemin_reglages, {"premier_lancement_fait": True, "yt2md": str(moteur)})
-        vrai, garde.raison_pause = garde.raison_pause, lambda *a: ""
         t.raison, t.a_faire_cycle = "", lambda r: {}
         suivi = t.dossier_travail(t.reglages()) / "progression.json"
 

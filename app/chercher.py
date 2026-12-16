@@ -1,4 +1,5 @@
-"""Recherche par les mots dans la base de la personne (donnees\\base\\faits.jsonl). Sans IA : marche même pendant une pause.
+"""Recherche dans la base de la personne (donnees\\base\\faits.jsonl), par les mots, et par le sens si l'appelant donne « proches »
+(cycle\\sens.py, modèle facultatif). Marche même pendant une pause.
 Test : python -I chercher.py test"""
 import json
 import math
@@ -11,6 +12,7 @@ from pathlib import Path
 VIDES = set("""a ai au aux avec ce ces cet cette comment combien dans de des du elle en es est et eu fait faire faut il ils je la le les leur lui
 ma mais mes moi mon ne nos notre nous on ou par pas peut peux plus pour pourquoi quand que quel quelle quelles quels qui quoi sa sans se ses si
 son sont sur ta te tes toi ton tu un une vos votre vous the of to is in and for how what""".split())
+DEPOT = re.compile(r"https?://(?:www\.)?(?:github\.com|raw\.githubusercontent\.com)/([\w-]+)/([\w.-]+)", re.I)
 ORDRE = {"verifie": 0, "probable": 1, "montre": 2, "conflit": 3, "non_verifie": 4, "faux": 5}
 
 
@@ -26,7 +28,19 @@ def mots(question):
 
 
 def lire(fichier):
-    """Lignes JSON de la base ; une ligne coupée par un arrêt est sautée."""
+    """La base, avec l'état du projet GitHub de chaque preuve (depots.jsonl, voisin, écrit par cycle\\depots.py)."""
+    faits, suivis = avec_anciennes([f for f in lignes_json(fichier) if f.get("texte")]), {d.get("depot"): d for d in lignes_json(Path(fichier).with_name("depots.jsonl"))}
+    for f in faits if suivis else ():
+        m = DEPOT.match(f.get("preuve") or "")
+        d = suivis.get(f"{m[1]}/{re.sub(r'[.]git$', '', m[2])}".lower()) if m else None
+        if d:
+            depuis = bool(d.get("repere")) and f.get("version") != d["repere"] and d["repere_le"] >= str(f.get("verifie_le") or f.get("date") or "")
+            f["projet"] = {"nom": d.get("nom") or d["depot"], "version": d.get("version", ""), "version_le": d.get("version_le", ""), "etat": d.get("etat", ""), "depuis": depuis}
+    return faits
+
+
+def lignes_json(fichier):
+    """Lignes JSON d'un fichier ; une ligne coupée par un arrêt est sautée."""
     faits = []
     try:
         lignes = Path(fichier).read_text(encoding="utf-8").splitlines()
@@ -37,16 +51,40 @@ def lire(fichier):
             f = json.loads(l)
         except ValueError:
             continue
-        if isinstance(f, dict) and f.get("texte"):
+        if isinstance(f, dict):
             faits.append(f)
     return faits
 
 
-def chercher(faits, question, statut="", theme="", maxi=30):
+def avec_anciennes(faits):
+    """Donne à chaque fait actuel ses anciennes versions, de la plus récente à la plus vieille (chaîne remplace_par)."""
+    suite = {}
+    for f in faits:
+        if f.get("remplace_par"):
+            suite.setdefault(f["remplace_par"], []).append(f)
+    for f in faits:
+        if f.get("remplace_par") or f.get("id") not in suite:
+            continue
+        anciennes, reste, vus = [], [*suite[f["id"]]], {f["id"]}
+        while reste:
+            a = reste.pop(0)
+            if a.get("id") in vus:
+                continue
+            vus.add(a.get("id"))
+            avant = a.get("avant") or {}
+            anciennes.append({"id": a.get("id"), "texte": a["texte"], "preuve": avant.get("preuve", ""), "du": avant.get("date"), "au": a.get("verifie_le")})
+            reste += suite.get(a.get("id"), [])
+        f["anciennes"] = sorted(anciennes, key=lambda a: a["au"] or "", reverse=True)
+    return faits
+
+
+def chercher(faits, question, statut="", theme="", maxi=30, proches=None):
     """Renvoie {"total", "faits", "themes"}. Sans question : les derniers faits.
-    Chaque mot compte selon sa rareté dans la base ; un fait qui en a moins de la moitié est marqué « proche »."""
+    Chaque mot compte selon sa rareté dans la base ; un fait qui en a moins de la moitié est marqué « proche ».
+    proches = {id: ressemblance} : les deux classements sont additionnés, un fait sans aucun des mots est marqué « par_sens »."""
     themes = sorted({f.get("theme", "divers") for f in faits})
-    faits = [f for f in faits if (not statut or f.get("statut") == statut) and (not theme or f.get("theme") == theme)]
+    # une version remplacée ne sort que par le filtre « perdu » : sinon on ne montre que l'actuelle
+    faits = [f for f in faits if (f.get("avant") if statut == "perdu" else not f.get("remplace_par") and (not statut or f.get("statut") == statut)) and (not theme or f.get("theme") == theme)]
     m = mots(question)
     if not m:
         trouves = [] if question.strip() else faits[::-1]
@@ -70,9 +108,26 @@ def chercher(faits, question, statut="", theme="", maxi=30):
         # réglage mesuré sur 29 questions réelles : bonne réponse en 1er 16 fois, dans les 5 premières 22 fois
         gardes = [i for i in part if part[i] >= total / 4]
         gardes.sort(key=lambda i: (faits[i - 1].get("statut") == "faux", -round(part[i] ** 2 * (1 + points[i]), 1), ORDRE.get(faits[i - 1].get("statut"), 9)))
-        trouves = [{**faits[i - 1], "proche": part[i] < total / 2} for i in gardes]
-    cles = ("id", "theme", "sujet", "texte", "type", "statut", "preuve", "note", "source", "date", "proche")
-    return {"total": len(trouves), "faits": [{k: f.get(k) for k in cles} for f in trouves[:maxi]], "themes": themes}
+        if proches:  # 1 / (60 + rang) dans chaque classement ; mesuré sur 62 questions : bonne réponse dans les 5 premières 49 fois au lieu de 45
+            par_sens = sorted((i for i, f in enumerate(faits, 1) if f.get("id") in proches), key=lambda i: -proches[faits[i - 1]["id"]])[:50]
+            note = {}
+            for liste in (gardes, par_sens):
+                for rang, i in enumerate(liste, 1):
+                    note[i] = note.get(i, 0) + 1 / (60 + rang)
+            gardes = sorted(note, key=lambda i: (faits[i - 1].get("statut") == "faux", -note[i]))
+        trouves = [{**faits[i - 1], "proche": i in part and part[i] < total / 2, "par_sens": i not in part} for i in gardes]
+    cles = ("id", "theme", "sujet", "texte", "type", "statut", "preuve", "note", "source", "date", "proche", "par_sens", "anciennes", "remplace_par", "projet")
+    # date = jour du dernier contrôle : l'entrée dans la base, ou « verifie_le » si la recherche poussée a conclu plus tard
+    return {"total": len(trouves), "ids": [f.get("id") for f in trouves] if m else [], "partiels": [f.get("id") for f in trouves if f["proche"] or f["par_sens"]] if m else [], "faits": [{**{k: f.get(k) for k in cles}, "date": f.get("verifie_le") or f.get("date"), "perdu": bool(f.get("avant"))} for f in trouves[:maxi]], "themes": themes}
+
+
+def ciel(faits):
+    """Une étoile par fait actuel, sans son texte : [id, rang du thème, statut, sujet, vidéo, date]."""
+    faits = [f for f in faits if not f.get("remplace_par")]
+    themes = sorted({f.get("theme", "divers") for f in faits})
+    rang = {t: i for i, t in enumerate(themes)}
+    etoiles = [[f.get("id"), rang[f.get("theme", "divers")], f.get("statut"), str(f.get("sujet", ""))[:80], (f.get("source") or {}).get("video", ""), f.get("date")] for f in faits]
+    return {"themes": themes, "videos": len({e[4] for e in etoiles if e[4]}), "etoiles": etoiles}
 
 
 def test():
@@ -86,12 +141,36 @@ def test():
     assert ids("") == ["F3", "F2", "F1"] and ids("???") == [] and ids("recette de gâteau") == []
     assert ids("silence", statut="probable") == ["F1"] and ids("", theme="minecraft-serveur") == ["F3"]
     assert ids('" OR * NEAR( -') == [] and ids("l'été \"silence\"") == ["F1", "F2"]  # signes du moteur sans effet
-    assert chercher(b, "", maxi=1)["total"] == 3 and chercher([], "x") == {"total": 0, "faits": [], "themes": []}
+    assert ids("enlever les pauses", proches={"F1": 0.7, "F2": 0.9}) == ["F1", "F2"]  # aucun mot commun : le sens ; « faux » reste dernier
+    assert ids("silence", proches={"F3": 0.6}) == ["F1", "F3", "F2"] and ids("silence", statut="probable", proches={"F3": 0.6}) == ["F1"]
+    assert chercher(b, "enlever les pauses", proches={"F1": 0.7})["faits"][0]["par_sens"] and ids("silence", proches={}) == ["F1", "F2"]
+    assert [(f["id"], f["perdu"]) for f in chercher([b[0], {**b[2], "avant": {"statut": "verifie"}}], "", statut="perdu")["faits"]] == [("F3", True)]
+    v = avec_anciennes([{"id": "A", "texte": "prix 10", "statut": "non_verifie", "remplace_par": "B", "verifie_le": "2027-01-01", "avant": {"date": "2026-12-14", "preuve": "p"}},
+                        {"id": "B", "texte": "prix 15", "statut": "non_verifie", "remplace_par": "C", "verifie_le": "2027-04-01", "avant": {"date": "2027-01-01"}},
+                        {"id": "C", "texte": "prix 20", "statut": "verifie"}])
+    r = chercher(v, "prix")["faits"]
+    assert [f["id"] for f in r] == ["C"] and [(a["texte"], a["du"], a["au"]) for a in r[0]["anciennes"]] == [("prix 15", "2027-01-01", "2027-04-01"), ("prix 10", "2026-12-14", "2027-01-01")]
+    assert {f["id"] for f in chercher(v, "prix", statut="perdu")["faits"]} == {"A", "B"} and not chercher(v, "", statut="non_verifie")["faits"]
+    dates = [f["date"] for f in chercher([{**b[0], "date": "2026-01-02"}, {**b[1], "date": "2026-01-02", "verifie_le": "2026-03-04"}, b[2]], "")["faits"]]
+    assert dates == [None, "2026-03-04", "2026-01-02"]
+    assert chercher(b, "", maxi=1)["total"] == 3 and chercher([], "x") == {"total": 0, "ids": [], "partiels": [], "faits": [], "themes": []}
+    assert chercher(b, "silence", maxi=1)["ids"] == ["F1", "F2"] and chercher(b, "silence xylophone")["partiels"] and chercher(b, "")["ids"] == []  # tous les résultats, pour la constellation
+    c = ciel([{**b[0], "source": {"video": "v1"}, "date": "2026-01-02"}, b[2], {**b[1], "remplace_par": "F1"}])
+    assert c["themes"] == ["minecraft-serveur", "video-montage"] and c["videos"] == 1 and [e[0] for e in c["etoiles"]] == ["F1", "F3"]
+    assert c["etoiles"][0] == ["F1", 1, "probable", "Découpe des silences", "v1", "2026-01-02"]
     with tempfile.TemporaryDirectory() as d:
         p = Path(d, "faits.jsonl")
         assert lire(p) == []
         p.write_text(json.dumps(b[0], ensure_ascii=False) + '\n{"id": "coup', encoding="utf-8")
         assert [f["id"] for f in lire(p)] == ["F1"]
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        ligne = lambda nom, *x: Path(d, nom).write_text("".join(json.dumps(y) + "\n" for y in x), encoding="utf-8")  # noqa: E731
+        ligne("faits.jsonl", {"id": "F1", "texte": "x", "statut": "verifie", "preuve": "https://github.com/A/B/blob/main/x.md", "date": "2026-01-01"}, {"id": "F2", "texte": "y", "preuve": "https://exemple.com"})
+        assert "projet" not in lire(Path(d, "faits.jsonl"))[0]
+        ligne("depots.jsonl", {"depot": "a/b", "etat": "suivi", "version": "v2", "version_le": "2026-02-01", "repere": "v2", "repere_le": "2026-02-01"})
+        un, deux = lire(Path(d, "faits.jsonl"))
+        assert un["projet"]["depuis"] and "projet" not in deux
     print("test ok")
 
 

@@ -15,7 +15,8 @@
 
 ## Organisation
 - `app\` : fenêtre (`serveur.py`, `page.html`), travailleur (pause, reprise, ordre des étapes), détection des jeux (`garde.py`).
-- `app\chercher.py` : onglet « Chercher », recherche par les mots (SQLite FTS5, sans IA, marche pendant une pause). Mesuré sur 29 questions et 3 981 faits : bonne réponse en premier 16 fois, dans les 5 premières 22 fois, 0,13 s au plus.
+- `app\chercher.py` : onglet « Savoir », recherche par les mots (SQLite FTS5, sans IA, marche pendant une pause). Mesuré sur 29 questions et 3 981 faits : bonne réponse en premier 16 fois, dans les 5 premières 22 fois, 0,13 s au plus.
+- `app\connexion.py` : connecteur MCP en lecture seule. L'IA de la personne le lance elle-même et cherche dans les faits « vérifié » (même recherche que l'onglet « Savoir »). Rien à ouvrir sur le réseau, aucune clé. Il note la date, l'IA et la question dans `donnees\ia_lectures.jsonl`, qui reste sur l'ordinateur ; l'effacer remet le voyant à zéro. Branchement : page « Mon IA ». Débranchement : retirer « argoveil » des connecteurs de l'IA.
 - `moteur\` : analyse vidéo (copie adaptée du lot YT2MD). Elle reprend image par image après une pause.
 - `cycle\` : tri, vérification et pages web par Qwen. Chaque étape reprend au fait près.
 - `REGLAGES_FORMAT.md` : le contrat entre les trois.
@@ -32,12 +33,112 @@
 - **Durée** : environ 40 s de préparation, puis 1,5 à 4 min de plus par modèle (RTX 2080 Ti).
 - **Annuler** : `app\banc.avant_epreuve_reelle_20261214.py`, `BANC_FORMAT.avant_epreuve_reelle_20261214.md` et `README.avant_epreuve_reelle_20261214.md` sont les copies d'avant. Les remettre à la place des fichiers actuels et supprimer `app\epreuve\reelle.json`. Sans `reelle.json`, le banc ne fait que l'épreuve synthétique.
 
+## Recherche par les mots et par le sens (16/12/2026)
+- **Quoi** : l'onglet « Savoir » et le connecteur additionnent deux classements, les mots et le sens (`cycle\sens.py`, `proches()`). Un fait trouvé seulement par le sens est signalé dans la fenêtre.
+- **Pourquoi** : retrouver la réponse même quand la question emploie d'autres mots.
+- **Mesuré** sur 62 questions et 4 186 faits : bonne réponse dans les 5 premières 49 fois au lieu de 45, en premier 32 fois au lieu de 30. Pour les questions écrites à partir d'un fait précis, aucun gain. Environ 2 s par question, 0,2 s si elle vient d'être posée.
+- **Comment** : le modèle se lance au processeur pour la question, puis se ferme. Les empreintes des faits viennent de `base\sens.sqlite`, rempli pendant la vérification (carte de 10 Go ou plus). Sans modèle ou sans empreintes : recherche par les mots, comme avant.
+- **Annuler** : supprimer le modèle dans `models\native-vision\models\qwen3-embedding-0.6b`, la recherche revient aux mots. Pour le code : remettre `app\chercher.py`, `connexion.py`, `serveur.py`, `page.html`, `cycle\sens.py` et `cycle_local.py` d'avant.
+
+## Date de vérification (16/12/2026)
+- **Quoi** : chaque fait montre le jour de son dernier contrôle dans « Savoir », et le connecteur le donne à l'IA avec la source.
+- **Pourquoi** : une version, un prix ou une limite peut changer ; on voit si l'information est ancienne.
+- **Comment** : `date` est le jour où le fait est entré dans la base, juste après son contrôle. Si la recherche poussée conclut plus tard, `verifie_le` le remplace à l'affichage.
+- **Annuler** : remettre `app\chercher.py`, `connexion.py`, `page.html`, `cycle\qwen_verif.py` et `cycle_local.py` d'avant.
+
+## Revérification des vieux faits (16/12/2026)
+- **Quoi** : un fait « Vérifié » contrôlé il y a plus de 90 jours est revu, les plus anciens d'abord, 10 par passage. C'est la dernière étape : seulement quand il n'y a rien d'autre à faire.
+- **Comment** : 1. la phrase citée est toujours dans la page de preuve : reconfirmé sans jugement de l'IA ; 2. sinon Qwen relit la page de preuve, puis cherche sur le web ; 3. toujours rien : nouvel essai 7 jours plus tard, et au deuxième échec le fait perd « Vérifié ».
+- **Rien n'est effacé** : l'ancien statut, sa preuve et sa date restent dans le champ `avant`. « Savoir » montre « n'est plus confirmé » et un filtre « Plus confirmé ». Une panne de la recherche web ne compte pas comme un échec.
+- **Limite** : la phrase encore présente prouve que la page n'a pas changé, pas que la page est à jour.
+- **Réglage** : `REVOIR_JOURS` et `REESSAI_JOURS` dans `cycle\qwen_verif.py`. À la main : `python -I cycle\cycle_local.py revoir`.
+- **Annuler** : remettre `app\chercher.py`, `page.html`, `travailleur.py`, `cycle\qwen_verif.py` et `cycle_local.py` d'avant.
+
+## Anciennes versions d'un fait (16/12/2026)
+- **Quoi** : quand une valeur change (prix, version, limite), le fait actuel prend la place de l'ancien. L'ancien est gardé avec ses dates et sa preuve ; « Savoir » le montre sous le fait actuel, et le connecteur le donne comme « Ancienne version ».
+- **Deux départs** : 1. la revérification trouve que la page officielle dit autre chose : Qwen réécrit le fait, et la réécriture est vérifiée comme un nouveau fait ; 2. un nouveau fait vérifié est très proche d'un fait vérifié (modèle de sens, 0,8) entré un autre jour, avec un autre chiffre ou une autre commande : l'ancien est comparé au passage « revoir » suivant.
+- **Garde-fous** : l'ancienne phrase n'est plus dans sa page, une page officielle contredit l'ancien (ou donne un autre chiffre, vérifié), et deux lectures sur deux disent « remplace ». Au moindre doute, les deux faits restent. Une simple comparaison ne compte jamais comme un échec.
+- **Champs** : `remplace_par` et `avant` dans l'ancien ; `compare` dans le nouveau, retiré après la comparaison.
+- **Essai avec le vrai Qwen (16/12/2026)** : 14 faits dont la valeur a été faussée exprès : 9 remplacés, 4 laissés pour un nouvel essai, 1 reconfirmé à tort (« 179 % » confirmé par « 179 $ », corrigé ensuite). 14 faits justes privés de leur citation : 10 reconfirmés, 4 laissés pour un nouvel essai, 0 remplacé. 63 vraies paires proches : 0 remplacement à tort.
+- **Corrigé grâce à l'essai** : `qwen_doc.py` prenait les données cachées (`<template>`) pour du texte (672 000 caractères au lieu de 157 000 sur une page) ; les empreintes d'une page sont gardées pour les faits suivants ; un pourcentage doit être un pourcentage dans la page.
+- **Limite** : la date de remplacement est le jour où Argoveil l'a vu, pas le jour du vrai changement. Sans le modèle de sens, seul le départ 1 marche.
+- **Annuler** : remettre `app\chercher.py`, `connexion.py`, `page.html`, `cycle\qwen_verif.py` et `cycle_local.py` d'avant.
+
+## Améliorations du cycle (16/12/2026)
+- **Quoi** :
+  - second avis avant de garder un « faux » ou un « conflit », et sources officielles comptées seulement pour leur propre outil ;
+  - images lues 2 par 2 sur la même grille de temps, puis un second lecteur (celui de Windows) ajoute le texte manqué, marqué `[lecteur 2]` et traité avec prudence ;
+  - étape « recherche poussée » pour les faits restés sans preuve, étape « questions » (`cycle\questions.py`, réponses dans `base\questions\`) ;
+  - projets GitHub d'une vidéo confirmés (`cycle\liens.py`) et lus comme du texte (`cycle\lire_skill.py`) ;
+  - recherche par le sens (`cycle\sens.py`), avec un modèle facultatif de 0,6 Go et une carte de 10 Go ou plus ;
+  - Context7 (`cycle\context7.py`), coupé par défaut.
+- **Pourquoi** : moins de texte perdu à l'écran, moins de doublons et de fausses alertes, et une réponse cherchée pour une question précise.
+- **Pas encore essayé** : tri, vérification et questions avec la vraie IA sur la carte graphique dans cette version.
+- **Annuler** : remettre la copie d'avant (dossiers `app`, `cycle`, `moteur`, `outils`, `docs` et notices), puis supprimer `cycle\context7.py`, `sens.py`, `questions.py`, `liens.py`, `lire_skill.py`, `moteur\second_lecteur.py` et `moteur\lecteur_windows.ps1`.
+
 ## Tests
-`python -I app\garde.py test`, `python -I app\travailleur.py test`, `python -I app\serveur.py test`, `python -I app\chercher.py test`, `python -I cycle\cycle_local.py test`, `python -I app\banc.py test`.
+`python -I app\garde.py test`, `python -I app\travailleur.py test`, `python -I app\serveur.py test`, `python -I app\chercher.py test`, `python -I app\connexion.py test`, `python -I cycle\cycle_local.py test`, `python -I app\banc.py test`.
 
 ## Confidentialité
 - Aucune donnée de l'auteur dans le paquet. Fouille avant chaque version : le script de fouille ne doit trouver aucun chemin, adresse ou nom de l’auteur.
+- Une IA en ligne branchée à la base reçoit la question et les faits trouvés : c'est dit dans la page « Mon IA ».
 - La recherche web (Keenable, public) reçoit le texte des faits à vérifier : c'est dit dans le tuto.
 
 ## Annuler
-Supprimer le dossier `Logiciel_Cycle` (et `Logiciel_Cycle_essai` s'il existe). Rien d'autre n'est modifié sur l'ordinateur.
+Seulement la fenêtre Observatoire et le connecteur (16/12/2026) : remettre `app\page.avant_observatoire_20261216.html`, `app\serveur.avant_connexion_20261216.py` et `app\travailleur.avant_connexion_20261216.py` à la place des fichiers actuels, et supprimer `app\connexion.py`.
+
+Tout : Supprimer le dossier `Logiciel_Cycle` (et `Logiciel_Cycle_essai` s'il existe). Rien d'autre n'est modifié sur l'ordinateur.
+
+## Constellation, site et mises à jour (16/12/2026)
+- **Constellation** : `app/savoir.js` dessine une étoile par fait actuel, un groupe par sujet, avec une figure de 7 faits vérifiés au plus (`FIGURES`, sinon une forme tirée du nom ; pas de figure sous 6 faits vérifiés). Les traits entre faits d'une même vidéo se voient de près ou au survol. Les résultats s'affichent à côté du ciel à partir de 960 px. Le dessin est toujours le même pour la même base. Page refaite en 0.2.2 (16/12/2026) ; annuler : remettre `page.html` et `savoir.js` de la 0.2.1. `GET /ciel` donne les étoiles sans leur texte, `GET /fait?id=` un seul fait. Une recherche allume tous les résultats ; ceux qui n'ont qu'une partie des mots ont une autre teinte.
+- **Site en lecture seule** : `site/web.py` reprend la page « Savoir » et `savoir.js` du logiciel, derrière un code par personne. Voir `site/README.md`.
+- **Mises à jour** : `app/maj.py` demande une fois par jour à GitHub la dernière version publiée (`app/version.json` donne la version et le dépôt). Le fichier téléchargé est comparé à l'empreinte donnée par GitHub, et rien n'est installé sans un clic. Limite : l'empreinte protège d'un fichier abîmé, pas d'un compte GitHub volé ; il faudra une signature à nous avant une large diffusion.
+- **Deux versions** : la version de travail est ce dossier. Une version sûre devient une « release » GitHub, avec son numéro et l'installateur `.exe`. Tant que « depot » est vide dans `version.json`, aucune demande ne part.
+- **Images de la présentation** : faites avec une base d'exemple inventée. La fouille ne lit pas les images : les regarder une par une avant chaque envoi.
+- **Annuler** : retirer `site/`, `app/savoir.js`, `app/maj.py`, `app/version.json` et remettre `page.html`, `serveur.py`, `chercher.py`, `travailleur.py` d'avant.
+
+## Suivi des projets GitHub (`cycle/depots.py`)
+- Une fois par jour, chaque projet GitHub qui sert de preuve est regardé (25 par heure au plus, sans compte ni IA). Résultat : `base/depots.jsonl`.
+- Nouvelle version publiée, projet disparu, ou autre projet à la même adresse : ses faits « Vérifié » repassent en premier dans la revérification. Archivé ou renommé : c'est seulement affiché.
+- Limite : un projet qui ne publie pas de version garde la règle des 90 jours.
+
+## Installateur
+Voir `installateur/README.md`.
+
+## Défauts corrigés le 16/12/2026 (version 0.2.1)
+- Une page qui renvoie vers un autre site compte pour le site où elle arrive (`qwen_doc.arrivee`).
+- « 179 % » n'est plus accepté quand la page dit « 179 $ », aussi pour les faits tirés d'une doc.
+- Un fait avec un chiffre n'est reconfirmé que si la page donne encore ce chiffre comme actuel (`qwen_verif.encore_actuel`). Si l'IA locale hésite, il repasse par la vérification ordinaire, qui peut se tromper.
+- Un lot arrêté après son dernier fait est rangé dès la reprise.
+- La question de la personne ne part plus sur internet, seulement des mots-clés. Le filtre bloque la phrase entière, les adresses et les numéros ; un nom propre n'est écarté que par la consigne donnée à l'IA.
+- La même notion demandée par deux sujets donne deux fichiers.
+
+## Deuxième lecture du texte de l'écran (16/12/2026)
+- **Quoi** : pendant le tri, Qwen relit une deuxième fois le texte de l'écran seul, avec la liste des faits déjà trouvés, et ajoute ce qui manque.
+- **Pourquoi** : des commandes et des valeurs exactes étaient manquées à la première lecture.
+- **Comment** : `cycle\qwen_tri.py` (`EN_PLUS`, `trier_paquet`). Tout le texte est lu, par morceaux. Un arrêt au milieu refait seulement cette vidéo.
+- **Annuler** : remettre `cycle\qwen_tri.py` et `cycle_local.py` d'avant.
+
+## Lanceurs de jeux (16/12/2026)
+- Battle.net, Epic Games et Riot ouverts en arrière-plan ne mettent plus en pause ; leurs jeux, si (`LANCEURS` dans `app\garde.py`).
+
+## Sujets en pause ou en priorité (16/12/2026)
+- **Quoi** : page « Mes buts », chaque sujet est normal, en priorité ou en pause.
+- **Comment** : `en_attente()` et `rang()` dans `cycle\connaissances.py`. En pause : ses faits, pages et recherches attendent. En priorité : il passe d'abord, puis les vidéos, puis les autres sujets. Un fichier qui mêle deux sujets est vérifié en entier.
+- **Limite** : les questions de la personne passent toujours, même sur un sujet en pause.
+
+## Actualité quotidienne (16/12/2026)
+- **Quoi** : une fois par jour, jusqu'à 6 pages de la semaine par sujet suivi, lues et vérifiées comme les autres. Liste dans `base\VEILLE.md`.
+- **Comment** : `cycle\veille.py`, réglage `veille`. Vide au départ : rien n'est cherché. Seuls les mots écrits par la personne sont envoyés au moteur de recherche. Panne d'internet : nouvel essai 30 min plus tard.
+- **Annuler** (les deux) : remettre `app\page.html`, `travailleur.py` et `cycle\*.py` d'avant, supprimer `cycle\veille.py`.
+
+## Une seule fenêtre (16/12/2026)
+- `montrer_fenetre()` dans `app\serveur.py` ramène la fenêtre ouverte au lieu d'en ouvrir une autre. Limite : reconnaît seulement la fenêtre d'Edge.
+
+## Logo, sujets libres et demandes de l'IA (16/12/2026, version 0.3.0)
+- **Logo** : `app\logo.png` (fenêtre, barre des tâches, en-tête) et `installateur\argoveil.ico` (raccourcis), tirés de `docs\images\logo.png`.
+- **Mes buts** : plus de sujets proposés, chacun écrit les siens. « J'aide la base commune » est coché au départ (`base` = `les_deux`) ; `COMMUNE_OUVERTE` vaut `False` dans `serveur.py` et rien n'est envoyé. Décoché, et vidéos finies : la question est reposée, une fois par mois au plus.
+- **Questions** : seule l'IA branchée demande, par l'outil `demander_recherche` de `connexion.py` (3 demandes ouvertes au plus, sujets de la personne seulement). La personne les voit et les arrête dans « Mon IA ».
+- **Écriture** : un fichier lu par la fenêtre pendant son remplacement arrêtait l'étape (vu une fois) ; nouvel essai pendant 2 s.
+- **YT2MD d'origine** : sans `transcribe_many`, le son est lu fenêtre par fenêtre. Pas encore essayé sur une installation neuve.
+- **Annuler** : remettre `page.html`, `serveur.py`, `connexion.py`, `travailleur.py`, `lot.py` et `cycle\connaissances.py` d'avant.

@@ -27,5 +27,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Qwen3-Embedding-0.6B (facultatif, non livré)
+Modèle de recherche par le sens, téléchargé seulement si la personne clique dans Réglages, depuis https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF. Licence Apache-2.0.
+
 ## pypdfium2 5.15.2 et PDFium
 `cycle/bibliotheques/` contient [pypdfium2](https://github.com/pypdfium2-team/pypdfium2) (BSD-3-Clause ou Apache-2.0) et PDFium, le moteur PDF de Chrome, non modifiés (Windows 64 bits). Textes des licences, dépendances comprises : `cycle/bibliotheques/pypdfium2_licences/`.

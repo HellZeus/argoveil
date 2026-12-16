@@ -13,6 +13,8 @@ import traceback
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # lancé avec -I : le dossier du script n'est pas dans le chemin
 import base_lot as base
 import file
+import runtime
+import second_lecteur
 from media import audio_windows, slice_wave
 from native_vision import NativeVision
 from runtime import LocalRuntime, model_locks, validate_visual
@@ -173,7 +175,7 @@ def retranscrire(engine, identifier, audio, end):
             try:
                 sorties = [utterances(r, w) for r, w in
                            zip(engine.transcribe_many(parts, context=""), groupe)]
-            except (ValueError, KeyError):
+            except (AttributeError, ValueError, KeyError):  # AttributeError : YT2MD d'origine, sans lecture groupée
                 sorties = []  # en cas d'échec du lot groupé : l'ancienne méthode, fenêtre par fenêtre
                 for part, window in zip(parts, groupe):
                     for tentative in range(2):
@@ -198,6 +200,60 @@ def retranscrire(engine, identifier, audio, end):
     return transcript, words
 
 
+TEXTES_PLEINS = {0: 120, 1: 12}  # limites de textes selon la tentative
+
+
+def lire_tout():
+    """120 textes au lieu de 20 et consigne de tout recopier, sans modifier runtime.py (il appartient à YT2MD). 2e tentative : limites d'origine, pour ne jamais perdre la vidéo."""
+    origine = runtime.generation_schema
+
+    def schema(attempt=0):
+        s = origine(attempt)
+        if not attempt:
+            s["properties"]["screenText"]["maxItems"] = TEXTES_PLEINS[0]
+        return s
+    ancien = """Si les inscriptions dépassent les limites du schéma, retiens les principales et signale
+explicitement cette sélection dans uncertainties. N'abrège pas une inscription en inventant sa suite."""
+    if ancien not in runtime.SYSTEM_PROMPT:
+        TEXTES_PLEINS[0] = origine(0)["properties"]["screenText"].get("maxItems", 20)
+        return  # autre version de YT2MD : ses limites d'origine, jamais une panne
+    runtime.SYSTEM_PROMPT = runtime.SYSTEM_PROMPT.replace(ancien, """Recopie TOUTES les inscriptions lisibles de TOUTES les captures, même petites, même affichées sur une seule capture,
+en entier et dans l'ordre. Ne fais jamais de sélection. N'abrège pas une inscription en inventant sa suite.""")
+    runtime.VISUAL_SCHEMA["properties"]["screenText"]["maxItems"] = TEXTES_PLEINS[0]
+    runtime.generation_schema = schema
+
+
+lire_tout()
+
+
+def sans_demi_emoji(observation):
+    """Un emoji coupé en deux par Qwen (\\ud83d seul) ne s'enregistre pas en UTF-8 : toute la vidéo était perdue."""
+    return json.loads(json.dumps(observation, ensure_ascii=False).encode("utf-8", "replace").decode("utf-8"))
+
+
+def decrire(workers, folder, group, transcript):
+    """Décrit un groupe d'images. Liste de textes pleine = du texte a été laissé de côté : le groupe est relu en deux moitiés,
+    jusqu'à une image seule."""
+    paths = [folder / frame["fichier"] for frame in group]
+    context = audio_context(transcript, group[0]["startMs"], group[-1]["endMs"])
+    for tentative in range(2):
+        try:
+            observation = validate_visual(workers.observe(paths, group, context, attempt=tentative)["observation"])
+            observation = sans_demi_emoji(observation)
+            break
+        except (ValueError, RuntimeError, TimeoutError):
+            if tentative:
+                raise
+    if len(observation["screenText"]) >= TEXTES_PLEINS[tentative] and len(group) > 1:
+        milieu = (len(group) + 1) // 2
+        try:
+            return (decrire(workers, folder, group[:milieu], transcript)
+                    + decrire(workers, folder, group[milieu:], transcript))
+        except (ValueError, RuntimeError, TimeoutError):
+            traceback.print_exc(file=base.log)  # relecture ratée : la première lecture reste valable
+    return [{"debut_ms": group[0]["startMs"], "fin_ms": group[-1]["endMs"], **observation}]
+
+
 def rapport(identifier, audio, workers):
     folder = LOT / identifier
     transcript = audio["transcription"]
@@ -205,29 +261,25 @@ def rapport(identifier, audio, workers):
     # Reprise : chaque groupe d'images décrit est gardé tout de suite ; après une pause (jeu), on repart du suivant.
     partiel = folder / f"images_partiel_{base.CLE_IMAGES}.json"
     try:
-        images = json.loads(partiel.read_text(encoding="utf-8")) if partiel.is_file() else []
+        faits, images = json.loads(partiel.read_text(encoding="utf-8")) if partiel.is_file() else (0, [])
     except ValueError:
-        images = []
+        faits, images = 0, []
     debut = perf_counter()
     groupes = -(-len(frames) // base.TAILLE_GROUPE)
     base.ETAPES.setdefault(identifier, {}).update(nb_images=len(frames), taille_groupe=base.TAILLE_GROUPE,
                                                   nb_changements=sum(Path(f["fichier"]).name.startswith("c") for f in frames))
     fenetre(identifier, "Images", audio["duree_ms"], transcript, total=groupes, debut=debut)
-    for start in range(len(images) * base.TAILLE_GROUPE, len(frames), base.TAILLE_GROUPE):
-        group = frames[start:start+base.TAILLE_GROUPE]
-        paths = [folder / frame["fichier"] for frame in group]
-        context = audio_context(transcript, group[0]["startMs"], group[-1]["endMs"])
-        for tentative in range(2):
-            try:
-                result = workers.observe(paths, group, context, attempt=tentative)
-                observation = validate_visual(result["observation"])
-                break
-            except (ValueError, RuntimeError, TimeoutError):
-                if tentative:
-                    raise
-        images.append({"debut_ms": group[0]["startMs"], "fin_ms": group[-1]["endMs"], **observation})
-        json_save(partiel, images)
-        fenetre(identifier, "Images", audio["duree_ms"], transcript, images, fait=len(images), total=groupes, debut=debut)
+    with ThreadPoolExecutor(max_workers=1) as pool:  # Windows lit sur le processeur pendant que Qwen lit sur la carte
+        windows = pool.submit(second_lecteur.lire, base.get_short(identifier), frames, folder, 600 + audio["duree_ms"] / 500)
+        for k in range(faits, groupes):  # un groupe plein peut donner plusieurs morceaux : on compte les groupes, pas les morceaux
+            images.extend(decrire(workers, folder, frames[k*base.TAILLE_GROUPE:(k+1)*base.TAILLE_GROUPE], transcript))
+            json_save(partiel, (k + 1, images))
+            fenetre(identifier, "Images", audio["duree_ms"], transcript, images, fait=k + 1, total=groupes, debut=debut)
+        try:
+            base.ETAPES[identifier]["lignes_windows"] = second_lecteur.completer(images, windows.result())
+        except Exception:  # complément seulement : la lecture de Qwen suffit pour rendre la vidéo
+            print(f"{identifier} : second lecteur raté, lecture de Qwen seule", file=base.log)
+            traceback.print_exc(file=base.log)
     VITESSE["Images"][0] += perf_counter() - debut
     base.ETAPES[identifier]["images_s"] = round(perf_counter() - debut)
     fin_images = perf_counter()
@@ -251,7 +303,7 @@ def rapport(identifier, audio, workers):
     json_save(SORTIES / f"{identifier}.json", data)
     partiel.unlink(missing_ok=True)
     base.ETAPES[identifier]["rapport_s"] = round(perf_counter() - fin_images)
-    fenetre(identifier, "Images", audio["duree_ms"], transcript, images, fait=len(images), total=groupes, debut=debut)
+    fenetre(identifier, "Images", audio["duree_ms"], transcript, images, fait=groupes, total=groupes, debut=debut)
 
 
 def main():
@@ -394,7 +446,67 @@ def finir():
     json_save(LOT / "progression.json", {**etat, "termine": True})
 
 
-if __name__ == "__main__":
+def test_decrire():
+    assert sans_demi_emoji({"t": ["a\ud83d", "é🚀"]}) == {"t": ["a?", "é🚀"]}
+    TEXTES_PLEINS[0] = 20  # petite limite, pour essayer la relecture d'un groupe plein
+    class Faux:
+        """Qwen simulé : 8 textes par image, coupés à la limite du schéma ; panne possible sur un petit groupe."""
+        def __init__(self, panne=0):
+            self.panne, self.vus = panne, []
+
+        def observe(self, paths, group, context, attempt=0):
+            self.vus.append(len(group))
+            if len(group) <= self.panne:
+                raise RuntimeError("panne simulée")
+            textes = [f"{g['startMs']}-{k}" for g in group for k in range(8)][:TEXTES_PLEINS[attempt]]
+            return {"observation": {"title": "t", "visualDescription": "d", "screenText": textes, "uncertainties": []}}
+    g = [{"startMs": i * 1000, "endMs": i * 1000 + 1000, "fichier": f"{i}.jpg"} for i in range(5)]
+    r = decrire(Faux(), Path("."), g, [])
+    assert {t for i in r for t in i["screenText"]} == {f"{i * 1000}-{k}" for i in range(5) for k in range(8)}  # rien de perdu
+    assert [i["debut_ms"] for i in r] == sorted(i["debut_ms"] for i in r) and r[0]["debut_ms"] == 0 and r[-1]["fin_ms"] == 5000
+    assert all(a["fin_ms"] == b["debut_ms"] for a, b in zip(r, r[1:]))
+    f = Faux(panne=2)
+    r = decrire(f, Path("."), g, [])
+    assert r[0]["debut_ms"] == 0 and r[-1]["fin_ms"] == 5000 and sum(len(i["screenText"]) for i in r) >= 20  # panne : première lecture gardée
+    f = Faux()
+    assert len(decrire(f, Path("."), g[:2], [])) == 1 and f.vus == [2]  # liste pas pleine : une seule lecture, comme avant
+    # arrêt au 3e groupe sur 4, puis reprise : les groupes déjà décrits ne sont pas refaits, rien ne manque
+    import tempfile
+    global LOT, SORTIES, fenetre
+    with tempfile.TemporaryDirectory() as tmp:
+        LOT = SORTIES = Path(tmp)
+        (LOT / "v").mkdir()
+        fenetre, base.source_video, base.get_short = lambda *a, **k: None, lambda i: "u", lambda i: "x.mp4"
+        second_lecteur.lire = lambda *a: {0: ["une phrase entière lue seulement par Windows"], 250: ["une phrase entière lue seulement par Windows"]}
+        images = [{"startMs": i * 1000, "endMs": i * 1000 + 1000, "fichier": f"{i}.jpg"} for i in range(4 * base.TAILLE_GROUPE)]
+        audio = {"transcription": [], "images": images, "duree_ms": 8000, "mots": []}
+
+        class Coupe(Faux):
+            def observe(self, paths, group, context, attempt=0):
+                if len(self.vus) >= 2:
+                    raise KeyboardInterrupt
+                return super().observe(paths, group, context, attempt)
+        try:
+            rapport("v", audio, Coupe())
+            raise AssertionError("arrêt attendu")
+        except KeyboardInterrupt:
+            pass
+        f = Faux()
+        rapport("v", audio, f)
+        md = (LOT / "v.md").read_text(encoding="utf-8")
+        assert len(f.vus) == 2 and all(f"{i * 1000}-7" in md for i in range(len(images))), f.vus
+        assert md.count("[lecteur 2] une phrase entière") == 1 and not list((LOT / "v").glob("images_partiel*"))
+    TEXTES_PLEINS[0] = 120
+    assert runtime.generation_schema(0)["properties"]["screenText"]["maxItems"] == 120
+    assert runtime.generation_schema(1)["properties"]["screenText"]["maxItems"] == 12
+    assert "Ne fais jamais de sélection" in runtime.SYSTEM_PROMPT
+    print("test relecture des groupes pleins : ok")
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["test"]:
+    test_decrire()
+    second_lecteur.test()
+elif __name__ == "__main__":
     verrou = (LOT / "lot.lock").open("a+b")
     verrou.seek(0)
     msvcrt.locking(verrou.fileno(), msvcrt.LK_NBLCK, 1)

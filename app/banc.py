@@ -294,12 +294,13 @@ def statut_fait(serveur, f, web):
         if web.get(u) is None:
             raise OSError("page illisible")
         return web[u]
-    vrai = C.recherche_web, qwen_doc.telecharger
+    vrai = C.recherche_web, qwen_doc.telecharger, qwen_verif.context7.pages, qwen_verif.sens.serveur
+    qwen_verif.context7.pages, qwen_verif.sens.serveur = (lambda *a: {}), (lambda: None)  # mêmes conditions pour tous les modèles, sans réseau
     C.recherche_web, qwen_doc.telecharger = (lambda *a, **k: [{"url": u} for u in f["pages"]]), lire
     try:
         return qwen_verif.chercher_preuves(serveur, {"sujet": f["sujet"][:120], "texte": f["texte"]}, f, [])["statut"]
     finally:
-        C.recherche_web, qwen_doc.telecharger = vrai
+        C.recherche_web, qwen_doc.telecharger, qwen_verif.context7.pages, qwen_verif.sens.serveur = vrai
 
 
 def md_tri(lectures):

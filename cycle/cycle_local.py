@@ -3,8 +3,13 @@
   python -I cycle_local.py tri      jusqu'à 40 analyses triées par Qwen en faits candidats
   python -I cycle_local.py verif    un lot de faits candidats vérifié par Qwen puis rangé dans la base
   python -I cycle_local.py pages    jusqu'à 15 notions qui manquent, lues sur des pages web par Qwen
+  python -I cycle_local.py questions  juge la question en cours de la personne, ou lui choisit une vidéo
+  python -I cycle_local.py approfondir  jusqu'à 20 faits « Probable » cherchés plus loin sur le web
+  python -I cycle_local.py veille     une fois par jour, pages récentes sur les mots suivis (réglage « veille ») ; sans Qwen
   python -I cycle_local.py recherche  met de nouvelles vidéos courtes dans file\a_faire (chaînes fiables, puis manques sans page) ; sans Qwen
-  python -I cycle_local.py a_faire  affiche {"tri": n, "verif": n, "pages": n, "recherche": n} sans démarrer Qwen
+  python -I cycle_local.py revoir     revérifie jusqu'à 10 faits « Vérifié » (90 jours passés, ou nouveau fait très proche) ; remplace ceux dont la valeur a changé
+  python -I cycle_local.py depots     regarde jusqu'à 25 projets GitHub qui servent de preuve (nouvelle version, archivé, disparu) ; sans Qwen
+  python -I cycle_local.py a_faire  affiche {"tri": n, "verif": n, "pages": n, "questions": n, "video_question": id, "veille": n, "approfondir": n, "recherche": n, "depots": n, "revoir": n, "bouge": n} sans démarrer Qwen
   python -I cycle_local.py test     contrôle rapide, sans Qwen
 
 Variables d'environnement : CYCLE_DONNEES, CYCLE_REGLAGES, CYCLE_YT2MD, CYCLE_ANALYSES (voir REGLAGES_FORMAT.md).
@@ -18,16 +23,31 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import connaissances as C  # noqa: E402
+import context7  # noqa: E402
+import depots  # noqa: E402
+import liens  # noqa: E402
+import lire_skill  # noqa: E402
+import questions  # noqa: E402
 import qwen_doc  # noqa: E402
 import recherche  # noqa: E402
 import qwen_tri  # noqa: E402
 import qwen_verif  # noqa: E402
+import sens  # noqa: E402
+import veille  # noqa: E402
 
-PAQUET_TRI, PAQUET_PAGES = 40, 15
+PAQUET_TRI, PAQUET_PAGES, PAQUET_POUSSE, PAQUET_REVOIR = 40, 15, 20, 10
+
+
+def revoir():
+    """« bouge » = faits dont le projet GitHub a changé : ils passent avant les vidéos ; les autres vieux faits, après."""
+    faits, suivis = qwen_verif.a_revoir(), depots.connus()
+    return {"revoir": len(faits), "bouge": sum(depots.bouge(f, suivis) for f in faits)}
 
 
 def a_faire():
-    return {"tri": len(qwen_tri.a_trier()), "verif": qwen_verif.reste(), "pages": len(qwen_doc.a_lire()), "recherche": recherche.reste()}
+    return {"tri": len(qwen_tri.a_trier()), "verif": qwen_verif.reste(), "pages": len(qwen_doc.a_lire()),
+            "questions": questions.reste(), "video_question": questions.video_attendue(),
+            "veille": len(veille.a_faire()), "approfondir": len(qwen_verif.a_approfondir()), "recherche": recherche.reste(), "depots": len(depots.a_suivre()), **revoir()}
 
 
 def avec_qwen(fonction):
@@ -47,9 +67,19 @@ def lancer(etape):
         return avec_qwen(qwen_verif.verifier_paquet) if reste["verif"] else C.Suivi("verif", 0).fin()
     if etape == "pages":  # Qwen ne démarre que si une page est trouvée
         return qwen_doc.lire_paquet(qwen_tri.demarrer, PAQUET_PAGES) if reste["pages"] else C.Suivi("pages", 0).fin()
+    if etape == "questions":
+        return questions.passage()
+    if etape == "approfondir":
+        return avec_qwen(lambda u: qwen_verif.approfondir_paquet(u, PAQUET_POUSSE)) if reste["approfondir"] else C.Suivi("approfondir", 0).fin()
+    if etape == "revoir":
+        return avec_qwen(lambda u: qwen_verif.revoir_paquet(u, PAQUET_REVOIR)) if reste["revoir"] else C.Suivi("revoir", 0).fin()
+    if etape == "veille":
+        return veille.passage()
+    if etape == "depots":
+        return depots.suivre_paquet()
     if etape == "recherche":
         return recherche.passage_recherche() if reste["recherche"] else C.Suivi("recherche", 0).fin()
-    raise SystemExit(f"étape inconnue : {etape} (tri, verif, pages, recherche, a_faire, test)")
+    raise SystemExit(f"étape inconnue : {etape} (tri, verif, veille, pages, questions, approfondir, recherche, depots, revoir, a_faire, test)")
 
 
 # ---------- test sans Qwen ----------
@@ -67,6 +97,7 @@ def test():
     os.environ.update(CYCLE_DONNEES=str(tmp / "donnees"), CYCLE_REGLAGES=str(tmp / "reglages.json"),
                       CYCLE_YT2MD=str(tmp / "yt2md"), CYCLE_ANALYSES=str(tmp / "donnees" / "analyses"))
     (tmp / "reglages.json").write_text(json.dumps({"buts": {"minecraft-serveur": "gérer un serveur"}}), encoding="utf-8")
+    C._carte[:] = [False]  # une demande à la fois : ordre des appels connu
     ana = C.analyses()
     ana.mkdir(parents=True)
 
@@ -110,6 +141,17 @@ def test():
     assert qwen_tri.fichier_fait().read_text(encoding="utf-8").split() == ["a1", "a2", "a3"]
     assert sorted(p.stem for p in (C.base() / "candidats").glob("*.json")) == ["a1", "a2", "a3"]
     assert avancement("tri")["fini"] and avancement("tri")["fait"] == 2 and a_faire()["tri"] == 0
+
+    # --- 2e lecture : le texte de l'écran seul (tout le texte, sans la description), avec les faits déjà connus ---
+    vus = []
+    qwen_tri.demander = lambda u, t, c=None: (vus.append((t, c)), ([{"theme": "minecraft-serveur", "sujet": "s", "texte": f"fait {len(vus)}"}], []))[1]
+    (ana / "ec.md").write_text("# ec\n\n[Vidéo](https://x/ec)\n\n## Texte lu à l'écran\n\n- 00:01 /mm reload\n" + "- 00:02 x\n" * 1500 + "- 00:03 FIN\n\n## Description de la vidéo\n\n- pub\n", encoding="utf-8")
+    assert qwen_tri.trier_paquet(None) == 1
+    assert [bool(c) for _, c in vus] == [False, True, True] and "/mm reload" in vus[1][0] and "- fait 1" in vus[1][0] and "- fait 2" in vus[2][0]
+    assert "FIN" in vus[2][0] and not any("- pub" in t for t, c in vus if c) and vus[1][1].endswith(qwen_tri.EN_PLUS)
+    ecran = C.base() / "candidats" / "ec.json"
+    assert len(json.loads(ecran.read_text(encoding="utf-8"))["faits"]) == 3
+    ecran.unlink()
 
     # --- verif : lot partiel, reprise au bon fait ---
     cand = C.base() / "candidats"
@@ -193,6 +235,7 @@ def test():
     qwen_doc.bon_sujet = lambda serveur, m, url, texte: (True, "")
     qwen_tri.demander = lambda url, texte, consigne=None: ([{"sujet": "s", "texte": "t", "type": "astuce", "minutage": "",
                                                               "citation": "The reload command reloads every configuration file at once."}], [])
+    vrai_telecharger, vrai_bon_sujet = qwen_doc.telecharger, qwen_doc.bon_sujet
     qwen_doc.telecharger = faux_telecharger("beta")
     assert a_faire()["pages"] == 2
     try:
@@ -205,12 +248,12 @@ def test():
     lus.clear()
     qwen_doc.telecharger = faux_telecharger("zzz")
     assert qwen_doc.lire_paquet(lambda: (FauxProc(), "u")) == 1 and lus == ["http://x/beta"]
-    assert sorted(p.name for p in cand.glob("doc_*.json")) == ["doc_alpha.json", "doc_beta.json"]
+    assert sorted(p.name[:-14] for p in cand.glob("doc_*.json")) == ["doc_alpha", "doc_beta"]
     assert a_faire()["pages"] == 0 and avancement("pages")["fini"]
     # --- page hors sujet : ni lue ni gardée ---
     C.ecrire_jsonl(C.manques_fichier(), [{"theme": "minecraft-serveur", "notion": "gamma", "pourquoi": "p", "statut": "ouvert", "videos": []}])
     qwen_doc.bon_sujet = lambda serveur, m, url, texte: (False, "voiture")
-    assert qwen_doc.lire_paquet(lambda: (FauxProc(), "u")) == 0 and not (C.base() / "docs" / "gamma.txt").exists()
+    assert qwen_doc.lire_paquet(lambda: (FauxProc(), "u")) == 0 and not list((C.base() / "docs").glob("gamma*"))
     assert C.lire(C.manques_fichier())[0]["statut"] == "doc_introuvable"
     # --- doublon mot pour mot et fait vide : à part, pas vérifiés ---
     (cand / "v3.json").write_text(json.dumps({"video": "v3", "url": "u", "notions": [], "faits": [
@@ -225,10 +268,122 @@ def test():
     assert sorted(u["raison"] for u in ecartes) == ["doublon de F00001", "doublon de même lot", "vide"], ecartes
     qwen_verif.verifier_fait, qwen_verif.vide = vrai_verifier_fait, vrai_vide
     test_lecture()
+    test_paralleles(tmp)
+    test_sens()
+    test_context7()
     test_conflit_et_video()
     test_recherche(tmp)
+    test_sujets(tmp)
+    test_fichier_lu(tmp)
+    test_pourcents()
+    test_revoir(tmp)
+    test_depots(tmp)
+    qwen_doc.telecharger, qwen_doc.bon_sujet = vrai_telecharger, vrai_bon_sujet
+    test_defauts(tmp)
+    test_questions(tmp)
+    liens.test()
+    lire_skill.test()
     print("test ok")
 
+
+
+def test_paralleles(tmp):
+    """Deux demandes à la fois : ordre gardé, avancement écrit sans conflit, rien de neuf lancé après une erreur, lot complet."""
+    import time
+    C._carte[:] = [True]
+    try:
+        assert [(c, r) for c, r in qwen_tri.en_parallele(lambda x: (time.sleep(0.02 * (3 - x)), x * 2)[1], [0, 1, 2, 3])] == [(0, 0), (1, 2), (2, 4), (3, 6)]
+        vus = []
+
+        def casse(x):
+            vus.append(x)
+            if x == 0:
+                raise OSError
+            time.sleep(0.05)
+        try:
+            list(qwen_tri.en_parallele(casse, range(9)))
+            raise AssertionError("erreur attendue")
+        except OSError:
+            assert len(vus) <= 3, vus
+        s = C.Suivi("essai", 60)
+        list(qwen_tri.en_parallele(lambda x: s.en_cours(str(x)), range(60)))
+        garde = qwen_verif.verifier_fait, qwen_verif.vide
+        qwen_verif.vide = lambda *a: False
+        qwen_verif.verifier_fait = lambda serveur, f, video, url: {**f, "source": {"video": video, "url": url, "minutage": ""}, "statut": "montre", "preuve": "", "note": ""}
+        faits = [{"theme": "minecraft-serveur", "sujet": f"p{i}", "texte": f"deux à la fois {i % 5}", "type": "astuce"} for i in range(6)] \
+            + [{"theme": "minecraft-serveur", "sujet": "p0", "texte": "deux à la fois 0", "type": "astuce"}]
+        (C.base() / "candidats" / "pp.json").write_text(json.dumps({"video": "pp", "url": "u", "faits": faits, "notions": []}), encoding="utf-8")
+        avant = len(C.lire(C.base() / "faits.jsonl"))
+        assert qwen_verif.verifier_paquet(None) == 7
+        assert [f["sujet"] for f in C.lire(C.base() / "faits.jsonl")[avant:]] == [f"p{i}" for i in range(6)]  # 7e : même lot, écarté
+        qwen_verif.verifier_fait, qwen_verif.vide = garde
+    finally:
+        C._carte[:] = [False]
+
+
+def test_sens():
+    """Passage et doublon par le sens avec de fausses empreintes ; sans le modèle : les mots, comme avant."""
+    assert sens.serveur() is None and sens.Index.ouvrir() is None
+    f = {"sujet": "outil", "texte": "La commande /voir montre le coût"}
+    longue = "a" * 3000 + " montre le coût " + "b" * 6000
+    assert "montre le coût" in qwen_verif.passage_sens(longue, f)
+    garde = sens.serveur, sens.empreintes, qwen_tri.brut
+    calcules = []
+
+    def faux(url, textes):
+        calcules.extend(textes)
+        return [sens.array("f", (1.0, 0.0) if "coût" in t else (0.0, 1.0)) for t in textes]
+    sens.serveur, sens.empreintes = lambda: "srv", faux
+    qwen_tri.brut = lambda *a: '{"verdict": "doublon"}'
+    try:
+        assert "montre le coût" in qwen_verif.passage_sens(longue, f) and len(qwen_verif.passage_sens(longue, f)) < len(longue)
+        ix = sens.Index.ouvrir([f])
+        n = len(calcules)
+        assert qwen_verif.doublon_par_le_sens("s", {"sujet": "x", "texte": "/voir affiche le coût"}, ix) == "même lot"
+        assert qwen_verif.doublon_par_le_sens("s", {"sujet": "x", "texte": "/cacher masque le coût"}, ix) == ""  # autre commande : jamais un doublon
+        assert qwen_verif.doublon_par_le_sens("s", {"sujet": "x", "texte": "y"}, None) == ""
+        vieux, neuf = {"id": "F7", "statut": "verifie", "texte": "prix 10", "date": "2026-01-01"}, {"sujet": "x", "texte": "prix 20"}
+        for score, attendu in ((0.9, "F7"), (0.7, None)):  # très proche mais autre valeur : noté comme ancienne version possible
+            neuf.pop("voisin", None)
+            assert qwen_verif.doublon_par_le_sens("s", neuf, type("I", (), {"voisin": lambda s, f: (score, vieux)})()) == "" and neuf.get("voisin") == attendu
+        calcules.clear()
+        assert sens.Index.ouvrir() and not calcules and n  # empreintes de la base déjà gardées
+        base = C.lire(C.base() / "faits.jsonl") or [f]
+        sens.vecteurs_faits("srv", base + [{"id": "Fcout", **f}])
+        assert sens.proches(C.donnees(), "", base, ["x"]) == [{}]  # sans le modèle : rien, la recherche reste par les mots
+        vrais = sens.fichier_modele, sens.demarrer
+        faux_proc = type("P", (), {"kill": lambda s: None, "wait": lambda s, timeout: None, "job": None})()
+        sens.fichier_modele, sens.demarrer = lambda nv=None: Path("x"), lambda nv, processeur: (faux_proc, "srv")
+        try:
+            assert list(sens.proches(C.donnees(), "yt", [{"id": "Fcout", **f}, {"id": "Fneuf", "texte": "sans empreinte"}], ["le coût", "autre"])[0]) == ["Fcout"]
+        finally:
+            sens.fichier_modele, sens.demarrer = vrais
+            sens._empreintes_questions.cache_clear()
+    finally:
+        sens.serveur, sens.empreintes, qwen_tri.brut = garde
+
+
+def test_context7():
+    """Rien ne part sans la permission de la personne ; documentation choisie ; arrêt à la limite du mois."""
+    import time
+    chemin = Path(os.environ["CYCLE_REGLAGES"])
+    avant, garde, appels = chemin.read_text(encoding="utf-8"), (context7.appel, qwen_tri.brut), []
+    r = [{"id": "/papermc/docs", "title": "PaperMC Documentation", "trustScore": 9.9, "benchmarkScore": 67},
+         {"id": "/papermc/folia", "title": "Folia", "trustScore": 9.9, "benchmarkScore": 73}, {"id": "/x/papermc", "title": "PaperMC", "trustScore": 3, "benchmarkScore": 98}]
+    assert context7.choisir(r, "PaperMC") == "/papermc/docs" and context7.choisir(r, "Oraxen") == ""
+    qwen_tri.brut = lambda *a: '{"logiciel": "PaperMC", "question": "max collisions"}'
+    context7.appel = lambda c, etat, **p: appels.append(c) or (json.dumps({"results": r}) if "search" in c else
+                                                               "Source: https://github.com/a/b\nB\n" + "-" * 32 + "\nA\nSource: https://docs.papermc.io/x#y")
+    f = {"type": "astuce", "theme": "minecraft-serveur", "sujet": "s", "texte": "t"}
+    try:
+        assert context7.pages("srv", f) == {} and not appels  # réglage absent : aucun envoi
+        chemin.write_text(json.dumps({**json.loads(avant), "context7": True}), encoding="utf-8")
+        assert list(context7.pages("srv", f)) == ["https://docs.papermc.io/x", "https://github.com/a/b"] and appels == ["libs/search", "context"]
+        C.ecrire_atomique(context7.fichier_etat(), json.dumps({"bloque_jusqu": time.time() + 60}))
+        assert context7.pages("srv", f) == {} and len(appels) == 2
+    finally:
+        context7.appel, qwen_tri.brut = garde
+        chemin.write_text(avant, encoding="utf-8")
 
 
 def test_lecture():
@@ -247,6 +402,13 @@ def test_lecture():
            b"4 0 obj<</Length " + str(len(lignes_pdf)).encode() + b">>stream\n" + lignes_pdf + b"\nendstream endobj\ntrailer<</Root 1 0 R>>\n%%EOF")
     assert qwen_doc.pdf_en_texte(pdf).splitlines()[:2] == ["npm install --save-dev essai", "claude mcp add essai"]
     assert "Description de la vidéo" in qwen_tri.CONSIGNE
+    f = [{"texte": "Commande : /rnm reload"}, {"texte": "view-distance=8"}]
+    qwen_tri.marquer_lecteur2(f, "- 00:05 view-distance=8 | [lecteur 2] /rnm rel0ad\n- 00:09 reload")
+    assert f[0].get("lecteur2") and "lecteur2" not in f[1]
+    llama, azure = {"sujet": "-t", "texte": "cœurs", "source": {"video": "doc_llama_cpp"}}, "https://learn.microsoft.com/fr-fr/azure/x"
+    assert C.niveau(azure, llama) == "autre" and C.niveau(azure, {"texte": "Sous Windows 11"}) == "officielle"
+    assert C.niveau("https://github.com/ggml-org/llama.cpp/blob/master/docs/x.md", llama) == "officielle"
+    assert C.niveau("https://code.claude.com/docs/x", llama) == "autre" and C.niveau("https://code.claude.com/docs/x", {"theme": "outils-ia", "texte": "x"}) == "officielle"
     corps = "Ouvrez le menu puis cliquez sur Exporter pour rendre la vidéo. " * 1500
     assert qwen_doc.apres_sommaire(corps) == 0 and qwen_doc.apres_sommaire("Chapitre du montage 12 " * 1300 + corps) >= 28_000
 
@@ -271,7 +433,11 @@ def test_conflit_et_video():
     appels = []
     fait = {"theme": "minecraft-serveur", "sujet": "MythicMobs reload", "texte": "La commande /mm reload recharge MythicMobs", "type": "astuce"}
 
-    def faux_qwen(serveur, texte, consigne):
+    avis2 = []
+
+    def faux_qwen(serveur, texte, consigne, forme=None):
+        if consigne == qwen_verif.SECOND_AVIS:
+            return json.dumps({"verdict": avis2.pop(0) if avis2 else "doute"})
         if consigne == qwen_verif.DANS_VIDEO_CONSIGNE:
             dedans = "reloads all" in texte
             return json.dumps({"verdict": "dit" if dedans else "absent", "citation": page[:60] if dedans else ""})
@@ -292,6 +458,16 @@ def test_conflit_et_video():
             ok = qwen_verif.verifier_fait("srv", fait, "v_dedans", "u")  # dans la vidéo : 2 pages officielles qui se contredisent
             assert appels and ok["statut"] == "conflit" and "docs.papermc.io" in ok["note"] and "minecraft.wiki" in ok["note"], ok
             C.valider(ok)
+            for reponses, attendu in ((["fait_tient"] * 3 + ["fait_faux"], "conflit"), (["fait_tient"] * 4, "verifie")):  # second avis : 4 sur 4
+                avis2[:] = reponses
+                deux = qwen_verif.verifier_fait("srv", fait, "v_dedans", "u")
+                assert not avis2 and deux["statut"] == attendu and ("fausse alerte" in deux["note"]) == (attendu == "verifie"), deux
+            Path(tmp, "v_l2.md").write_text("- 00:05 a | [lecteur 2] view-distance=3 pour le serveur | view-distance=8 pour le serveur", encoding="utf-8")
+            for verdict, cite, attendu in (("deforme", "view-distance=3 pour le serveur", None), ("deforme", "view-distance=8 pour le serveur", "non_verifie"),
+                                           ("dit", "view-distance=3 pour le serveur", "lecteur2"), ("dit", "view-distance=8 pour le serveur", None)):
+                qwen_tri.brut = lambda *a, **k: json.dumps({"verdict": verdict, "citation": cite})
+                assert (qwen_verif.dans_la_video("srv", fait, "v_l2") or [None])[0] == attendu, (verdict, cite)
+            qwen_tri.brut = faux_qwen
             appels.clear()
             ko = qwen_verif.verifier_fait("srv", fait, "v_dehors", "u")  # absent de la vidéo : aucune recherche web
             assert not appels and ko["statut"] == "non_verifie" and "Absent de la vidéo" in ko["note"], ko
@@ -301,14 +477,74 @@ def test_conflit_et_video():
             assert qwen_verif.dans_la_video("srv", fait, "v_inconnue") is None  # analyse introuvable : comme avant
             qwen_verif.verifier_fait("srv", fait, "v_inconnue", "u")
             assert appels
+            # recherche poussée d'un fait « Probable » : confirmé par une page officielle, puis plus repris
+            C.ecrire_jsonl(C.base() / "faits.jsonl", [{**fait, "id": "F00001", "source": {"video": "v"}, "statut": "probable", "preuve": "https://blog.fr/a", "note": "n", "date": "x"}])
+            assert len(qwen_verif.a_approfondir()) == 1 and qwen_verif.approfondir_paquet("srv") == 1
+            pousse = C.lire(C.base() / "faits.jsonl")[0]
+            assert pousse["date"] == "x" and pousse["verifie_le"] == qwen_verif.date.today().isoformat()  # nouvelle conclusion, nouvelle date
+            assert pousse["statut"] == "verifie" and pousse["approfondi"] and not qwen_verif.a_approfondir(), pousse
             # vidéo qui déforme : écartée sans recherche web
-            qwen_tri.brut = lambda s, t, c: json.dumps({"verdict": "deforme", "citation": "Transcription : The /mm reload command", "raison": "r"}) \
+            qwen_tri.brut = lambda s, t, c, f=None: json.dumps({"verdict": "deforme", "citation": "Transcription : The /mm reload command", "raison": "r"}) \
                 if c == qwen_verif.DANS_VIDEO_CONSIGNE else faux_qwen(s, t, c)
             appels.clear()
             df = qwen_verif.verifier_fait("srv", fait, "v_dedans", "u")
             assert not appels and df["statut"] == "non_verifie" and "déforme" in df["note"], df
     finally:
         qwen_tri.brut, C.recherche_web, qwen_doc.telecharger, os.environ["CYCLE_ANALYSES"] = avant
+
+
+def test_fichier_lu(tmp):
+    """Un fichier ouvert par un autre programme pendant qu'on le remplace : on attend qu'il soit libre."""
+    import threading
+    p = tmp / "lu.json"
+    C.ecrire_atomique(p, "1")
+    f = open(p)  # noqa: SIM115
+    threading.Timer(0.4, f.close).start()
+    C.ecrire_atomique(p, "2")
+    assert p.read_text() == "2"
+
+
+def test_sujets(tmp):
+    """Sujets en pause, en priorité, et actualité quotidienne."""
+    __import__("shutil").rmtree(C.donnees(), ignore_errors=True)
+    regler = lambda **k: (tmp / "reglages.json").write_text(json.dumps({"buts": {"a": "but a", "b": "but b", "c": "but c"}, **k}), encoding="utf-8")  # noqa: E731
+    cand = C.base() / "candidats"
+    for nom, themes in (("va", ["a"]), ("vb", ["b"]), ("vbc", ["b", "c"]), ("vide", []), ("inconnu", ["zzz"])):
+        C.ecrire_atomique(cand / f"{nom}.json", json.dumps({"faits": [{"theme": t, "texte": "t"} for t in themes]}))
+    C.ecrire_jsonl(C.base() / "faits.jsonl", [{"id": f"F{t}", "theme": t, "texte": "t", "statut": "probable", "source": {"video": "v"}, "preuve": ""} for t in "abc"])
+    C.ecrire_jsonl(C.manques_fichier(), [{"theme": t, "notion": t, "statut": "doc_a_lire", "videos": []} for t in "abc"])
+    vus = lambda: {p.stem for p in qwen_verif.candidats_en_attente()}  # noqa: E731
+    sujets = lambda l: [x["theme"] for x in l]  # noqa: E731
+    regler()
+    assert len(vus()) == 5 and sujets(qwen_doc.a_lire()) == ["a", "b", "c"]
+    regler(pauses=["b"])  # b attend ; un fichier mêlé passe ; un sujet sans but n'est pas « en attente »
+    assert vus() == {"va", "vbc", "vide", "inconnu"} and sujets(qwen_doc.a_lire()) == sujets(qwen_verif.a_approfondir()) == ["a", "c"]
+    regler(priorites=["c"])  # aucune vidéo en attente : c d'abord, puis les autres
+    assert len(vus()) == 5 and qwen_verif.candidats_en_attente()[0].stem == "vbc" and sujets(qwen_doc.a_lire()) == ["c", "a", "b"]
+    C.ecrire_atomique(C.donnees() / "file" / "a_faire" / "x.txt", "u")  # une vidéo attend : les autres sujets passent après elle
+    assert vus() == {"vbc", "vide", "inconnu"} and sujets(qwen_doc.a_lire()) == ["c"] and qwen_verif.reste() == 4
+    regler(priorites=["c"], pauses=["c"])
+    assert not C.actif("c")  # la pause gagne
+    (C.donnees() / "file" / "a_faire" / "x.txt").unlink()
+
+    appels, avant = [], C.recherche_web
+    page = lambda u: {"url": u, "title": "Titre\nlong"}  # noqa: E731
+    try:
+        C.recherche_web = lambda q, **k: appels.append((q, k)) or (_ for _ in ()).throw(OSError("panne"))
+        regler(veille={"a": "mot un, mot deux", "b": " ", "c": "x"}, pauses=["c"])
+        assert a_faire()["veille"] == 1 and lancer("veille") == 0 and a_faire()["veille"] == 0  # panne : nouvel essai plus tard
+        assert veille.etat()["a"].get("jour") is None
+        C.ecrire_atomique(veille.fichier(), "{}")
+        C.recherche_web = lambda q, **k: appels.append((q, k)) or [page("https://s.fr/1"), page("https://www.youtube.com/watch?v=1"), page("https://s.fr/" + q[-2:]), page("https://s.fr/9")]
+        appels.clear()
+        assert lancer("veille") == 4 and [q for q, _ in appels] == ["mot un", "mot deux"] and appels[0][1]["apres"] == "7d"
+        neufs = [m for m in C.lire(C.manques_fichier()) if m.get("source") == "veille"]
+        assert len({m["url"] for m in neufs}) == 4 and neufs[0]["notion"] == "Titre long" and a_faire()["veille"] == 0
+        assert (C.base() / "VEILLE.md").read_text(encoding="utf-8").count("https://") == 4
+        C.ecrire_atomique(veille.fichier(), "{}")
+        assert lancer("veille") == 0  # mêmes pages : rien en double
+    finally:
+        C.recherche_web = avant
 
 
 def test_recherche(tmp):
@@ -369,6 +605,263 @@ def test_recherche(tmp):
         assert recherche.restant_jour() == 0 and a_faire()["recherche"] == 0
     finally:
         recherche._yt, C.recherche_web = avant
+
+
+def test_pourcents():
+    r = json.dumps({"verdict": "confirme", "citation": "Le coût de la recherche est connu."})
+    for page, attendu in (("a coûté 179 $ au total", "non_verifie"), ("baisse de 179 percent", "verifie"), ("baisse de 179 %", "verifie")):
+        assert qwen_verif.juger(r, "Le coût de la recherche est connu. " + page, "Le coût baisse de 179%")[0] == attendu, page
+
+
+def test_revoir(tmp):
+    """Vieux fait : phrase toujours là, page changée mais confirmée ailleurs, panne, deux échecs, puis fait retrouvé."""
+    from datetime import date, timedelta
+    (tmp / "reglages.json").write_text(json.dumps({"buts": {"minecraft-serveur": "gérer un serveur"}}), encoding="utf-8")
+    il_y_a = lambda n: (date.today() - timedelta(days=n)).isoformat()  # noqa: E731
+    phrase, off, jour = "The /mm reload command reloads all configs.", "https://docs.papermc.io/a", il_y_a(0)
+    fait = {"id": "F00001", "theme": "minecraft-serveur", "sujet": "s", "texte": "/mm reload recharge tout", "type": "outil", "source": {"video": "v"},
+            "statut": "verifie", "preuve": off, "note": f"[officielle] {off} : Qwen : oui Citation : « {phrase} »", "date": il_y_a(200)}
+    f = lambda **k: {**fait, **k}  # noqa: E731
+    assert [x["id"] for x in qwen_verif.a_revoir([f(id="a", date=il_y_a(100)), f(id="b"), f(id="c", verifie_le=il_y_a(3)), f(id="d", statut="probable"),
+            f(id="e", theme="roblox"), f(id="g", revoir_rate=il_y_a(6)), f(id="h", date=il_y_a(150), revoir_rate=il_y_a(7))])] == ["b", "h", "a"]
+    deux = f(preuve="https://github.com/a", note="[reconnue] https://github.com/a : Citation : « une phrase » ; [reconnue] https://spigotmc.org/b : Qwen : x Citation : « deux")
+    assert qwen_verif.preuves_notees(deux) == [("https://github.com/a", "une phrase"), ("https://spigotmc.org/b", "")]  # note coupée : pas de citation
+    pages, avis, web = {off: "Intro. " + phrase}, [], []
+    avant = qwen_tri.brut, C.recherche_web, qwen_doc.telecharger
+
+    def lire(u):
+        if u not in pages:
+            raise OSError("404")
+        return pages[u]
+
+    def chercher(q, **k):
+        if web is None:
+            raise OSError("panne")
+        return [{"url": u} for u in web]
+
+    def qwen(s, t, c, forme=None):
+        avis.append(t)
+        return json.dumps({"verdict": "confirme" if phrase in t else "absent", "citation": phrase if phrase in t else "", "raison": "r"})
+
+    def passer(x):
+        C.ecrire_jsonl(C.base() / "faits.jsonl", [x])
+        assert qwen_verif.revoir_paquet("srv") == 1
+        return C.lire(C.base() / "faits.jsonl")[0]
+    qwen_tri.brut, C.recherche_web, qwen_doc.telecharger = qwen, chercher, lire
+    try:
+        r = passer(fait)
+        assert not avis and r["verifie_le"] == jour and r["note"] == fait["note"] and r["date"] == fait["date"]  # sans IA
+        pages[off], pages["https://docs.papermc.io/b"], web[:] = "Autre texte.", phrase, ["https://docs.papermc.io/b"]
+        r = passer(fait)
+        assert avis and r["statut"] == "verifie" and r["preuve"].endswith("/b") and r["verifie_le"] == jour  # nouvelle preuve
+        web = None
+        r = passer(fait)
+        assert r["statut"] == "verifie" and r["revoir_essai"] == jour and "verifie_le" not in r and not r.get("revoir_rate")  # panne : rien n'est compté
+        web = []
+        r = passer(fait)
+        assert r["statut"] == "verifie" and r["revoir_rate"] == jour and not qwen_verif.a_revoir([r])  # premier échec : encore « Vérifié »
+        r = passer({**r, "revoir_rate": il_y_a(8)})
+        assert r["statut"] == "non_verifie" and r["avant"]["preuve"] == off and r["avant"]["date"] == il_y_a(200) and "plus confirmé" in r["note"], r
+        C.ecrire_jsonl(C.base() / "faits.jsonl", [{**r, "statut": "probable", "preuve": "https://blog.fr/a"}])
+        web = ["https://docs.papermc.io/b"]
+        assert qwen_verif.approfondir_paquet("srv") == 1 and "avant" not in C.lire(C.base() / "faits.jsonl")[0]  # retrouvé
+
+        # la page officielle donne maintenant une autre valeur : nouvelle version, l'ancienne est gardée avec ses dates
+        avis_version, ecrit = [], ["Le prix est de 20 dollars."]
+        neuve = "The current price is 20 dollars per month."
+
+        def qwen2(s, t, c, forme=None):
+            if c == qwen_verif.CONSIGNE_REECRIRE:
+                return json.dumps({"texte": ecrit[0]})
+            if c == qwen_verif.CONSIGNE_VERSION:
+                return json.dumps({"verdict": avis_version.pop(0)})
+            if c == qwen_verif.CONSIGNE_ACTUEL:
+                return json.dumps({"verdict": "actuel"})
+            return json.dumps({"verdict": "contredit" if "10 dollars" in t.split("Extrait")[0] else "confirme", "citation": neuve, "raison": "r"})
+        qwen_tri.brut, web = qwen2, []
+        prix = f(texte="Le prix est de 10 dollars.", note=f"[officielle] {off} : Citation : « The price is 10 dollars per month. »")
+        pages[off] = neuve
+        base = lambda: C.lire(C.base() / "faits.jsonl")  # noqa: E731
+        for reponses, texte in ((["remplace", "autre"], ecrit[0]), ([], ""), ([], "Le prix est de 30 dollars.")):  # doute, rien d'écrit, chiffre inventé
+            avis_version[:], ecrit[0] = reponses, texte
+            assert passer(prix)["statut"] == "verifie" and len(base()) == 1 and not avis_version
+        avis_version[:], ecrit[0] = ["remplace"] * 2, "Le prix est de 20 dollars."
+        passer(prix)
+        a, b = base()
+        assert a["remplace_par"] == b["id"] == "F00002" and a["statut"] == "non_verifie" and a["avant"]["date"] == il_y_a(200) and a["verifie_le"] == jour, a
+        assert b["statut"] == "verifie" and b["preuve"] == off and b["date"] == jour and not qwen_verif.a_revoir() and not qwen_verif.a_approfondir()
+        C.valider(b)
+        pages["https://docs.papermc.io/neuf"], avis_version[:] = neuve, ["autre"]
+        C.ecrire_jsonl(C.base() / "faits.jsonl", [{**prix, "date": jour}, {**b, "preuve": "https://docs.papermc.io/neuf", "compare": "F00001"}])
+        assert qwen_verif.revoir_paquet("srv") == 1 and base()[0] == {**prix, "date": jour} and "compare" not in base()[1]  # deux choses différentes : rien ne change
+        # un nouveau fait très proche : l'ancien est revu tout de suite, même récent
+        for page, remplace in ((neuve, True), ("The price is 10 dollars per month.", False)):  # sa phrase est toujours là : les deux restent
+            pages[off], pages["https://docs.papermc.io/neuf"] = page, neuve
+            avis_version[:] = ["remplace"] * 2
+            C.ecrire_jsonl(C.base() / "faits.jsonl", [{**prix, "date": jour}, {**b, "preuve": "https://docs.papermc.io/neuf", "compare": "F00001"}])
+            assert qwen_verif.revoir_paquet("srv") == 1 and len(base()) == 2
+            a, b2 = base()
+            assert (a.get("remplace_par") == "F00002") == remplace and "compare" not in b2 and not qwen_verif.a_revoir(), a
+    finally:
+        qwen_tri.brut, C.recherche_web, qwen_doc.telecharger = avant
+
+
+def test_defauts(tmp):
+    """Défauts trouvés en relecture le 16/12/2026 : un contrôle par défaut."""
+    # une page officielle qui renvoie ailleurs compte pour le site où elle arrive
+    import io
+    import urllib.request
+    from datetime import date, timedelta
+
+    class Reponse(io.BytesIO):
+        url, headers = "https://blog.exemple.fr/x", __import__("email.message").message.Message()
+    (tmp / "reglages.json").write_text(json.dumps({"buts": {"minecraft-serveur": "gérer un serveur", "minecraft-plugins": "choisir"}}), encoding="utf-8")
+    off, phrase = "https://docs.papermc.io/prix", "The plan costs 10 dollars per month."
+    avant = urllib.request.urlopen, qwen_tri.brut, C.recherche_web, qwen_doc.telecharger, qwen_doc.chercher_page, qwen_doc.bon_sujet, qwen_tri.demander
+    confirme = lambda s, t, c, forme=None: json.dumps({"verdict": "confirme", "citation": phrase, "raison": "r"})  # noqa: E731
+    f = {"theme": "minecraft-serveur", "sujet": "offre", "texte": "L'offre coûte 10 dollars par mois.", "type": "outil", "source": {"video": "v"}}
+    try:
+        urllib.request.urlopen = lambda *a, **k: Reponse(phrase.encode())
+        qwen_tri.brut, C.recherche_web = confirme, lambda q, **k: [{"url": off}]
+        r = qwen_verif.chercher_preuves("s", {**f, "statut": "non_verifie", "preuve": "", "note": ""}, f, [])
+        assert r["statut"] != "verifie" and r["preuve"] == Reponse.url and qwen_doc.arrivee(off) == Reponse.url, r
+        qwen_doc.ARRIVEES.clear()
+        # 179 % n'est pas 179 $, même quand la phrase citée est dans la page
+        assert not qwen_doc.chiffres_ok({"texte": "Baisse de 179 %"}, "a coûté 179 $") and qwen_doc.chiffres_ok({"texte": "Baisse de 179 %"}, "down 179 percent")
+        # l'ancien prix est encore écrit dans l'historique de la page : il n'est plus reconfirmé, même si Qwen le retrouve là ou ailleurs sur ce site
+        page = "The plan now costs 20 dollars per month. History: " + phrase
+        qwen_doc.telecharger, C.recherche_web = lambda u: page, lambda q, **k: [{"url": off}, {"url": "https://docs.papermc.io/autre"}]
+        vieux = {**f, "id": "F00001", "statut": "verifie", "preuve": off, "note": f"[officielle] {off} : Citation : « {phrase} »", "date": (date.today() - timedelta(days=200)).isoformat()}
+        for verdict, attendu in (("actuel", "verifie_le"), ("ancien", "revoir_rate")):
+            qwen_tri.brut = lambda s, t, c, forme=None, v=verdict: json.dumps({"verdict": v}) if c == qwen_verif.CONSIGNE_ACTUEL else json.dumps({"texte": ""}) if c == qwen_verif.CONSIGNE_REECRIRE else confirme(s, t, c)
+            change = qwen_verif.revoir_fait("s", vieux)
+            assert change.get(attendu) and ("verifie_le" in change) == (verdict == "actuel"), (verdict, change)
+        qwen_tri.brut = lambda s, t, c, forme=None: json.dumps({"verdict": "ancien" if c == qwen_verif.CONSIGNE_ACTUEL else "remplace" if c == qwen_verif.CONSIGNE_VERSION else "confirme",
+                                                                "citation": "The plan now costs 20 dollars per month.", "raison": "r", "texte": "L'offre coûte 20 dollars par mois."})
+        assert qwen_verif.revoir_fait("s", vieux)["nouveau"]["texte"].startswith("L'offre coûte 20")
+        # deux sujets, la même notion : deux fichiers
+        for p in (C.base() / "candidats").glob("*.json"):
+            p.unlink()
+        C.ecrire_jsonl(C.manques_fichier(), [{"theme": t, "notion": "Offre", "pourquoi": "", "statut": "ouvert"} for t in ("minecraft-serveur", "minecraft-plugins")])
+        qwen_doc.chercher_page, qwen_doc.bon_sujet = lambda *a: off, lambda *a: (True, "")
+        qwen_tri.demander = lambda *a: ([{**f, "citation": phrase}], [])
+        assert qwen_doc.lire_paquet(lambda: (type("P", (), {"kill": lambda s: None})(), "s")) == 2
+        assert len(qwen_verif.candidats_en_attente()) == 2
+        # lot arrêté après son dernier fait : il reste à le ranger dans la base
+        lot, noms = qwen_verif.dossier_lots() / "lot_en_cours", [p.name for p in qwen_verif.candidats_en_attente()]
+        C.ecrire_atomique(lot / "plan.json", json.dumps({"nom": "lot_essai", "fichiers": noms}))
+        C.ecrire_jsonl(lot / "unites.jsonl", [x for n in noms for x in ({"cle": f"{Path(n).stem}#0", "fait": {**f, "statut": "non_verifie", "preuve": "", "note": ""}}, {"cle": f"{Path(n).stem}#fin"})])
+        assert qwen_verif.reste() == 1 and qwen_verif.verifier_paquet("s") == 2 and qwen_verif.reste() == 0
+        # la question n'est jamais envoyée en entier, ni une adresse ou un numéro
+        question, partis = "Comment facturer le client Durand ?", []
+        assert [x for x in ("invoice client tutorial", question, "comment facturer le client DURAND, tutoriel", "a@b facture", "z:/dossier/x", "0470 12 34 56", "") if questions.sans_prive(x, question)] == ["invoice client tutorial"]
+        yt, recherche._yt = recherche._yt, lambda args, *a: partis.append(str(args)) or ['{"entries": []}']
+        C.recherche_web = lambda q, **k: partis.append(q + str(k)) or []
+        p = dict(texte=question, manque="", recherches=[], mots=["invoice client tutorial", question])
+        try:
+            assert questions.chercher(None, {}, p) is None and len(partis) == 3 and "Durand" not in str(partis), partis
+        finally:
+            recherche._yt = yt
+    finally:
+        (urllib.request.urlopen, qwen_tri.brut, C.recherche_web, qwen_doc.telecharger, qwen_doc.chercher_page, qwen_doc.bon_sujet, qwen_tri.demander) = avant
+        qwen_doc.ARRIVEES.clear()
+
+
+def test_depots(tmp):
+    """Le projet de la preuve a bougé : le fait est revu en premier, une seule fois, même si son contrôle est récent."""
+    from datetime import date, timedelta
+    garde = {p: p.read_bytes() for p in (tmp / "reglages.json", C.base() / "faits.jsonl") if p.exists()}
+    (tmp / "reglages.json").write_text(json.dumps({"buts": {"outils-ia": "x"}}), encoding="utf-8")
+    hier, jour = (date.today() - timedelta(days=1)).isoformat(), date.today().isoformat()
+    f = lambda i, d: {"id": i, "theme": "outils-ia", "sujet": i, "texte": f"fait {i}", "type": "outil", "source": {"video": "v"}, "statut": "verifie", "preuve": f"https://github.com/a/{d}/blob/main/README.md", "note": "", "date": hier}  # noqa: E731
+    base = C.base() / "faits.jsonl"
+    C.ecrire_jsonl(base, [f("F00001", "calme"), f("F00002", "bouge"), {**f("F00003", "bouge"), "compare": "F00001"}])
+    C.ecrire_jsonl(depots.fichier(), [{"depot": "a/calme", "etat": "suivi", "repere": "v1", "repere_le": "2020-01-01"}, {"depot": "a/bouge", "etat": "suivi", "repere": "v2", "repere_le": jour}])
+    avant = qwen_verif.revoir_fait
+    try:
+        assert revoir() == {"revoir": 3, "bouge": 2}
+        qwen_verif.revoir_fait = lambda s, x, n=None: {"verifie_le": jour, "revoir_rate": ""} if x["id"] == "F00002" else {}
+        qwen_verif.revoir_paquet("", 10)
+        faits = {x["id"]: x for x in C.lire(base)}
+        assert faits["F00002"]["version"] == "v2" and "version" not in faits["F00001"] and revoir() == {"revoir": 0, "bouge": 0}, faits
+    finally:
+        qwen_verif.revoir_fait = avant
+        depots.fichier().unlink()
+        for p, contenu in garde.items():
+            p.write_bytes(contenu)
+
+
+def test_questions(tmp):
+    """Boucle d'une question : demande de la fenêtre, vidéo, échec qui ne compte pas, réponse prouvée, abandon, réseau en panne, arrêt."""
+    __import__("shutil").rmtree(C.donnees(), ignore_errors=True)
+    C.analyses().mkdir(parents=True)
+    boite, file_ = C.donnees() / "questions_a_ajouter", C.donnees() / "file"
+    garde = questions.chercher, questions.projets
+    n = iter(range(99))
+
+    class Faux:
+        faits, oui, exacte = [], False, True
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+        def trouver(self, parties):
+            return [list(Faux.faits) for _ in parties]
+
+        def demander(self, t, c):
+            return {"repondu": Faux.oui, "faits": ["F00001", "F99999"], "reponse": "Lance /voir.", "manque": "la commande", "recherches": ["mots"], "exacte": Faux.exacte}
+
+    fait = lambda t: {"id": "F00001", "sujet": "s", "texte": t, "statut": "verifie", "type": "astuce", "preuve": "https://x.org", "source": {}}  # noqa: E731
+    lues = lambda: C.lire(questions.fichier())  # noqa: E731
+
+    def demander(**d):
+        C.ecrire_atomique(boite / f"{len(lues())}.json", json.dumps(d))
+
+    def ranger(video, ou):
+        (file_ / ou).mkdir(parents=True, exist_ok=True)
+        os.replace(file_ / "a_faire" / f"{video}.txt", file_ / ou / f"{video}.txt")
+
+    passer = lambda: questions.passage(Faux)  # noqa: E731
+    questions.chercher, questions.projets = lambda m, q, p: (f"v{next(n)}", "https://x/v", "t"), lambda *a: None
+    try:
+        assert questions.reste() == 0 and passer() == ""
+        demander(question="Quelle commande ?", theme="roblox")  # thème sans but : refusée
+        assert questions.reste() == 1 and passer() == "" and not lues()
+        demander(question="Quelle  commande ?", theme="minecraft-serveur")
+        assert passer() == "v0" and questions.video_attendue() == "v0" and a_faire()["video_question"] == "v0" and questions.reste() == 0
+        (file_ / "a_faire" / "v0.txt").unlink()  # arrêt avant l'écriture du fichier : la même vidéo est remise
+        assert questions.reste() == 1 and passer() == "v0" and questions.video_attendue() == "v0"
+        ranger("v0", "erreurs")
+        assert passer() == "v1" and lues()[0]["parties"][0]["tours"] == 0  # un échec ne compte pas
+        ranger("v1", "fini")
+        assert passer() == "v2" and lues()[0]["parties"][0]["tours"] == 1
+        Faux.faits, Faux.oui = [fait("La commande /voir montre le coût.")], True
+        ranger("v2", "fini")
+        assert passer() == "" and lues()[0]["etat"] == "finie" and lues()[0]["parties"][0]["faits"] == ["F00001"]
+        assert "Réponse trouvée" in (questions.syntheses() / "Q001.md").read_text(encoding="utf-8")
+        Faux.faits = [fait("La commande /aide aide.")]  # la réponse cite une commande absente du fait : refusée
+        demander(question="Inventée ?", theme="minecraft-serveur")
+        tours = 0
+        while v := passer():
+            ranger(v, "fini")
+            tours += 1
+        assert tours == questions.ABANDON and lues()[1]["parties"][0]["etat"] == "pas_trouve"
+
+        def panne(*a):
+            raise OSError("réseau")
+        questions.chercher = panne
+        demander(question="Réseau ?", theme="minecraft-serveur")
+        assert passer() == "" and lues()[2]["etat"] == "ouverte" and questions.reste() == 0  # pas relancée en boucle
+        demander(arreter="Q003")
+        assert passer() == "" and lues()[2]["etat"] == "arrêtée"
+        assert questions.duree_ok({"duration": 240, "channel_id": next(iter(questions.OFFICIELLES))}) and not questions.duree_ok({"duration": 91, "channel": "Anthropic"})
+        C.ecrire_jsonl(C.base() / "faits.jsonl", [fait("La commande /voir montre le coût."), {**fait("Recette de crêpes."), "id": "F00002"}])
+        assert [f["id"] for f in questions.Moteurs().trouver(["commande pour voir le coût"])[0]] == ["F00001"]  # sans modèle de sens : par les mots
+    finally:
+        questions.chercher, questions.projets = garde
 
 
 def avancement_recherche():

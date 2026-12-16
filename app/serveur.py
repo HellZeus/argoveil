@@ -19,18 +19,14 @@ from urllib.parse import parse_qs, urlparse
 ICI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI))
 import chercher as R  # noqa: E402
+import connexion as C  # noqa: E402
+import maj as M  # noqa: E402
 import travailleur as T  # noqa: E402
 
 PORT = 8771
 EDGE = Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
 SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-# Sujets proposés à cocher (pour la base commune) : thèmes publics, sans donnée personnelle
-SUJETS_COMMUNS = {
-    "minecraft-serveur": "Faire tourner un serveur Minecraft fluide, beau et sans mod à installer.",
-    "minecraft-plugins": "Bien choisir, régler et combiner les plugins d'un serveur (Paper, Spigot).",
-    "outils-ia": "Bien utiliser les assistants d'IA : astuces, réglages, nouveautés.",
-    "video-montage": "Monter des vidéos courtes efficaces (shorts, publicités).",
-}
+COMMUNE_OUVERTE = False  # base commune : rien ne part tant qu'elle n'existe pas. La page le dit.
 
 
 # ---------- Banc d'essai (phase 2) ----------
@@ -149,7 +145,7 @@ def choisir(t, r, res):
     regles = B.choisir(res)
     cle = cle_lire(t.donnees) if r["ia_reliee"] == "cle" else ""
     if r["ia_reliee"] == "mcp":
-        t.noter("IA par connecteur : pas encore livré (phase 4), le logiciel choisit avec ses règles")
+        t.noter("choix du modèle par connecteur : pas encore livré, le logiciel choisit avec ses règles")
     if not cle:
         return regles
     try:
@@ -312,6 +308,66 @@ def ia_publique(t, r):
             "cle_endroit": str(fichier_cle(t.donnees))}
 
 
+# ---------- questions de la personne et modèle de sens ----------
+def arreter_question(t, corps):
+    """Les questions viennent de l'IA (connexion.demander) ; la personne peut seulement les arrêter. L'étape « questions » range la demande."""
+    if corps.get("arreter"):
+        T.ecrire_json(t.donnees / "questions_a_ajouter" / f"{time.time_ns()}.json", {"arreter": str(corps["arreter"])[:10]})
+
+
+def lire_jsonl(chemin):
+    try:
+        return [json.loads(l) for l in chemin.read_text(encoding="utf-8").splitlines() if l.strip()]
+    except (OSError, ValueError):
+        return []
+
+
+def questions_publiques(d):
+    attente = [T.lire_json(p, {}) or {} for p in sorted((d / "questions_a_ajouter").glob("*.json"))]
+    arretees = {a.get("arreter") for a in attente}
+    projets = lire_jsonl(d / "base" / "liens.jsonl")
+    res = []
+    for q in lire_jsonl(d / "base" / "questions.jsonl"):
+        p = q["parties"][0]
+        res.append({"id": q["id"], "question": q["question"], "etat": "arrêt demandé" if q["id"] in arretees and q["etat"] == "ouverte" else q["etat"],
+                    "videos": len(q["videos"]), "reponse": p["reponse"], "manque": p["manque"], "faits": p["faits"],
+                    "projets": [{"nom": x["retenu"], "licence": x["infos"].get("licence", ""), "phrase": " ".join(f["phrase"] for f in x["fiches"]),
+                                 "alertes": sorted({a for f in x["fiches"] for a in f["alertes"]})} for x in projets if x["question"] == q["id"] and x["etat"] == "confirme"]})
+    return ([{"id": "", "question": a["question"], "etat": "reçue", "videos": 0, "reponse": "", "manque": "", "faits": [], "projets": []} for a in attente if a.get("question")]
+            + res[::-1])[:10]
+
+
+def etat_sens(r):
+    e = next((m for m in catalogue() if m.get("role") == "sens"), None)
+    modeles = Path(r["yt2md"] or ".") / "models" / "native-vision" / "models"
+    la = bool(e and r["yt2md"]) and any((p / e["fichiers"][0]["nom"]).is_file() for p in (modeles / e["id"], modeles))
+    return {"installe": la, "taille_go": e["taille_go"] if e else 0, **S.get("sens", {"texte": "", "pourcent": None})}
+
+
+def fil_sens(t):
+    e = next(m for m in catalogue() if m.get("role") == "sens")
+    dire = lambda texte, pc=None: S.update(sens={"texte": texte, "pourcent": pc})  # noqa: E731
+    try:
+        dire("Téléchargement…", 0)
+        MODS["telechargement"].telecharger(e, str(Path(t.reglages()["yt2md"]) / "models" / "native-vision" / "models"),
+                                           avance=lambda f, tot: dire("Téléchargement…", int(100 * f / (tot or 1))))
+        dire("")
+        t.noter("modèle de sens téléchargé")
+    except Exception as err:  # noqa: BLE001
+        dire(f"Le téléchargement s'est arrêté : {err}")
+
+
+def telecharger_sens(t):
+    r = t.reglages()
+    if "telechargement" not in MODS or not r["yt2md"]:
+        return "Le moteur d'analyse n'est pas encore installé."
+    if etat_sens(r)["installe"] or etat_sens(r)["pourcent"] is not None:
+        return None
+    S["sens"] = {"texte": "Téléchargement…", "pourcent": 0}
+    threading.Thread(target=fil_sens, args=(t,), daemon=True).start()
+    return None
+
+
 def etat(t):
     d = t.donnees
     av = {p.stem: T.lire_json(p, {}) for p in (d / "avancement").glob("*.json")} if (d / "avancement").exists() else {}
@@ -329,7 +385,8 @@ def etat(t):
             "video": {**{k: video.get(k) for k in ("titre", "url", "phase", "fait", "total", "ecoule_s", "estime_s")},
                       "transcription": (video.get("transcription") or [])[-3:], "images": (video.get("images") or [])[-3:],
                       "vivante": video_vivante},
-            "sujets_communs": SUJETS_COMMUNS, "banc": etat_banc(t), "ia": ia_publique(t, t.reglages())}
+            "commune_ouverte": COMMUNE_OUVERTE, "banc": etat_banc(t), "ia": ia_publique(t, t.reglages()), "connexion": C.etat(d),
+            "questions": questions_publiques(d), "sens": etat_sens(t.reglages()), "maj": M.public()}
 
 
 def fabrique(t):
@@ -354,10 +411,21 @@ def fabrique(t):
                 return
             if self.path.startswith("/chercher?"):
                 q = {k: v[0][:300] for k, v in parse_qs(urlparse(self.path).query).items()}
-                r = R.chercher(R.lire(t.donnees / "base" / "faits.jsonl"), q.get("q", ""), q.get("statut", ""), q.get("theme", ""))
+                faits, question = R.lire(t.donnees / "base" / "faits.jsonl"), q.get("q", "")
+                proches = C.sens.proches(t.donnees, t.reglages()["yt2md"], faits, [question])[0] if question.strip() else None
+                r = R.chercher(faits, question, q.get("statut", ""), q.get("theme", ""), proches=proches)
                 return self.envoyer(json.dumps(r, ensure_ascii=False).encode("utf-8"))
+            if self.path == "/ciel":
+                return self.envoyer(json.dumps(R.ciel(R.lire(t.donnees / "base" / "faits.jsonl")), ensure_ascii=False).encode("utf-8"))
+            if self.path.startswith("/fait?"):
+                faits, i = R.lire(t.donnees / "base" / "faits.jsonl"), parse_qs(urlparse(self.path).query).get("id", [""])[0]
+                return self.envoyer(json.dumps(R.chercher([f for f in faits if f.get("id") == i], ""), ensure_ascii=False).encode("utf-8"))
             if self.path.startswith("/etat"):
                 return self.envoyer(json.dumps(etat(t), ensure_ascii=False).encode("utf-8"))
+            if self.path in ("/logo.png", "/favicon.ico"):
+                return self.envoyer((ICI / "logo.png").read_bytes(), "image/png")
+            if self.path == "/savoir.js":
+                return self.envoyer((ICI / "savoir.js").read_bytes(), "text/javascript; charset=utf-8")
             self.envoyer((ICI / "page.html").read_bytes(), "text/html; charset=utf-8")
 
         def do_POST(self):
@@ -381,6 +449,12 @@ def fabrique(t):
                 erreur = action_banc(t, self.path, corps)
                 if erreur:
                     return self.envoyer(json.dumps({**etat(t), "erreur": erreur}, ensure_ascii=False).encode("utf-8"))
+            elif self.path in ("/question", "/sens/telecharger"):
+                erreur = arreter_question(t, corps) if self.path == "/question" else telecharger_sens(t)
+                if erreur:
+                    return self.envoyer(json.dumps({**etat(t), "erreur": erreur}, ensure_ascii=False).encode("utf-8"))
+            elif self.path == "/maj":
+                M.agir(corps.get("action"), t.donnees / "mises_a_jour")
             elif self.path == "/ajouter":
                 t.ajouter(str(corps.get("liens", "")).split())
             elif self.path == "/pause":
@@ -399,7 +473,21 @@ def deja_lance():
         return s.connect_ex(("127.0.0.1", PORT)) == 0
 
 
+def montrer_fenetre(titre="Argoveil"):
+    """Ramène devant la fenêtre déjà ouverte. False s'il n'y en a pas : jamais deux fenêtres."""
+    u = ctypes.WinDLL("user32")
+    u.FindWindowW.argtypes, u.FindWindowW.restype = [ctypes.c_wchar_p, ctypes.c_wchar_p], ctypes.c_void_p
+    u.ShowWindow.argtypes, u.SetForegroundWindow.argtypes = [ctypes.c_void_p, ctypes.c_int], [ctypes.c_void_p]
+    h = u.FindWindowW("Chrome_WidgetWin_1", titre)  # fenêtre « application » d'Edge : son titre est exactement celui de la page
+    if h:
+        u.ShowWindow(h, 9)  # 9 = la rouvrir si elle est réduite
+        u.SetForegroundWindow(h)
+    return bool(h)
+
+
 def ouvrir():
+    if montrer_fenetre():
+        return
     url = f"http://127.0.0.1:{PORT}"
     if EDGE.exists():
         subprocess.Popen([str(EDGE), f"--app={url}", "--window-size=1200,900"], creationflags=SANS_FENETRE)
@@ -416,6 +504,7 @@ def demarrer(donnees, fenetre=True):
     if res:
         S["banc"].update(etat="fini", texte="Dernier banc d'essai", resultats=presenter(res))
     threading.Thread(target=t.boucle, daemon=True).start()
+    threading.Thread(target=M.veiller, args=(lambda: t.reglages()["maj"],), daemon=True).start()
     serveur = ThreadingHTTPServer(("127.0.0.1", PORT), fabrique(t))
     if fenetre:
         threading.Timer(1, ouvrir).start()
@@ -427,6 +516,7 @@ def demarrer(donnees, fenetre=True):
 
 def test():
     import tempfile
+    assert not montrer_fenetre("aucune fenêtre ne porte ce titre")
     import urllib.request
     global PORT
     PORT = 8779
@@ -455,6 +545,17 @@ def test():
             raise AssertionError("un autre site a pu lire la base")
         except urllib.error.HTTPError as err:
             assert err.code == 403
+        assert lire("/etat")["connexion"]["nombre"] == 0
+        poster = lambda chemin, corps: json.loads(urllib.request.urlopen(urllib.request.Request(  # noqa: E731
+            f"http://127.0.0.1:{PORT}{chemin}", json.dumps(corps).encode(), {"Content-Type": "application/json"})).read())
+        assert poster("/question", {"question": "Quelle commande montre le coût ?", "theme": "x"})["questions"] == []  # seule l'IA demande
+        poster("/reglages", {"buts": {"x": "but"}, "premier_lancement_fait": True})
+        assert "reçue" in C.demander(d, "Quelle commande montre le coût ?", "x")
+        poster("/reglages", {"premier_lancement_fait": False})
+        e = poster("/question", {})
+        assert "erreur" not in e and e["questions"][0]["etat"] == "reçue" and e["reglages"]["context7"] is False
+        assert "pas encore installé" in poster("/sens/telecharger", {})["erreur"] and not e["sens"]["installe"]
+        poster("/reglages", {"buts": {}})
         assert b"<html" in urllib.request.urlopen(f"http://127.0.0.1:{PORT}/").read()[:200].lower()
         test_banc(d)
     print("test ok")

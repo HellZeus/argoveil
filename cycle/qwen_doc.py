@@ -8,6 +8,7 @@ Pour chaque manque « ouvert » ou « doc_a_lire » dont le thème a un but dans
   5. le manque passe en « doc_lue » ou « doc_introuvable ».
 Arrêt à tout moment : chaque manque fini est écrit tout de suite (manques.jsonl remplacé en une fois), et sauté ensuite.
 """
+import hashlib
 import json
 import re
 import sys
@@ -65,7 +66,7 @@ def chercher_page(notion, sites, but=""):
 
 
 class _Texte(HTMLParser):
-    IGNORE = {"script", "style", "nav", "header", "footer", "noscript", "svg"}
+    IGNORE = {"script", "style", "nav", "header", "footer", "noscript", "svg", "template"}  # template : données cachées, 500 000 caractères sur certaines pages
 
     def __init__(self):
         super().__init__()
@@ -92,8 +93,20 @@ def html_en_texte(html):
     return "\n".join(l for l in (re.sub(r"[ \t]+", " ", x).strip() for x in "".join(p.morceaux).splitlines()) if l)
 
 
+ARRIVEES = {}  # adresse demandée -> adresse lue, quand la page a renvoyé vers un autre site
+
+
+def arrivee(url):
+    """L'adresse vraiment lue par telecharger() : c'est elle qui compte pour la preuve et le niveau de confiance."""
+    return ARRIVEES.get(url, url)
+
+
 def telecharger(url):
     with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30) as r:
+        if C.site(r.url) != C.site(url):
+            ARRIVEES[url] = r.url
+        else:
+            ARRIVEES.pop(url, None)
         brut = r.read(3_000_000)
         if brut[:1024].lstrip().startswith(b"%PDF-"):  # un PDF n'est pas une page web
             brut += r.read(PDF_MAX)
@@ -178,7 +191,7 @@ def citation_ok(citation, texte_page):
 
 def chiffres_ok(fait, texte_page):
     """Tous les chiffres du fait sont dans la page : la citation seule ne le garantit pas."""
-    return qwen_tri.chiffres(fait.get("texte")) <= qwen_tri.chiffres(texte_page)
+    return all(lus(fait.get("texte")) <= lus(texte_page) for lus in (qwen_tri.chiffres, qwen_tri.pourcents))
 
 
 def nom_fichier(notion):
@@ -188,8 +201,8 @@ def nom_fichier(notion):
 def a_lire(tous=None):
     """Manques à lire : thème avec un but, pas déjà essayés aujourd'hui (erreur réseau)."""
     aujourdhui = datetime.now().date().isoformat()
-    return [m for m in (C.lire(C.manques_fichier()) if tous is None else tous)
-            if m["statut"] in ("ouvert", "doc_a_lire") and C.but_du_theme(m["theme"]) and m.get("doc_essai") != aujourdhui]
+    return sorted((m for m in (C.lire(C.manques_fichier()) if tous is None else tous)
+                   if m["statut"] in ("ouvert", "doc_a_lire") and m.get("doc_essai") != aujourdhui and C.actif(m["theme"])), key=lambda m: C.rang(m["theme"]))
 
 
 def journal(msg):
@@ -211,6 +224,7 @@ def lire_paquet(demarrer, maxi=15):
             try:
                 url = m.get("url") or chercher_page(m["notion"], sites_du_theme(m["theme"]), C.but_du_theme(m["theme"]))
                 texte = telecharger(url) if url else ""
+                url = arrivee(url) if url else url
             except (OSError, ValueError, KeyError, IndexError) as e:  # réseau ou blocage : pas de conclusion
                 journal(f"{m['notion']} : erreur réseau {e}")
                 m["doc_essai"] = datetime.now().date().isoformat()  # pas de nouvel essai avant demain
@@ -223,7 +237,8 @@ def lire_paquet(demarrer, maxi=15):
                 C.ecrire_jsonl(C.manques_fichier(), tous)
                 suivi.fait(f"aucune page : {m['notion'][:70]}")
                 continue
-            nom = nom_fichier(m["notion"])
+            # la même notion peut être demandée par deux sujets : sans l'empreinte, le second fichier effacerait le premier
+            nom = f"{nom_fichier(m['notion'])}_{hashlib.sha256((m['theme'] + '|' + m['notion']).encode()).hexdigest()[:8]}"
             if proc is None:
                 proc, url_qwen = demarrer()
             ok, sujet = bon_sujet(url_qwen, m, url, texte)
@@ -251,7 +266,7 @@ def lire_paquet(demarrer, maxi=15):
                         journal(f"{nom} : fait rejeté, citation introuvable : {str(x.get('citation'))[:120]!r}")
             if faits:
                 C.ecrire_atomique(C.base() / "candidats" / f"doc_{nom}.json", json.dumps(
-                    {"video": f"doc_{nom}", "url": url, "faits": faits, "notions": []}, ensure_ascii=False, indent=1))
+                    {"video": f"doc_{nom_fichier(m['notion'])}", "url": url, "faits": faits, "notions": []}, ensure_ascii=False, indent=1))
                 m["statut"] = "doc_lue"
                 n += 1
             else:

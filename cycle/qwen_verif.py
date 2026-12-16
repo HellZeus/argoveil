@@ -14,23 +14,29 @@ Un lot = des fichiers candidats choisis (environ FAITS_PAR_LOT faits), figés da
 Chaque unité finie (un fait, la fin d'un fichier) est ajoutée tout de suite à unites.jsonl. Après un arrêt, le lot
 reprend au premier fait pas encore dans ce journal. Le rangement final est rejouable sans doublon.
 """
+import functools
 import json
 import os
 import re
 import shutil
 import sys
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import connaissances as C  # noqa: E402
+import depots  # noqa: E402
+import context7  # noqa: E402
 import qwen_doc  # noqa: E402
 import qwen_tri  # noqa: E402
+import sens  # noqa: E402
 
 FAITS_PAR_LOT = 40
 FENETRE_VIDEO = 4000  # extrait court de l'analyse de la vidéo
 RANG = {"officielle": 0, "reconnue": 1, "autre": 2}
 FENETRE = 6000  # caractères de page donnés à Qwen (le passage qui parle le plus du fait)
+CONSIGNE_PASSAGE = "Instruct: Trouve le passage de la page qui confirme ou contredit ce fait\nQuery: "
+MORCEAU_SENS, PAS_SENS, GARDES_SENS = 1200, 800, 4
 CONSIGNE = """Tu vérifies UN fait pour une base de connaissances. On te donne le fait, puis un extrait d'une page web.
 1. Découpe le fait en éléments : chaque nom (commande, plugin, réglage, outil, menu), chaque chiffre, version ou
    unité, chaque condition (plateforme, version, « seulement si »), et l'affirmation principale.
@@ -107,6 +113,26 @@ def passage(texte, fait, fenetre=FENETRE):
     return max(morceaux, key=lambda m: sum(m.lower().count(x) for x in mots))
 
 
+@functools.lru_cache(maxsize=8)
+def _empreintes_page(url, morceaux):
+    """La même page sert souvent à plusieurs faits de suite : ses empreintes ne sont calculées qu'une fois."""
+    return sens.empreintes(url, list(morceaux))
+
+
+def passage_sens(texte, fait):
+    """Les 4 morceaux de 1200 caractères les plus proches du fait par le sens, dans l'ordre de la page ; sans le modèle de sens, par les mots."""
+    url = sens.serveur() if len(texte) > FENETRE else None
+    if not url:
+        return passage(texte, fait)
+    try:
+        morceaux = [texte[i:i + MORCEAU_SENS] for i in range(0, max(1, len(texte) - MORCEAU_SENS // 2), PAS_SENS)]
+        q, v = sens.empreintes(url, [CONSIGNE_PASSAGE + fait.get("sujet", "") + " : " + fait.get("texte", "")])[0], _empreintes_page(url, tuple(morceaux))
+        gardes = sorted(sorted(range(len(v)), key=lambda i: -sens.proche(q, v[i]))[:GARDES_SENS])
+        return "\n[…]\n".join(morceaux[i] for i in gardes)
+    except (OSError, ValueError, KeyError):
+        return passage(texte, fait)
+
+
 def juger(reponse, extrait, fait=""):
     """(statut, citation, raison) à partir de la réponse JSON de Qwen ; la citation doit être dans l'extrait.
     « confirme » refusé si Qwen marque un élément absent, ou si un chiffre du fait manque dans la page."""
@@ -117,7 +143,7 @@ def juger(reponse, extrait, fait=""):
     verdict, citation = str(d.get("verdict", "")), str(d.get("citation") or "")
     if verdict == "confirme" and qwen_doc.citation_ok(citation, extrait):
         manquants = [str(e.get("element")) for e in d.get("elements") or [] if isinstance(e, dict) and e.get("present") is False]
-        absents = sorted(qwen_tri.chiffres(fait) - qwen_tri.chiffres(extrait))
+        absents = sorted(qwen_tri.chiffres(fait) - qwen_tri.chiffres(extrait) | qwen_tri.pourcents(fait) - qwen_tri.pourcents(extrait))
         if manquants or absents:
             return "non_verifie", "", f"Partiel : élément absent de la page : {(manquants + absents)[:3]}"[:200]
         return "verifie", citation, str(d.get("raison", ""))[:200]
@@ -129,7 +155,8 @@ def juger(reponse, extrait, fait=""):
 
 
 def dans_la_video(serveur, f, video):
-    """La vidéo dit-elle vraiment ce fait ? Renvoie (statut, note) pour l'écarter sans recherche web, ou None
+    """La vidéo dit-elle vraiment ce fait ? Renvoie (statut, note) pour l'écarter sans recherche web, ("lecteur2", "") si la seule
+    preuve est un texte « [lecteur 2] » (recherche web obligatoire), ou None
     (présent, analyse introuvable, réponse illisible : on continue). « non_verifie » dans les deux cas : jamais « faux » d'office."""
     p = C.analyses() / f"{video}.md"
     if not p.is_file():
@@ -145,7 +172,10 @@ def dans_la_video(serveur, f, video):
     verdict, raison = str(d.get("verdict", "")), str(d.get("raison", ""))[:150]
     if verdict == "absent":
         return "non_verifie", f"Absent de la vidéo : écarté sans recherche web. {raison}"
-    if verdict == "deforme" and qwen_doc.citation_ok(d.get("citation"), extrait):
+    sur, citation = qwen_tri.sans_lecteur2(extrait), qwen_doc.norm(str(d.get("citation") or ""))
+    if verdict == "dit" and citation and citation in qwen_doc.norm(extrait) and citation not in qwen_doc.norm(sur):
+        return "lecteur2", ""
+    if verdict == "deforme" and qwen_doc.citation_ok(d.get("citation"), sur):  # jamais écarté sur un mot mal lu
         return "non_verifie", f"Le fait déforme la vidéo : écarté sans recherche web. {raison} Vidéo : « {str(d['citation'])[:200]} »"
     return None
 
@@ -173,19 +203,25 @@ def montre(sortie, url_video):
     return sortie
 
 
+def opposants(confs, contres):
+    """(confirmation, contradiction) qui mettent un fait « En conflit », ou None."""
+    pour = min((c for c in confs if c[1] in ("officielle", "reconnue")), key=lambda c: RANG[c[1]], default=None)
+    contre = next((c for c in contres if RANG[c[1]] <= RANG[pour[1]]), None) if pour else None
+    return (pour, contre) if contre else None
+
+
 def conclure(sortie, confs, raisons=(), contres=()):
-    """confs : [(url, niveau, note)]. Vérifié = 1 officielle ou 2 reconnues de sites différents ; 1 autre = Probable.
-    Si une source fiable confirme et qu'une source de niveau égal ou supérieur contredit (contres) -> « conflit », deux liens."""
+    """« Vérifié » = une source officielle, ou deux sources reconnues de sites différents ;
+    une autre confirmation seule = « Probable » ; aucune = « Non vérifié ».
+    Si une source officielle ou reconnue confirme et qu'une source de niveau égal ou supérieur contredit
+    (contres : (url, niveau, note)) -> « En conflit », avec les deux liens."""
     off = [c for c in confs if c[1] == "officielle"]
     rec = {C.site(c[0]): c for c in confs if c[1] == "reconnue"}
-    fiables = off + list(rec.values())
-    if fiables:
-        pour = min(fiables, key=lambda c: RANG[c[1]])
-        contre = next((c for c in contres if RANG[c[1]] <= RANG[pour[1]]), None)
-        if contre:
-            sortie.update(statut="conflit", preuve=pour[0], note=(f"En conflit. Confirme [{pour[1]}] {pour[0]} : {pour[2]} ; "
-                                                                  f"contredit [{contre[1]}] {contre[0]} : {contre[2]}")[:600])
-            return sortie
+    if duel := opposants(confs, contres):
+        pour, contre = duel
+        sortie.update(statut="conflit", preuve=pour[0], note=(f"En conflit. Confirme [{pour[1]}] {pour[0]} : {pour[2]} ; "
+                                                              f"contredit [{contre[1]}] {contre[0]} : {contre[2]}")[:600])
+        return sortie
     if off or len(rec) >= 2:
         garde = off[:1] or list(rec.values())[:2]
         sortie.update(statut="verifie", preuve=garde[0][0], note=" ; ".join(f"[{c[1]}] {c[0]} : {c[2]}" for c in garde)[:600])
@@ -197,36 +233,92 @@ def conclure(sortie, confs, raisons=(), contres=()):
     return sortie
 
 
-def chercher_preuves(serveur, sortie, f, confs, maxi_pages=3):
-    """Recherche web écrite ; pages officielles lues d'abord ; arrêt dès que « Vérifié » est acquis."""
-    requete = f"{sortie['sujet']} {sortie['texte'][:200]}"
+SECOND_AVIS = """Tu es le CONTRADICTEUR d'une base de connaissances. Un fait est « en conflit » : une page le confirme, une autre semble le contredire.
+1. Cherche d'abord ce qui prouverait que le fait est FAUX dans l'extrait de la page qui contredit.
+2. Contrôle ensuite que cet extrait parle EXACTEMENT de la même chose que le fait : même logiciel, même commande, même version,
+   même réglage, même plateforme. Un autre sujet, un autre plugin ou une simple précision en plus N'EST PAS une contradiction.
+3. Écris ton raisonnement AVANT de conclure, puis un verdict qui en découle. La question n'est pas « la contradiction est-elle
+   gênante ? » mais « le fait, tel qu'il est écrit, est-il faux d'après cet extrait ? » :
+   "fait_faux" si un mot, un chiffre, un nom, une touche ou une version du fait est faux ou dépassé d'après l'extrait ;
+   "fait_tient" si l'extrait parle d'autre chose ou est compatible avec le fait ;
+   "doute" si l'extrait ne permet pas de trancher.
+Réponds en JSON, en français, dans cet ordre : fait_dit, page_dit, meme_sujet, raisonnement (2 à 4 phrases), verdict."""
+_T = {"type": "string"}
+# L'ordre est imposé par la grammaire : le verdict ne peut être écrit qu'après le raisonnement (essai : 5 vraies contradictions
+# reconnues sur 6, contre 0 quand le verdict venait avant).
+SECOND_FORME = {"type": "json_schema", "json_schema": {"name": "avis", "strict": True, "schema": {
+    "type": "object", "additionalProperties": False, "required": ["fait_dit", "page_dit", "meme_sujet", "raisonnement", "verdict"],
+    "properties": {"fait_dit": _T, "page_dit": _T, "meme_sujet": {"type": "boolean"}, "raisonnement": _T,
+                   "verdict": {"enum": ["fait_faux", "fait_tient", "doute"]}}}}}
+
+
+def fausse_alerte(serveur, sortie, pour, contre):
+    """Second avis : vrai si QUATRE lectures sur quatre (à 2, 1 vraie contradiction sur 6 était effacée) disent que le fait tient malgré cette contradiction.
+    Doute, désaccord, panne ou page vide : faux, le conflit reste. Ne déclare jamais un fait faux."""
+    if not contre[3].strip():
+        return False
+    q = (f"FAIT : {sortie['sujet']} : {sortie['texte']}\n\nPAGE QUI CONFIRME : [{pour[1]}] {pour[0]} : {pour[2]}\n\n"
+         f"PAGE QUI SEMBLE CONTREDIRE : [{contre[1]}] {contre[0]} : {contre[2]}\n\nEXTRAIT DE CETTE PAGE :\n{contre[3]}")
     try:
-        pages = [r["url"] for r in C.recherche_web(requete, maxi=5, exclure=qwen_doc.VIDEO_SITES) if r.get("url", "").startswith("http")]
-    except (OSError, ValueError, KeyError, IndexError) as e:
-        sortie["note"] = f"Recherche web impossible : {e}"
-        return sortie
-    raisons, contres, vus = [], [], {C.site(c[0]) for c in confs}
-    pages = sorted((u for u in pages if C.site(u) not in vus), key=lambda u: RANG[C.niveau(u)])[:maxi_pages]
+        return all(json.loads(qwen_tri.brut(serveur, q, SECOND_AVIS, SECOND_FORME)).get("verdict") == "fait_tient" for _ in range(4))
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def trancher(serveur, sortie, confs, raisons, contres):
+    """conclure(), après un second avis sur chaque contradiction qui mettrait le fait « En conflit »."""
+    levees = []
+    while (duel := opposants(confs, contres)) and fausse_alerte(serveur, sortie, *duel):
+        contres = [c for c in contres if c is not duel[1]]
+        levees.append(duel[1][0])
+    conclure(sortie, confs, raisons, contres)
+    if levees:
+        sortie["note"] = f"Second avis : fausse alerte de {', '.join(levees)} ; {sortie['note']}"[:600]
+    return sortie
+
+
+def chercher_preuves(serveur, sortie, f, confs, pages=None, maxi_pages=3, deja=((), ()), sauf=frozenset()):
+    """Recherche web écrite ; pages officielles lues d'abord, maxi_pages au plus ; arrêt dès que « Vérifié » est acquis.
+    pages : liste d'URL déjà trouvées (recherche poussée) ; sinon une recherche simple.
+    Si la recherche simple ne confirme rien, Context7 indique des pages de documentation (dernier recours).
+    Alors pages = {adresse: texte de Context7}, qui sert à retrouver le bon passage dans la vraie page.
+    deja : raisons et contradictions de ce 1er passage, gardées pour la conclusion. sauf : sites à ne pas lire."""
+    recours, reperes = pages is None, pages if isinstance(pages, dict) else {}
+    if recours:
+        requete = f"{sortie['sujet']} {sortie['texte'][:200]}"
+        try:
+            pages = [r["url"] for r in C.recherche_web(requete, maxi=5, exclure=qwen_doc.VIDEO_SITES) if r.get("url", "").startswith("http")]
+        except (OSError, ValueError, KeyError, IndexError) as e:
+            sortie["note"] = f"Recherche web impossible : {e}"
+            return sortie
+    raisons, contres, vus = [*deja[0]], [*deja[1]], {C.source(c[0], f) for c in confs} | sauf
+    pages = sorted((u for u in pages if C.source(u, f) not in vus), key=lambda u: RANG[C.niveau(u, f)])[:maxi_pages]  # tri stable
     for i, url in enumerate(pages):
         try:
-            extrait = passage(qwen_doc.telecharger(url), f)
+            extrait = passage_sens(qwen_doc.telecharger(url), {"texte": reperes[url][:1200]} if url in reperes else f)
         except (OSError, ValueError) as e:
             raisons.append(f"{url} illisible ({type(e).__name__})")
             continue
+        if (url := qwen_doc.arrivee(url)) != pages[i] and C.source(url, f) in sauf | {C.source(c[0], f) for c in confs}:
+            continue  # renvoie vers un site déjà compté ou écarté
         statut, citation, raison = juger(qwen_tri.brut(serveur, f"Fait : {sortie['texte']}\n\nExtrait de {url} :\n{extrait}", CONSIGNE), extrait, sortie["texte"])
         if statut == "verifie":
-            confs.append((url, C.niveau(url), f"Qwen : {raison} Citation : « {citation[:300]} »"))
+            confs.append((url, C.niveau(url, f), f"Qwen : {raison} Citation : « {citation[:300]} »"))
             # on s'arrête dès « Vérifié », sauf si la page suivante est de niveau égal ou supérieur (elle pourrait contredire)
             if conclure(dict(sortie), confs)["statut"] == "verifie" and (
-                    i + 1 == len(pages) or RANG[C.niveau(pages[i + 1])] > min(RANG[c[1]] for c in confs)):
+                    i + 1 == len(pages) or RANG[C.niveau(pages[i + 1], f)] > min(RANG[c[1]] for c in confs)):
                 break
             continue
         if statut == "contredit":  # « conflit » seulement si une source fiable confirme (voir conclure)
-            contres.append((url, C.niveau(url), f"{raison} Citation : « {citation[:200]} »"))
+            contres.append((url, C.niveau(url, f), f"{raison} Citation : « {citation[:200]} »", extrait))
             raisons.append(f"{url} : Qwen pense que la page contredit : {raison} Citation : « {citation[:200]} »")
             continue
         raisons.append(f"{url} : {raison or 'rien sur ce fait'}")
-    return conclure(sortie, confs, raisons, contres)
+    if recours and not confs:
+        doc = context7.pages(serveur, f)  # rien si la personne ne l'a pas permis dans ses réglages
+        if doc:  # une page déjà lue est relue au bon endroit : son 1er avis ne compte plus
+            return chercher_preuves(serveur, sortie, f, confs, pages=doc, deja=(raisons, [c for c in contres if c[0] not in {qwen_doc.arrivee(u) for u in doc}]), sauf=sauf)
+    return trancher(serveur, sortie, confs, raisons, contres)
 
 
 def verifier_fait(serveur, f, video, url_video):
@@ -242,17 +334,307 @@ def verifier_fait(serveur, f, video, url_video):
     if doc.startswith("http"):
         sortie["source"]["url"] = doc
         if f.get("citation"):  # déjà retrouvée dans la page par qwen_doc ; retirée si un chiffre du fait n'y est pas
-            confs.append((doc, C.niveau(doc), f"Citation de la page : « {f['citation'][:300]} »"))
+            confs.append((doc, C.niveau(doc, f), f"Citation de la page : « {f['citation'][:300]} »"))
             if confs[0][1] == "officielle":
                 return conclure(sortie, confs)
     elif serveur:
         ecart = dans_la_video(serveur, f, video)  # absent ou déformé : pas de recherche web
-        if ecart:
+        if ecart and ecart[0] != "lecteur2":
             sortie.update(statut=ecart[0], note=ecart[1])
             return sortie
-        if not a_verifier(serveur, f):
+        if not ecart and not f.get("lecteur2") and not a_verifier(serveur, f):  # texte mal lu possible : toujours cherché sur le web
             return montre(sortie, url_video)
     return chercher_preuves(serveur, sortie, f, confs)
+
+
+# Doublons écartés AVANT la recherche web : le voisin le plus proche par le sens propose, Qwen tranche, et un fait dont les
+# chiffres ou les commandes diffèrent n'est jamais un doublon (essai sur 60 paires réelles : 15 doublons annoncés, 15 vrais).
+SEUIL_DOUBLON, SEUIL_VERSION = 0.85, 0.8
+CONSIGNE_DOUBLON = """On te donne un fait NOUVEAU et un fait DÉJÀ dans la base de connaissances.
+"doublon" : le nouveau dit exactement la même chose (même affirmation, mêmes noms, mêmes valeurs), même avec
+d'autres mots ou dans une autre langue ;
+"complement" : même sujet, mais le nouveau ajoute une précision utile (une valeur, une condition, une étape, un nom) ;
+"different" : autre chose (autre commande, autre touche, autre valeur, autre outil, autre affirmation).
+En cas de doute : "different".
+Réponds en JSON seulement : {"verdict": "doublon|complement|different", "raison": "courte, en français"}"""
+
+
+def marques(t):
+    """Chiffres et commandes : s'ils diffèrent, ce n'est jamais un doublon."""
+    t = str(t).lower()
+    return (qwen_tri.chiffres(t)
+            | set(re.findall(r"(?<![\w/])/[a-z][\w:-]*", t)) | set(re.findall(r"(?<!\w)--?[a-z][\w-]+", t)))
+
+
+def est_doublon(serveur, nouveau, ancien):
+    if marques(nouveau) != marques(ancien):
+        return False
+    try:
+        return json.loads(qwen_tri.brut(serveur, f"NOUVEAU : {nouveau}\n\nDÉJÀ DANS LA BASE : {ancien}", CONSIGNE_DOUBLON)).get("verdict") == "doublon"
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def doublon_par_le_sens(serveur, f, index):
+    """Identifiant du fait de la base qui dit déjà la même chose, ou "". Un fait « Vérifié » très proche, avec un autre chiffre ou une autre
+    commande, est noté dans f["voisin"] : c'est peut-être l'ancienne version du nouveau."""
+    if index is None:
+        return ""
+    score, voisin = index.voisin(f)
+    if voisin and score >= SEUIL_DOUBLON and est_doublon(serveur, f.get("texte", ""), voisin.get("texte", "")):
+        return voisin.get("id", "même lot")
+    if voisin and score >= SEUIL_VERSION and voisin.get("statut") == "verifie" and voisin.get("id") != "même lot" \
+            and str(voisin.get("date") or "") < date.today().isoformat() \
+            and marques(f.get("texte", "")) and marques(voisin.get("texte", "")) and marques(f.get("texte", "")) != marques(voisin.get("texte", "")):
+        f["voisin"] = voisin["id"]
+    return ""
+
+
+# ---------- recherche poussée des faits « Probable » ----------
+SITES_POUSSES = {"minecraft-": ("docs.papermc.io", "minecraft.wiki", "spigotmc.org", "hangar.papermc.io", "modrinth.com", "github.com"),
+                 "outils-ia": ("code.claude.com", "docs.claude.com", "docs.anthropic.com", "github.com")}
+REQUETES_CONSIGNE = """On te donne un fait technique (en français) à prouver sur le web.
+Écris 2 recherches web COURTES en anglais (3 à 8 mots), formulées autrement que le fait : noms exacts de commande,
+de réglage, de plugin ou d'outil, comme dans une documentation officielle.
+Réponds en JSON seulement : {"requetes": ["...", "..."]}"""
+
+
+def a_approfondir(faits=None):
+    faits = C.lire(C.base() / "faits.jsonl") if faits is None else faits
+    return sorted((f for f in faits if f["statut"] == "probable" and not f.get("approfondi")
+                   and f.get("approfondi_essai") != date.today().isoformat() and C.actif(f.get("theme", ""))), key=lambda f: C.rang(f["theme"]))
+
+
+def pages_poussees(serveur, f, deja):
+    """URL candidates : 2 recherches reformulées par Qwen, sur les sites officiels/reconnus du thème puis tout le web écrit."""
+    try:
+        requetes = [str(q)[:120] for q in json.loads(qwen_tri.brut(serveur, f"Fait : {f.get('sujet', '')} : {f['texte']}",
+                                                                   REQUETES_CONSIGNE)).get("requetes", [])][:2]
+    except ValueError:
+        requetes = []
+    requetes = requetes or [f"{f.get('sujet', '')} {f['texte'][:150]}"]
+    sites = next((v for k, v in SITES_POUSSES.items() if f.get("theme", "").startswith(k)), ())
+    urls, reussies = [], 0
+    for q in requetes:
+        for site in (*sites[:4], None):
+            try:
+                urls += [r["url"] for r in C.recherche_web(q, site=site, maxi=3, exclure=qwen_doc.VIDEO_SITES)
+                         if str(r.get("url", "")).startswith("http")]
+                reussies += 1
+            except (OSError, ValueError, KeyError, IndexError):
+                continue  # réseau : on essaie la recherche suivante
+    if not reussies:  # toutes les recherches en échec -> rien n'est conclu, le fait sera repris
+        raise OSError("recherche web indisponible")
+    vus, propres = set(deja), []
+    for u in urls:  # une page par site, sans les sites déjà comptés
+        if C.source(u, f) not in vus:
+            vus.add(C.source(u, f))
+            propres.append(u)
+    return propres, requetes
+
+
+def approfondir_paquet(serveur, maxi=20):
+    """Relit au plus maxi faits « Probable » (2 recherches reformulées, 6 pages). La preuve actuelle compte comme 1re source.
+    Le fait passe « Vérifié », « En conflit », ou reste « Probable ». faits.jsonl est remplacé d'un coup après chaque fait."""
+    faits = C.lire(C.base() / "faits.jsonl")
+    choix = a_approfondir(faits)[:maxi]
+    suivi = C.Suivi("approfondir", len(choix))
+
+    def un(f):
+        confs = [(f["preuve"], C.niveau(f["preuve"], f), f.get("note", "")[:300])]
+        try:
+            pages, requetes = pages_poussees(serveur, f, {C.source(f["preuve"], f)})
+        except OSError:  # recherche web en panne : le fait est repris demain
+            return {"approfondi_essai": date.today().isoformat()}
+        nouveau = chercher_preuves(serveur, {**f}, f, confs, pages=pages, maxi_pages=6)
+        marque = {"approfondi": f"{date.today().isoformat()} : {len(pages)} pages, recherches {requetes}"[:300]}
+        return {**marque, **({**{k: nouveau[k] for k in ("statut", "preuve", "note")}, "verifie_le": date.today().isoformat()}
+                            if nouveau["statut"] in ("verifie", "conflit") else {})}  # sans conclusion, la date d'avant reste
+
+    for f, change in qwen_tri.en_parallele(un, choix):
+        f.update(change)
+        if f["statut"] == "verifie":
+            f.pop("avant", None)  # un fait « plus confirmé » est retrouvé
+        C.ecrire_jsonl(C.base() / "faits.jsonl", faits)
+        suivi.fait(f"[{f['statut']}]  {f['texte'][:90]}")
+    C.generer()
+    suivi.fin()
+    return len(choix)
+
+
+# ---------- revérification des vieux faits « Vérifié » ----------
+REVOIR_JOURS, REESSAI_JOURS = 90, 7
+
+
+def compares(faits):
+    """{ancien: nouveau fait « Vérifié » très proche, qui le remplace peut-être}."""
+    return {n["compare"]: n for n in faits if n.get("compare") and n["statut"] == "verifie"}
+
+
+def a_revoir(faits=None):
+    """Faits « Vérifié » à revoir : ceux dont le projet GitHub a bougé, ceux qu'un nouveau fait remplace peut-être, puis ceux dont
+    le dernier contrôle a plus de REVOIR_JOURS, les plus anciens d'abord."""
+    faits = C.lire(C.base() / "faits.jsonl") if faits is None else faits
+    vises, suivis = compares(faits), depots.connus()
+    vieux, repos = ((date.today() - timedelta(days=n)).isoformat() for n in (REVOIR_JOURS, REESSAI_JOURS))
+    age = lambda f: str(f.get("verifie_le") or f.get("date") or "")  # noqa: E731
+    return sorted((f for f in faits if f["statut"] == "verifie" and (f.get("id") in vises or ((age(f) <= vieux or depots.bouge(f, suivis)) and f.get("revoir_rate", "") <= repos))
+                   and f.get("revoir_essai") != date.today().isoformat() and C.actif(f.get("theme", ""))), key=lambda f: (not depots.bouge(f, suivis), f.get("id") not in vises, age(f)))
+
+
+def preuves_notees(f):
+    """[(adresse, phrase citée ou "")] : la preuve du fait, puis l'autre source écrite dans sa note."""
+    note, adresses = f.get("note") or "", [f["preuve"]]
+    adresses += [u for u in re.findall(r"\[(?:officielle|reconnue)\] (https?://\S+)", note) if u not in adresses]
+    res = []
+    for u in adresses[:2]:
+        m = re.search(r"Citation[^«]*« (.+?) »", note.partition(u + " : ")[2].split(" ; [")[0], re.S)
+        res.append((u, m[1] if m else ""))
+    return res
+
+
+CONSIGNE_REECRIRE = """Un fait d'une base de connaissances est dépassé : la page officielle dit maintenant autre chose.
+Réécris ce fait avec la valeur actuelle de la page : même sujet, même forme, en français, une ou deux phrases courtes.
+Utilise seulement ce qui est écrit dans l'extrait. Si l'extrait ne donne pas la nouvelle valeur : "".
+Réponds en JSON seulement : {"texte": "..."}"""
+CONSIGNE_VERSION = """On te donne un fait ANCIEN et un fait NOUVEAU. Dis si le nouveau REMPLACE l'ancien.
+"remplace" : ils parlent EXACTEMENT de la même chose (même outil, même réglage ou commande, même offre, même plateforme, mêmes
+conditions, nommés dans les deux) et seule la valeur, la version, le prix, la limite, le nom ou l'état a changé : les deux ne peuvent pas être vrais en même temps ;
+"autre" : tout le reste (un fait trop court pour savoir de quoi il parle, deux offres, deux options, deux cas différents, une simple précision, deux faits vrais en même temps).
+En cas de doute : "autre".
+Réponds en JSON seulement, dans cet ordre : {"ce_qui_change": "courte, en français", "verdict": "remplace|autre"}"""
+
+
+CONSIGNE_ACTUEL = """Une page contient encore la phrase qui prouvait un fait. Dis si la page présente cette valeur comme ACTUELLE.
+"ancien" : la page la donne comme passée (ancien prix, ancienne version, historique, « avant », « jusqu'au ») ou donne ailleurs une autre valeur actuelle pour EXACTEMENT la même chose ;
+"actuel" : la page la présente comme valable aujourd'hui ;
+"doute" : l'extrait ne permet pas de le savoir.
+Réponds en JSON seulement, dans cet ordre : {"raison": "courte, en français", "verdict": "ancien|actuel|doute"}"""
+
+
+def encore_actuel(serveur, f, url, citation, page):
+    """La phrase est toujours là, mais un ancien prix peut rester dans un historique. Sans chiffre dans le fait : « actuel », sans IA."""
+    if not qwen_tri.chiffres(f["texte"]):
+        return "actuel"
+    p, c = qwen_doc.norm(page), qwen_doc.norm(citation)
+    i = p.find(c)
+    autour = p[max(0, i - 1500):i + len(c) + 1500]
+    try:
+        d = json.loads(qwen_tri.brut(serveur, f"Fait : {f['sujet']} : {f['texte']}\n\nPhrase : {citation}\n\nAutour de la phrase, dans {url} :\n{autour}\n\n"
+                                              f"Passages de la page les plus proches du fait :\n{passage_sens(page, f)}", CONSIGNE_ACTUEL))
+        return d["verdict"] if d["verdict"] in ("ancien", "actuel") else "doute"
+    except (ValueError, KeyError, TypeError):
+        return "doute"
+
+
+def version_actuelle(serveur, f, notees, nouveau=None, anciens=()):
+    """Ce qui change dans f si une page OFFICIELLE donne clairement une autre valeur pour la même chose, sinon None.
+    nouveau : fait « Vérifié » déjà dans la base ; sans lui, Qwen réécrit le fait d'après sa page, et la réécriture est vérifiée comme
+    n'importe quel fait (rendue dans « nouveau », à ajouter à la base). Deux lectures sur deux doivent dire « remplace ».
+    anciens : pages où l'ancienne valeur est encore écrite, mais comme passée ; la retrouver n'y prouve donc rien."""
+    for url in [nouveau["preuve"]] if nouveau else [u for u, _ in notees]:
+        if C.niveau(url, f) != "officielle":
+            continue
+        try:
+            passe, extrait = url in anciens, passage_sens(qwen_doc.telecharger(url), f)
+            if C.niveau(url := qwen_doc.arrivee(url), f) != "officielle":
+                continue
+            lire = lambda texte: juger(qwen_tri.brut(serveur, f"Fait : {texte}\n\nExtrait de {url} :\n{extrait}", CONSIGNE), extrait, texte)  # noqa: B023, E731
+            avis = lire(f["texte"])[0]
+            if not passe and (avis == "verifie" or (nouveau and avis != "contredit")):
+                continue
+            fait = nouveau
+            if not fait:
+                texte = str(json.loads(qwen_tri.brut(serveur, f"Fait dépassé : {f['sujet']} : {f['texte']}\n\nExtrait de {url} :\n{extrait}",
+                                                     CONSIGNE_REECRIRE)).get("texte") or "").strip()
+                statut, citation, raison = lire(texte) if texte else ("", "", "")
+                # Qwen dit souvent « en partie » au lieu de « contredit » quand un chiffre a changé : le chiffre doit alors être différent
+                if statut != "verifie" or ((passe or avis != "contredit") and marques(texte) == marques(f["texte"])):
+                    continue
+                fait = {**{k: f[k] for k in ("theme", "sujet", "type")}, "texte": texte, "statut": "verifie", "preuve": url,
+                        "source": {"video": f"doc_{qwen_doc.nom_fichier(f['sujet'])}", "url": url, "minutage": ""},
+                        "note": f"[officielle] {url} : Qwen : {raison} Citation : « {citation[:300]} »"[:600]}
+                C.valider(fait)
+            q = f"ANCIEN : {f['sujet']} : {f['texte']}\n\nNOUVEAU : {fait['sujet']} : {fait['texte']}"
+            if not all(json.loads(qwen_tri.brut(serveur, q, CONSIGNE_VERSION)).get("verdict") == "remplace" for _ in range(2)):
+                continue
+        except (OSError, ValueError, AttributeError):  # panne ou réponse illisible : rien n'est remplacé
+            continue
+        return {**perdu(f), "statut": "non_verifie", "preuve": "", "nouveau": fait}
+    return None
+
+
+def perdu(f):
+    """L'ancien statut et sa preuve, gardés dans « avant » quand un fait n'est plus « Vérifié »."""
+    return {"verifie_le": date.today().isoformat(), "revoir_rate": "", "approfondi": "",
+            "avant": {"statut": f["statut"], "preuve": f["preuve"], "note": f.get("note", ""), "date": f.get("verifie_le") or f.get("date")}}
+
+
+def revoir_fait(serveur, f, nouveau=None):
+    """Ce qui change dans le fait. 1. La phrase citée est toujours dans la page : reconfirmé ; si le fait contient un chiffre, Qwen
+    contrôle d'abord que la page le donne encore comme actuel. 2. Sinon Qwen relit ces pages,
+    puis cherche sur le web. Si une page officielle donne maintenant une autre valeur, le fait est remplacé (version_actuelle). 3. Toujours rien : noté, réessayé REESSAI_JOURS plus tard (panne, page en travaux, erreur de Qwen) ;
+    au deuxième échec le fait perd « Vérifié ». Rien n'est effacé : l'ancien statut et sa preuve restent dans « avant »."""
+    jour, notees = date.today().isoformat(), preuves_notees(f)
+    confs, anciens = [], []
+    for url, citation in notees:
+        try:
+            page = qwen_doc.telecharger(url)
+        except (OSError, ValueError):
+            continue
+        if citation and qwen_doc.citation_ok(citation, page):
+            lue, avis = qwen_doc.arrivee(url), encore_actuel(serveur, f, url, citation, page)
+            if avis == "actuel":
+                confs.append((lue, C.niveau(lue, f), f"Phrase toujours dans la page. Citation : « {citation} »"))
+            elif avis == "ancien":
+                anciens.append(url)
+    sauf = frozenset(C.source(x, f) for u in anciens for x in (u, qwen_doc.arrivee(u)))  # ces sites ne peuvent plus confirmer l'ancienne valeur
+    bon = {"verifie_le": jour, "revoir_rate": ""}
+    if conclure(dict(f), confs)["statut"] == "verifie":
+        return bon  # la note d'avant, avec sa citation, reste juste
+    for pages in ([u for u, _ in notees], None):
+        r = chercher_preuves(serveur, {**f, "statut": "", "note": ""}, f, [], pages=pages, sauf=sauf)
+        if r["statut"] == "verifie":
+            return {**bon, "preuve": r["preuve"], "note": r["note"]}
+        if pages is not None and (change := version_actuelle(serveur, f, notees, nouveau, anciens)):
+            return change
+        if nouveau:  # simple comparaison, avant les REVOIR_JOURS : ne compte pas comme un échec
+            return {}
+    if not r["statut"]:  # recherche web en panne : rien n'est conclu
+        return {"revoir_essai": jour}
+    if not f.get("revoir_rate"):
+        return {"revoir_rate": jour}
+    return {**perdu(f), "statut": r["statut"], "preuve": r["preuve"],
+            "note": f"N'est plus confirmé (contrôlé le {f['revoir_rate']} et le {jour}). Ancienne preuve : {f['preuve']} . {r['note']}"[:600]}
+
+
+def revoir_paquet(serveur, maxi=10):
+    """Revoit au plus maxi faits. faits.jsonl est remplacé d'un coup après chaque fait."""
+    faits = C.lire(C.base() / "faits.jsonl")
+    choix, vises, suivis = a_revoir(faits)[:maxi], compares(faits), depots.connus()
+    suivi = C.Suivi("revoir", len(choix))
+    for f, change in qwen_tri.en_parallele(lambda f: revoir_fait(serveur, f, vises.get(f.get("id"))), choix):
+        nouveau, repere = change.pop("nouveau", None), (suivis.get(depots.depot(f)) or {}).get("repere")
+        if repere and depots.bouge(f, suivis):
+            if not change:  # comparé à un fait proche, sans suite : le vrai contrôle se fera demain, sans tourner en rond
+                change = {"revoir_essai": date.today().isoformat()}
+                vises.pop(f.get("id"), {}).pop("compare", None)
+            elif "verifie_le" in change or nouveau:
+                for x in (change, nouveau or {}):
+                    x["version"] = repere  # contrôlé pour cette version du projet
+        if nouveau:
+            if "id" not in nouveau:  # réécrit d'après la page : il entre dans la base en même temps que l'ancien en sort
+                nouveau.update(id=f"F{len(faits) + 1:05}", lot="revoir", date=date.today().isoformat())
+                faits.append(nouveau)
+            change.update(remplace_par=nouveau["id"], note=f"Remplacé par {nouveau['id']} le {date.today():%d/%m/%Y} : {nouveau['texte']}"[:600])
+        f.update(change)
+        if f.get("id") in vises and "revoir_essai" not in change:  # comparaison faite
+            vises[f["id"]].pop("compare", None)
+        C.ecrire_jsonl(C.base() / "faits.jsonl", faits)
+        suivi.fait(f"[{'à revoir dans 7 jours' if f.get('revoir_rate') else 'remplacé' if nouveau else f['statut']}]  {f['texte'][:90]}")
+    C.generer()
+    suivi.fin()
+    return len(choix)
 
 
 # ---------- le lot : choix, reprise, rangement ----------
@@ -261,8 +643,13 @@ def dossier_lots():
 
 
 def candidats_en_attente():
-    d = C.base() / "candidats"
-    return sorted(d.glob("*.json"), key=lambda p: (p.stat().st_mtime, p.name)) if d.exists() else []
+    """Fichiers à vérifier, sujets en priorité d'abord. Un fichier dont tous les faits sont sur des sujets qui attendent reste où il est."""
+    d, choix = C.base() / "candidats", []
+    for p in d.glob("*.json") if d.exists() else ():
+        themes = {theme_propre(f.get("theme")) for f in json.loads(p.read_text(encoding="utf-8")).get("faits", [])}
+        if not themes or not all(C.but_du_theme(t) and C.en_attente(t) for t in themes):
+            choix.append((min(map(C.rang, themes), default=1), p.stat().st_mtime, p.name, p))
+    return [c[-1] for c in sorted(choix)]
 
 
 def nb_faits(p):
@@ -285,10 +672,11 @@ def fait_fini(u):
 
 
 def reste():
-    """Faits encore à vérifier (candidats en attente, moins ceux déjà faits dans le lot en cours)."""
+    """Faits encore à vérifier (candidats en attente, moins ceux déjà faits dans le lot en cours). Un lot commencé compte au moins 1 :
+    arrêté après son dernier fait, il lui reste à entrer dans la base."""
     lot = dossier_lots() / "lot_en_cours"
     faits = sum(max(1, nb_faits(p)) for p in candidats_en_attente())  # un fichier sans fait (notions seules) compte 1
-    return max(0, faits - sum(fait_fini(u) for u in C.lire(lot / "unites.jsonl")))
+    return max(int((lot / "plan.json").exists()), faits - sum(fait_fini(u) for u in C.lire(lot / "unites.jsonl")))
 
 
 def chemin_candidat(nom):
@@ -317,6 +705,7 @@ def verifier_paquet(serveur):
 
     connus = {mot_pour_mot(f): f.get("id", "?") for f in C.lire(C.base() / "faits.jsonl")}
     connus.update({mot_pour_mot(u["fait"]): "même lot" for u in unites if "fait" in u})
+    index = sens.Index.ouvrir([u["fait"] for u in unites if "fait" in u])  # None sans le modèle de sens
 
     def noter(u):
         C.ajouter_ligne(lot / "unites.jsonl", json.dumps(u, ensure_ascii=False))  # écrit tout de suite
@@ -326,26 +715,31 @@ def verifier_paquet(serveur):
         stem = Path(nom).stem
         d = json.loads(chemin_candidat(nom).read_text(encoding="utf-8"))
         video, url = d.get("video", stem), d.get("url", "")
-        for i, f in enumerate(d.get("faits", [])):
-            cle = f"{stem}#{i}"
-            if cle in deja:
-                continue
+
+        def un(travail, video=video, url=url, stem=stem):
+            i, f, pareil = travail
             suivi.en_cours(f"{stem} : {str(f.get('sujet', ''))[:80]}")
             but_f = C.but_du_theme(theme_propre(f.get("theme")))
             if not but_f or not utile(serveur, f.get("texte", ""), f.get("sujet", ""), but_f):
-                noter({"cle": cle, "hors_but": {**f, "video": video}})
-                suivi.fait(f"[hors_but]  {str(f.get('texte', ''))[:90]}")
-                continue
-            pareil = connus.get(mot_pour_mot(f))
+                return {"hors_but": {**f, "video": video}}
+            pareil = pareil or doublon_par_le_sens(serveur, f, index)
             raison = f"doublon de {pareil}" if pareil else "vide" if f.get("type") not in ("avis", "pub") and vide(serveur, f) else ""
             if raison:  # gardé à part, rien n'est effacé
-                noter({"cle": cle, "ecarte": {**f, "video": video, "raison": raison}})
-                suivi.fait(f"[{raison}]  {str(f.get('texte', ''))[:90]}")
-                continue
-            sortie = verifier_fait(serveur, f, video, url)
-            connus[mot_pour_mot(f)] = "même lot"
-            noter({"cle": cle, "fait": sortie})
-            suivi.fait(f"[{sortie['statut']}]  {sortie['texte'][:90]}")
+                return {"ecarte": {**f, "video": video, "raison": raison}}
+            fait = verifier_fait(serveur, f, video, url)
+            if f.get("voisin") and fait["statut"] == "verifie":
+                fait["compare"] = f["voisin"]  # l'ancien sera revu en premier : voir a_revoir
+            return {"fait": fait}
+
+        travaux = []
+        for i, f in enumerate(d.get("faits", [])):
+            if f"{stem}#{i}" not in deja:
+                travaux.append((i, f, connus.get(mot_pour_mot(f))))
+            connus.setdefault(mot_pour_mot(f), "même lot")
+        for (i, f, _), u in qwen_tri.en_parallele(un, travaux):  # écritures ici, une à la fois et dans l'ordre
+            noter({"cle": f"{stem}#{i}", **u})
+            titre = u["fait"]["statut"] if "fait" in u else "hors_but" if "hors_but" in u else u["ecarte"]["raison"]
+            suivi.fait(f"[{titre}]  {str(f.get('texte', ''))[:90]}")
         cle = f"{stem}#fin"
         if cle in deja:
             continue

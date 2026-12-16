@@ -8,6 +8,9 @@ Annuler : supprimer le dossier base\\ (rien d'autre n'est touché).
 import json
 import os
 import re
+import subprocess
+import threading
+import time
 from collections import defaultdict
 from datetime import date, datetime
 from pathlib import Path
@@ -19,11 +22,27 @@ STATUTS = {"verifie": "Vérifié", "probable": "Probable (une seule source moyen
 # « Vérifié » = une source officielle, ou deux sources reconnues de sites différents ; sinon « Probable ».
 # Comparaison sur la fin du nom de site (fr.minecraft.wiki -> minecraft.wiki). Ces listes sont publiques.
 OFFICIELLES = ("docs.papermc.io", "papermc.io", "minecraft.wiki", "minecraft.net", "geysermc.org", "mythiccraft.io",
-               "purpurmc.org", "luckperms.net", "essentialsx.net", "enginehub.org", "code.claude.com", "docs.claude.com",
-               "docs.anthropic.com", "anthropic.com", "claude.com", "docs.blender.org", "create.roblox.com",
-               "learn.microsoft.com", "help.autodesk.com", "qwen.readthedocs.io", "developers.openai.com")
+               "purpurmc.org", "luckperms.net", "essentialsx.net", "enginehub.org", "docs.blender.org", "create.roblox.com",
+               "help.autodesk.com", "qwen.readthedocs.io", "developers.openai.com")
 RECONNUES = ("github.com", "gitlab.com", "modrinth.com", "hangar.papermc.io", "spigotmc.org", "bukkit.org",
              "curseforge.com", "stackoverflow.com", "wikipedia.org")
+# Docs officielles seulement pour leurs propres outils : une page d'un autre produit ne prouve rien.
+# (début d'adresse sans www, mots : l'un doit être dans le fait ou dans sa page d'origine)
+# shortcut: tout le thème outils-ia compte comme « parle de Claude », à resserrer si un fait sur un autre outil passe à tort
+_LLAMA = ("llama.cpp", "llama-cpp", "llama_cpp", "llamacpp", "llama-server", "gguf", "ggml")
+_CLAUDE = ("claude", "anthropic", "outils-ia")
+_SITES_CLAUDE = ("claude.com", "code.claude.com", "docs.claude.com", "platform.claude.com", "support.claude.com",
+                 "academy.claude.com", "anthropic.com", "docs.anthropic.com", "support.anthropic.com")
+OFFICIELLES_OUTILS = (
+    *((s + "/", _CLAUDE) for s in _SITES_CLAUDE),
+    ("github.com/ggml-org/llama.cpp/blob/", _LLAMA), ("github.com/ggml-org/llama.cpp/tree/", _LLAMA),
+    ("raw.githubusercontent.com/ggml-org/llama.cpp/", _LLAMA),
+    ("github.com/papermc/docs/blob/", ("minecraft", "paper", "papermc", "velocity")),  # source du site docs.papermc.io
+    ("docs.ollama.com/", ("ollama",)), ("github.com/ollama/ollama/blob/", ("ollama",)),
+    ("docs.nvidia.com/", ("nvidia", "cuda", "nemo", "tensorrt", "nvenc")),
+    ("huggingface.co/docs/", ("hugging face", "huggingface", "transformers", "sentence-transformers", "tokenizers", "peft", "trl")),
+    ("learn.microsoft.com/minecraft/", ("minecraft",)),
+    ("learn.microsoft.com/", ("microsoft", "windows", "azure", "powershell", "directx", "visual studio", "wsl")))
 CHAMPS = ("theme", "sujet", "texte", "type", "source", "statut", "preuve", "note")
 KEENABLE = "https://api.keenable.ai/mcp"  # moteur de recherche web public, sans clé
 MIN_EXPERT = 15  # faits vérifiés minimum avant de dire « à jour »
@@ -59,6 +78,21 @@ def nv():
     return _env("CYCLE_YT2MD") / "models" / "native-vision"
 
 
+_carte = []
+
+
+def grande_carte():
+    """Vrai si la carte graphique a au moins 10 Go : 2 demandes à la fois et le modèle de sens y tiennent à côté de Qwen."""
+    if not _carte:
+        try:
+            s = subprocess.run(["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"], capture_output=True,
+                               text=True, errors="replace", timeout=20, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            _carte.append(int(s.stdout.split()[0]) >= 10000)
+        except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
+            _carte.append(False)
+    return _carte[0]
+
+
 def ytdlp():
     return _env("CYCLE_YT2MD") / ".venv" / "Scripts" / "yt-dlp.exe"
 
@@ -75,7 +109,36 @@ def but_du_theme(theme):
     return ""
 
 
+def rang(theme):
+    """0 = sujet en priorité, 1 = les autres."""
+    return 0 if str(theme).startswith(tuple(reglages().get("priorites") or ()) or "\0") else 1
+
+
+def en_attente(theme):
+    """Sujet en pause ; ou sujet ordinaire tant qu'un sujet en priorité existe et que des vidéos attendent. Rien n'est perdu : il reprend ensuite."""
+    r = reglages()
+    if str(theme).startswith(tuple(r.get("pauses") or ()) or "\0"):
+        return True
+    return bool(r.get("priorites")) and rang(theme) == 1 and any((donnees() / "file" / "a_faire").glob("*.txt"))
+
+
+def actif(theme):
+    """Le sujet a un but et n'attend pas."""
+    return bool(but_du_theme(theme)) and not en_attente(theme)
+
+
 # ---------- écriture sûre : l'arrêt à tout moment ne doit rien casser ----------
+def remplacer(tmp, chemin, essais=40):
+    """Windows refuse de remplacer un fichier qu'un autre programme lit à cet instant (la fenêtre, toutes les 2 s) : on réessaie 2 s."""
+    for n in range(essais):
+        try:
+            return os.replace(tmp, chemin)
+        except PermissionError:
+            if n == essais - 1:
+                raise
+            time.sleep(0.05)
+
+
 def ecrire_atomique(chemin, texte):
     """Fichier temporaire puis remplacement : on voit l'ancien fichier ou le nouveau, jamais la moitié."""
     chemin = Path(chemin)
@@ -85,7 +148,7 @@ def ecrire_atomique(chemin, texte):
         f.write(texte)
         f.flush()
         os.fsync(f.fileno())
-    os.replace(tmp, chemin)
+    remplacer(tmp, chemin)
 
 
 def ajouter_ligne(fichier, ligne):
@@ -137,11 +200,13 @@ class Suivi:
         self.etat = {"etape": etape, "total": total, "fait": fait, "ecoule_s": 0, "en_cours": "", "derniers": [], "fini": False}
         self.debut = datetime.now().timestamp()
         self.chemin = donnees() / "avancement" / f"{etape}.json"
+        self.verrou = threading.Lock()  # 2 demandes à la fois : une seule écrit
         self._ecrire()
 
     def _ecrire(self):
-        self.etat["ecoule_s"] = int(datetime.now().timestamp() - self.debut)
-        ecrire_atomique(self.chemin, json.dumps(self.etat, ensure_ascii=False))
+        with self.verrou:
+            self.etat["ecoule_s"] = int(datetime.now().timestamp() - self.debut)
+            ecrire_atomique(self.chemin, json.dumps(self.etat, ensure_ascii=False))
 
     def en_cours(self, texte):
         self.etat["en_cours"] = texte[:150]
@@ -163,7 +228,29 @@ def site(url):
     return urlparse(url).netloc.lower().removeprefix("www.")
 
 
-def niveau(url):
+def doc_outil(url, fait):
+    """Vrai si l'adresse est la doc officielle d'un outil dont parle ce fait."""
+    adresse = site(url) + "/" + url.split("://", 1)[-1].partition("/")[2]
+    adresse = re.sub(r"^(learn\.microsoft\.com)/[a-z]{2}-[a-z]{2}/", r"\1/", adresse)  # langue de la page
+    src = fait.get("source") or {}
+    texte = " ".join(str(x) for x in (fait.get("theme"), fait.get("sujet"), fait.get("texte"), src.get("url"), src.get("doc"), src.get("video"))).lower()
+    return any((adresse + "/").startswith(debut) and any(re.search(rf"(?<![a-z0-9]){re.escape(m)}(?![a-z0-9])", texte) for m in mots)
+               for debut, mots in OFFICIELLES_OUTILS)
+
+
+def source(url, fait):
+    """Comme site(), mais la doc officielle de l'outil compte à part : elle peut confirmer un fait venu d'un autre projet GitHub."""
+    return "doc officielle " + site(url) if doc_outil(url, fait) else site(url)
+
+
+def site(url):
+    from urllib.parse import urlparse
+    return urlparse(url).netloc.lower().removeprefix("www.")
+
+
+def niveau(url, fait=None):
+    if fait and doc_outil(url, fait):
+        return "officielle"
     s = site(url)
     fin = lambda d: s == d or s.endswith("." + d)  # noqa: E731
     if any(fin(d) for d in RECONNUES):  # testé d'abord : hangar.papermc.io est reconnu, pas officiel
@@ -275,13 +362,15 @@ def generer():
     ecrire_atomique(base() / "SOMMAIRE.md", "\n".join(sommaire) + "\n")
 
 
-def recherche_web(requete, site=None, maxi=10, exclure=(), objectif=""):
+def recherche_web(requete, site=None, maxi=10, exclure=(), objectif="", apres=""):
     """Recherche web Keenable (gratuite, sans clé) : [{title, url, snippet, …}]. Lève OSError/ValueError si ça échoue.
-    objectif : le but de l'utilisateur, que le moteur utilise pour classer les pages."""
+    objectif : le but de l'utilisateur, que le moteur utilise pour classer les pages. apres : « 7d » = pages des 7 derniers jours."""
     import urllib.request
     args = {"query": requete, "max_results": maxi, "output_format": "json"}
     if objectif:
         args["objective"] = objectif
+    if apres:
+        args["published_after"] = apres
     if site:
         args["site"] = site
     if exclure:
@@ -289,6 +378,12 @@ def recherche_web(requete, site=None, maxi=10, exclure=(), objectif=""):
     appel = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "search_web_pages", "arguments": args}}
     req = urllib.request.Request(KEENABLE, json.dumps(appel).encode(), {
         "Content-Type": "application/json", "Accept": "application/json, text/event-stream"})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        rep = json.loads(r.read().decode("utf-8"))
-    return json.loads(rep["result"]["content"][0]["text"]).get("results", [])
+    for essai in range(3):  # le moteur répond parfois un texte d'erreur (limite d'appels) au lieu des résultats
+        with urllib.request.urlopen(req, timeout=60) as r:
+            rep = json.loads(r.read().decode("utf-8"))
+        texte = (rep.get("result", {}).get("content") or [{}])[0].get("text", "")
+        try:
+            return json.loads(texte).get("results", [])
+        except ValueError:
+            time.sleep(10 * (essai + 1))
+    raise OSError(f"recherche web sans résultats : {texte[:150]!r}")  # OSError : chaque appelant le gère déjà

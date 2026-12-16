@@ -1,0 +1,18 @@
+# Linux (serveur loué) : copier dans /etc/systemd/system/, puis « systemctl enable --now argoveil-site »
+[Unit]
+Description=Site Argoveil (lecture seule)
+After=network.target
+
+[Service]
+User=argoveil
+WorkingDirectory=/opt/argoveil
+ExecStart=/usr/bin/python3 -I -X utf8 /opt/argoveil/site/web.py lancer
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/argoveil/donnees_site
+
+[Install]
+WantedBy=multi-user.target

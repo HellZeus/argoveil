@@ -141,7 +141,7 @@ def calculer(faits, cache):
         d["total"] += 1
         if f["statut"] == "verifie":
             d["verifies"] += 1
-            if C.but_du_theme(f["theme"]):
+            if C.actif(f["theme"]):
                 d["themes"][f["theme"]] += 1
                 d["sujets"].append(f.get("sujet", ""))
     for d in cr.values():
@@ -250,7 +250,7 @@ def a_chercher(tous=None):
     """Manques restés « doc_introuvable », sans vidéo, avec un but, pas déjà essayés aujourd'hui."""
     aujourdhui = date.today().isoformat()
     return [m for m in (C.lire(C.manques_fichier()) if tous is None else tous)
-            if m["statut"] == "doc_introuvable" and not m["videos"] and C.but_du_theme(m["theme"])
+            if m["statut"] == "doc_introuvable" and not m["videos"] and C.actif(m["theme"])
             and m.get("video_essai") != aujourdhui]
 
 

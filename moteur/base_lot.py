@@ -33,7 +33,7 @@ from timestamps import audio_context, utterances
 
 CONFIG = {
     "device": "cuda:0", "visionBackend": "llama_cpp", "ffmpegBinary": "ffmpeg",
-    "visionQuantization": "nf4", "visionMaxPixels": 393216, "visionMaxNewTokens": 1024,
+    "visionQuantization": "nf4", "visionMaxPixels": 393216, "visionMaxNewTokens": 4096,
     "modelsDir": str(root / "models"), "nativeVisionDir": str(root / "models/native-vision"),
     "cacheDir": str(lot), "asrModel": "Qwen/Qwen3-ASR-1.7B-hf", "asrCompile": False,
     "asrLanguage": "auto", "asrAlignerModel": "Qwen/Qwen3-ForcedAligner-0.6B-hf",
@@ -68,7 +68,7 @@ def source_video(identifier):
     return f"https://www.youtube.com/watch?v={identifier}"
 
 
-TAILLE_GROUPE = 5  # images par groupe pour l'analyse ; la fenêtre la lit dans fenetre.json
+TAILLE_GROUPE = 2  # images par groupe pour l'analyse (2 : tout le texte de l'écran est lu ; à 5, il en manquait) ; la fenêtre la lit dans fenetre.json
 PARTAGE_VIDEOS = None  # pas de partage réseau dans le logiciel
 
 
@@ -197,10 +197,11 @@ def prepare(source, name):
 ETAPES = {}
 
 # Clé du cache des images (sous-dossier de la vidéo) : la changer refait les images, jamais le son.
-CLE_IMAGES = "scene1"
+CLE_IMAGES = "scene2"
 GRILLE = 30           # images par seconde parcourues pour chercher les changements
-ECART = 9             # 0,3 s sur la grille : plus près d'une image gardée, on n'ajoute rien
-SEUIL = 0.04          # part de l'écran qui change (cases de 32 px) pour un changement qui reste en place
+TAILLE = r"scale='if(gt(iw,ih),min(iw,832),640)':-2"  # en largeur, 640 laissait des petits textes illisibles
+ECART = 6             # 0,2 s sur la grille : plus près d'une image gardée, on n'ajoute rien
+SEUIL = 0.02          # part de l'écran qui change (cases de 32 px) ; à 4 %, 2 écrans stables manquaient sur 8 vidéos, à 2 % aucun
 COUPE = 0.30          # au-delà : changement de plan ou nouvelle capture, gardé même s'il bouge encore
 STABLE = 0.005        # 0,2 s plus tard l'écran ne bouge plus : nouveau texte ou objet, pas un geste
 
@@ -258,7 +259,8 @@ def images(source, folder, end):
     delai = 90 + end / 1000
     t0 = perf_counter()
     run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", source, "-an", "-vf",
-         "fps=1,scale=640:-2", "-frames:v", math.ceil(end / 1000), dossier / "s%05d.jpg"], timeout=delai)
+         f"fps={GRILLE},select='not(mod(n,{GRILLE}))',{TAILLE}", "-fps_mode", "vfr",  # même grille que changements()
+         "-frames:v", math.ceil(end / 1000), dossier / "s%05d.jpg"], timeout=delai)
     liste = [(i * 1000, p) for i, p in enumerate(sorted(dossier.glob("s*.jpg"))) if i * 1000 < end]
     if not liste:
         raise ValueError("Aucune image extraite")
@@ -274,7 +276,7 @@ def images(source, folder, end):
         # mêmes images, regroupées par 10 entre parenthèses (essayé jusqu'à 20 000 termes).
         while len(termes) > 10:
             termes = ["(" + "+".join(termes[k:k+10]) + ")" for k in range(0, len(termes), 10)]
-        filtre.write_text(f"fps={GRILLE},select='" + "+".join(termes) + "',scale=640:-2", encoding="utf-8")
+        filtre.write_text(f"fps={GRILLE},select='" + "+".join(termes) + f"',{TAILLE}", encoding="utf-8")
         run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", source, "-an", "-/vf", filtre,
              "-fps_mode", "vfr", dossier / "c%05d.jpg"], timeout=delai)
         extraits = sorted(dossier.glob("c*.jpg"))[:len(ajouts)]

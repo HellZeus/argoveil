@@ -10,15 +10,24 @@ Variables d'environnement données par app/travailleur.py à chaque sous-program
 reglages.json (exemple) :
 {
   "premier_lancement_fait": false,
-  "base": "ma_base | communaute | les_deux",
+  "base": "les_deux (aide la base commune, au départ) | ma_base",
+  "commune_demandee": "date de la dernière question « veux-tu aider ? »",
   "buts": {"minecraft-serveur": "phrase du but", "...": "..."},
+  "pauses": ["sujet qui attend"],
+  "priorites": ["sujet traité avant les autres, et avant eux les vidéos"],
+  "veille": {"outils-ia": "mots à suivre, séparés par des virgules"},
   "reprise": "auto | demander",
   "delai_reprise_min": 5,
   "pause_programmes": ["obs64.exe"],
   "heures": {"debut": "00:00", "fin": "23:59"},
   "yt2md": "C:\\...\\yt2md\\code",
-  "modele_gguf": "Qwen3.5-9B-Q4_K_M.gguf"
+  "modele_gguf": "Qwen3.5-9B-Q4_K_M.gguf",
+  "context7": false
 }
+context7 : true seulement si la personne l'a coché. Absent ou false : rien n'est envoyé à Context7.
+
+Questions : la fenêtre dépose une demande par fichier dans CYCLE_DONNEES\questions_a_ajouter\*.json
+({"question": "...", "theme": "..."} ou {"arreter": "Q003"}). Seule l'étape « questions » écrit base\questions.jsonl.
 
 Fichiers d'avancement (lus par la fenêtre) : CYCLE_DONNEES\avancement\<etape>.json
 {"etape": "tri", "total": 10, "fait": 3, "ecoule_s": 42, "en_cours": "...", "derniers": ["HH:MM  ..."], "fini": false}

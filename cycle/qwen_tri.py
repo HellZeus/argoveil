@@ -10,6 +10,8 @@ import subprocess
 import sys
 import time
 import urllib.request
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -40,6 +42,16 @@ PAS_VIDE = ('\nChaque "texte" doit contenir l\'information elle-même : la comma
 CONSIGNE += PAS_VIDE
 
 
+# 2e lecture : le texte de l'écran seul, pour les commandes et valeurs exactes manquées à la première
+TITRE_ECRAN = "## Texte lu à l'écran"
+MORCEAU_ECRAN = 14000  # la liste des faits déjà connus doit tenir à côté
+EN_PLUS = """
+CETTE FOIS, tu reçois seulement le TEXTE LU À L'ÉCRAN d'une vidéo déjà triée, et la liste des faits déjà connus
+de cette vidéo. Relève uniquement les faits NOUVEAUX que ce texte apporte (commande exacte, chemin, réglage, valeur)
+ou qui corrigent un fait connu (dis-le dans le texte : « Corrige : ... »). Ne redonne jamais un fait déjà connu.
+Le texte à l'écran seul peut être un menu ou une interface sans intérêt : dans ce cas, réponds {"faits": [], "notions": []}."""
+
+
 def chiffres(t):
     """Nombres d'un texte. « 238 609 311 » = « 238,609,311 » ; « 0,05 » = « 0.05 »."""
     t = re.sub(r"(?<![\d.,])([1-9]\d{0,2})((?:[ \u00a0\u202f]\d{3})+|(?:,\d{3})+)(?!\d)",
@@ -47,10 +59,36 @@ def chiffres(t):
     return {n.replace(",", ".") for n in re.findall(r"\d+(?:[.,]\d+)*", t)}
 
 
+def pourcents(t):
+    """« 179 % » n'est pas confirmé par « 179 $ »."""
+    return {n.replace(",", ".") + " %" for n in re.findall(r"(\d+(?:[.,]\d+)?)\s*(?:%|pour ?cent|per ?cent)", str(t), re.I)}
+
+
 def consigne():
     b = C.buts()
     liste = "\n".join(f"- {t} : {but}" for t, but in b.items()) or "- (aucun but précisé)"
     return CONSIGNE.replace("@BUTS@", liste).replace("@THEMES@", "|".join([*b, "divers"]))
+
+
+def paralleles():
+    """Demandes envoyées à la fois au même serveur : 2 si la carte est assez grande (tri environ 2 fois plus rapide), sinon 1."""
+    return 2 if C.grande_carte() else 1
+
+
+def en_parallele(fonction, choses):
+    """Résultats dans l'ordre, au fur et à mesure. Après un arrêt ou une erreur, rien de nouveau n'est lancé."""
+    with ThreadPoolExecutor(paralleles()) as ex:
+        attente, suite = deque(), iter(choses)
+        try:
+            while True:
+                while len(attente) < paralleles() and (c := next(suite, None)) is not None:
+                    attente.append((c, ex.submit(fonction, c)))
+                if not attente:
+                    return
+                c, f = attente.popleft()
+                yield c, f.result()
+        finally:
+            ex.shutdown(wait=True, cancel_futures=True)
 
 
 def demarrer():
@@ -60,8 +98,10 @@ def demarrer():
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     cmd = [str(C.nv() / "bin" / "llama-server.exe"), "-m", str(C.nv() / "models" / modele),
-           "--host", "127.0.0.1", "--port", str(port), "-ngl", "99", "-fa", "on", "-c", "16384", "-np", "1",
+           "--host", "127.0.0.1", "--port", str(port), "-ngl", "99", "-fa", "on", "-c", str(16384 * paralleles()), "-np", str(paralleles()),
            "--reasoning", "off", "--jinja", "-lv", "0"]
+    if "-MTP-" in modele:  # modèle avec tête de prédiction : environ 20 % de temps en moins, mêmes réponses
+        cmd += ["--spec-type", "draft-mtp", "--spec-draft-n-max", "6"]
     proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     url = f"http://127.0.0.1:{port}"
@@ -95,7 +135,24 @@ def brut(url, texte, consigne_, forme=None):
 
 
 def demander(url, texte, consigne_=None):
-    return lire_reponse(brut(url, texte, consigne_ or consigne(), LIMITE))
+    faits, notions = lire_reponse(brut(url, texte, consigne_ or consigne(), LIMITE))
+    marquer_lecteur2(faits, texte)
+    return faits, notions
+
+
+# Le second lecteur (Windows) déforme des mots. Dit à Qwen dans la consigne, ça vidait le tri : c'est donc le programme qui marque.
+def sans_lecteur2(texte):
+    """Le texte sans les morceaux « [lecteur 2] », séparés par « | » ou une fin de ligne."""
+    return re.sub(r"\[lecteur 2\][^|\n]*", "", texte)
+
+
+def marquer_lecteur2(faits, texte):
+    """Marque « lecteur2 » un fait dont un mot ou un chiffre n'existe que dans ces morceaux : la vérification le cherchera toujours sur le web."""
+    mots = lambda t: set(re.findall(r"[^\W_]{3,}|\d+", t.lower()))
+    douteux = mots(" ".join(re.findall(r"\[lecteur 2\]([^|\n]*)", texte))) - mots(sans_lecteur2(texte))
+    for f in faits:
+        if mots(str(f["texte"])) & douteux:
+            f["lecteur2"] = True
 
 
 def lire_reponse(contenu):
@@ -127,7 +184,8 @@ def trier_paquet(serveur, maxi=40):
     fichiers = a_trier()[:maxi]
     suivi = C.Suivi("tri", len(fichiers))
     (C.base() / "candidats").mkdir(exist_ok=True)
-    for md in fichiers:
+
+    def trier(md):
         suivi.en_cours(md.stem)
         texte = md.read_text(encoding="utf-8", errors="replace")
         lien = next((l.split("](")[1].rstrip(")") for l in texte.splitlines()[:5] if "](" in l), "")
@@ -136,6 +194,16 @@ def trier_paquet(serveur, maxi=40):
             f, no = demander(serveur, texte[i:i + MORCEAU])
             faits += f
             notions += no
+        ecran = texte.partition(TITRE_ECRAN + "\n")[2].partition("\n## ")[0].strip()
+        for i in range(0, len(ecran), MORCEAU_ECRAN):
+            deja = "\n".join(f"- {str(f['texte'])[:300]}" for f in faits[:40])
+            f, no = demander(serveur, f"# Analyse vidéo {md.stem}\n\nFaits déjà connus de cette vidéo :\n{deja}\n\n"
+                                      f"{TITRE_ECRAN}\n{ecran[i:i + MORCEAU_ECRAN]}", consigne() + EN_PLUS)
+            faits += f
+            notions += no
+        return lien, faits, notions
+
+    for md, (lien, faits, notions) in en_parallele(trier, fichiers):  # écritures ici, une à la fois
         if faits or notions:
             C.ecrire_atomique(C.base() / "candidats" / f"{md.stem}.json", json.dumps(
                 {"video": md.stem, "url": lien, "faits": faits, "notions": notions}, ensure_ascii=False, indent=1))

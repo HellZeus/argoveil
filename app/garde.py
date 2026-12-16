@@ -13,7 +13,9 @@ from pathlib import Path
 SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 JEUX = re.compile(r"steamapps\\common|\\Epic Games\\|RobloxPlayerBeta|\\XboxGames\\|Riot Games|GOG Galaxy\\Games|"
                   r"Ubisoft Game Launcher\\games|\\EA Games\\|\\\.minecraft\\|Minecraft\.Windows|javaw\.exe$|"
-                  r"Battle\.net\\|\\Overwatch\\|\\Diablo|yuzu|ryujinx|cemu|dolphin|pcsx2|rpcs3", re.I)
+                  r"\\Overwatch\\|\\Diablo|\\World of Warcraft|\\Hearthstone|\\StarCraft|\\Call of Duty|yuzu|ryujinx|cemu|dolphin|pcsx2|rpcs3", re.I)
+# Boutiques et lanceurs qui restent ouverts en arrière-plan : ce ne sont pas des jeux
+LANCEURS = re.compile(r"\\Epic Games\\(Launcher|Epic Online Services)\\|\\Riot Games\\Riot Client\\|\\Battle\.net\\", re.I)
 # Fenêtres en plein écran qui ne sont pas des jeux
 PAS_JEU = {"explorer", "shellexperiencehost", "lockapp", "brave", "chrome", "msedge", "firefox", "opera", "vlc",
            "mpv", "claude", "mstsc", "applicationframehost", "searchhost", "startmenuexperiencehost", "textinputhost"}
@@ -78,7 +80,7 @@ def gpu_autres(seuil=40):
         sortie = subprocess.run(["powershell", "-NoProfile", "-Command",
                                  "(Get-Counter '\\GPU Engine(*engtype_3D)\\Utilization Percentage').CounterSamples | "
                                  "Where-Object CookedValue -gt 1 | ForEach-Object { \"$($_.InstanceName)|$($_.CookedValue)\" }"],
-                                capture_output=True, text=True, timeout=20, creationflags=SANS_FENETRE).stdout
+                                capture_output=True, text=True, errors="replace", timeout=20, creationflags=SANS_FENETRE).stdout
     except (OSError, subprocess.TimeoutExpired):
         return _gpu[1]
     par_pid = {}
@@ -106,7 +108,7 @@ def raison_pause(reglages, pause_main=False):
         return "en dehors des heures choisies"
     choisis = {p.lower().removesuffix(".exe") for p in reglages.get("pause_programmes", [])}
     for _, chemin in processus():
-        if JEUX.search(chemin):
+        if JEUX.search(chemin) and not LANCEURS.search(chemin):
             return f"jeu lancé : {Path(chemin).stem}"
         if Path(chemin).stem.lower() in choisis:
             return f"programme choisi : {Path(chemin).stem}"
@@ -123,6 +125,10 @@ def test():
     assert dans_les_heures({}, datetime(2026, 1, 1, 12, 0))
     assert JEUX.search(r"C:\Program Files (x86)\Steam\steamapps\common\Game\game.exe")
     assert not JEUX.search(r"C:\Windows\explorer.exe")
+    jeu = lambda c: bool(JEUX.search(c) and not LANCEURS.search(c))  # noqa: E731
+    assert not jeu(r"C:\Program Files (x86)\Battle.net\Battle.net.exe") and not jeu(r"C:\ProgramData\Battle.net\Agent\Agent.9922\Agent.exe")
+    assert not jeu(r"C:\Program Files (x86)\Epic Games\Launcher\Portal\Binaries\Win64\EpicGamesLauncher.exe") and not jeu(r"C:\Riot Games\Riot Client\RiotClientServices.exe")
+    assert jeu(r"C:\Program Files (x86)\World of Warcraft\_retail_\Wow.exe") and jeu(r"D:\Epic Games\Fortnite\Fortnite.exe") and jeu(r"C:\Riot Games\VALORANT\live\VALORANT.exe")
     assert raison_pause({}, pause_main=True) == "pause demandée"
     debut = time.time()
     r = raison_pause({})
