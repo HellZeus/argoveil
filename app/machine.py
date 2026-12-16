@@ -74,13 +74,20 @@ def _cpu():
     return {"nom": nom, "coeurs": os.cpu_count() or 0}
 
 
+def _systeme_fichiers(lettre):
+    """« NTFS », « FAT32 »... FAT32 est écarté : fichiers de 4 Go au plus, et c'est ainsi que Google Drive se présente."""
+    nom = ctypes.create_unicode_buffer(32)
+    ctypes.windll.kernel32.GetVolumeInformationW(lettre + ":\\", None, 0, None, None, None, nom, 32)
+    return nom.value
+
+
 def _disques():
     res = []
     if os.name == "nt":
         masque = ctypes.windll.kernel32.GetLogicalDrives()
         lettres = [chr(65 + i) for i in range(26) if masque >> i & 1]
         # type 3 = disque fixe (ni clé USB, ni réseau, ni lecteur optique)
-        lettres = [l for l in lettres if ctypes.windll.kernel32.GetDriveTypeW(l + ":\\") == 3]
+        lettres = [l for l in lettres if ctypes.windll.kernel32.GetDriveTypeW(l + ":\\") == 3 and _systeme_fichiers(l) != "FAT32"]
     else:
         lettres = ["/"]
     for l in lettres:

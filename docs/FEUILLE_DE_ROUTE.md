@@ -10,7 +10,7 @@
 - Fait : sujets libres, en priorité ou en pause, actualité du jour, et demandes venant de l'IA (16/12/2026).
 
 ## 2. Facile à installer
-- Un seul installateur : IA locale, lecteur de vidéos et fenêtre de suivi.
+- Fait : un seul installateur, qui met aussi en place l'IA locale et le lecteur de vidéos (16/12/2026). Reste : l'essayer sur le PC d'un ami.
 - Fait : avis de mise à jour et téléchargement contrôlé (16/12/2026). Reste : publier une première version avec son installateur.
 - Fait : constellation de la base, et site en lecture seule pour des invités (16/12/2026).
 - Choix du disque, mesure de la machine, puis choix du modèle selon des essais réels.

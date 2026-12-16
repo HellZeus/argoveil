@@ -11,7 +11,7 @@
 
 ## Ce qu'il faut (prototype)
 - Windows, carte NVIDIA, Python 3.11 ou plus dans le PATH.
-- YT2MD installé (projet libre, licence MIT, github.com/lfpoulain/yt2md) avec ses modèles. Son dossier `code` est à indiquer dans les choix. L'installateur `.exe` le fera en phase 5.
+- Le moteur vidéo, installé depuis la fenêtre (voir « Installation du moteur vidéo »). Un YT2MD installé à la main marche aussi : indiquer son dossier `code` dans Réglages.
 
 ## Organisation
 - `app\` : fenêtre (`serveur.py`, `page.html`), travailleur (pause, reprise, ordre des étapes), détection des jeux (`garde.py`).
@@ -140,5 +140,20 @@ Voir `installateur/README.md`.
 - **Mes buts** : plus de sujets proposés, chacun écrit les siens. « J'aide la base commune » est coché au départ (`base` = `les_deux`) ; `COMMUNE_OUVERTE` vaut `False` dans `serveur.py` et rien n'est envoyé. Décoché, et vidéos finies : la question est reposée, une fois par mois au plus.
 - **Questions** : seule l'IA branchée demande, par l'outil `demander_recherche` de `connexion.py` (3 demandes ouvertes au plus, sujets de la personne seulement). La personne les voit et les arrête dans « Mon IA ».
 - **Écriture** : un fichier lu par la fenêtre pendant son remplacement arrêtait l'étape (vu une fois) ; nouvel essai pendant 2 s.
-- **YT2MD d'origine** : sans `transcribe_many`, le son est lu fenêtre par fenêtre. Pas encore essayé sur une installation neuve.
+- **YT2MD d'origine** : sans `transcribe_many`, le son est lu fenêtre par fenêtre.
 - **Annuler** : remettre `page.html`, `serveur.py`, `connexion.py`, `travailleur.py`, `lot.py` et `cycle\connaissances.py` d'avant.
+
+## Installation du moteur vidéo (16/12/2026, version 0.4.0)
+- **Quoi** : `app\moteur_video.py`, lancé par le bouton « Installer le moteur vidéo » (premier lancement ou Accueil). Tout va dans `<disque>:\Argoveil_moteur` : Python, Node, FFmpeg, llama.cpp, bibliothèques, modèles. Rien n'est ajouté à Windows.
+- **Contrôles** : chaque programme, bibliothèque et gros modèle est comparé à son empreinte sha256 (`app\moteur_liste.json`, `app\catalogue.json`). À la fin, chaque programme est lancé et la carte graphique est vérifiée.
+- **Choix de l'IA** selon la mémoire de la carte : 10 Go et plus = Qwen 9B Q4 et recherche par le sens ; 8 Go = 9B Q3 ; 6 Go = 4B et modèle de son léger ; moins de 6 Go = refus expliqué. Le banc d'essai reste dans Réglages.
+- **Coupure** : bouton « Reprendre », rien de complet n'est retéléchargé.
+- **Code du moteur** : `moteur\yt2md\` (partie de YT2MD, modifiée), recopié dans le moteur à chaque démarrage. Si la liste change avec une nouvelle version, l'Accueil propose « Mettre à jour ».
+- **Limite** : yt-dlp est figé dans la liste. Si YouTube change et que les vidéos ne se téléchargent plus, il faut une nouvelle version d'Argoveil.
+- **Annuler** : effacer `Argoveil_moteur` et vider « Dossier du moteur d'analyse » dans Réglages.
+
+## Étapes, coupure et dossier du moteur (16/12/2026, version 0.4.1)
+- **Étapes** : l'Accueil montre 1. Analyse, 2. Tri, 3. Vérification, 4. Pages web, 5. Recherche. Le grand chiffre est tout ce qui attend, compté au début de chaque passage (`restes` dans `/etat`) ; « ce passage » est le paquet en cours.
+- **Coupure pendant une mise à jour** : `reparation.exe` (copie de l'installateur) et une entrée `RunOnce` de la personne finissent le travail à la prochaine ouverture de Windows. Les deux sont retirées à la fin.
+- **Dossier du moteur** : la personne peut écrire un autre dossier. Il doit être vide ou porter la marque d'Argoveil (`etapes.json`), sans accent, de 60 caractères au plus, hors du logiciel et de la base.
+- **Annuler** : réinstaller la version d'avant.

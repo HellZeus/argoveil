@@ -45,10 +45,18 @@
   .barre { height:10px; background:var(--bord); border-radius:5px; overflow:hidden; margin-top:8px; }
   .barre i { display:block; height:100%; background:var(--accent); width:0; transition:width .6s; }
   .gros { font-size:20px; font-weight:700; }
+  .erreur { overflow-wrap:anywhere; }
   .detail { color:var(--gris); font-size:14px; margin-top:4px; }
   .lignes { font-size:14px; color:#CDD3EE; margin-top:8px; }
   .lignes div { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; margin-bottom:6px; overflow-wrap:anywhere; }
   .grille { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; }
+  .etapes { display:grid; grid-template-columns:repeat(5,1fr); gap:10px; }
+  .etape { background:#ffffff0d; border:2px solid transparent; border-radius:14px; padding:10px 12px; }
+  .etape.actif { border-color:var(--accent); } .etape h3 { font-size:15px; margin:0; } .etape.actif h3::after { content:" ●"; color:var(--vert); }
+  .etape b { display:block; font-size:24px; line-height:1.3; color:var(--accent2); } .etape small { display:block; color:var(--gris); font-size:14px; }
+  #autres { margin-top:12px; } #autres summary { cursor:pointer; color:var(--gris); min-height:32px; } #autres .etapes { margin-top:8px; }
+  @media (max-width:900px) { .etapes { grid-template-columns:1fr; } .etape { display:grid; grid-template-columns:1fr auto; column-gap:12px; align-items:baseline; }
+    .etape b { font-size:19px; text-align:right; } .etape small, .etape .barre { grid-column:1 / -1; } }
   .chiffre { background:#ffffff0d; border-radius:14px; padding:10px 14px; }
   .chiffre b { display:block; font-size:26px; line-height:1.2; color:var(--accent2); } .chiffre small { color:var(--gris); font-size:14px; }
   textarea, input[type=text], input[type=password], input[type=number], input[type=time], select { background:var(--carte2); color:var(--texte);
@@ -185,13 +193,14 @@
       <div class="voyant" data-voyant role="status"></div>
       <form id="formA" class="ligneR" role="search"><div class="large"><label for="aQ">Chercher dans ma base</label>
         <input id="aQ" type="text" maxlength="300" autocomplete="off" placeholder="Par exemple : couper les silences"></div><button>Chercher</button></form>
+      <section class="carte hl cache" id="moteurBloc" data-moteur aria-live="polite"></section>
       <section class="carte hl cache" id="demandeCommune" role="status"></section>
       <section class="carte hl"><h2>En ce moment</h2>
         <div class="gros" id="maintenant">…</div><div class="detail" id="raison"></div>
         <div id="enCours"></div>
       </section>
       <section class="carte"><h2>Ma base</h2><div class="grille" id="base"></div></section>
-      <section class="carte"><h2>Le travail, étape par étape</h2><div class="grille" id="cycle"></div></section>
+      <section class="carte"><h2>Le travail, étape par étape</h2><div class="etapes" id="cycle"></div><details id="autres"><summary>Autres tâches</summary><div class="etapes" id="cycle2"></div></details></section>
       <details class="carte"><summary><h2>Journal</h2></summary><div class="lignes" id="journal"></div></details>
     </div>
     <div data-page="savoir" class="cache">
@@ -301,7 +310,7 @@ const ECRANS = [
     <li><b>Il range tout dans ta base</b>, que tu peux consulter et réutiliser.</li></ol>`],
   ['Ce qu’il utilise', `<ul><li><b>Ta carte graphique</b>, seulement quand tu ne t'en sers pas (voir l'écran suivant).</li>
     <li><b>Internet</b>, pour télécharger les vidéos et lire des pages web.</li>
-    <li><b>De la place sur le disque</b> : environ 15 Go pour les modèles d'IA, plus les vidéos en cours.</li>
+    <li><b>De la place sur le disque</b> : entre 20 et 25 Go pour le moteur et ses IA, plus les vidéos en cours.</li>
     <li><b>Une IA qui tourne sur ton ordinateur</b> (Qwen) : rien n'est envoyé à une IA en ligne.</li></ul>`],
   ['Il s’efface quand tu joues', `<p>Dès que tu lances un jeu, qu'un programme passe en plein écran ou prend la carte graphique, <b>tout s'arrête en quelques secondes</b>.</p>
     <p>Rien n'est perdu : chaque étape garde où elle en était (vidéo téléchargée, phrases écrites, images décrites, faits vérifiés) et <b>reprend au même endroit</b>, jamais depuis le début.</p>
@@ -315,13 +324,13 @@ const ECRANS = [
     <p>Il reste à faire quelques choix, puis le logiciel démarre.</p>`],
 ];
 let ecran = 0;
-const NB = ECRANS.length, TOTAL = NB + 4;
-let tick = null, msgBanc = '', disqueChoisi = '', sigD = '';
+const NB = ECRANS.length, TOTAL = NB + 2;
+let tick = null, msgBanc = '';
 const arretBanc = () => { clearInterval(tick); tick = null; };
 const pas = (n, titre) => `<div class="pas">Étape ${n + 1} sur ${TOTAL}</div><h2>${titre}</h2>`;
 const go = o => ((o || 0) / 1073741824).toFixed(1);
 const pct = x => x == null ? '–' : Math.round(100 * x) + ' %';
-const boutons = (retour, suivant, texte = 'Suivant') => `<div class="boutons"><button class="second" onclick="montrerTuto(${retour})">Retour</button><button onclick="${suivant}">${texte}</button></div>`;
+const boutons = (retour, suivant, texte = 'Suivant', style = '') => `<div class="boutons"><button class="second" onclick="montrerTuto(${retour})">Retour</button><button class="${style}" onclick="${suivant}">${texte}</button></div>`;
 function montrerTuto(n) {
   ecran = n; arretBanc(); $('appli').classList.add('cache'); $('tuto').classList.remove('cache');
   if (n < NB) {
@@ -329,83 +338,61 @@ function montrerTuto(n) {
     $('tuto').innerHTML = `${pas(n, titre)}${html}
       <div class="boutons"><button class="second" ${n ? '' : 'disabled'} onclick="montrerTuto(${n - 1})">Retour</button>
       <button onclick="montrerTuto(${n + 1})">Suivant</button></div>`;
-  } else if (n === NB) montrerIA();
-  else if (n === NB + 1) montrerDisque();
-  else if (n === NB + 2) montrerBanc();
+  } else if (n === NB) montrerMoteur();
   else montrerChoix();
   const b = $('tuto').querySelector('.boutons button:last-child'); if (b) b.focus();
 }
 
-/* ----- Écran « Ton IA » ----- */
-function montrerIA() {
-  const ia = E.ia, rad = (v, t, s) => `<label><input type="radio" name="ia" value="${v}" ${ia.mode === v ? 'checked' : ''}> ${t}<small>${s}</small></label>`;
-  $('tuto').innerHTML = pas(NB, 'Ton IA') + `<p>Une IA que tu relies peut mener les essais sur ta machine et choisir le bon modèle. Sans IA, le logiciel choisit seul avec ses règles : ça marche aussi bien pour commencer.</p>
-    <div class="choix" role="radiogroup" aria-label="Choix de l'IA">
-      ${rad('aucune', 'Aucune', 'Le logiciel choisit seul avec ses règles.')}
-      ${rad('mcp', 'Mon IA par connecteur MCP (Claude, ChatGPT…)', 'Ton IA lit les mesures et choisit.')}
-      ${rad('cle', `Une clé d'IA que je saisis moi-même`, 'Le logiciel envoie un résumé des mesures à ton IA, qui choisit.')}</div>
-    <div id="iaMcp" class="info cache"><b>Pas encore disponible pour choisir le modèle.</b> En attendant, le logiciel choisit avec ses règles. Ton IA peut déjà lire ta base : c'est dans l'onglet « Mon IA », après ce tuto.</div>
-    <div id="iaCle" class="info cache">
-      <label for="iaUrl">Adresse de ton IA (compatible OpenAI), par exemple https://api.exemple.com/v1</label>
-      <input id="iaUrl" type="text" value="${esc(ia.url)}" autocomplete="off">
-      <label for="iaModele">Nom du modèle de ton IA</label><input id="iaModele" type="text" value="${esc(ia.modele)}" autocomplete="off">
-      <label for="iaCle2">Ta clé d'IA ${ia.cle_enregistree ? '(une clé est déjà gardée, elle reste cachée : laisse vide pour la garder)' : ''}</label>
-      <input id="iaCle2" type="password" autocomplete="off" spellcheck="false">
-      <p class="detail">La clé est gardée chiffrée par Windows, liée à ta session, dans le fichier <b>${esc(ia.cle_endroit)}</b>. Elle n'est écrite ni dans les réglages ni dans les journaux, et jamais réaffichée.
-        Pour l'effacer : le bouton ci-dessous, ou supprime ce fichier. Seul un résumé des mesures de ta machine (sans nom de fichier ni donnée personnelle) est envoyé à cette adresse.</p>
-      ${ia.cle_enregistree ? `<button class="second" onclick="effacerCle()">Effacer la clé</button>` : ''}</div>
-    <p id="iaMsg" class="erreur" role="alert"></p>${boutons(NB - 1, 'validerIA()')}`;
-  document.querySelectorAll('input[name=ia]').forEach(r => r.onchange = affIA); affIA();
+/* ----- Moteur vidéo : même bloc dans le tuto et sur l'accueil ----- */
+let msgMoteur = '', disqueMoteur = '', cheminMoteur = null;  // null = pas encore touché : on reprend le dossier déjà commencé
+function montrerMoteur() {
+  $('tuto').innerHTML = pas(NB, 'Le moteur vidéo') + `<p>C'est lui qui regarde les vidéos. Il s'installe une seule fois, dans un seul dossier, sans rien changer à Windows.</p>
+    <div id="tMoteur" data-moteur aria-live="polite"></div>
+    <p class="detail">${E.moteur.installe && E.moteur.a_jour ? 'Tu peux continuer.' : "Clique d'abord sur Installer : tu peux ensuite continuer et te servir de ton PC pendant le téléchargement. Garde seulement Argoveil ouvert."}</p>${boutons(NB - 1, `montrerTuto(${NB + 1})`, 'Continuer', 'second')}`;
+  memo.tMoteur = null; dessinerMoteur('tMoteur');
+  tick = setInterval(async () => { await api('/etat'); dessinerMoteur('tMoteur'); }, 1000);
 }
-function affIA() {
-  const m = (document.querySelector('input[name=ia]:checked') || {}).value;
-  $('iaMcp').classList.toggle('cache', m !== 'mcp'); $('iaCle').classList.toggle('cache', m !== 'cle');
-}
-async function validerIA() {
-  const mode = (document.querySelector('input[name=ia]:checked') || {}).value || 'aucune', corps = {mode};
-  if (mode === 'cle') Object.assign(corps, {url: $('iaUrl').value, modele: $('iaModele').value, cle: $('iaCle2').value});
-  await api('/ia', corps); if ($('iaCle2')) $('iaCle2').value = '';
-  if (E.erreur) { $('iaMsg').textContent = E.erreur; return; }
-  montrerTuto(NB + 1);
-}
-async function effacerCle() { await api('/ia', {effacer: true, mode: 'aucune'}); montrerIA(); }
-
-/* ----- Écran « Ton disque » ----- */
-async function montrerDisque() {
-  sigD = '';
-  $('tuto').innerHTML = pas(NB + 1, 'Ton disque') + `<p>Choisis où vont les modèles d'IA, les vidéos en cours et ta base. Un disque trop plein est grisé, avec la raison.</p>
-    <div id="disques" aria-live="polite">Mesure des disques…</div><p id="dMsg" class="erreur" role="alert"></p>${boutons(NB, 'suivantDisque()')}`;
-  tick = setInterval(async () => { await api('/etat'); dessinerDisques(); }, 1000);
-  await api('/mesurer', {}); if (!disqueChoisi) disqueChoisi = E.banc.disque; dessinerDisques();
-}
-function dessinerDisques() {
-  const b = E.banc, z = $('disques'); if (!z) return;
-  const sig = JSON.stringify([b.installe, b.disques]); if (sig === sigD) return; sigD = sig;
-  if (!b.installe) { z.innerHTML = `<p class="info">Le banc d'essai n'est pas encore installé dans cette version : tu peux continuer, rien n'est mesuré pour le moment.</p>`; return; }
-  if (!b.disques.length) { z.innerHTML = `<p class="info">Aucun disque trouvé.</p>`; return; }
-  const vit = v => v === 'en cours' ? 'Mesure de la vitesse en cours…' : v === 'échec' ? 'Mesure de la vitesse impossible.' : v ? `Vitesse d'écriture : ${v} Mo/s` : '';
-  z.innerHTML = `<p class="detail">Place nécessaire : de ${b.besoin_go.min} à ${b.besoin_go.max} Go selon le modèle.</p>` + b.disques.map(d => `
-    <div class="disque ${d.ok ? '' : 'grise'}"><label><input type="radio" name="disque" value="${esc(d.lettre)}" ${d.ok ? '' : 'disabled'} ${d.lettre === disqueChoisi ? 'checked' : ''}
-      onchange="disqueChoisi=this.value"> <b>${esc(d.lettre)}:</b> ${Math.round(d.libre_go)} Go libres sur ${Math.round(d.total_go)} · il en faut ${d.necessaire_go}<small>${vit(d.vitesse_mo_s)}</small></label>
-      <button class="second" onclick="vitesse('${esc(d.lettre)}')" ${d.vitesse_mo_s === 'en cours' ? 'disabled' : ''}>Mesurer la vitesse</button></div>
-    ${d.ok ? '' : `<div class="raison">${esc(d.raison)}</div>`}`).join('');
-}
-async function vitesse(l) { await api('/vitesse', {lettre: l}); if (E.erreur) $('dMsg').textContent = E.erreur; sigD = ''; dessinerDisques(); }
-async function suivantDisque() {
-  if (E.banc.installe) {
-    if (!disqueChoisi) { $('dMsg').textContent = 'Choisis un disque.'; return; }
-    await api('/disque', {lettre: disqueChoisi}); if (E.erreur) { $('dMsg').textContent = E.erreur; return; }
+function dessinerMoteur(id) {
+  const m = E.moteur, pret = m.installe && m.a_jour;
+  if (id === 'moteurBloc') $(id).classList.toggle('cache', pret && m.etat !== 'en_cours');
+  const disques = E.banc.disques, ok = disques.filter(d => d.ok);
+  if (!ok.some(d => d.lettre === disqueMoteur)) disqueMoteur = (ok.slice().sort((x, y) => y.libre_go - x.libre_go)[0] || {}).lettre || '';
+  const chemin = cheminMoteur ?? m.dossier;
+  const err = msgMoteur || (m.etat === 'erreur' || m.etat === 'arrete' ? m.texte : '');
+  let h = id === 'moteurBloc' ? `<h2>${m.installe ? 'Moteur vidéo à mettre à jour' : 'Il manque le moteur vidéo'}</h2>` : '';
+  if (m.etat === 'en_cours') {
+    const pc = m.total ? Math.min(100, 100 * m.fait / m.total) : 0;
+    h += `<div class="gros">${esc(m.texte)}</div><div class="detail">${m.total ? `${go(m.fait)} / ${go(m.total)} Go` : ''}</div>
+      <div class="barre" role="progressbar" aria-label="Installation" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pc)}"><i style="width:${pc}%"></i></div>
+      <div class="actions"><button class="second" data-agir="arreter">Arrêter</button></div>`;
+  } else if (pret) h += '<p class="ok">Le moteur vidéo est prêt.</p>';
+  else if (!m.mesure) h += '<p>Je regarde ta carte graphique…</p>';
+  else if (!m.ia) h += `<p class="erreur">${m.carte ? `Ta carte ${esc(m.carte.nom)} a ${m.carte.vram_go} Go de mémoire : il en faut au moins 6.` : 'Je ne trouve pas de carte graphique NVIDIA, ou son pilote n’est pas installé.'}</p>
+      <p class="detail">Sans elle, tu peux ouvrir une base existante, mais aucune vidéo ne sera regardée.</p>`;
+  else {
+    h += `<p>Ta carte : <b>${esc(m.carte.nom)}</b> (${m.carte.vram_go} Go). Argoveil a choisi une IA qui tient dedans et comprend le son et les images.</p><p class="detail">Son nom : ${esc(m.ia)}.</p>`;
+    if (!m.installe) h += `<p class="detail">À télécharger : ${m.telechargement_go} Go, environ ${Math.round(m.telechargement_go * 1000 / E.banc.estimation.debit_mo_s / 60)} min avec la fibre. Place à garder libre : ${m.place_go} Go.</p>`
+      + (ok.length ? `<label for="${id}D">Où l'installer</label><select id="${id}D" data-disque>${disques.map(d => `<option value="${esc(d.lettre)}" ${d.ok ? '' : 'disabled'} ${d.lettre === disqueMoteur ? 'selected' : ''}>${esc(d.lettre)}: — ${Math.round(d.libre_go)} Go libres${d.ok ? '' : ' (pas assez)'}</option>`).join('')}</select>`
+        : `<p class="erreur">Aucun disque n'a ${m.place_go} Go libres. Fais de la place, puis rouvre Argoveil.</p>`);
+    if (!m.installe && ok.length) h += `<details ${chemin ? 'open' : ''}><summary>Choisir un autre dossier</summary><label for="${id}C">Chemin complet d'un dossier vide ou nouveau</label>
+      <input type="text" id="${id}C" data-chemin maxlength="60" placeholder="D:\\Outils\\Argoveil_moteur"><p class="detail">Laisse vide pour le disque choisi plus haut. Court et sans accent.</p></details>`;
+    if (m.installe || ok.length) h += `<div class="actions"><button data-agir="installer">${m.installe ? 'Mettre à jour' : err || m.etat !== 'inactif' ? 'Reprendre' : 'Installer le moteur vidéo'}</button></div>`;
   }
-  montrerTuto(NB + 2);
+  if (err) h += `<p class="erreur" role="alert">${esc(err)}</p>`;
+  const avant = $(id).querySelector('[data-chemin]'); poser(id, h);
+  const champ = $(id).querySelector('[data-chemin]'); if (champ && champ !== avant) champ.value = chemin;
 }
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-agir]'); if (!b) return;
+  const id = b.closest('[data-moteur]').id; msgMoteur = '';
+  await api('/moteur', {action: b.dataset.agir, disque: disqueMoteur, dossier: cheminMoteur ?? E.moteur.dossier}); msgMoteur = E.erreur || '';
+  if (msgMoteur.startsWith('Windows refuse')) { cheminMoteur = E.moteur.repli; memo[id] = null; }  // Windows accepte toujours le dossier personnel
+  dessinerMoteur(id);
+});
+document.addEventListener('change', e => { if (e.target.matches('[data-disque]')) { disqueMoteur = e.target.value; cheminMoteur = ''; document.querySelectorAll('[data-chemin]').forEach(c => { c.value = ''; }); } });
+document.addEventListener('input', e => { if (e.target.matches('[data-chemin]')) cheminMoteur = e.target.value; });
 
-/* ----- Écran « Banc d'essai » (et bloc de l'onglet Réglages) ----- */
-function montrerBanc() {
-  $('tuto').innerHTML = pas(NB + 2, `Banc d'essai`) + `<p>Le logiciel essaie plusieurs modèles d'IA sur ta machine, mesure leur vitesse et leur précision, puis choisit le meilleur compromis. La précision passe d'abord : un modèle trop imprécis est refusé, même s'il est rapide.</p>
-    ${bancBloc('t')}<p class="detail">Tu peux continuer sans le faire maintenant : le logiciel ne travaillera qu'une fois le banc fait (bouton « Retester ma machine » dans l'onglet Réglages).</p>
-    ${boutons(NB + 1, `montrerTuto(${NB + 3})`)}`;
-  majBancBloc('t'); tick = setInterval(async () => { await api('/etat'); majBancBloc('t'); }, 1000);
-}
+/* ----- Banc d'essai (onglet Réglages) ----- */
 const bancBloc = p => `<p class="info" id="${p}Est"></p><div class="actions"><button id="${p}Lancer" onclick="lancerBanc('${p}')"></button>
   <button id="${p}Tele" class="second cache" onclick="telecharger('${p}')"></button></div><div id="${p}Prog" aria-live="polite"></div><div id="${p}Res"></div>`;
 const memo = {};
@@ -415,7 +402,7 @@ function majBancBloc(p) {
   const occupe = b.etat === 'en_cours' || b.etat === 'telechargement', est = b.estimation, ou = b.disque ? b.disque + ':' : 'le disque choisi';
   poser(p + 'Est', !b.installe ? `Le banc d'essai n'est pas encore installé dans cette version : rien à lancer pour le moment.`
     : `Avant de lancer : le banc utilise <b>ta carte graphique</b> et le disque <b>${esc(ou)}</b>. Ne lance pas de jeu pendant ce temps. Place utilisée : jusqu'à ${est.place_go} Go sur ${esc(ou)}.
-       Durée estimée : essais ${est.banc_min} min, puis téléchargement du modèle choisi environ ${est.telechargement_min} min (estimation à ${est.debit_mo_s} Mo/s). Le logiciel ne travaille pas pendant ce temps.${b.disque ? '' : ' <b>Choisis d\'abord un disque (écran précédent).</b>'}`);
+       Durée estimée : essais ${est.banc_min} min, puis téléchargement du modèle choisi environ ${est.telechargement_min} min (estimation à ${est.debit_mo_s} Mo/s). Le logiciel ne travaille pas pendant ce temps.${b.disque ? '' : ' <b>Installe d\'abord le moteur vidéo (Accueil).</b>'}`);
   const l = $(p + 'Lancer'); l.disabled = occupe || !b.installe;
   l.textContent = p === 'r' ? 'Retester ma machine' : b.resultats ? `Relancer le banc d'essai` : `Lancer le banc d'essai`;
   let h = '';
@@ -493,7 +480,7 @@ function formReglages(r) {
       <label><input type="checkbox" id="rMaj" ${r.maj ? 'checked' : ''}> Me prévenir quand une nouvelle version est prête<small>Une demande par jour à GitHub, sans rien envoyer sur toi. Rien ne s'installe sans ton clic. Version actuelle : ${esc(E.maj.version)}.</small></label></div>
     <label>Aide extérieure pour vérifier</label><div class="choix">
       <label><input type="checkbox" id="context7" ${r.context7 ? 'checked' : ''}> Demander à Context7 où se trouve la bonne page<small>Seulement quand la recherche web n'a rien donné. Context7 est un service gratuit sur internet : il reçoit le nom du logiciel et une courte question, rien d'autre. Décoché : rien ne lui est envoyé.</small></label></div>
-    <label for="yt2md">Dossier du moteur d'analyse (YT2MD) — rempli par l'installateur</label><input id="yt2md" type="text" value="${esc(r.yt2md)}">`;
+    <label for="yt2md">Dossier du moteur d'analyse (YT2MD) — rempli par l'installation</label><input id="yt2md" type="text" value="${esc(r.yt2md)}">`;
 }
 const coche1 = n => (document.querySelector(`input[name=${n}]:checked`) || {}).value;
 function lireButs() {
@@ -512,12 +499,12 @@ function lireButs() {
 function lireReglages() {
   return {reprise: coche1('reprise'), delai_reprise_min: +$('delai').value || 0,
     heures: {debut: $('hDebut').value || '00:00', fin: $('hFin').value || '23:59'},
-    pause_programmes: $('progs').value.split('\n').map(x => x.trim()).filter(Boolean), yt2md: $('yt2md').value.trim(), context7: $('context7').checked, maj: $('rMaj').checked};
+    pause_programmes: $('progs').value.split('\n').map(x => x.trim()).filter(Boolean), ...($('yt2md').value !== $('yt2md').defaultValue ? {yt2md: $('yt2md').value.trim()} : {}), context7: $('context7').checked, maj: $('rMaj').checked};
 }
 function montrerChoix() {
   $('formButs').innerHTML = $('formReglages').innerHTML = '';  // mêmes noms de champs : un seul formulaire à la fois
-  $('tuto').innerHTML = `${pas(NB + 3, 'Tes choix')}${formButs(E.reglages)}${formReglages(E.reglages)}
-    <div class="boutons"><button class="second" onclick="montrerTuto(${NB + 2})">Retour</button><button onclick="finirTuto()">Démarrer</button></div>`;
+  $('tuto').innerHTML = `${pas(NB + 1, 'Tes choix')}${formButs(E.reglages)}${formReglages(E.reglages)}
+    <div class="boutons"><button class="second" onclick="montrerTuto(${NB})">Retour</button><button onclick="finirTuto()">Démarrer</button></div>`;
 }
 async function finirTuto() {
   const c = {...lireButs(), ...lireReglages()};
@@ -616,6 +603,7 @@ function dessiner() {
   dessinerIA();
   dessinerQuestions();
   dessinerCommune();
+  dessinerMoteur('moteurBloc');
   const classe = e.etat === 'travail' ? 'travail' : e.etat === 'pause' ? 'pause' : 'attente';
   $('etat').className = 'etat ' + classe;
   $('etat').textContent = e.etat === 'travail' ? '● Au travail' : e.etat === 'pause' ? '⏸ En pause' : e.etat;
@@ -637,9 +625,20 @@ function dessiner() {
   }
   $('enCours').innerHTML = html;
   const f = e.file;
-  $('cycle').innerHTML = [['Vidéos à faire', f.a_faire], ['Vidéos finies', f.fini], ['Vidéos en échec', f.erreurs],
-    ...Object.entries(NOMS).map(([k, n]) => [n, a[k] ? `${a[k].fait ?? 0}/${a[k].total ?? 0}` : '–'])]
-    .map(([t, n]) => `<div class="chiffre"><b>${n}</b><small>${t}</small></div>`).join('');
+  const tuile = (nom, actif, gros, dessous, pc) => `<div class="etape ${actif ? 'actif' : ''}"><h3>${nom}</h3><b>${gros}</b><small>${dessous}</small>
+    ${pc === null ? '' : `<div class="barre"><i style="width:${pc}%"></i></div>`}</div>`;
+  // « reste » = tout ce qui attend, compté au début du passage ; « ce passage » = le paquet en cours
+  const etape = (nom, k, quoi, vide = 'à jour') => { const x = a[k] || {}, n = e.restes[k], actif = e.etat === 'travail' && e.etape === NOMS[k];
+    return tuile(nom, actif, n === undefined ? '…' : n || (actif ? '1' : vide === 'à jour' ? '✓' : '–'), (n || actif ? quoi : n === undefined ? 'pas encore compté' : vide) + (actif && x.total ? `<br>ce passage : ${x.fait ?? 0} sur ${x.total}` : ''),
+      actif ? (x.total ? 100 * x.fait / x.total : 0) : null); };
+  poser('cycle', tuile('1. Analyse', e.etat === 'travail' && e.etape.startsWith('Analyse'), f.a_faire || '✓', `${f.a_faire ? 'vidéos à regarder' : 'à jour'}<br>${f.fini} finies${f.erreurs ? `, ${f.erreurs} en échec` : ''}`, f.fini + f.a_faire ? 100 * f.fini / (f.fini + f.a_faire) : null)
+    + etape('2. Tri', 'tri', 'vidéos à trier') + etape('3. Vérification', 'verif', 'informations à vérifier') + etape('4. Pages web', 'pages', 'pages à lire')
+    + etape('5. Recherche', 'recherche', 'recherches de vidéos', f.a_faire ? 'après les vidéos en attente' : 'à jour'));
+  poser('cycle2', etape('Demandes de ton IA', 'questions', 'questions à traiter') + etape('Actualité du jour', 'veille', 'sujets à regarder') + etape('Recherche poussée', 'approfondir', 'informations à creuser')
+    + etape('Projets GitHub', 'depots', 'projets à suivre') + etape('Vieux faits', 'revoir', 'informations à revoir'));
+  const autre = e.etat === 'travail' && ['questions', 'veille', 'approfondir', 'depots', 'revoir'].find(k => NOMS[k] === e.etape);
+  if (autre && memo.autre !== autre) $('autres').open = true;
+  memo.autre = autre;
   const b = e.faits;
   $('base').innerHTML = [['Vérifié', b.verifie], ['Probable', b.probable], ['Montré en vidéo', b.montre], ['En conflit', b.conflit], ['Non vérifié', b.non_verifie], ['Faux', b.faux]]
     .map(([t, n]) => `<div class="chiffre"><b>${n || 0}</b><small>${t}</small></div>`).join('');

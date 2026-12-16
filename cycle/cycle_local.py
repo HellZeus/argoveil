@@ -217,6 +217,7 @@ def test():
     # --- pages : arrêt au milieu, reprise ---
     C.ecrire_jsonl(C.manques_fichier(), [{"theme": t, "notion": n, "pourquoi": "p", "source": "", "statut": "ouvert", "videos": [], "date": "x"}
                                          for t, n in (("minecraft-serveur", "alpha"), ("roblox", "ignore"), ("minecraft-serveur", "beta"))])
+    assert [qwen_doc.decoder("é".encode(), c) for c in (None, "none", "utf-8")] == ["é"] * 3
     qwen_doc.chercher_page = lambda notion, sites, but="": f"http://x/{notion}"
     lus = []
 

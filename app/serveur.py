@@ -21,6 +21,7 @@ sys.path.insert(0, str(ICI))
 import chercher as R  # noqa: E402
 import connexion as C  # noqa: E402
 import maj as M  # noqa: E402
+import moteur_video as V  # noqa: E402
 import travailleur as T  # noqa: E402
 
 PORT = 8771
@@ -34,6 +35,7 @@ COMMUNE_OUVERTE = False  # base commune : rien ne part tant qu'elle n'existe pas
 MODS = {}
 DEBIT_SUPPOSE_MO_S = 12  # estimation de la durée de téléchargement (environ 100 Mbit/s) : dite comme telle à l'écran
 S = {"banc": {"etat": "inactif", "texte": "", "fait": 0, "total": 0, "resultats": None},
+     "moteur": {"etat": "inactif", "texte": "", "fait": 0, "total": 0, "arret": False},
      "machine": None, "vitesses": {}, "verrou": threading.Lock()}
 
 
@@ -64,17 +66,26 @@ def besoin_go():
 
 def mesurer_machine():
     try:
-        S["machine"] = MODS["machine"].mesurer()
+        m = MODS["machine"].mesurer()
+        for d in m.get("disques", []):  # une installation commencée compte comme de la place déjà prévue
+            choisi = S.get("dossier_moteur")
+            ici = choisi if choisi and Path(choisi).drive[:1].upper() == d["lettre"] else f"{d['lettre']}:\\Argoveil_moteur"
+            d["deja_go"] = V.taille_go(ici)
+        cartes = [g["vram_go"] for g in m.get("gpu", [])]
+        if len(cartes) > 1:  # les programmes doivent prendre la carte pour laquelle l'IA est choisie
+            os.environ.update(CUDA_DEVICE_ORDER="PCI_BUS_ID", CUDA_VISIBLE_DEVICES=str(cartes.index(max(cartes))))
+        S["machine"] = m
     except Exception as e:  # noqa: BLE001
         S["machine"] = {"erreur": f"{type(e).__name__}", "disques": []}
     return S["machine"]
 
 
 def disques_publics():
-    b = besoin_go()["max"]
+    mo = modeles_moteur()
+    b = V.place_go(mo) if mo else besoin_go()["max"]
     sortie = []
     for d in ((S["machine"] or {}).get("disques") or []):
-        ok = d["libre_go"] >= b
+        ok = d["libre_go"] + d.get("deja_go", 0) >= b
         sortie.append({**d, "necessaire_go": b, "ok": ok, "vitesse_mo_s": S["vitesses"].get(d["lettre"]),
                        "raison": "" if ok else f"Pas assez de place : {d['libre_go']:.0f} Go libres, il en faut {b:g}."})
     return sortie
@@ -181,8 +192,7 @@ def dossiers(t, r):
 def noter_choix(t, res, choix):
     res["choix"] = choix
     T.ecrire_json(t.donnees / "banc" / "resultats.json", res)
-    r = t.reglages()
-    T.ecrire_json(t.chemin_reglages, {**r, "banc": {"fait": True, "date": f"{datetime.now():%Y-%m-%d %H:%M}", "choix": choix}})
+    t.regler(banc={"fait": True, "date": f"{datetime.now():%Y-%m-%d %H:%M}", "choix": choix})
     maj_banc(resultats=presenter(res))
 
 
@@ -212,14 +222,100 @@ def fil_telechargement(t):
         modeles, _ = dossiers(t, r)
         maj_banc(etat="telechargement", texte=f"Téléchargement de {entree.get('nom', id_)}", fait=0, total=1)
         MODS["telechargement"].telecharger(entree, str(modeles), avance=lambda f, tot: maj_banc(fait=f, total=tot or 1))
-        T.ecrire_json(t.chemin_reglages, {**t.reglages(), "banc": {**t.reglages()["banc"], "telecharge": True},
-                                          "modele_gguf": (entree.get("fichiers") or [{}])[0].get("nom", r["modele_gguf"])})
+        t.regler(banc={**t.reglages()["banc"], "telecharge": True},
+                 modele_gguf=str(modeles / id_ / (entree.get("fichiers") or [{"nom": r["modele_gguf"]}])[0]["nom"]))
         maj_banc(etat="fini", texte="Modèle téléchargé", fait=1, total=1)
         t.noter("modèle choisi téléchargé")
     except Exception as e:  # noqa: BLE001
         maj_banc(etat="erreur", texte=f"Le téléchargement s'est arrêté : {type(e).__name__} {e}")
     finally:
         t.banc_en_cours = False
+
+
+# ---------- moteur vidéo (moteur_video.py) ----------
+def modeles_moteur(r=None):
+    """Modèles pour la carte de cette machine, ou None. En réparation, le modèle déjà choisi est gardé."""
+    vram = max([g["vram_go"] for g in (S["machine"] or {}).get("gpu", [])] or [0])
+    mo = V.choisir(vram, catalogue())
+    choix = ((r or {}).get("banc") or {}).get("choix") or {}
+    garde = next((m for m in catalogue() if m["id"] == choix.get("modele") and m.get("role") == "texte_images"), None)
+    return {**mo, "vue": garde} if mo and garde and V.gere(r["yt2md"]) else mo
+
+
+def etat_moteur(r):
+    m, mo, g = {k: v for k, v in S["moteur"].items() if k != "arret"}, modeles_moteur(r), (S["machine"] or {}).get("gpu", [])
+    return {**m, "installe": bool(r["yt2md"]) and (Path(r["yt2md"]) / "worker").is_dir(), "a_jour": not V.a_mettre_a_jour(r["yt2md"]), "mesure": S["machine"] is not None,
+            "carte": g[0] if g else None, "ia": mo["vue"]["nom"] if mo else "", "place_go": V.place_go(mo) if mo else 0,
+            "telechargement_go": V.telechargement_go(mo) if mo else 0, "dossier": str(Path(r["yt2md"]).parent) if r["yt2md"] else S.get("dossier_moteur") or "",
+            "repli": str(Path(os.environ.get("LOCALAPPDATA", "C:\\")) / "Argoveil_moteur")}
+
+
+def fil_moteur(t, dossier, modeles):
+    m = S["moteur"]
+    t.banc_en_cours = t.installation = True
+    fin = {}
+    try:
+        res = V.installer(dossier, modeles, MODS["telechargement"].telecharger, arret=lambda: m["arret"],
+                          dire=lambda texte, fait, total: m.update(texte=texte, fait=fait, total=total))
+        modele, r = res.pop("modele"), t.reglages()
+        banc = r["banc"] if (r["banc"] or {}).get("fait") else {"fait": True, "date": f"{datetime.now():%Y-%m-%d %H:%M}", "choix": {
+            "modele": modele, "par": "regles", "pourquoi": "Choisi selon la mémoire de ta carte graphique."}}
+        t.regler(**res, banc={**banc, "telecharge": True})
+        os.environ.update({k: v for k, v in t.env(t.reglages()).items() if k in ("PATH", "CYCLE_YT2MD", "CYCLE_FFMPEG")})
+        fin = {"etat": "fini", "texte": "Le moteur vidéo est prêt."}
+        t.noter("moteur vidéo installé et contrôlé")
+    except V.Arret:
+        fin = {"etat": "arrete", "texte": "Installation arrêtée. Ce qui est téléchargé est gardé."}
+    except Exception as e:  # noqa: BLE001
+        fin = {"etat": "erreur", "texte": str(e) or type(e).__name__}
+        t.noter(f"installation du moteur arrêtée : {type(e).__name__} {e}")
+    finally:
+        mesurer_machine()
+        t.banc_en_cours = t.installation = False
+        m.update(fin)  # en dernier : le bouton « Reprendre » n'apparaît que si on peut vraiment relancer
+
+
+def action_moteur(t, corps):
+    """POST /moteur : {"action": "installer", "disque": "D", "dossier": "" ou chemin complet} ou {"action": "arreter"}. Renvoie une erreur en clair, ou None."""
+    m, r = S["moteur"], t.reglages()
+    if corps.get("action") == "arreter":
+        m["arret"] = True
+        return None
+    if m["etat"] == "en_cours" or t.banc_en_cours:
+        return "Une opération est déjà en cours."
+    if "machine" not in MODS or "telechargement" not in MODS:
+        return "Cette version d'Argoveil est incomplète : réinstalle-la."
+    if r["yt2md"] and not V.gere(r["yt2md"]):
+        return "Un moteur installé à la main est déjà branché (Réglages)."
+    mesurer_machine()
+    modeles = modeles_moteur(r)
+    if not modeles:
+        return "Il faut une carte graphique NVIDIA avec au moins 6 Go de mémoire, et son pilote installé."
+    if V.gere(r["yt2md"]):
+        dossier = Path(r["yt2md"]).parent
+    elif str(corps.get("dossier") or "").strip():
+        dossier, raison = V.lire_dossier(corps["dossier"], [ICI.parent, t.donnees])
+        if raison:
+            return raison
+    else:
+        lettre = str(corps.get("disque", "")).upper()
+        if lettre not in [d["lettre"] for d in S["machine"]["disques"]]:
+            return "Choisis d'abord un disque."
+        dossier = Path(f"{lettre}:\\Argoveil_moteur")
+    raison = V.verifier_avant(dossier, modeles)
+    if raison:
+        return raison
+    with S["verrou"]:  # deux clics rapprochés : une seule installation
+        if m["etat"] == "en_cours":
+            return "Une opération est déjà en cours."
+        try:
+            (t.donnees / "moteur_video.txt").write_text(str(dossier), encoding="utf-8")  # lu par « Reprendre » et par la désinstallation
+        except OSError as e:
+            return f"Je ne peux pas noter le dossier choisi : {e}"
+        m.update(etat="en_cours", texte="Démarrage…", fait=0, total=0, arret=False)
+    S["dossier_moteur"] = str(dossier)
+    threading.Thread(target=fil_moteur, args=(t, dossier, modeles), daemon=True).start()
+    return None
 
 
 def fil_vitesse(lettre):
@@ -246,7 +342,7 @@ def action_banc(t, chemin, corps):
         d = next((x for x in disques_publics() if x["lettre"] == str(corps.get("lettre", "")).upper()), None)
         if not d or not d["ok"]:
             return (d or {}).get("raison") or "Disque inconnu."
-        T.ecrire_json(t.chemin_reglages, {**r, "disque": d["lettre"], "dossier_modeles": ""})
+        t.regler(disque=d["lettre"], dossier_modeles=r["dossier_modeles"] if V.gere(r["yt2md"]) else "")
     elif chemin == "/ia":
         if corps.get("effacer"):
             cle_effacer(t.donnees)
@@ -268,7 +364,7 @@ def action_banc(t, chemin, corps):
                     return f"Je n'ai pas pu mettre la clé dans le coffre de Windows ({e}). Elle n'est pas gardée."
             if not fichier_cle(t.donnees).exists():
                 return "Il faut saisir la clé."
-        T.ecrire_json(t.chemin_reglages, {**r, **maj})
+        t.regler(**maj)
     elif chemin in ("/banc/lancer", "/banc/telecharger"):
         if "banc" not in MODS:
             return "Le banc d'essai n'est pas encore installé."
@@ -386,7 +482,7 @@ def etat(t):
                       "transcription": (video.get("transcription") or [])[-3:], "images": (video.get("images") or [])[-3:],
                       "vivante": video_vivante},
             "commune_ouverte": COMMUNE_OUVERTE, "banc": etat_banc(t), "ia": ia_publique(t, t.reglages()), "connexion": C.etat(d),
-            "questions": questions_publiques(d), "sens": etat_sens(t.reglages()), "maj": M.public()}
+            "questions": questions_publiques(d), "sens": etat_sens(t.reglages()), "maj": M.public(), "moteur": etat_moteur(t.reglages())}
 
 
 def fabrique(t):
@@ -442,15 +538,14 @@ def fabrique(t):
             except ValueError:
                 corps = {}
             if self.path == "/reglages":
-                r = {**t.reglages(), **{k: v for k, v in corps.items() if k in T.DEFAUT}}
-                T.ecrire_json(t.chemin_reglages, r)
+                t.regler(**{k: v for k, v in corps.items() if k in T.DEFAUT})
                 t.noter("réglages enregistrés")
             elif self.path in ("/mesurer", "/vitesse", "/disque", "/ia", "/banc/lancer", "/banc/telecharger", "/banc/changer"):
                 erreur = action_banc(t, self.path, corps)
                 if erreur:
                     return self.envoyer(json.dumps({**etat(t), "erreur": erreur}, ensure_ascii=False).encode("utf-8"))
-            elif self.path in ("/question", "/sens/telecharger"):
-                erreur = arreter_question(t, corps) if self.path == "/question" else telecharger_sens(t)
+            elif self.path in ("/question", "/sens/telecharger", "/moteur"):
+                erreur = arreter_question(t, corps) if self.path == "/question" else action_moteur(t, corps) if self.path == "/moteur" else telecharger_sens(t)
                 if erreur:
                     return self.envoyer(json.dumps({**etat(t), "erreur": erreur}, ensure_ascii=False).encode("utf-8"))
             elif self.path == "/maj":
@@ -500,6 +595,18 @@ def demarrer(donnees, fenetre=True):
     os.environ["CYCLE_DONNEES"] = str(t.donnees)  # banc.lancer() y écrit banc\resultats.json
     charger_modules()
     t.banc_requis = "banc" in MODS
+    r = t.reglages()
+    if V.gere(r["yt2md"]):
+        try:
+            V.copier_code(r["yt2md"])  # le code du moteur suit la version d'Argoveil
+        except OSError as e:
+            t.noter(f"code du moteur pas mis à jour ({e}) : nouvel essai au prochain démarrage")
+    if r["yt2md"]:
+        os.environ.update({k: v for k, v in t.env(r).items() if k in ("PATH", "CYCLE_YT2MD", "CYCLE_FFMPEG")})
+    choisi = t.donnees / "moteur_video.txt"
+    S["dossier_moteur"] = choisi.read_text(encoding="utf-8").strip() if choisi.is_file() else ""
+    if "machine" in MODS:
+        threading.Thread(target=mesurer_machine, daemon=True).start()
     res = T.lire_json(t.donnees / "banc" / "resultats.json")
     if res:
         S["banc"].update(etat="fini", texte="Dernier banc d'essai", resultats=presenter(res))
@@ -558,7 +665,55 @@ def test():
         poster("/reglages", {"buts": {}})
         assert b"<html" in urllib.request.urlopen(f"http://127.0.0.1:{PORT}/").read()[:200].lower()
         test_banc(d)
+        test_moteur(d)
     print("test ok")
+
+
+def test_moteur(d):
+    """Installation du moteur avec une fausse carte et une fausse installation : refus clairs, réglages écrits, arrêt."""
+    import types
+    import urllib.request
+    poster = lambda corps: json.loads(urllib.request.urlopen(urllib.request.Request(  # noqa: E731
+        f"http://127.0.0.1:{PORT}/moteur", json.dumps(corps).encode(), {"Content-Type": "application/json"})).read())
+    carte, d = {"nom": "Carte", "vram_go": 4.0}, Path(d)
+    lettre = d.resolve().drive[:1]
+    MODS.update(telechargement=types.SimpleNamespace(telecharger=None),
+                machine=types.SimpleNamespace(mesurer=lambda: {"gpu": [carte], "disques": [{"lettre": lettre, "libre_go": 900, "total_go": 999}]}))
+    assert "6 Go" in poster({"action": "installer", "disque": lettre})["erreur"]
+    carte["vram_go"] = 8.0
+    assert "disque" in poster({"action": "installer", "disque": "?"})["erreur"]
+    assert "séparé" in poster({"action": "installer", "dossier": str(d / "dedans")})["erreur"] and not (d / "moteur_video.txt").exists()
+    vrai, avant, moteur = V.installer, V.verifier_avant, d / "moteur" / "code"
+    def faux(dossier, modeles, telecharger, dire, arret):
+        dire("Téléchargement", 1, 2)
+        while not (moteur / V.MARQUE).exists():
+            if arret():
+                raise V.Arret
+            time.sleep(0.05)
+        return {"yt2md": str(moteur), "modele_gguf": "m/x.gguf", "dossier_modeles": str(d), "disque": lettre, "modele": modeles["vue"]["id"]}
+    V.installer, V.verifier_avant = faux, lambda *a: None
+    def attendre():
+        for _ in range(60):
+            time.sleep(0.1)
+            e = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/etat").read())
+            if e["moteur"]["etat"] != "en_cours":
+                return e
+        raise AssertionError("installation sans fin")
+    try:
+        e = poster({"action": "installer", "disque": lettre})
+        assert e["moteur"]["etat"] == "en_cours" and e["moteur"]["ia"] and "déjà en cours" in poster({"action": "installer"})["erreur"]
+        poster({"action": "arreter"})
+        assert attendre()["moteur"]["etat"] == "arrete"
+        poster({"action": "installer", "dossier": f"{lettre}:/Outils/Moteur"})
+        assert (d / "moteur_video.txt").read_text(encoding="utf-8") == f"{lettre}:\\Outils\\Moteur"
+        V.copier_code(moteur)
+        T.ecrire_json(moteur / V.MARQUE, {"signature": V.signature()})
+        e = attendre()
+        assert e["moteur"]["etat"] == "fini" and e["moteur"]["installe"] and e["moteur"]["a_jour"], e["moteur"]
+        assert e["reglages"]["banc"]["fait"] and e["reglages"]["modele_gguf"] == "m/x.gguf" and (d / "moteur_video.txt").is_file()
+    finally:
+        V.installer, V.verifier_avant = vrai, avant
+    print("test moteur ok")
 
 
 def test_banc(d):

@@ -31,11 +31,20 @@ from runtime import LocalRuntime, model_locks, validate_visual
 from timestamps import audio_context, utterances
 
 
+def _json(chemin):
+    try:
+        return json.loads(Path(chemin).read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return {}
+
+
+_son = _json(root / "models" / "models.lock.json").get("models", {}).get("asr", {})  # une petite carte a un modèle de son plus léger
 CONFIG = {
+    "visionGguf": _json(os.environ.get("CYCLE_REGLAGES", "")).get("modele_gguf") or "Qwen3.5-9B-Q4_K_M.gguf",
     "device": "cuda:0", "visionBackend": "llama_cpp", "ffmpegBinary": "ffmpeg",
     "visionQuantization": "nf4", "visionMaxPixels": 393216, "visionMaxNewTokens": 4096,
     "modelsDir": str(root / "models"), "nativeVisionDir": str(root / "models/native-vision"),
-    "cacheDir": str(lot), "asrModel": "Qwen/Qwen3-ASR-1.7B-hf", "asrCompile": False,
+    "cacheDir": str(lot), "asrModel": _son.get("modelId") or "Qwen/Qwen3-ASR-1.7B-hf", "asrCompile": False,
     "asrLanguage": "auto", "asrAlignerModel": "Qwen/Qwen3-ForcedAligner-0.6B-hf",
     "visionModel": "Qwen/Qwen3.5-9B",
 }

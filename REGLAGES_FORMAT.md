@@ -24,6 +24,7 @@ reglages.json (exemple) :
   "modele_gguf": "Qwen3.5-9B-Q4_K_M.gguf",
   "context7": false
 }
+modele_gguf : nom du fichier, chemin depuis dossier_modeles, ou chemin complet. yt2md et dossier_modeles sont remplis par l'installation du moteur (app\moteur_video.py).
 context7 : true seulement si la personne l'a coché. Absent ou false : rien n'est envoyé à Context7.
 
 Questions : la fenêtre dépose une demande par fichier dans CYCLE_DONNEES\questions_a_ajouter\*.json

@@ -16,6 +16,7 @@ from pathlib import Path
 ICI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI))  # lancé avec -I : le dossier du script n'est pas dans le chemin
 import garde  # noqa: E402
+import moteur_video  # noqa: E402
 RACINE = ICI.parent
 LOT_MAX = 10            # vidéos analysées d'affilée avant de trier et vérifier
 ESSAIS_MAX = 3          # arrêts anormaux de suite d'une même étape avant de ne plus la relancer tout de suite
@@ -68,11 +69,13 @@ class Travailleur:
         self.pause_main = False
         self.banc_requis = False     # posé par le serveur si le banc d'essai est installé : pas de travail avant qu'il soit fait
         self.banc_en_cours = False   # le banc ou le téléchargement du modèle prend la carte graphique et le disque
+        self.installation = False    # le moteur vidéo s'installe : rien d'autre ne tourne
         self.accord = False          # la personne a cliqué « Reprendre » (mode « demander »)
         self.raison, self.libre_depuis, self.etat = "", None, "démarrage"
         self.echecs, self.panne_fin, self.debut_etape = {}, 0.0, 0.0  # arrêts anormaux de suite, par étape
         self.journal = []
-        self.arret = threading.Event()
+        self.arret, self.verrou = threading.Event(), threading.Lock()
+        self.restes = None           # reste à faire par étape, au dernier comptage
 
     # --- réglages et journal -------------------------------------------------
     @property
@@ -81,6 +84,13 @@ class Travailleur:
 
     def reglages(self):
         return {**DEFAUT, **(lire_json(self.chemin_reglages, {}) or {})}
+
+    def regler(self, **change):
+        """Change seulement ces réglages, un changement à la fois : une page ouverte et l'installation ne s'écrasent pas."""
+        with self.verrou:
+            r = {**self.reglages(), **change}
+            ecrire_json(self.chemin_reglages, r)
+        return r
 
     def noter(self, texte):
         ligne = f"{datetime.now():%Y-%m-%d %H:%M:%S} {texte}"
@@ -100,6 +110,9 @@ class Travailleur:
         e.update(CYCLE_DONNEES=str(self.donnees), CYCLE_REGLAGES=str(self.chemin_reglages), CYCLE_YT2MD=r["yt2md"],
                  CYCLE_ANALYSES=str(self.donnees / "analyses"), CYCLE_TRAVAIL=str(self.dossier_travail(r)),
                  PYTHONUTF8="1")
+        ff = Path(r["yt2md"] or ".").parent / "ffmpeg" / "bin"  # fourni par l'installation du moteur (moteur_video.py)
+        if r["yt2md"] and (ff / "ffmpeg.exe").is_file():
+            e.update(PATH=f"{ff}{os.pathsep}{e.get('PATH', '')}", CYCLE_FFMPEG=str(ff / "ffmpeg.exe"))
         return e
 
     def python_moteur(self, r):
@@ -160,7 +173,7 @@ class Travailleur:
         if not r.get("yt2md"):
             return None
         # Chaque étape du savoir finie en entier d'abord ; les vidéos seulement quand tout est vérifié.
-        restes = self.a_faire_cycle(r)
+        restes = self.restes = self.a_faire_cycle(r)
         analyse = "Analyse des vidéos", [self.python_moteur(r), "-I", str(RACINE / "moteur" / "lot.py")]
         for cle, nom in (("tri", "Tri par Qwen"), ("verif", "Vérification par Qwen"), ("veille", "Actualité du jour"), ("pages", "Pages web"), ("questions", "Demandes de ton IA"),
                          ("video_question", ""), ("approfondir", "Recherche poussée"), ("recherche", "Recherche de vidéos"),
@@ -200,8 +213,8 @@ class Travailleur:
     def lancer(self, nom, cmd, r):
         self.etape, self.debut_etape = nom, time.time()
         cwd = RACINE / ("moteur" if "lot.py" in cmd[-1] else "cycle")
-        self.proc = subprocess.Popen(cmd, cwd=cwd, env=self.env(r), creationflags=SANS_FENETRE,
-                                     stdout=subprocess.DEVNULL, stderr=open(self.donnees / "erreurs.log", "a"))
+        self.proc = moteur_video.lier(subprocess.Popen(cmd, cwd=cwd, env=self.env(r), creationflags=SANS_FENETRE,
+                                                       stdout=subprocess.DEVNULL, stderr=open(self.donnees / "erreurs.log", "a")))
         self.noter(f"début : {nom}")
 
     def arreter(self, pourquoi):
@@ -222,7 +235,8 @@ class Travailleur:
         if self.banc_en_cours or (self.banc_requis and not (r["banc"] or {}).get("fait")):
             if self.proc:
                 self.arreter("banc d'essai")
-            self.etat = "banc d'essai en cours" if self.banc_en_cours else "attente du banc d'essai"
+            self.etat = ("installation du moteur" if self.installation else "banc d'essai en cours") if self.banc_en_cours else \
+                "attente du banc d'essai" if r["yt2md"] else "moteur vidéo à installer"
             self.raison = ""
             return
         raison = garde.raison_pause(r, self.pause_main)
@@ -230,6 +244,8 @@ class Travailleur:
             if self.proc:
                 self.arreter(raison)
             self.raison, self.libre_depuis, self.accord = raison, None, False
+            if self.restes is None and r["yt2md"]:  # ouvert pendant une pause : compter une fois pour l'affichage
+                self.restes = self.a_faire_cycle(r)
             self.panne_fin = 0.0  # après une pause, nouvel essai sans attendre
             self.etat = "pause"
             return
@@ -274,7 +290,7 @@ class Travailleur:
         self.arreter("logiciel fermé")
 
     def etat_public(self):
-        return {"etat": self.etat, "etape": self.etape, "raison": self.raison, "pause_main": self.pause_main,
+        return {"etat": self.etat, "etape": self.etape, "raison": self.raison, "pause_main": self.pause_main, "restes": self.restes or {},
                 "file": {d: sum(1 for _ in (self.file / d).glob("*.txt")) for d in ("a_faire", "fini", "erreurs")},
                 "journal": self.journal[-15:]}
 
@@ -320,7 +336,7 @@ def test():
         assert t.etat.startswith("reprise dans"), t.etat
         t.banc_requis = True
         t.tour()
-        assert t.etat == "attente du banc d'essai", t.etat
+        assert t.etat == "moteur vidéo à installer", t.etat
         t.banc_en_cours = True
         t.tour()
         assert t.etat == "banc d'essai en cours", t.etat

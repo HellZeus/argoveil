@@ -3,5 +3,6 @@
 - **Pourquoi** : installer sans Python ni droits d'administrateur, avec raccourci et désinstallation.
 - **Installé dans** : `%LOCALAPPDATA%\Programs\Argoveil` par défaut (modifiable), environ 36 Mo. La base est dans `donnees\`, jamais touchée par une mise à jour ni par la désinstallation.
 - **Python** : archive « embeddable-amd64 » de python.org ; contrôler son sha256 avec `windows-<version>.json` du même dossier.
-- **Pas encore là** : le moteur vidéo (YT2MD) et les modèles ne sont ni fournis ni téléchargés ; le fichier n'est pas signé, donc Windows peut afficher un avertissement. Inno Setup demande une licence pour un usage commercial.
+- **Moteur vidéo** : installé depuis la fenêtre d'Argoveil (`app\moteur_video.py`), dans `<disque>:\Argoveil_moteur` (environ 20 Go). La désinstallation demande avant de l'effacer.
+- **À savoir** : le fichier n'est pas signé, donc Windows peut afficher un avertissement. Inno Setup demande une licence pour un usage commercial.
 - **Annuler** : désinstaller depuis Windows, puis effacer `donnees\` soi-même si on n'en veut plus.

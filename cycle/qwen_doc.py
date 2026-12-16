@@ -101,6 +101,14 @@ def arrivee(url):
     return ARRIVEES.get(url, url)
 
 
+def decoder(brut, charset):
+    """Un site peut annoncer un codage qui n'existe pas (« none » vu le 16/12/2026) : on lit alors en utf-8."""
+    try:
+        return brut.decode(charset or "utf-8", "replace")
+    except LookupError:
+        return brut.decode("utf-8", "replace")
+
+
 def telecharger(url):
     with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30) as r:
         if C.site(r.url) != C.site(url):
@@ -111,8 +119,8 @@ def telecharger(url):
         if brut[:1024].lstrip().startswith(b"%PDF-"):  # un PDF n'est pas une page web
             brut += r.read(PDF_MAX)
             return pdf_en_texte(brut) if len(brut) < PDF_MAX else ""
-        charset = r.headers.get_content_charset() or "utf-8"
-    texte = html_en_texte(brut.decode(charset, "replace"))
+        charset = r.headers.get_content_charset()
+    texte = html_en_texte(decoder(brut, charset))
     return texte if lisible(texte) else ""
 
 

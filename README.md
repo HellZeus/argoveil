@@ -17,7 +17,7 @@ Sur ton ordinateur · Sans compte · Pendant que tu fais autre chose
 </div>
 
 > [!NOTE]
-> **Version d’essai.** Le logiciel tourne, mais le moteur qui regarde les vidéos s’installe encore à part : voir [Essayer](#essayer).
+> **Version d’essai.** Elle peut encore avoir des défauts. Tout ce qu’il te faut : voir [Essayer](#essayer).
 
 <br>
 
@@ -36,7 +36,7 @@ Une vidéo peut se tromper, dater ou faire de la pub. Argoveil garde chaque info
 <tr>
 <td valign="top"><h3>🤖 Il aide ton IA</h3>Claude, Codex ou Cursor lit ta base avant de te répondre, et cite les sources.</td>
 <td valign="top"><h3>🎮 Il s’efface</h3>Tu lances un jeu ? Il s’arrête, puis reprend au même endroit.</td>
-<td valign="top"><h3>🏠 Il reste chez toi</h3>L’IA qui trie et vérifie tourne sur ta carte graphique. Ta base ne quitte pas ton ordinateur.</td>
+<td valign="top"><h3>🏠 Il reste chez toi</h3>L’IA tourne sur ta carte graphique. Tout ce qu’il apprend est rangé sur ton ordinateur, dans un dossier à toi.</td>
 </tr>
 </table>
 
@@ -89,11 +89,11 @@ Elle ne peut jamais modifier ta base. Tu vois ce qu’elle a cherché et demand�
 
 ## 🔒 Tes données restent chez toi
 
-- Ta base, tes sujets et tes vidéos restent sur ton ordinateur. Aucun compte, aucune clé.
+- Ta base, c’est tout ce qu’Argoveil a appris pour toi : les informations, leur source et leur preuve. Elle reste sur ton ordinateur, comme tes sujets et tes vidéos. Aucun compte, aucune clé.
 - Pour vérifier, le **texte de l’information** part vers un moteur de recherche public (Keenable). Pour l’actualité, ce sont les mots que tu as écrits.
 - Si tu branches une IA en ligne, elle reçoit ta question et les informations trouvées.
 - Une aide extérieure (Context7) peut indiquer la bonne page de documentation. Elle est **coupée au départ**.
-- La base commune n’est **pas encore ouverte** : rien ne part vers elle.
+- La base commune n’est **pas encore ouverte** : rien ne part vers elle. Quand elle ouvrira, tu pourras partager des informations trouvées, et tu verras la liste avant l’envoi. Tes recherches et tes questions n’y iront pas.
 
 <br>
 
@@ -102,15 +102,16 @@ Elle ne peut jamais modifier ta base. Tu vois ce qu’elle a cherché et demand�
 | Il te faut | |
 |---|---|
 | Système | Windows 11 |
-| Carte graphique | NVIDIA, 8 Go de mémoire ou plus |
-| Place libre | environ 15 Go pour les modèles d’IA |
-| À part, pour l’instant | Python 3.11 ou plus, et [YT2MD](https://github.com/lfpoulain/yt2md) avec ses modèles : c’est lui qui regarde les vidéos |
+| Carte graphique | NVIDIA, 6 Go de mémoire au moins, 8 Go ou plus conseillés |
+| Place libre | environ 25 Go |
+| Internet | 10 à 17 Go à télécharger, une seule fois |
 
-1. Télécharge ce dossier (bouton vert **Code**, puis **Download ZIP**) et décompresse-le.
-2. Double-clique sur `LANCER.vbs`.
-3. La fenêtre t’explique tout, puis te demande tes choix.
+1. Télécharge le programme d'installation dans la [page des versions](../../releases/latest) et ouvre-le.
+2. Windows peut afficher un avertissement, car le programme n'est pas signé : **Informations complémentaires**, puis **Exécuter quand même**.
+3. Argoveil s'ouvre, t'explique tout, puis propose d'installer le moteur vidéo. Il choisit l'IA adaptée à ta carte.
+4. Écris tes sujets. C'est parti.
 
-Bientôt, un seul programme fera tout ça.
+Une coupure pendant le téléchargement ? Il reprend où il en était. Pour tout enlever : désinstalle Argoveil depuis Windows, il te demande s'il doit aussi effacer le moteur.
 
 <br>
 
@@ -122,7 +123,7 @@ Bientôt, un seul programme fera tout ça.
 - [x] Ton IA lit la base et peut demander une recherche
 - [x] Sujets en priorité ou en pause, actualité du jour
 - [x] Anciennes versions gardées avec leur date, vieilles informations vérifiées de nouveau
-- [ ] Un seul programme d’installation, moteur compris
+- [x] Un seul programme d’installation, qui met aussi en place le moteur vidéo
 - [ ] Base commune : chaque information sera validée par d’autres personnes avant d’être partagée
 
 Pour aller plus loin : [feuille de route](docs/FEUILLE_DE_ROUTE.md) · [fonctionnement technique](docs/TECHNIQUE.md) · [le site en lecture seule](site/README.md)
