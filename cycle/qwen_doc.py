@@ -23,18 +23,53 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import connaissances as C  # noqa: E402
 import qwen_tri  # noqa: E402
 
-SITES = {"minecraft-": ("minecraft.wiki", "docs.papermc.io", "mythiccraft.io", "git.mythiccraft.io", "github.com"),
+SITES = {"minecraft-": ("minecraft.wiki", "modrinth.com", "docs.papermc.io", "mythiccraft.io", "git.mythiccraft.io", "github.com"),
          "outils-ia": ("code.claude.com", "docs.claude.com", "docs.anthropic.com")}
 VIDEO_SITES = ("youtube.com", "youtu.be", "tiktok.com", "instagram.com", "facebook.com", "twitch.tv")
 UA = {"User-Agent": "cycle_connaissances/1.0 (script local)"}  # minecraft.wiki refuse les faux navigateurs
 CONSIGNE = """Tu lis une page de documentation pour la base de connaissances de l'utilisateur.
 On te donne la notion cherchée, son but, puis le texte de la page.
 Relève seulement les faits concrets et réutilisables SUR CETTE NOTION : commande, réglage, valeur, règle, chiffre.
+"texte" = une phrase complète en français, qui se comprend seule, sans la page ni le sujet : elle nomme la chose et dit ce qu'elle fait ou vaut.
+Mauvais : « /stop », « 60 secondes », « Default: true ». Bon : « La commande /stop arrête la session en arrière-plan. »
+Garde tels quels les noms, commandes et valeurs. Dans un tableau, « | » sépare les cases : lis le titre des colonnes.
 Pour chaque fait, "citation" = UNE phrase de la page recopiée MOT POUR MOT (au moins 20 caractères), qui prouve le fait.
 N'invente rien : si la page ne dit rien d'utile, réponds {"faits": [], "notions": []}.
 Réponds en JSON seulement, en français (la citation reste dans la langue de la page) :
 {"faits": [{"theme": "...", "sujet": "court", "texte": "1 ou 2 phrases", "type": "outil|astuce|chiffre", "minutage": "", "citation": "..."}],
  "notions": []}""" + qwen_tri.PAS_VIDE
+
+
+# Modrinth : données lues par son API publique (ses règles l'autorisent, mais interdisent d'entraîner une IA avec).
+# Stack Exchange : ne pas brancher, ses règles interdisent la collecte automatique pour un outil d'IA sans accord écrit (17/12/2026).
+SERVEURS_MC = ("paper", "spigot", "bukkit", "purpur", "folia", "velocity")
+FICHE_MODRINTH = re.compile(r"https?://(?:www\.)?modrinth\.com/(?:plugin|mod|datapack|project)/([\w!@$.+-]+)/?(?:[?#].*)?$")
+
+
+def api_modrinth(chemin):
+    with urllib.request.urlopen(urllib.request.Request("https://api.modrinth.com/v2/" + chemin, headers=UA), timeout=30) as r:
+        return json.load(r)
+
+
+def plugin_modrinth(notion):
+    """Adresse du plugin de serveur qui porte exactement ce nom ; moins de 5 000 téléchargements : sans doute un homonyme."""
+    nu = lambda s: re.sub(r"[^a-z0-9]", "", s.lower())  # noqa: E731
+    q = urllib.parse.urlencode({"query": notion[:80], "limit": 10, "facets": json.dumps([[f"categories:{s}" for s in SERVEURS_MC]])})
+    trouves = [p for p in api_modrinth("search?" + q)["hits"] if nu(notion) and nu(notion) in (nu(p["title"]), nu(p["slug"])) and p["downloads"] >= 5000]
+    return "https://modrinth.com/plugin/" + max(trouves, key=lambda p: p["downloads"])["slug"] if trouves else ""
+
+
+def fiche_modrinth(nom):
+    p = api_modrinth("project/" + urllib.parse.quote(nom))
+    versions, corps = p["game_versions"], re.sub(r"!\[[^\]]*\]\([^)]*\)", "", p.get("body") or "")  # images
+    corps = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", corps)  # liens : le texte seul
+    corps = re.sub(r"\*\*|`", "", corps)  # gras et code : Qwen les enlève en recopiant, sa citation devenait introuvable
+    minecraft = f", pour Minecraft {versions[0]} à {versions[-1]}" if versions else ""
+    lignes = [f"{p['title']} marche avec {', '.join(p['loaders'])}{minecraft} (mis à jour le {p['updated'][:10]} sur Modrinth, "
+              f"licence {p['license'].get('name') or p['license']['id']}).", f"{p['title']} : {p['description']}"]
+    if p.get("source_url"):
+        lignes.append(f"Code source de {p['title']} : {p['source_url']}")
+    return "\n".join(lignes) + "\n" + html_en_texte(corps)
 
 
 def sites_du_theme(theme):
@@ -51,6 +86,10 @@ def chercher_page(notion, sites, but=""):
                 liens = json.load(r)[3]
             if liens:
                 return liens[0]
+            continue
+        if site == "modrinth.com":
+            if lien := plugin_modrinth(notion):
+                return lien
             continue
         objectif = f"Documentation écrite à jour sur {notion}, utile pour ce but : {but}" if but else ""
         for r in C.recherche_web(f"{notion} documentation", site=site, maxi=5, objectif=objectif):
@@ -77,6 +116,8 @@ class _Texte(HTMLParser):
             self.saute += 1
         elif tag in ("p", "br", "li", "tr", "h1", "h2", "h3", "h4", "pre", "div"):
             self.morceaux.append("\n")
+        elif tag in ("td", "th", "dt", "dd"):  # sans séparation, les cases d'un tableau se collent : « toolsNoTools the subagent… »
+            self.morceaux.append(" | " if tag in ("td", "th") else "\n")
 
     def handle_endtag(self, tag):
         if tag in self.IGNORE and self.saute:
@@ -90,7 +131,8 @@ class _Texte(HTMLParser):
 def html_en_texte(html):
     p = _Texte()
     p.feed(html)
-    return "\n".join(l for l in (re.sub(r"[ \t]+", " ", x).strip() for x in "".join(p.morceaux).splitlines()) if l)
+    texte = re.sub(r"(\|)\s*\n\s*", r"\1 ", "".join(p.morceaux))  # <td><p>…</p></td> : la case reste sur sa ligne
+    return "\n".join(l for l in (re.sub(r"[ \t]+", " ", x).strip().removeprefix("| ") for x in texte.splitlines()) if l.strip("| "))
 
 
 ARRIVEES = {}  # adresse demandée -> adresse lue, quand la page a renvoyé vers un autre site
@@ -110,6 +152,9 @@ def decoder(brut, charset):
 
 
 def telecharger(url):
+    if m := FICHE_MODRINTH.match(url):
+        ARRIVEES.pop(url, None)
+        return fiche_modrinth(m[1])
     with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30) as r:
         if C.site(r.url) != C.site(url):
             ARRIVEES[url] = r.url
@@ -187,7 +232,7 @@ def bon_sujet(serveur, m, url, texte):
 
 
 def norm(s):
-    s = s.lower().translate(str.maketrans({"’": "'", "‘": "'", "ʼ": "'", "`": "'", "“": '"', "”": '"', "«": '"', "»": '"',
+    s = s.replace("|", " ").lower().translate(str.maketrans({"’": "'", "‘": "'", "ʼ": "'", "`": "'", "“": '"', "”": '"', "«": '"', "»": '"',
                                            "–": "-", "—": "-", "−": "-", "‑": "-", " ": " "}))
     return re.sub(r"\s+", " ", s).strip()
 
@@ -195,6 +240,14 @@ def norm(s):
 def citation_ok(citation, texte_page):
     c = norm(str(citation or ""))
     return len(c) >= 20 and c in norm(texte_page)
+
+
+def complet(fait):
+    """Un fait trop court (« /stop », « 60 seconds ») ne se comprend pas seul : on y joint son sujet et la phrase de la page."""
+    texte, sujet, citation = (str(fait.get(k) or "").strip() for k in ("texte", "sujet", "citation"))
+    if len(re.findall(r"(?<![\w/$.-])[^\W\d_]{2,}(?![\w/(=.-]*[\w(=])", texte)) >= 4:  # de vrais mots, pas des commandes
+        return texte
+    return f"{sujet} : {texte}" + ("" if norm(citation) in norm(texte) else f" (page : « {citation} »)")
 
 
 def chiffres_ok(fait, texte_page):
@@ -257,15 +310,22 @@ def lire_paquet(demarrer, maxi=15):
                 suivi.fait(f"page hors sujet : {m['notion'][:70]}")
                 continue
             C.ecrire_atomique(C.base() / "docs" / f"{nom}.txt", url + "\n" + texte)
-            faits, vus = [], 0
+            faits, vus, phrase = [], 0, ""
+            if FICHE_MODRINTH.match(url):  # la 1re ligne vient des données de Modrinth : gardée telle quelle, sans Qwen
+                phrase = texte.split("\n", 1)[0]
+                faits.append({"theme": m["theme"], "sujet": f"{m['notion']} : compatibilité", "texte": phrase, "type": "outil", "minutage": "",
+                              "citation": phrase, "source": {"doc": url, "citation": phrase, "page": f"docs/{nom}.txt"}})
+                vus = 1
             but = C.but_du_theme(m["theme"])
             debut = apres_sommaire(texte) if ".pdf" in url.lower() else 0
             for i in range(debut, min(len(texte), debut + 3 * qwen_tri.MORCEAU), qwen_tri.MORCEAU):
                 f, _ = qwen_tri.demander(url_qwen, f"Notion : {m['notion']}\nBut : {but}\n\n{texte[i:i + qwen_tri.MORCEAU]}", CONSIGNE)
                 vus += len(f)
                 for x in f:
+                    if phrase and norm(str(x.get("citation"))) in norm(phrase):  # Qwen répète la ligne déjà gardée
+                        continue
                     if citation_ok(x.get("citation"), texte):
-                        x["theme"] = m["theme"]
+                        x["theme"], x["texte"] = m["theme"], complet(x)
                         x["source"] = {"doc": url, "citation": x["citation"], "page": f"docs/{nom}.txt"}
                         if not chiffres_ok(x, texte):  # chiffre absent de la page : vérification normale
                             del x["citation"]

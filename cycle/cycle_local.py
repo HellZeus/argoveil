@@ -217,6 +217,23 @@ def test():
     # --- pages : arrêt au milieu, reprise ---
     C.ecrire_jsonl(C.manques_fichier(), [{"theme": t, "notion": n, "pourquoi": "p", "source": "", "statut": "ouvert", "videos": [], "date": "x"}
                                          for t, n in (("minecraft-serveur", "alpha"), ("roblox", "ignore"), ("minecraft-serveur", "beta"))])
+    tableau = qwen_doc.html_en_texte("<table><tr><th>Field</th><th>Required</th></tr><tr><td><p>tools</p></td><td>No</td><td><div>Tools the subagent can use</div></td></tr></table><p>fin</p>")
+    assert tableau == "Field | Required\ntools | No | Tools the subagent can use\nfin", tableau
+    assert qwen_doc.citation_ok("tools No Tools the subagent can use", tableau)
+    projet = {"title": "Exemple", "slug": "exemple", "description": "Un plugin.", "loaders": ["paper"], "updated": "2026-12-10T20:31:22Z", "downloads": 9000,
+              "license": {"id": "MIT", "name": "MIT License"}, "game_versions": ["1.20", "26.2"], "body": "# Aide **en** `gras`\n![i](x) Voir [la page](http://x) <p>fin</p>"}
+    vrai_api, vues = qwen_doc.api_modrinth, []
+    qwen_doc.api_modrinth = lambda c: vues.append(c) or ({"hits": [{**projet, "downloads": 10, "slug": "autre"}, projet]} if c.startswith("search") else projet)
+    try:
+        assert qwen_doc.plugin_modrinth("exemple") == "https://modrinth.com/plugin/exemple" and qwen_doc.plugin_modrinth("exempl") == "" == qwen_doc.plugin_modrinth("é")
+        fiche = qwen_doc.telecharger("https://modrinth.com/plugin/exemple?x=1")
+        assert vues[-1] == "project/exemple" and fiche.startswith("Exemple marche avec paper, pour Minecraft 1.20 à 26.2 (mis à jour le 2026-12-10 sur Modrinth, licence MIT License).\n") and "Voir la page" in fiche and "Aide en gras" in fiche and "![" not in fiche and "<p>" not in fiche, fiche
+        assert not qwen_doc.FICHE_MODRINTH.match("https://modrinth.com/plugin/exemple/version/1") and not qwen_doc.FICHE_MODRINTH.match("https://modrinth.com.faux.fr/plugin/a")
+    finally:
+        qwen_doc.api_modrinth = vrai_api
+    court = {"sujet": "Arrêt", "texte": "/stop", "citation": "Run /stop to end the session."}
+    assert qwen_doc.complet(court) == "Arrêt : /stop (page : « Run /stop to end the session. »)"
+    assert qwen_doc.complet({**court, "texte": "La commande /stop arrête la session."}) == "La commande /stop arrête la session."
     assert [qwen_doc.decoder("é".encode(), c) for c in (None, "none", "utf-8")] == ["é"] * 3
     qwen_doc.chercher_page = lambda notion, sites, but="": f"http://x/{notion}"
     lus = []

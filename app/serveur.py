@@ -551,7 +551,7 @@ def fabrique(t):
             elif self.path == "/maj":
                 M.agir(corps.get("action"), t.donnees / "mises_a_jour")
             elif self.path == "/ajouter":
-                t.ajouter(str(corps.get("liens", "")).split())
+                t.ajouter(str(corps.get("liens", "")).split(), corps.get("premier") is True)
             elif self.path == "/pause":
                 t.pause_main = True
             elif self.path == "/reprendre":

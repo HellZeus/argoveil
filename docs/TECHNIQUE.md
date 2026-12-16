@@ -157,3 +157,25 @@ Voir `installateur/README.md`.
 - **Coupure pendant une mise à jour** : `reparation.exe` (copie de l'installateur) et une entrée `RunOnce` de la personne finissent le travail à la prochaine ouverture de Windows. Les deux sont retirées à la fin.
 - **Dossier du moteur** : la personne peut écrire un autre dossier. Il doit être vide ou porter la marque d'Argoveil (`etapes.json`), sans accent, de 60 caractères au plus, hors du logiciel et de la base.
 - **Annuler** : réinstaller la version d'avant.
+
+## Découpage des pages web (17/12/2026, version 0.4.2)
+
+- **Cause** : les cases d'un tableau étaient collées (« toolsNoTools the subagent… ») et la consigne n'exigeait pas une phrase qui se comprend seule (« 60 seconds »).
+- **Correction** (`cycle/qwen_doc.py`) : « | » entre les cases, consigne plus stricte, et `complet` joint le sujet et la phrase de la page à un fait resté trop court.
+- **Essai, 4 vraies pages** : 11 faits trop courts avant, 0 après. Les faits déjà dans la base ne changent pas.
+- **Annuler** : remettre le `qwen_doc.py` de la 0.4.1.
+
+## Fiches Modrinth (17/12/2026, version 0.4.3)
+
+- **Quoi** : pour un sujet `minecraft-…`, une notion qui porte exactement le nom d'un plugin de serveur (5 000 téléchargements au moins) est lue par l'API publique de Modrinth, sans clé. La première phrase (serveurs, versions, date, licence) vient des données, sans IA ; Qwen lit le reste. Une fiche seule donne « Probable », pas « Vérifié ».
+- **Règles** : Modrinth autorise la lecture par son API et interdit d'entraîner une IA avec ses données.
+- **Stack Exchange n'est pas branché** : ses règles interdisent la collecte automatique pour un outil d'IA sans accord écrit.
+- **Annuler** : retirer `modrinth.com` de `SITES` dans `cycle/qwen_doc.py`.
+
+## Vidéos en premier (17/12/2026, version 0.4.4)
+
+`POST /ajouter` avec `"premier": true` : ces vidéos passent avant les questions, les recherches poussées et le reste de la file (`file\en_premier.txt`). Annuler : supprimer ce fichier.
+
+## Mémoire des serveurs d'IA (17/12/2026, version 0.4.5)
+
+`llama-server` garde par défaut jusqu'à 8 Go d'anciens textes en mémoire vive, par serveur. `Travailleur.env` transmet `LLAMA_ARG_CACHE_RAM=0` à toutes les étapes. Annuler : retirer cette variable.

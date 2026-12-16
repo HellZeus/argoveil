@@ -115,6 +115,8 @@ Une coupure pendant le téléchargement ? Il reprend où il en était. Pour tout
 
 <br>
 
+Ce qui change à chaque version est écrit dans le [suivi des versions](CHANGELOG.md).
+
 ## 🗺️ Où on en est
 
 - [x] Analyse, tri, vérification, recherche de vidéos, pause pendant les jeux

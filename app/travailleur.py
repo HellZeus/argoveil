@@ -109,7 +109,7 @@ class Travailleur:
         e = dict(os.environ)
         e.update(CYCLE_DONNEES=str(self.donnees), CYCLE_REGLAGES=str(self.chemin_reglages), CYCLE_YT2MD=r["yt2md"],
                  CYCLE_ANALYSES=str(self.donnees / "analyses"), CYCLE_TRAVAIL=str(self.dossier_travail(r)),
-                 PYTHONUTF8="1")
+                 PYTHONUTF8="1", LLAMA_ARG_CACHE_RAM="0")  # sinon chaque serveur d'IA garde jusqu'à 8 Go d'anciens textes en mémoire
         ff = Path(r["yt2md"] or ".").parent / "ffmpeg" / "bin"  # fourni par l'installation du moteur (moteur_video.py)
         if r["yt2md"] and (ff / "ffmpeg.exe").is_file():
             e.update(PATH=f"{ff}{os.pathsep}{e.get('PATH', '')}", CYCLE_FFMPEG=str(ff / "ffmpeg.exe"))
@@ -120,8 +120,13 @@ class Travailleur:
         return str(p if p.exists() else sys.executable)
 
     # --- file des vidéos -----------------------------------------------------
-    def ajouter(self, liens):
-        n = 0
+    def premiers(self):
+        """Vidéos demandées « en premier » et pas encore analysées, dans l'ordre demandé."""
+        f = self.file / "en_premier.txt"
+        return [i for i in (f.read_text(encoding="utf-8").split() if f.exists() else []) if (self.file / "a_faire" / f"{i}.txt").exists()]
+
+    def ajouter(self, liens, premier=False):
+        n, ids = 0, []
         for url in liens:
             url = url.strip()
             if not url.startswith("http"):
@@ -130,6 +135,9 @@ class Travailleur:
             if not any((self.file / d / f"{i}.txt").exists() for d in ("a_faire", "fini")):
                 (self.file / "a_faire" / f"{i}.txt").write_text(url + "\n", encoding="utf-8")
                 n += 1
+            ids.append(i)
+        if premier:
+            (self.file / "en_premier.txt").write_text("\n".join(dict.fromkeys(self.premiers() + ids)) + "\n", encoding="utf-8")
         if n:
             self.noter(f"{n} vidéo(s) ajoutée(s) à la file")
         return n
@@ -146,13 +154,15 @@ class Travailleur:
                 os.replace(f, self.file / "erreurs" / f.name)
                 self.noter(f"vidéo en échec : {f.stem} ({str(echecs[f.stem])[:120]})")
 
-    def preparer_lot(self, seulement=""):
+    def preparer_lot(self, seulement=()):
         """Écrit la liste des vidéos à analyser pour le moteur (ids_actifs.txt + liens\\<id>.txt) : LOT_MAX au plus, pour qu'une
-        question posée entre-temps n'attende pas toute la file ; seulement = la vidéo de la question en cours."""
+        question posée entre-temps n'attende pas toute la file ; seulement = les vidéos demandées en premier, ou celle de la question en cours."""
         travail = self.dossier_travail(self.reglages())
         (travail / "liens").mkdir(parents=True, exist_ok=True)
         ids = []
-        for f in sorted((self.file / "a_faire").glob(f"{seulement or '*'}.txt"), key=lambda p: p.stat().st_mtime)[:LOT_MAX]:
+        choix = [p for i in seulement if (p := self.file / "a_faire" / f"{i}.txt").exists()] if seulement else sorted(
+            (self.file / "a_faire").glob("*.txt"), key=lambda p: p.stat().st_mtime)
+        for f in choix[:LOT_MAX]:
             (travail / "liens" / f.name).write_text(f.read_text(encoding="utf-8"), encoding="utf-8")
             ids.append(f.stem)
         (travail / "ids_actifs.txt").write_text("\n".join(ids) + "\n", encoding="utf-8")
@@ -179,7 +189,7 @@ class Travailleur:
                          ("video_question", ""), ("approfondir", "Recherche poussée"), ("recherche", "Recherche de vidéos"),
                          ("depots", "Suivi des projets GitHub"), ("bouge", "Revérification des vieux faits")):
             if cle == "video_question":  # la question de la personne passe avant le reste de la file
-                if restes.get(cle) and self.preparer_lot(restes[cle]):
+                if (ids := self.premiers() or ([restes[cle]] if restes.get(cle) else [])) and self.preparer_lot(ids):
                     return analyse
             elif restes.get(cle):
                 return nom, [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "revoir" if cle == "bouge" else cle]
@@ -303,11 +313,19 @@ def test():
         assert ident("https://youtube.com/shorts/abcdefghijk") == "abcdefghijk"
         assert len(ident("https://www.tiktok.com/@x/video/1")) == 11
         assert t.ajouter(["https://youtu.be/abcdefghijk", "pas un lien", "https://youtu.be/abcdefghijk"]) == 1
+        assert t.env({"yt2md": ""})["LLAMA_ARG_CACHE_RAM"] == "0"
         assert t.preparer_lot() == ["abcdefghijk"]
         t.ajouter(["https://youtu.be/bbbbbbbbbbb"])
         vrai_reste, t.a_faire_cycle = t.a_faire_cycle, lambda r: {"video_question": "bbbbbbbbbbb", "recherche": 3}
         assert t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos"
         assert (t.dossier_travail(t.reglages()) / "ids_actifs.txt").read_text(encoding="utf-8").split() == ["bbbbbbbbbbb"]  # la question d'abord
+        assert t.ajouter(["https://youtu.be/ccccccccccc", "https://youtu.be/abcdefghijk"], True) == 1 and t.premiers() == ["ccccccccccc", "abcdefghijk"]
+        t.a_faire_cycle = lambda r: {"approfondir": 9}
+        assert t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos"  # demandées en premier : avant les recherches poussées
+        assert (t.dossier_travail(t.reglages()) / "ids_actifs.txt").read_text(encoding="utf-8").split() == ["ccccccccccc", "abcdefghijk"]
+        (t.file / "a_faire" / "ccccccccccc.txt").unlink()
+        (t.file / "en_premier.txt").unlink()
+        assert t.prochaine_etape({"yt2md": d})[0] == "Recherche poussée"
         t.a_faire_cycle = lambda r: {"revoir": 2, "bouge": 1}
         assert t.prochaine_etape({"yt2md": d})[1][-1] == "revoir"  # un projet a bougé : avant les vidéos
         t.a_faire_cycle = lambda r: {"revoir": 2}
