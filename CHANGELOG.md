@@ -20,10 +20,35 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 
 ## 0.4.1 (16 décembre 2026)
 
-- **Ajouté** : un seul programme installe Argoveil, puis le moteur vidéo et les IA adaptées à la carte graphique.
 - **Ajouté** : l'Accueil montre le travail étape par étape, avec ce qui reste à faire.
+- **Ajouté** : on peut choisir le dossier du moteur vidéo, pas seulement le disque.
 - **Corrigé** : une mise à jour coupée par l'arrêt du PC se termine à la prochaine ouverture de Windows.
+
+## 0.4.0 (16 décembre 2026)
+
+- **Ajouté** : un seul programme installe Argoveil, puis le moteur vidéo et les IA adaptées à la carte graphique. Le téléchargement reprend après une coupure.
+- **Corrigé** : une page web mal codée pouvait bloquer la vérification.
 
 ## 0.3.0 (16 décembre 2026)
 
-- **Ajouté** : le logo, les sujets libres, le branchement de son IA et une nouvelle page d'accueil.
+- **Ajouté** : le logo, et des sujets que chacun écrit lui-même.
+- **Ajouté** : l'IA de la personne peut lire la base et demander une recherche, avec son accord.
+- **Ajouté** : une nouvelle page de présentation.
+
+## 0.2.2 (16 décembre 2026)
+
+- **Amélioré** : la page « Savoir » et son ciel d'étoiles sont refaits.
+
+## 0.2.1 (16 décembre 2026)
+
+- **Corrigé** : une question posée à la base ne part plus en entier sur Internet, seulement des mots-clés.
+- **Corrigé** : « 179 % » et « 179 $ » ne sont plus confondus.
+- **Corrigé** : quand une page renvoie vers un autre site, c'est le site d'arrivée qui compte.
+- **Corrigé** : un ancien prix n'est plus reconfirmé sans regarder si la page le donne encore comme actuel.
+- **Corrigé** : après une pause, les informations déjà vérifiées entrent dans la base dès la reprise.
+- **Corrigé** : deux sujets qui cherchent la même notion ne s'écrasent plus.
+
+## 0.2.0 (16 décembre 2026)
+
+- **Ajouté** : le premier programme d'installation, sans le moteur vidéo.
+- **Ajouté** : le ciel du savoir, l'avis de mise à jour et le suivi des projets GitHub.
