@@ -8,7 +8,11 @@ import sqlite3
 import sys
 import unicodedata
 from collections import Counter
+from datetime import date, timedelta
 from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parent.parent / "cycle"))
+import categories as A  # noqa: E402
 
 VIDES = set("""a ai au aux avec ce ces cet cette comment combien dans de des du elle en es est et eu fait faire faut il ils je la le les leur lui
 ma mais mes moi mon ne nos notre nous on ou par pas peut peux plus pour pourquoi quand que quel quelle quelles quels qui quoi sa sans se ses si
@@ -28,9 +32,15 @@ def mots(question):
     return [m[:-1] if len(m) > 4 and m[-1] in "sx" else m for m in utiles][:12]  # pluriel simple ; le reste par début de mot
 
 
+def prive(f):
+    source = f.get("source")
+    return f.get("statut") == "document_prive" or (isinstance(source, dict) and source.get("document_prive"))
+
+
 def lire(fichier):
-    """La base, avec l'état du projet GitHub de chaque preuve (depots.jsonl, voisin, écrit par cycle\\depots.py)."""
-    faits, suivis = avec_anciennes([f for f in lignes_json(fichier) if f.get("texte")]), {d.get("depot"): d for d in lignes_json(Path(fichier).with_name("depots.jsonl"))}
+    """La base publique, avec l'état du projet GitHub de chaque preuve."""
+    faits = avec_anciennes([f for f in lignes_json(fichier) if f.get("texte") and not prive(f)])
+    suivis = {d.get("depot"): d for d in lignes_json(Path(fichier).with_name("depots.jsonl"))}
     for f in faits if suivis else ():
         m = DEPOT.match(f.get("preuve") or "")
         d = suivis.get(f"{m[1]}/{re.sub(r'[.]git$', '', m[2])}".lower()) if m else None
@@ -79,17 +89,23 @@ def avec_anciennes(faits):
     return faits
 
 
-def chercher(faits, question, statut="", theme="", maxi=30, proches=None, parmi=None):
+def chercher(faits, question, statut="", theme="", maxi=30, proches=None, parmi=None, categorie="", classer=None):
     """Renvoie {"total", "faits", "themes"}. Sans question : les derniers faits.
-    Un sujet seul : ses faits, les plus sûrs d'abord. parmi = identifiants permis.
+    Un but ou une catégorie seule : les faits les plus sûrs d'abord. parmi = identifiants permis.
     Chaque mot compte selon sa rareté dans la base ; un fait qui en a moins de la moitié est marqué « proche ».
-    proches = {id: ressemblance} : les deux classements sont additionnés, un fait sans aucun des mots est marqué « par_sens »."""
+    proches = {id: ressemblance} : les deux classements sont additionnés, un fait sans aucun des mots est marqué « par_sens ».
+    classer(faits) -> {id: note} remet en ordre les 20 premiers. « a_classer » : le calcul est possible mais pas encore fait."""
     themes = sorted({f.get("theme", "divers") for f in faits})
+    if statut == "neuf":  # entré dans la base depuis moins de 7 jours
+        semaine, statut = (date.today() - timedelta(7)).isoformat(), ""
+        faits = [f for f in faits if str(f.get("date") or "") > semaine]
+    if categorie:
+        faits = [f for f in faits if f.get("categorie", "divers") == categorie]
     # une version remplacée ne sort que par le filtre « perdu » : sinon on ne montre que l'actuelle
     faits = [f for f in faits if (f.get("avant") if statut == "perdu" else not f.get("remplace_par") and (not statut or f.get("statut") == statut)) and (not theme or f.get("theme") == theme) and (parmi is None or f.get("id") in parmi)]
-    m = mots(question)
+    m, notes = mots(question), None
     if not m:
-        trouves = [] if question.strip() else sorted(faits[::-1], key=lambda f: ORDRE.get(f.get("statut"), 9)) if theme else faits[::-1]
+        trouves = [] if question.strip() else sorted(faits[::-1], key=lambda f: ORDRE.get(f.get("statut"), 9)) if theme or categorie else faits[::-1]
     else:
         # shortcut: index refait à chaque question (environ 0,1 s pour 4 000 faits), à garder en mémoire au-delà de 50 000
         c = sqlite3.connect(":memory:")
@@ -118,54 +134,80 @@ def chercher(faits, question, statut="", theme="", maxi=30, proches=None, parmi=
                     note[i] = note.get(i, 0) + 1 / (60 + rang)
             gardes = sorted(note, key=lambda i: (faits[i - 1].get("statut") == "faux", -note[i]))
         trouves = [{**faits[i - 1], "proche": i in part and part[i] < total / 2, "par_sens": i not in part} for i in gardes]
+        notes = classer(trouves[:20]) if classer and len(trouves) > 1 else None
+        if notes:
+            trouves[:20] = sorted(trouves[:20], key=lambda f: (f.get("statut") == "faux", -notes[f["id"]]))
     cles = ("id", "theme", "sujet", "texte", "type", "statut", "preuve", "note", "source", "date", "proche", "par_sens", "anciennes", "remplace_par", "projet")
-    # date = jour du dernier contrôle : l'entrée dans la base, ou « verifie_le » si la recherche poussée a conclu plus tard
-    return {"total": len(trouves), "ids": [f.get("id") for f in trouves] if m else [], "partiels": [f.get("id") for f in trouves if f["proche"] or f["par_sens"]] if m else [], "faits": [{**{k: f.get(k) for k in cles}, "date": f.get("verifie_le") or f.get("date"), "perdu": bool(f.get("avant"))} for f in trouves[:maxi]], "themes": themes}
+    fiches = [{**{k: f.get(k) for k in cles}, "date": f.get("verifie_le") or f.get("date"),
+               "perdu": bool(f.get("avant"))} for f in trouves[:maxi]]
+    for fiche, f in zip(fiches, trouves):
+        if "categorie" in f:
+            fiche.update(categorie=f["categorie"], categorie_nom=A.NOMS[f["categorie"]])
+    return {"total": len(trouves), "ids": [f.get("id") for f in trouves] if m or theme else [],
+            "partiels": [f.get("id") for f in trouves if f["proche"] or f["par_sens"]] if m else [],
+            "faits": fiches, "themes": themes, "a_classer": notes == {}}
 
 
 def places(base):
-    """Le ciel calculé par cycle\\ciel_places.py ; vide s'il n'existe pas encore."""
-    try:
-        return json.loads((Path(base) / "ciel_places.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
+    """Le placement par catégories, vide avant le premier calcul."""
+    return A.lire_places(Path(base))
+
+
+def avec_categories(faits, base):
+    return A.appliquer(faits, A.lire(base))
 
 
 def ciel(faits, p=None):
-    """Une étoile par fait actuel, sans son texte : [id, rang du sujet, statut, sujet, vidéo, date, x, y, sous-sujet ou -1], et les liens entre elles.
-    Un fait ou un sujet que « places » ne connaît pas encore est posé simplement, en spirale."""
-    p, faits = p or {}, [f for f in faits if not f.get("remplace_par")]
-    themes = [{"nom": t["nom"], "x": t["x"], "y": t["y"], "r": t["r"], "c": t["c"], "sous": [s.get("nom") or s["mots"] for s in t["sous"]]} for t in p.get("themes", [])]
-    rang = {t["nom"]: i for i, t in enumerate(themes)}
-    for nom, n in Counter(f.get("theme", "divers") for f in faits).most_common():
-        if nom in rang:
+    """Une étoile par fait actuel, avec le rang de sa catégorie et celui de son sous-sujet."""
+    p = p if A.places_valides(p) else {}
+    faits = [f for f in faits if not f.get("remplace_par")]
+    noms = Counter(f.get("categorie", "divers") for f in faits)
+    couleurs = {nom: i for i, nom in enumerate(A.NOMS)}
+    themes = [{**{k: t[k] for k in ("nom", "x", "y", "r")}, "c": couleurs[t["nom"]],
+               "libelle": A.NOMS[t["nom"]], "sous": [s.get("nom") or s["mots"] for s in t["sous"]]}
+              for t in p.get("themes", []) if t["nom"] in noms]
+    presents = {t["nom"] for t in themes}
+    for nom in A.NOMS:
+        if nom not in noms or nom in presents:
             continue
-        a, d, r = 2.4 * len(themes), 0, 6.5 * math.sqrt(n) + 14
+        a, d, r = 2.4 * len(themes), 0, 6.5 * math.sqrt(noms[nom]) + 14
         while any(math.hypot(d * math.cos(a) - t["x"], d * math.sin(a) - t["y"]) < r + t["r"] for t in themes):
             d += 8
-        rang[nom] = len(themes)
-        themes.append({"nom": nom, "x": round(d * math.cos(a), 1), "y": round(d * math.sin(a), 1), "r": round(r, 1), "c": min(set(range(len(themes) + 1)) - {t["c"] for t in themes}), "sous": []})
-    places_, etoiles = p.get("etoiles", {}), []
-    poses = Counter(t for _, _, t, _ in places_.values())
-    for f in faits:
-        t = rang[f.get("theme", "divers")]
-        x, y, ou, s = places_.get(f.get("id"), (0, 0, None, -1))
-        if ou != t:
-            a, d, s = 2.4 * poses[t], 6.5 * math.sqrt(poses[t] + .5), -1
+        themes.append({"nom": nom, "libelle": A.NOMS[nom], "x": round(d * math.cos(a), 1),
+                       "y": round(d * math.sin(a), 1), "r": round(r, 1), "c": couleurs[nom], "sous": []})
+    themes.sort(key=lambda t: t["c"])
+    rang = {t["nom"]: i for i, t in enumerate(themes)}
+    positions = [A.position(p, f.get("id"), f.get("categorie", "divers")) for f in faits]
+    poses = Counter(f.get("categorie", "divers") for f, pos in zip(faits, positions) if pos is not None)
+    etoiles = []
+    for f, pos in zip(faits, positions):
+        nom = f.get("categorie", "divers")
+        t = rang[nom]
+        if pos is not None:
+            x, y, _, s = pos
+        else:
+            a, d, s = 2.4 * poses[nom], 6.5 * math.sqrt(poses[nom] + .5), -1
             x, y = round(themes[t]["x"] + d * math.cos(a), 1), round(themes[t]["y"] + d * math.sin(a), 1)
-            poses[t] += 1
+            poses[nom] += 1
         etoiles.append([f.get("id"), t, f.get("statut"), str(f.get("sujet", ""))[:80], (f.get("source") or {}).get("video", ""), f.get("date"), x, y, s])
     n = {e[0]: i for i, e in enumerate(etoiles)}
     return {"themes": themes, "videos": len({e[4] for e in etoiles if e[4]}), "etoiles": etoiles, "liens": [[n[a], n[b]] for a, b in p.get("liens", []) if a in n and b in n]}
 
 
-def repondre(faits, q, p=None, proches=None):
-    """Réponse à /chercher : mots, fiabilité, sujet, sous-sujet (son rang dans le ciel) et nombre de fiches voulues."""
-    theme, sous, parmi, maxi = q.get("theme", ""), q.get("sous", ""), None, q.get("maxi", "")
-    if theme and sous.isdecimal():
-        noms = [t["nom"] for t in (p or {}).get("themes", [])]
-        parmi = {i for i, (_, _, t, s) in (p or {}).get("etoiles", {}).items() if s == int(sous) and noms[t] == theme}
-    return chercher(faits, q.get("q", ""), q.get("statut", ""), theme, min(int(maxi), 5000) if maxi.isdecimal() else 30, proches, parmi)
+def repondre(faits, q, p=None, proches=None, classer=None):
+    """Réponse à /chercher : mots, fiabilité, catégorie, sous-sujet et but."""
+    theme, categorie, sous, maxi = (q.get(k, "") for k in ("theme", "categorie", "sous", "maxi"))
+    parmi = None
+    if categorie and sous.isdecimal():
+        p = p if A.places_valides(p) else {}
+        indice = int(sous)
+        parmi = {f.get("id") for f in faits
+                 if (pos := A.position(p, f.get("id"), categorie)) is not None and pos[3] == indice}
+    r = chercher(faits, q.get("q", ""), q.get("statut", ""), theme,
+                 min(int(maxi), 5000) if maxi.isdecimal() else 30, proches, parmi, categorie, classer)
+    presents = {f.get("categorie", "divers") for f in faits}
+    r["categories"] = {k: v for k, v in A.NOMS.items() if k in presents}
+    return r
 
 
 def test():
@@ -191,16 +233,33 @@ def test():
     assert {f["id"] for f in chercher(v, "prix", statut="perdu")["faits"]} == {"A", "B"} and not chercher(v, "", statut="non_verifie")["faits"]
     dates = [f["date"] for f in chercher([{**b[0], "date": "2026-01-02"}, {**b[1], "date": "2026-01-02", "verifie_le": "2026-03-04"}, b[2]], "")["faits"]]
     assert dates == [None, "2026-03-04", "2026-01-02"]
-    assert chercher(b, "", maxi=1)["total"] == 3 and chercher([], "x") == {"total": 0, "ids": [], "partiels": [], "faits": [], "themes": []}
+    jour = lambda n: (date.today() - timedelta(n)).isoformat()  # noqa: E731
+    assert [f["id"] for f in chercher([{**b[0], "date": jour(7)}, {**b[1], "date": jour(6), "verifie_le": jour(0)}, b[2]], "", statut="neuf")["faits"]] == ["F2"]
+    assert chercher(b, "", maxi=1)["total"] == 3 and chercher([], "x") == {"total": 0, "ids": [], "partiels": [], "faits": [], "themes": [], "a_classer": False}
+    # remis en ordre par le 2e modèle : « faux » reste dernier ; pas encore calculé : l'ordre d'avant, et on le dit
+    r = chercher(b, "silence reload", classer=lambda f: {x["id"]: {"F1": 1, "F2": 9, "F3": 5}[x["id"]] for x in f})
+    assert r["ids"] == ["F3", "F1", "F2"] and not r["a_classer"]
+    assert chercher(b, "silence", classer=lambda f: {})["a_classer"] and chercher(b, "silence", classer=lambda f: {})["ids"] == ["F1", "F2"]
+    assert not chercher(b, "silence", classer=lambda f: None)["a_classer"] and not chercher(b, "", classer=lambda f: {})["a_classer"]
     assert chercher(b, "silence", maxi=1)["ids"] == ["F1", "F2"] and chercher(b, "silence xylophone")["partiels"] and chercher(b, "")["ids"] == []  # tous les résultats, pour la constellation
-    c = ciel([{**b[0], "source": {"video": "v1"}, "date": "2026-01-02"}, b[2], {**b[1], "remplace_par": "F1"}])
-    assert {t["nom"] for t in c["themes"]} == {"minecraft-serveur", "video-montage"} and c["videos"] == 1 and [e[0] for e in c["etoiles"]] == ["F1", "F3"]
+    classes = A.appliquer(b, {"F1": "video-photo", "F2": "video-photo", "F3": "jeux-video"})
+    c = ciel([{**classes[0], "source": {"video": "v1"}, "date": "2026-01-02"}, classes[2], {**classes[1], "remplace_par": "F1"}])
+    assert [t["nom"] for t in c["themes"]] == ["jeux-video", "video-photo"] and c["videos"] == 1 and [e[0] for e in c["etoiles"]] == ["F1", "F3"]
     assert c["etoiles"][0][2:6] == ["probable", "Découpe des silences", "v1", "2026-01-02"] and math.dist(*[(t["x"], t["y"]) for t in c["themes"]]) >= sum(t["r"] for t in c["themes"])
-    p = {"themes": [{"nom": "video-montage", "x": 5, "y": 5, "r": 30, "c": 3, "sous": [{"mots": "Coupe", "nom": "Silences"}, {"mots": "Son"}]}], "etoiles": {"F1": [1, 2, 0, 1], "F3": [8, 8, 0, 0]}, "liens": [["F1", "F2"], ["F1", "parti"]]}
-    c = ciel(b, p)  # F2 n'a pas encore de place, F3 a changé de sujet
+    p = {"themes": [{"nom": "video-photo", "x": 5, "y": 5, "r": 30, "c": 3, "sous": [{"mots": "Coupe", "nom": "Silences"}, {"mots": "Son"}]}], "etoiles": {"F1": [1, 2, 0, 1], "F3": [8, 8, 0, 0]}, "liens": [["F1", "F2"], ["F1", "parti"]]}
+    assert all(e[8] == -1 for e in ciel(classes, p)["etoiles"])
+    assert repondre(classes, {"categorie": "video-photo", "sous": "1"}, p)["total"] == 0
+    p["par_categories"] = True
+    c = ciel(classes, p)
     assert c["etoiles"][0][6:] == [1, 2, 1] and c["etoiles"][1][8] == c["etoiles"][2][8] == -1 and c["liens"] == [[0, 1]]
-    assert c["themes"][0]["sous"] == ["Silences", "Son"] and [t["c"] for t in c["themes"]] == [3, 0] and ciel([]) == {"themes": [], "videos": 0, "etoiles": [], "liens": []}
-    assert repondre(b, {"theme": "video-montage", "sous": "1"}, p)["total"] == 1 and repondre(b, {"maxi": "1"})["total"] == 3 and len(repondre(b, {"maxi": "1"})["faits"]) == 1
+    assert c["themes"][1]["sous"] == ["Silences", "Son"] and c["themes"][1]["libelle"] == "Vidéo et photo"
+    assert ciel(b)["themes"][0]["nom"] == "divers" and ciel([]) == {"themes": [], "videos": 0, "etoiles": [], "liens": []}
+    assert [f["id"] for f in repondre(classes, {"categorie": "video-photo"}, p)["faits"]] == ["F1", "F2"]
+    assert repondre(classes, {"categorie": "video-photo", "sous": "1"}, p)["faits"][0]["theme"] == "video-montage"
+    assert repondre(classes, {"categorie": "video-photo", "sous": "0"}, p)["total"] == 0
+    assert repondre(classes, {"categorie": "video-photo", "theme": "minecraft-serveur"}, p)["total"] == 0
+    assert repondre(classes, {"theme": "minecraft-serveur"})["ids"] == ["F3"]
+    assert repondre(b, {"maxi": "1"})["total"] == 3 and len(repondre(b, {"maxi": "1"})["faits"]) == 1
     assert ids("", theme="video-montage") == ["F1", "F2"]  # les plus sûrs d'abord
     with tempfile.TemporaryDirectory() as d:
         p = Path(d, "faits.jsonl")

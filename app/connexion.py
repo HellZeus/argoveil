@@ -11,6 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.append(str(Path(__file__).resolve().parent.parent / "cycle"))
 import chercher as R  # noqa: E402
+import sauvegardes  # noqa: E402
 import sens  # noqa: E402
 
 MAXI = 8
@@ -139,9 +140,12 @@ def lire_base(donnees, question, anglais="", ia=""):
     except (OSError, ValueError):
         yt2md = ""
     par_sens = sens.proches(donnees, yt2md, faits, questions) if questions else []
-    listes = [R.chercher(faits, q, maxi=MAXI, proches=p)["faits"] for q, p in zip(questions, par_sens)]
+    listes = [R.chercher(faits, q, maxi=sens.CLASSES, proches=p)["faits"] for q, p in zip(questions, par_sens)]
     # un résultat de chaque langue à tour de rôle, sans doublon
-    trouves = list({f["id"]: f for rang in zip_longest(*listes) for f in rang if f}.values())[:MAXI]
+    trouves = list({f["id"]: f for rang in zip_longest(*listes) for f in rang if f}.values())[:sens.CLASSES]
+    if len(trouves) > 1 and (notes := sens.classer(yt2md, question or anglais, trouves)):  # les plus utiles d'abord
+        trouves.sort(key=lambda f: -notes[f["id"]])
+    trouves = trouves[:MAXI]
     noter(donnees, ia=ia, question=question, faits=len(trouves))
     if not trouves:
         return MUETTE
@@ -183,7 +187,17 @@ def servir(donnees):
             m = json.loads(ligne)
         except ValueError:
             continue
-        r = repondre(m, donnees, session)
+        try:
+            d = Path(donnees)
+            with sauvegardes.verrou(d):
+                if sauvegardes.en_cours(d):
+                    raise sauvegardes.Occupe("Une restauration attend d’être terminée.")
+                r = repondre(m, donnees, session)
+        except (sauvegardes.Occupe, sauvegardes.Invalide):
+            r = None
+            if isinstance(m, dict) and "id" in m:
+                r = {"jsonrpc": "2.0", "id": m["id"], "error": {
+                    "code": -32000, "message": "Les données d’Argoveil sont momentanément indisponibles."}}
         if r:
             print(json.dumps(r, ensure_ascii=False), flush=True)
 
@@ -199,7 +213,9 @@ def test():
                 {"id": "F3", "sujet": "Comments", "texte": "After 60 comments, replies stop.", "statut": "verifie", "preuve": ""},
                 {"id": "F4", "sujet": "Répéter", "texte": "La commande /tour répète une demande.", "statut": "non_verifie", "remplace_par": "F1", "verifie_le": "2026-12-14"}]
         fichier = Path(d) / "base" / "faits.jsonl"
-        fichier.write_text("\n".join(json.dumps(f) for f in base), encoding="utf-8")
+        fiche_privee = {"id": "D1", "statut": "verifie", "sujet": "Répéter", "texte": "Note privée : répéter une demande.",
+                        "preuve": "", "source": {"document_prive": True}, "remplace_par": "F1"}
+        fichier.write_text("\n".join(json.dumps(f) for f in [*base, fiche_privee]), encoding="utf-8")
         avant = fichier.read_bytes()
         assert etat(d)["reliee"] is None and etat(d)["nombre"] == 0
         appel = lambda i, q, a="": {"id": i, "method": "tools/call", "params": {"name": "chercher", "arguments": {"question": q, "anglais": a}}}  # noqa: E731
@@ -214,6 +230,7 @@ def test():
         texte = r[3]["result"]["content"][0]["text"]
         assert "Source : https://exemple.com/a Vérifié le 14/12/2026." in texte and quand(None) == quand("hier") == ""
         assert "Ancienne version, remplacée le 14/12/2026 : « La commande /tour" in texte and "- F4" not in texte
+        assert "Note privée" not in texte and "D1" not in texte
         assert "F1" in texte and "https://exemple.com/a" in texte and "F2" not in texte  # « probable » n'est jamais donné
         assert r[4]["result"]["content"][0]["text"] == r[5]["result"]["content"][0]["text"] == MUETTE and r[6]["error"]
         assert all(x in r[7]["result"]["content"][0]["text"] for x in ("F1", "F3"))  # fait en anglais retrouvé aussi

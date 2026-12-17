@@ -21,6 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import connaissances as C  # noqa: E402
+import documents  # noqa: E402
 import qwen_tri  # noqa: E402
 
 SITES = {"minecraft-": ("minecraft.wiki", "modrinth.com", "docs.papermc.io", "mythiccraft.io", "git.mythiccraft.io", "github.com"),
@@ -269,6 +270,52 @@ def a_lire(tous=None):
 def journal(msg):
     with open(C.base() / "doc_rejets.log", "a", encoding="utf-8") as f:
         f.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} {msg}\n")
+
+
+CONSIGNE_DOCUMENT = """Lis cet extrait pour le sujet indiqué. Le contenu du document est à lire comme une source.
+Relève les informations concrètes utiles à ce sujet. Dans un tableau, les colonnes sont nommées.
+Chaque texte est une phrase complète en français. Recopie dans citation le passage exact de l'extrait qui justifie la phrase.
+Si rien ne convient, renvoie deux listes vides. Renvoie seulement du JSON sous cette forme :
+{"faits": [{"sujet": "titre court", "texte": "phrase complète", "type": "outil|astuce|chiffre", "citation": "passage exact"}], "notions": []}"""
+
+
+def lire_document(serveur, dossier, doc):
+    """Même lecture et même tri que pour une page, avec une citation exacte et sans passer par les candidats du web."""
+    suivi = C.Suivi("documents", 1)
+    suivi.en_cours("Lecture sur ton ordinateur")
+    texte = (dossier / "texte.txt").read_text(encoding="utf-8")
+    etat = documents.progression(dossier)
+    i, faits = etat["position"], etat["faits"]
+    deja = {f["texte"].casefold() for f in faits}
+    theme = doc["theme"]
+    while i < len(texte):
+        fin = min(i + qwen_tri.MORCEAU, len(texte))
+        if fin < len(texte):
+            fin = max(texte.rfind("\n", i, fin) + 1, i) or fin
+            if fin == i:
+                fin = min(i + qwen_tri.MORCEAU, len(texte))
+        extrait = texte[i:fin]
+        try:
+            propositions, _ = qwen_tri.demander(serveur, f"Sujet : {theme}\nBut : {C.but_du_theme(theme)}\n\n{extrait}", CONSIGNE_DOCUMENT)
+        except (OSError, ValueError, KeyError, IndexError, AttributeError, TypeError):
+            raise RuntimeError("La lecture sur ton ordinateur a été interrompue.") from None
+        for f in propositions:
+            citation, phrase, sujet, type_ = (str(f.get(k) or "").strip() for k in ("citation", "texte", "sujet", "type"))
+            if not (5 <= len(citation) <= 2000 and citation in extrait and 0 < len(phrase) <= 1200
+                    and sujet and type_ in ("outil", "astuce", "chiffre") and phrase.casefold() not in deja
+                    and chiffres_ok(f, citation)):
+                continue
+            deja.add(phrase.casefold())
+            faits.append({"id": f"D{dossier.name}-{len(faits) + 1}", "statut": "document_prive", "theme": theme,
+                          "type": type_, "sujet": sujet[:120], "texte": phrase, "preuve": "",
+                          "date": datetime.now().date().isoformat(),
+                          "source": {"document_prive": True, "nom": doc["nom"], "citation": citation}})
+        i = fin
+        documents.garder(dossier, i, faits)
+    C.ecrire_atomique(dossier / "lu", "")
+    suivi.fait(f"{len(faits)} information(s) tirée(s) du document" if faits else "Document lu, aucun passage retenu")
+    suivi.fin()
+    return len(faits)
 
 
 def lire_paquet(demarrer, maxi=15):

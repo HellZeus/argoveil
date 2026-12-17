@@ -40,6 +40,12 @@
 - **Comment** : le modèle se lance au processeur pour la question, puis se ferme. Les empreintes des faits viennent de `base\sens.sqlite`, rempli pendant la vérification (carte de 10 Go ou plus). Sans modèle ou sans empreintes : recherche par les mots, comme avant.
 - **Annuler** : supprimer le modèle dans `models\native-vision\models\qwen3-embedding-0.6b`, la recherche revient aux mots. Pour le code : remettre `app\chercher.py`, `connexion.py`, `serveur.py`, `page.html`, `cycle\sens.py` et `cycle_local.py` d'avant.
 
+## Classement des résultats (17/12/2026)
+- **Quoi** : un deuxième petit modèle (bge-reranker v2 m3, 0,6 Go, Apache-2.0) relit les 20 premiers résultats et met les plus utiles en haut, dans « Savoir » et pour l'IA reliée (`cycle\sens.py`, `classer()`).
+- **Mesuré** sur 62 questions : bonne réponse en premier 43 fois au lieu de 32, dans les 5 premières 55 fois au lieu de 49. Environ 6 s par question au processeur, 14 s au plus.
+- **Comment** : la page affiche tout de suite l'ordre habituel, puis redemande avec `classer=1`. Rien ne bouge si la personne a déjà commencé à lire. Les 64 derniers classements sont gardés en mémoire. Sans le modèle : l'ordre habituel.
+- **Annuler** : supprimer `models\native-vision\models\bge-reranker-v2-m3`.
+
 ## Date de vérification (16/12/2026)
 - **Quoi** : chaque fait montre le jour de son dernier contrôle dans « Savoir », et le connecteur le donne à l'IA avec la source.
 - **Pourquoi** : une version, un prix ou une limite peut changer ; on voit si l'information est ancienne.
@@ -70,19 +76,20 @@
   - images lues 2 par 2 sur la même grille de temps, puis un second lecteur (celui de Windows) ajoute le texte manqué, marqué `[lecteur 2]` et traité avec prudence ;
   - étape « recherche poussée » pour les faits restés sans preuve, étape « questions » (`cycle\questions.py`, réponses dans `base\questions\`) ;
   - projets GitHub d'une vidéo confirmés (`cycle\liens.py`) et lus comme du texte (`cycle\lire_skill.py`) ;
-  - recherche par le sens (`cycle\sens.py`), avec un modèle facultatif de 0,6 Go et une carte de 10 Go ou plus ;
-  - Context7 (`cycle\context7.py`), coupé par défaut.
+  - recherche par le sens (`cycle\sens.py`), avec un modèle facultatif de 0,6 Go et une carte de 10 Go ou plus.
 - **Pourquoi** : moins de texte perdu à l'écran, moins de doublons et de fausses alertes, et une réponse cherchée pour une question précise.
 - **Pas encore essayé** : tri, vérification et questions avec la vraie IA sur la carte graphique dans cette version.
-- **Annuler** : remettre la copie d'avant (dossiers `app`, `cycle`, `moteur`, `outils`, `docs` et notices), puis supprimer `cycle\context7.py`, `sens.py`, `questions.py`, `liens.py`, `lire_skill.py`, `moteur\second_lecteur.py` et `moteur\lecteur_windows.ps1`.
+- **Annuler** : remettre la copie d'avant (dossiers `app`, `cycle`, `moteur`, `outils`, `docs` et notices), puis supprimer `cycle\sens.py`, `questions.py`, `liens.py`, `lire_skill.py`, `moteur\second_lecteur.py` et `moteur\lecteur_windows.ps1`.
 
 ## Tests
 `python -I app\garde.py test`, `python -I app\travailleur.py test`, `python -I app\serveur.py test`, `python -I app\chercher.py test`, `python -I app\connexion.py test`, `python -I cycle\cycle_local.py test`, `python -I app\banc.py test`.
 
 ## Confidentialité
 - Aucune donnée de l'auteur dans le paquet. Fouille avant chaque version : le script de fouille ne doit trouver aucun chemin, adresse ou nom de l’auteur.
-- Une IA en ligne branchée à la base reçoit la question et les faits trouvés : c'est dit dans la page « Mon IA ».
-- La recherche web (Keenable, public) reçoit le texte des faits à vérifier : c'est dit dans le tuto.
+- Une IA en ligne branchée à la base reçoit la question et les faits vérifiés trouvés. Le connecteur lit `base/faits.jsonl`. La fenêtre « Mon IA » explique ce partage.
+- La recherche web (Keenable, public) reçoit le texte des faits publics à vérifier. Les mots de la veille viennent des réglages.
+- Les documents privés, le texte extrait et les informations tirées sont gardés dans `documents_prives/`. Seuls les écrans locaux de « Savoir » lisent ces informations. Les citations sont cherchées dans le texte extrait avant que la fiche soit gardée.
+- `python -I cycle/test_documents.py test` vérifie les lecteurs et suit un document jusqu’à sa fiche. Le faux Qwen écoute sur cet ordinateur. Le test bloque les connexions vers toute autre adresse et vérifie aussi le refus d’une redirection.
 
 ## Annuler
 Seulement la fenêtre Observatoire et le connecteur (16/12/2026) : remettre `app\page.avant_observatoire_20261216.html`, `app\serveur.avant_connexion_20261216.py` et `app\travailleur.avant_connexion_20261216.py` à la place des fichiers actuels, et supprimer `app\connexion.py`.
@@ -91,6 +98,7 @@ Tout : Supprimer le dossier `Logiciel_Cycle` (et `Logiciel_Cycle_essai` s'il exi
 
 ## Constellation, site et mises à jour (16/12/2026)
 - **Ciel du savoir** (refait en 0.5.0, 17/12/2026) : `cycle/ciel.py` est l'étape « Ciel du savoir », juste après la vérification. Elle lance `cycle/ciel_places.py` avec le Python du moteur vidéo (qui a numpy) : liens entre faits proches (ressemblance d'au moins 0,62), sous-sujets (k-moyennes, environ 45 faits chacun), places. Puis l'IA locale nomme les sous-sujets. Résultat dans `base\ciel_places.json`, effaçable : refait tout seul. Environ 1 minute pour 5 200 faits, moins d'une seconde pour un ajout ; tout est recalculé seulement si la base a grandi d'un cinquième ou s'il y a un nouveau sujet. Sans le modèle de sens, les mots communs servent à comparer. Sans cette étape, les étoiles sont posées en spirale (`chercher.ciel`). `app/savoir.js` dessine. Panne du calcul : nouvel essai le lendemain (`base\ciel_panne.txt`). Annuler : remettre la version 0.4.5 et effacer `ciel_places.json`.
+- **Catégories du ciel** (0.6.0, 17/12/2026) : `cycle/categories.py` contient la liste fixe des 15 catégories. Au début de l'étape « Ciel du savoir », l'IA locale range chaque fait, par paquets de 20, d'après ce qu'il dit. Résultat dans `base\categories.json` ; `faits.jsonl` et les buts de la personne ne changent pas. Une catégorie a au plus 24 sous-sujets. Un ancien `ciel_places.json` rangé par buts est ignoré, puis refait. Annuler : remettre la 0.5.0 et effacer `categories.json` et `ciel_places.json`.
 - **Site en lecture seule** : `site/web.py` reprend la page « Savoir » et `savoir.js` du logiciel, derrière un code par personne. Voir `site/README.md`.
 - **Mises à jour** : `app/maj.py` demande une fois par jour à GitHub la dernière version publiée (`app/version.json` donne la version et le dépôt). Le fichier téléchargé est comparé à l'empreinte donnée par GitHub, et rien n'est installé sans un clic. Limite : l'empreinte protège d'un fichier abîmé, pas d'un compte GitHub volé ; il faudra une signature à nous avant une large diffusion.
 - **Deux versions** : la version de travail est ce dossier. Une version sûre devient une « release » GitHub, avec son numéro et l'installateur `.exe`. Tant que « depot » est vide dans `version.json`, aucune demande ne part.

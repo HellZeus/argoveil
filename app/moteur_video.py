@@ -45,7 +45,7 @@ def signature():
 
 
 def choisir(vram, catalogue):
-    """Modèles pour cette carte : {"vue", "son", "calage", "sens"}. None si la carte est trop petite."""
+    """Modèles pour cette carte : {"vue", "son", "calage", "sens", "classement"}. None si la carte est trop petite."""
     if vram < VRAM_MIN:
         return None
     vues = sorted((m for m in catalogue if m["role"] == "texte_images" and m.get("famille") == "qwen" and m["vram_min_go"] + 1 <= vram + 0.1),
@@ -53,7 +53,7 @@ def choisir(vram, catalogue):
     sons = sorted((m for m in catalogue if m["role"] == "son_transcription"), key=lambda m: m["vram_min_go"])
     res = {"vue": vues[0], "son": sons[-1] if vram >= 7.9 else sons[0], "calage": next(m for m in catalogue if m["role"] == "son_alignement")}
     if vram >= 9.9:  # la recherche par le sens tourne à côté de Qwen : il lui faut une grande carte
-        res["sens"] = next(m for m in catalogue if m["role"] == "sens")
+        res.update({role: next(m for m in catalogue if m["role"] == role) for role in ("sens", "classement")})
     return res
 
 

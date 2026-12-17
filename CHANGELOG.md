@@ -2,6 +2,18 @@
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.6.0 (17 décembre 2026)
+
+- **Nouveau** : le ciel du savoir est rangé par grandes catégories (Jeux vidéo, Intelligence artificielle, Création 3D…). L'IA du PC range chaque information d'après ce qu'elle dit.
+- **Nouveau** : l'onglet « Skills ». Colle l'adresse d'un skill sur GitHub : Argoveil le lit sans l'installer, explique à quoi il sert et signale ce qui demande de l'attention.
+- **Nouveau** : Argoveil lit aussi tes fichiers Word, Excel, PowerPoint, PDF et texte. Ils restent sur ton PC.
+- **Nouveau** : dans les Réglages, sauvegarder et restaurer toutes tes données.
+- **Nouveau** : « Signaler un problème » prépare un rapport que tu relis avant de l'envoyer toi-même.
+- **Nouveau** : la recherche met les réponses les plus utiles en premier. Il faut télécharger un petit modèle de 0,6 Go dans les Réglages.
+- **Changé** : « Reprendre » relance le travail tout de suite. Le délai ne sert plus qu'après un jeu.
+- **Corrigé** : à la fin de l'explication (bouton « ? »), la liste des sujets recouvrait les réglages.
+- **Retiré** : Context7, et Stack Overflow comme source.
+
 ## 0.5.0 (17 décembre 2026)
 
 - **Nouveau** : le ciel du savoir est refait. La liste des sujets est à gauche ; passer la souris sur un sujet éclaire sa partie du ciel, cliquer l'approche et montre ses sous-sujets.

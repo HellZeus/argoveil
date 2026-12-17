@@ -8,12 +8,41 @@ FORMES = [re.compile(r"github\.com\s*/\s*" + NOM, re.I), re.compile(r"(?:npx\s+s
 PAS_DEPOT = {"features", "topics", "orgs", "sponsors", "marketplace", "settings", "search", "login", "about", "apps", "collections", "trending", "explore"}
 
 
-def api(chemin):
+class SansRedirection(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def octets_github(hote, chemin, limite):
+    if hote not in ("api.github.com", "raw.githubusercontent.com") or chemin.startswith("/"):
+        raise ValueError("destination GitHub invalide")
+    ouverture = urllib.request.build_opener(urllib.request.ProxyHandler({}), SansRedirection())
+    req = urllib.request.Request("https://" + hote + "/" + chemin,
+                                 headers={"User-Agent": "lecteur", "Accept": "application/vnd.github+json"})
+    with ouverture.open(req, timeout=12) as r:
+        octets = r.read(limite + 1)
+    if len(octets) > limite:
+        raise ProjetTropGros()
+    return octets
+
+
+class ProjetTropGros(ValueError):
+    pass
+
+
+def api_stricte(chemin):
+    return api(chemin, stricte=True)
+
+
+def api(chemin, *, stricte=False):
     """Réponse de GitHub, {} si introuvable (404). Les autres pannes remontent : ce n'est pas « introuvable »."""
     try:
+        if stricte:
+            return json.loads(octets_github("api.github.com", chemin, 8_000_000))
         with urllib.request.urlopen(urllib.request.Request("https://api.github.com/" + chemin, headers={"User-Agent": "lecteur", "Accept": "application/vnd.github+json"}), timeout=30) as r: return json.load(r)
     except urllib.error.HTTPError as e:
-        if e.code in (404, 451): return {}
+        if e.code in (404, 451) or (stricte and e.code == 409):
+            return {}
         raise
 
 
@@ -68,8 +97,23 @@ def confirmer(texte, date_video="", api=api):
 
 
 def test():
+    from unittest.mock import MagicMock, patch
+
     vrai = {"full_name": "bon/outil-net", "created_at": "2026-01-01T", "default_branch": "main", "fork": False}
     import base64
+
+    assert SansRedirection().redirect_request(None, None, 301, "", {}, "https://exemple.invalid") is None
+    with patch.object(urllib.request, "build_opener") as construire:
+        reponse = MagicMock()
+        construire.return_value.open.return_value.__enter__.return_value = reponse
+        reponse.read.return_value = b"{}"
+        assert api_stricte("repos/bon/outil-net") == {}
+        assert construire.return_value.open.call_args.args[0].full_url == "https://api.github.com/repos/bon/outil-net"
+        try:
+            octets_github("api.github.com", "repos/bon/outil-net", 1)
+            assert False
+        except ProjetTropGros:
+            reponse.read.assert_called_with(2)
     faux = lambda c: ({"content": base64.b64encode(b"Run npx outil-net start now").decode()} if c.endswith("/readme") else {**vrai, "full_name": c[6:]} if "bon/" in c or "bom/" in c else {})
     t = "# x\n## Texte lu à l'écran\n- github.com/bon/outil-net | npx outil-net start\n- github.com/bon/outil-net.\n- github.com/bno/outil-net\n"
     r = {x["vu"]: x for x in confirmer(t, api=faux)}

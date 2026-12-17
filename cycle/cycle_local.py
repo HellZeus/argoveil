@@ -3,6 +3,7 @@
   python -I cycle_local.py tri      jusqu'à 40 analyses triées par Qwen en faits candidats
   python -I cycle_local.py verif    un lot de faits candidats vérifié par Qwen puis rangé dans la base
   python -I cycle_local.py pages    jusqu'à 15 notions qui manquent, lues sur des pages web par Qwen
+  python -I cycle_local.py documents  lit un document privé sur cet ordinateur
   python -I cycle_local.py questions  juge la question en cours de la personne, ou lui choisit une vidéo
   python -I cycle_local.py approfondir  jusqu'à 20 faits « Probable » cherchés plus loin sur le web
   python -I cycle_local.py veille     une fois par jour, pages récentes sur les mots suivis (réglage « veille ») ; sans Qwen
@@ -25,8 +26,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ciel  # noqa: E402
 import connaissances as C  # noqa: E402
-import context7  # noqa: E402
 import depots  # noqa: E402
+import documents  # noqa: E402
 import liens  # noqa: E402
 import lire_skill  # noqa: E402
 import questions  # noqa: E402
@@ -48,6 +49,7 @@ def revoir():
 
 def a_faire():
     return {"tri": len(qwen_tri.a_trier()), "verif": qwen_verif.reste(), "pages": len(qwen_doc.a_lire()),
+            "documents": len(documents.a_lire(C.donnees())),
             "questions": questions.reste(), "video_question": questions.video_attendue(),
             "veille": len(veille.a_faire()), "approfondir": len(qwen_verif.a_approfondir()), "recherche": recherche.reste(), "depots": len(depots.a_suivre()), **revoir(), "ciel": ciel.reste()}
 
@@ -62,6 +64,13 @@ def avec_qwen(fonction):
 
 
 def lancer(etape):
+    if etape == "skills":
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+        from skills import TravailSkills
+        return TravailSkills(C.base()).expliquer(avec_qwen, qwen_tri.brut)
+    if etape == "documents":
+        choix = documents.a_lire(C.donnees())
+        return avec_qwen(lambda u: qwen_doc.lire_document(u, *choix[0])) if choix else C.Suivi("documents", 0).fin()
     reste = a_faire()
     if etape == "tri":
         return avec_qwen(lambda u: qwen_tri.trier_paquet(u, PAQUET_TRI)) if reste["tri"] else C.Suivi("tri", 0).fin()
@@ -292,7 +301,6 @@ def test():
     test_lecture()
     test_paralleles(tmp)
     test_sens()
-    test_context7()
     test_conflit_et_video()
     test_recherche(tmp)
     test_sujets(tmp)
@@ -382,31 +390,22 @@ def test_sens():
         finally:
             sens.fichier_modele, sens.demarrer = vrais
             sens._empreintes_questions.cache_clear()
+        # classement : None sans modèle, {} tant que ce n'est pas calculé, puis gardé ; une réponse incomplète est refusée
+        assert sens.classer("", "q", base) is None and sens.classer("yt", "q", base) is None
+        import io
+        vrais, partis = (sens.fichier_modele, sens.demarrer, C.ouvrir_local), []
+        deux = [{"id": "A", "texte": "un"}, {"id": "B", "texte": "deux"}]
+        sens.fichier_modele, sens.demarrer = lambda *a: Path("x"), lambda nv, processeur, classement: (faux_proc, "http://127.0.0.1:1")
+        try:
+            C.ouvrir_local = lambda r, timeout: partis.append(1) or io.BytesIO(json.dumps({"results": [{"index": 1, "relevance_score": 3}]}).encode())
+            assert sens.classer("yt", "q", deux, False) == {} and not partis and sens.classer("yt", "q", deux) == {}
+            C.ouvrir_local = lambda r, timeout: partis.append(1) or io.BytesIO(json.dumps({"results": [{"index": 1, "relevance_score": 3}, {"index": 0, "relevance_score": -1}]}).encode())
+            assert sens.classer("yt", "q", deux) == {"B": 3.0, "A": -1.0} == sens.classer("yt", "q", deux, False) and len(partis) == 2
+        finally:
+            sens.fichier_modele, sens.demarrer, C.ouvrir_local = vrais
+            sens._notes.clear()
     finally:
         sens.serveur, sens.empreintes, qwen_tri.brut = garde
-
-
-def test_context7():
-    """Rien ne part sans la permission de la personne ; documentation choisie ; arrêt à la limite du mois."""
-    import time
-    chemin = Path(os.environ["CYCLE_REGLAGES"])
-    avant, garde, appels = chemin.read_text(encoding="utf-8"), (context7.appel, qwen_tri.brut), []
-    r = [{"id": "/papermc/docs", "title": "PaperMC Documentation", "trustScore": 9.9, "benchmarkScore": 67},
-         {"id": "/papermc/folia", "title": "Folia", "trustScore": 9.9, "benchmarkScore": 73}, {"id": "/x/papermc", "title": "PaperMC", "trustScore": 3, "benchmarkScore": 98}]
-    assert context7.choisir(r, "PaperMC") == "/papermc/docs" and context7.choisir(r, "Oraxen") == ""
-    qwen_tri.brut = lambda *a: '{"logiciel": "PaperMC", "question": "max collisions"}'
-    context7.appel = lambda c, etat, **p: appels.append(c) or (json.dumps({"results": r}) if "search" in c else
-                                                               "Source: https://github.com/a/b\nB\n" + "-" * 32 + "\nA\nSource: https://docs.papermc.io/x#y")
-    f = {"type": "astuce", "theme": "minecraft-serveur", "sujet": "s", "texte": "t"}
-    try:
-        assert context7.pages("srv", f) == {} and not appels  # réglage absent : aucun envoi
-        chemin.write_text(json.dumps({**json.loads(avant), "context7": True}), encoding="utf-8")
-        assert list(context7.pages("srv", f)) == ["https://docs.papermc.io/x", "https://github.com/a/b"] and appels == ["libs/search", "context"]
-        C.ecrire_atomique(context7.fichier_etat(), json.dumps({"bloque_jusqu": time.time() + 60}))
-        assert context7.pages("srv", f) == {} and len(appels) == 2
-    finally:
-        context7.appel, qwen_tri.brut = garde
-        chemin.write_text(avant, encoding="utf-8")
 
 
 def test_lecture():
@@ -424,6 +423,10 @@ def test_lecture():
            b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 2000 800]/Contents 4 0 R/Resources<</Font<</F<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>>>endobj "
            b"4 0 obj<</Length " + str(len(lignes_pdf)).encode() + b">>stream\n" + lignes_pdf + b"\nendstream endobj\ntrailer<</Root 1 0 R>>\n%%EOF")
     assert qwen_doc.pdf_en_texte(pdf).splitlines()[:2] == ["npm install --save-dev essai", "claude mcp add essai"]
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:  # même lecteur pour un PDF ajouté par la personne
+        (Path(d) / "a.pdf").write_bytes(pdf)
+        assert documents.lire_texte(Path(d) / "a.pdf").startswith("npm install --save-dev essai")
     assert "Description de la vidéo" in qwen_tri.CONSIGNE
     f = [{"texte": "Commande : /rnm reload"}, {"texte": "view-distance=8"}]
     qwen_tri.marquer_lecteur2(f, "- 00:05 view-distance=8 | [lecteur 2] /rnm rel0ad\n- 00:09 reload")
@@ -888,29 +891,52 @@ def test_questions(tmp):
 
 
 def test_ciel():
-    """Après le reste : la base du test sert telle quelle."""
-    C.ecrire_jsonl(C.base() / "faits.jsonl", [{"id": f"F{i}", "theme": "minecraft-serveur", "sujet": "s", "texte": f"t{i}"} for i in range(3)])
-    garde, appels = (ciel.placer, sens.serveur, qwen_tri.demarrer, qwen_tri.brut), []
+    """Le classement des documents reste sur le PC et reprend même si le placement est en panne."""
+    from tempfile import TemporaryDirectory
+    from unittest.mock import patch
 
     class Faux:
         def kill(self): pass
         def wait(self, timeout): pass
 
     def placer():
-        C.ecrire_atomique(ciel.fichier(), json.dumps({"themes": [{"nom": "minecraft-serveur", "sous": [{"mots": m, "exemples": ["F0", "parti"]} for m in ("A", "B", "C")]}], "etoiles": {f"F{i}": [0, 0, 0, i] for i in range(3)}}))
+        p = {"par_categories": True, "themes": [{"nom": "jeux-video",
+             "sous": [{"mots": m, "exemples": ["F0", "parti"]} for m in ("A", "B", "C")]}],
+             "etoiles": {f"F{i}": [0, 0, 0, i] for i in range(3)}}
+        C.ecrire_atomique(ciel.fichier(), json.dumps(p))
         return True
-    try:
-        sens.serveur, qwen_tri.demarrer = lambda: None, lambda: (Faux(), "")
-        qwen_tri.brut = lambda u, texte, *a: appels.append(texte) or ['{"nom": "sauvegardes."}', '{"nom": "Sauvegardes"}', "{coupé"][len(appels) - 1]
-        assert ciel.reste() == 3 and not ciel.placer()  # pas de moteur vidéo ici : panne notée, nouvel essai demain
-        assert ciel.reste() == 0
-        ciel.panne().write_text("2020-01-01", encoding="utf-8")
-        ciel.placer = placer
-        ciel.passage()
-        assert [s["nom"] for s in ciel.lire()["themes"][0]["sous"]] == ["Sauvegardes", "B", "C"]  # nom déjà pris ou illisible : les mots du groupe
-        assert ciel.reste() == 0 and not ciel.panne().exists()
-    finally:
-        ciel.placer, sens.serveur, qwen_tri.demarrer, qwen_tri.brut = garde
+
+    noms = iter(['{"jeu": "Minecraft", "nom": "Sauvegardes."}', '{"jeu": "", "nom": "Sauvegarde Minecraft"}', "{coupé"])
+
+    def brut(url, texte, consigne, forme):
+        if consigne == ciel.CONSIGNE:
+            return next(noms)
+        return json.dumps({n: "cuisine" if "pâte" in f["information"] else "jeux-video"
+                           for n, f in json.loads(texte).items()})
+
+    with TemporaryDirectory() as d, patch.dict(os.environ, {"CYCLE_DONNEES": d}):
+        f = C.base() / "faits.jsonl"
+        C.ecrire_jsonl(f, [{"id": f"F{i}", "theme": "cuisine", "sujet": "Minecraft", "texte": f"t{i}"} for i in range(3)])
+        avant = f.read_bytes()
+        doc = documents.ajouter(C.donnees(), "note.txt", "cuisine", {"cuisine": "Une recette"}, b"Une note")
+        identifiant = f"D{doc.name}-1"
+        documents.garder(doc, 8, [{"id": identifiant, "theme": "cuisine", "texte": "Garder la pâte au frais."}])
+        assert ciel.reste() == 4
+        ciel.panne().write_text(str(ciel.date.today()), encoding="utf-8")
+        with (patch.object(ciel, "placer", side_effect=placer) as place,
+              patch.object(sens, "serveur", return_value=None),
+              patch.object(qwen_tri, "demarrer", return_value=(Faux(), "local")),
+              patch.object(qwen_tri, "paralleles", return_value=1),
+              patch.object(qwen_tri, "brut", side_effect=brut)):
+            assert ciel.reste() == 4
+            ciel.passage()
+            place.assert_not_called()
+            assert ciel.A.lire(C.base()) == {"F0": "jeux-video", "F1": "jeux-video", "F2": "jeux-video", identifiant: "cuisine"}
+            ciel.panne().write_text("2020-01-01", encoding="utf-8")
+            assert ciel.reste() == 3
+            ciel.passage()
+        assert [s["nom"] for s in ciel.lire()["themes"][0]["sous"]] == ["Minecraft : sauvegardes", "B", "C"]
+        assert ciel.reste() == 0 and not ciel.panne().exists() and f.read_bytes() == avant
 
 
 def avancement_recherche():

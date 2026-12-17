@@ -6,22 +6,29 @@ import importlib
 import json
 import os
 import re
+import shutil
 import socket
+import sqlite3
+import stat
 import subprocess
 import sys
 import threading
 import time
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from contextlib import contextmanager
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 ICI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI))
 import chercher as R  # noqa: E402
 import connexion as C  # noqa: E402
+import documents as D  # noqa: E402
 import maj as M  # noqa: E402
 import moteur_video as V  # noqa: E402
+import rapport as Rapport  # noqa: E402
+import sauvegardes as B  # noqa: E402
 import travailleur as T  # noqa: E402
 
 PORT = 8771
@@ -378,6 +385,8 @@ def action_banc(t, chemin, corps):
         else:
             if "telechargement" not in MODS or not r["banc"].get("choix"):
                 return "Rien à télécharger : fais d'abord le banc d'essai."
+            t.banc_en_cours = True
+            maj_banc(etat="telechargement", texte="Démarrage…")
             threading.Thread(target=fil_telechargement, args=(t,), daemon=True).start()
     elif chemin == "/banc/changer":
         res = T.lire_json(t.donnees / "banc" / "resultats.json")
@@ -433,22 +442,27 @@ def questions_publiques(d):
             + res[::-1])[:10]
 
 
-def etat_sens(r):
-    e = next((m for m in catalogue() if m.get("role") == "sens"), None)
+def manque_sens(r):
+    """Les modèles de la recherche (trouver par le sens, remettre en ordre) qui ne sont pas encore là."""
     modeles = Path(r["yt2md"] or ".") / "models" / "native-vision" / "models"
-    la = bool(e and r["yt2md"]) and any((p / e["fichiers"][0]["nom"]).is_file() for p in (modeles / e["id"], modeles))
-    return {"installe": la, "taille_go": e["taille_go"] if e else 0, **S.get("sens", {"texte": "", "pourcent": None})}
+    return [e for e in catalogue() if e.get("role") in ("sens", "classement")
+            and not (r["yt2md"] and any((p / e["fichiers"][0]["nom"]).is_file() for p in (modeles / e["id"], modeles)))]
+
+
+def etat_sens(r):
+    manque = manque_sens(r)
+    return {"installe": bool(r["yt2md"]) and not manque, "taille_go": round(sum(e["taille_go"] for e in manque), 1), **S.get("sens", {"texte": "", "pourcent": None})}
 
 
 def fil_sens(t):
-    e = next(m for m in catalogue() if m.get("role") == "sens")
     dire = lambda texte, pc=None: S.update(sens={"texte": texte, "pourcent": pc})  # noqa: E731
     try:
         dire("Téléchargement…", 0)
-        MODS["telechargement"].telecharger(e, str(Path(t.reglages()["yt2md"]) / "models" / "native-vision" / "models"),
-                                           avance=lambda f, tot: dire("Téléchargement…", int(100 * f / (tot or 1))))
+        for e in manque_sens(t.reglages()):
+            MODS["telechargement"].telecharger(e, str(Path(t.reglages()["yt2md"]) / "models" / "native-vision" / "models"),
+                                               avance=lambda f, tot, e=e: dire(f"Téléchargement de {e['nom']}…", int(100 * f / (tot or 1))))
         dire("")
-        t.noter("modèle de sens téléchargé")
+        t.noter("modèles de la recherche téléchargés")
     except Exception as err:  # noqa: BLE001
         dire(f"Le téléchargement s'est arrêté : {err}")
 
@@ -485,8 +499,101 @@ def etat(t):
             "questions": questions_publiques(d), "sens": etat_sens(t.reglages()), "maj": M.public(), "moteur": etat_moteur(t.reglages())}
 
 
+ajout_document = threading.Lock()
+
+
+@contextmanager
+def libre(verrou):
+    """Prend un verrou sans attendre : une lecture en cours ne doit pas figer la fenêtre."""
+    if not verrou.acquire(blocking=False):
+        raise B.Occupe("Une lecture est en cours. Réessaie dans un instant.")
+    try:
+        yield
+    finally:
+        verrou.release()
+
+
+def supprimer_document(t, corps):
+    if corps.get("confirme") is not True:
+        return {"erreur": "Confirme d’abord la suppression."}
+    identifiant = corps.get("id")
+    introuvable = {"erreur": "Ce document n’est plus dans la liste."}
+    if not isinstance(identifiant, str) or not D.IDENTIFIANT.fullmatch(identifiant):
+        return introuvable
+    with t.verrou_tour:
+        if B.mode(t.donnees / "documents_prives") != stat.S_IFDIR:
+            return introuvable
+        dossier = next((p for p in D.dossiers(t.donnees) if p.name == identifiant), None)
+        if dossier is None or B.mode(dossier) != stat.S_IFDIR:
+            return introuvable
+        if t.etape == "Lecture des documents":
+            t.arreter("suppression d’un document")
+        shutil.rmtree(dossier)
+    return {"message": "Document supprimé avec les informations qui en viennent."}
+
+
+def outils_donnees(t, corps):
+    action = corps.get("action")
+    d = t.donnees
+    try:
+        if action == "documents":
+            return {"documents": D.liste(d)}
+        if action == "supprimer-document":
+            return supprimer_document(t, corps)
+        if action == "rapport":
+            phrase = corps.get("phrase")
+            if not isinstance(phrase, str) or not phrase.strip() or len(phrase) > 300 or "\n" in phrase or "\r" in phrase:
+                return {"erreur": "Écris une courte phrase pour décrire le problème."}
+            proc = t.proc
+            etape = t.etape if proc and proc.poll() is None else ""
+            file = t.etat_public()["file"]
+            version = (T.lire_json(ICI / "version.json", {}) or {}).get("version")
+            return {"rapport": Rapport.produire(d, phrase, version, S.get("machine") or {}, etape, t.restes or {}, file)}
+        if action == "liste":
+            return {"fichiers": [{"choix": k, "nom": p.name} for k, (p, _) in B.disponibles(d).items()]}
+        if action == "ouvrir":
+            os.startfile(str(B.dossier(d)))
+            return {"message": "Dossier Sauvegardes ouvert."}
+        if action not in ("sauver", "restaurer"):
+            return {"erreur": "Action inconnue."}
+        if action == "restaurer" and corps.get("confirme") is not True:
+            return {"erreur": "Confirme d’abord la restauration."}
+        if t.banc_en_cours or S["banc"]["etat"] in ("en_cours", "telechargement") or S["moteur"]["etat"] == "en_cours":
+            return {"erreur": "Attends la fin de l’installation ou du banc d’essai."}
+        with libre(t.skills.verrou), libre(ajout_document), t.verrou_tour, B.verrou(d):
+            pause = t.pause_main
+            t.pause_main = True
+            try:
+                t.arreter("sauvegarde ou restauration")
+                if action == "sauver":
+                    B.sauver(d)
+                    return {"message": "Sauvegarde créée dans le dossier Sauvegardes."}
+                B.restaurer(d, corps.get("choix"))
+                t.etape, t.etat, t.restes = "", "pause", None
+                t.raison, t.accord, t.libre_depuis = "pause demandée", False, None
+                t.echecs, t.panne_fin = {}, 0.0
+                return {"message": "Restauration terminée. L’ancien état est dans le dossier Sauvegardes. Clique sur Reprendre quand tu veux."}
+            finally:
+                if action == "sauver":
+                    t.pause_main = pause
+    except (B.Invalide, B.Occupe) as e:
+        return {"erreur": str(e)}
+    except (OSError, ValueError, sqlite3.Error, subprocess.SubprocessError, B.zipfile.LargeZipFile, B.zipfile.BadZipFile):
+        if B.en_cours(d):
+            return {"erreur": "La restauration s’est arrêtée. Ferme et rouvre Argoveil pour retrouver les données d’avant."}
+        return {"erreur": "L’opération s’est arrêtée. Vérifie que le disque a assez de place et que le fichier est accessible."}
+
+
 def fabrique(t):
     class Page(BaseHTTPRequestHandler):
+        def acces_donnees(self, action):
+            with t.acces:
+                if B.en_cours(t.donnees):
+                    self.send_response(503)
+                    self.end_headers()
+                    return
+                return action()
+
         def envoyer(self, corps, type_="application/json"):
             self.send_response(200)
             self.send_header("Content-Type", type_)
@@ -502,27 +609,94 @@ def fabrique(t):
             self.end_headers()
             return False
 
-        def do_GET(self):
-            if not self.maison():
+        def skills(self, corps=None):
+            if (self.headers.get("X-Argoveil-Skills") != "1" or
+                    self.headers.get("Origin") not in (None, f"http://127.0.0.1:{PORT}")):
+                self.send_response(403)
+                self.end_headers()
                 return
+            try:
+                if self.command == "POST":
+                    taille = int(self.headers.get("Content-Length", "0"))
+                    if not 0 < taille <= 8192:
+                        raise ValueError("taille de la demande")
+                    corps = json.loads(self.rfile.read(taille))
+                    resultat = t.skills.agir(corps)
+                else:
+                    identifiant = parse_qs(urlparse(self.path).query).get("id", [""])[0]
+                    resultat = t.skills.public(identifiant)
+            except (OSError, ValueError, sqlite3.Error):
+                resultat = {"erreur": "lecture"}
+            return self.envoyer(json.dumps(resultat, ensure_ascii=False).encode("utf-8"))
+
+        def do_GET(self):
+            if self.maison():
+                return self.acces_donnees(self.lire_page)
+
+        def lire_page(self):
+            if urlparse(self.path).path == "/skills":
+                return self.skills()
             if self.path.startswith("/chercher?"):
+                base = t.donnees / "base"
                 q = {k: v[0][:300] for k, v in parse_qs(urlparse(self.path).query).items()}
-                faits, question = R.lire(t.donnees / "base" / "faits.jsonl"), q.get("q", "")
+                faits, question = R.lire(base / "faits.jsonl"), q.get("q", "")
                 proches = C.sens.proches(t.donnees, t.reglages()["yt2md"], faits, [question])[0] if question.strip() else None
-                r = R.repondre(faits, q, R.places(t.donnees / "base"), proches)
+                faits = R.avec_categories(faits + D.faits(t.donnees), base)
+                r = R.repondre(faits, q, R.places(base), proches,
+                               lambda f: C.sens.classer(t.reglages()["yt2md"], question, f, q.get("classer") == "1"))
                 return self.envoyer(json.dumps(r, ensure_ascii=False).encode("utf-8"))
             if self.path == "/ciel":
-                return self.envoyer(json.dumps(R.ciel(R.lire(t.donnees / "base" / "faits.jsonl"), R.places(t.donnees / "base")), ensure_ascii=False).encode("utf-8"))
+                base = t.donnees / "base"
+                faits = R.avec_categories(R.lire(base / "faits.jsonl") + D.faits(t.donnees), base)
+                return self.envoyer(json.dumps(R.ciel(faits, R.places(base)), ensure_ascii=False).encode("utf-8"))
             if self.path.startswith("/fait?"):
-                faits, i = R.lire(t.donnees / "base" / "faits.jsonl"), parse_qs(urlparse(self.path).query).get("id", [""])[0]
-                return self.envoyer(json.dumps(R.chercher([f for f in faits if f.get("id") == i], ""), ensure_ascii=False).encode("utf-8"))
+                base = t.donnees / "base"
+                i = parse_qs(urlparse(self.path).query).get("id", [""])[0]
+                faits = D.faits(t.donnees) if i.startswith("D") else R.lire(base / "faits.jsonl")
+                faits = R.avec_categories([f for f in faits if f.get("id") == i], base)
+                return self.envoyer(json.dumps(R.chercher(faits, ""), ensure_ascii=False).encode("utf-8"))
             if self.path.startswith("/etat"):
                 return self.envoyer(json.dumps(etat(t), ensure_ascii=False).encode("utf-8"))
             if self.path in ("/logo.png", "/favicon.ico"):
                 return self.envoyer((ICI / "logo.png").read_bytes(), "image/png")
-            if self.path == "/savoir.js":
-                return self.envoyer((ICI / "savoir.js").read_bytes(), "text/javascript; charset=utf-8")
+            scripts = {"/savoir.js": "savoir.js", "/skills.js": "skills.js"}
+            if self.path in scripts:
+                return self.envoyer((ICI / scripts[self.path]).read_bytes(), "text/javascript; charset=utf-8")
             self.envoyer((ICI / "page.html").read_bytes(), "text/html; charset=utf-8")
+
+        def ajouter_document(self):
+            self.close_connection = True
+            if (self.headers.get("Origin") != f"http://127.0.0.1:{PORT}"
+                    or self.headers.get("Content-Type") != "application/octet-stream"):
+                self.send_response(403)
+                self.end_headers()
+                return
+            tailles = self.headers.get_all("Content-Length", [])
+            erreur = ""
+            if (self.headers.get("Transfer-Encoding") is not None or len(tailles) != 1
+                    or not re.fullmatch(r"[0-9]{1,8}", tailles[0]) or not 0 < int(tailles[0]) <= D.LIMITE_FICHIER):
+                erreur = "Choisis un fichier non vide de 10 Mo au plus."
+            elif not ajout_document.acquire(blocking=False):
+                erreur = "Un autre document est en cours d’ajout. Réessaie dans un instant."
+            else:
+                try:
+                    nom = unquote(self.headers.get("X-Argoveil-Nom", ""), errors="strict")
+                    theme = unquote(self.headers.get("X-Argoveil-Sujet", ""), errors="strict")
+                    n = int(tailles[0])
+                    self.connection.settimeout(15)
+                    brut = self.rfile.read(n)
+                    if len(brut) != n:
+                        raise D.Illisible("Le fichier n’a pas été reçu en entier.")
+                    D.ajouter(t.donnees, nom, theme, t.reglages()["buts"], brut)
+                except D.Illisible as e:
+                    erreur = str(e)
+                except UnicodeError:
+                    erreur = "Le nom du fichier est illisible."
+                except OSError:
+                    erreur = "Le document n’a pas pu être copié."
+                finally:
+                    ajout_document.release()
+            self.envoyer(json.dumps({"erreur": erreur}, ensure_ascii=False).encode("utf-8"))
 
         def do_POST(self):
             if not self.maison():
@@ -532,11 +706,37 @@ def fabrique(t):
                 self.send_response(403)
                 self.end_headers()
                 return
-            n = int(self.headers.get("Content-Length") or 0)
+            if self.path in ("/skills", "/document"):  # longs : hors du verrou de la fenêtre, qui resterait figée
+                if B.en_cours(t.donnees):
+                    self.send_response(503)
+                    self.end_headers()
+                    return
+                return self.skills() if self.path == "/skills" else self.ajouter_document()
+            if self.path == "/outils-donnees":
+                if self.headers.get("Origin") != f"http://127.0.0.1:{PORT}" or self.headers.get_content_type() != "application/json":
+                    self.send_response(403)
+                    self.end_headers()
+                    return
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                if n < 0 or self.path == "/outils-donnees" and n > 4096:
+                    raise ValueError
+            except ValueError:
+                self.send_response(400)
+                self.end_headers()
+                return
             try:
                 corps = json.loads(self.rfile.read(n) or b"{}")
             except ValueError:
                 corps = {}
+            corps = corps if isinstance(corps, dict) else {}
+            if self.path == "/outils-donnees" and corps.get("action") == "sauver" and not B.en_cours(t.donnees):
+                return self.agir(corps)  # longue, mais ne fait que lire : la fenêtre reste vivante
+            return self.acces_donnees(lambda: self.agir(corps))
+
+        def agir(self, corps):
+            if self.path == "/outils-donnees":
+                return self.envoyer(json.dumps(outils_donnees(t, corps), ensure_ascii=False).encode("utf-8"))
             if self.path == "/reglages":
                 t.regler(**{k: v for k, v in corps.items() if k in T.DEFAUT})
                 t.noter("réglages enregistrés")
@@ -591,7 +791,12 @@ def ouvrir():
 
 
 def demarrer(donnees, fenetre=True):
+    donnees = Path(donnees).resolve()
+    if B.en_cours(donnees):
+        with B.verrou(donnees):
+            B.retablir(donnees)
     t = T.Travailleur(donnees)
+    serveur = ThreadingHTTPServer(("127.0.0.1", PORT), fabrique(t))
     os.environ["CYCLE_DONNEES"] = str(t.donnees)  # banc.lancer() y écrit banc\resultats.json
     charger_modules()
     t.banc_requis = "banc" in MODS
@@ -610,9 +815,13 @@ def demarrer(donnees, fenetre=True):
     res = T.lire_json(t.donnees / "banc" / "resultats.json")
     if res:
         S["banc"].update(etat="fini", texte="Dernier banc d'essai", resultats=presenter(res))
+
+    def avis_maj():
+        with t.acces:
+            return not B.en_cours(t.donnees) and t.reglages()["maj"]
+
     threading.Thread(target=t.boucle, daemon=True).start()
-    threading.Thread(target=M.veiller, args=(lambda: t.reglages()["maj"],), daemon=True).start()
-    serveur = ThreadingHTTPServer(("127.0.0.1", PORT), fabrique(t))
+    threading.Thread(target=M.veiller, args=(avis_maj,), daemon=True).start()
     if fenetre:
         threading.Timer(1, ouvrir).start()
     try:
@@ -653,19 +862,131 @@ def test():
         except urllib.error.HTTPError as err:
             assert err.code == 403
         assert lire("/etat")["connexion"]["nombre"] == 0
+        assert lire("/skills", **{"X-Argoveil-Skills": "1"}) == {"essayes": [], "fiches": [], "fiche": None}
+        for entetes in ({}, {"X-Argoveil-Skills": "1", "Origin": "https://exemple.invalid"},
+                        {"X-Argoveil-Skills": "1", "Host": "exemple.invalid"}):
+            try:
+                lire("/skills", **entetes)
+                raise AssertionError("une autre page peut lire les fiches")
+            except urllib.error.HTTPError as err:
+                assert err.code == 403
+        demande = urllib.request.Request(
+            f"http://127.0.0.1:{PORT}/skills",
+            b'{"action":"lire","adresse":"https://exemple.invalid"}',
+            {"Content-Type": "application/json", "X-Argoveil-Skills": "1", "Origin": f"http://127.0.0.1:{PORT}"},
+        )
+        with urllib.request.urlopen(demande) as reponse:
+            assert json.load(reponse) == {"erreur": "adresse"}
         poster = lambda chemin, corps: json.loads(urllib.request.urlopen(urllib.request.Request(  # noqa: E731
             f"http://127.0.0.1:{PORT}{chemin}", json.dumps(corps).encode(), {"Content-Type": "application/json"})).read())
         assert poster("/question", {"question": "Quelle commande montre le coût ?", "theme": "x"})["questions"] == []  # seule l'IA demande
         poster("/reglages", {"buts": {"x": "but"}, "premier_lancement_fait": True})
+
+        def importer(nom="note.txt", sujet="x", contenu=b"Une phrase privee.", **h):
+            entetes = {"Origin": f"http://127.0.0.1:{PORT}", "Content-Type": "application/octet-stream",
+                       "X-Argoveil-Nom": nom, "X-Argoveil-Sujet": sujet, **h}
+            req = urllib.request.Request(f"http://127.0.0.1:{PORT}/document", contenu, entetes)
+            return json.loads(urllib.request.urlopen(req).read())
+
+        for entetes in ({"Origin": "http://exemple.com"}, {"Origin": ""}, {"Host": "exemple.com"}):
+            try:
+                importer(**entetes)
+            except urllib.error.HTTPError as err:
+                assert err.code == 403
+            else:
+                raise AssertionError("Une autre origine a pu ajouter un document.")
+        assert "nom" in importer(nom="..%2Fnote.txt")["erreur"] and "sujet" in importer(sujet="autre")["erreur"]
+        assert "10 Mo" in importer(contenu=b"")["erreur"] and not D.dossiers(d)
+        assert not importer()["erreur"]
+        document, = D.dossiers(d)
+        assert (document / "original.txt").read_bytes() == b"Une phrase privee."
+        f = {"id": "D1", "statut": "document_prive", "sujet": "Phrase privée", "theme": "x", "texte": "Une phrase privee.",
+             "source": {"document_prive": True, "nom": "note.txt", "citation": "Une phrase privee."}}
+        D.garder(document, len(f["texte"]), [f])
+        assert lire("/fait?id=D1")["faits"][0]["categorie"] == "divers"
+        (Path(d) / "base" / "categories.json").write_text('{"D1":"cuisine"}', encoding="utf-8")
+        fiche = lire("/fait?id=D1")["faits"][0]
+        assert fiche["source"] == f["source"] and fiche["categorie"] == "cuisine" and fiche["theme"] == "x"
+        assert lire("/chercher?q=privee&statut=document_prive&categorie=cuisine&theme=x")["ids"] == ["D1"]
+        assert not lire("/chercher?q=privee&statut=verifie")["ids"]
+        c = lire("/ciel")
+        etoile = next(e for e in c["etoiles"] if e[0] == "D1")
+        assert c["themes"][etoile[1]]["libelle"] == "Cuisine" and etoile[8] == -1
+        attendu = {"id": document.name, "nom": "note.txt", "theme": "x", "nombre": None}
+        assert D.liste(d) == [attendu]
+        (document / "lu").touch()
         assert "reçue" in C.demander(d, "Quelle commande montre le coût ?", "x")
         poster("/reglages", {"premier_lancement_fait": False})
         e = poster("/question", {})
-        assert "erreur" not in e and e["questions"][0]["etat"] == "reçue" and e["reglages"]["context7"] is False
+        assert "erreur" not in e and e["questions"][0]["etat"] == "reçue"
         assert "pas encore installé" in poster("/sens/telecharger", {})["erreur"] and not e["sens"]["installe"]
         poster("/reglages", {"buts": {}})
+        # Deux blocs du même nom se volent leur mise en page (« Mes buts » flottait sur tout l'écran, 17/12/2026).
+        noms = re.findall(r'\bid="([^"$]+)"', "".join((ICI / n).read_text(encoding="utf-8") for n in ("page.html", "savoir.js", "skills.js")))
+        assert len(noms) == len(set(noms)), [n for n in noms if noms.count(n) > 1]
         assert b"<html" in urllib.request.urlopen(f"http://127.0.0.1:{PORT}/").read()[:200].lower()
+
+        def outils(corps, origine=f"http://127.0.0.1:{PORT}"):
+            h = {"Content-Type": "application/json"}
+            if origine:
+                h["Origin"] = origine
+            req = urllib.request.Request(f"http://127.0.0.1:{PORT}/outils-donnees", json.dumps(corps).encode(), h)
+            return json.loads(urllib.request.urlopen(req).read())
+
+        for origine in (None, "http://exemple.invalid"):
+            try:
+                outils({"action": "rapport", "phrase": "Le logiciel se bloque."}, origine)
+                raise AssertionError("Une autre page a pu préparer le rapport.")
+            except urllib.error.HTTPError as err:
+                assert err.code == 403
+        supprimer = {"action": "supprimer-document", "id": document.name, "confirme": True}
+        for action in ({"action": "documents"}, supprimer):
+            for origine in (None, "http://exemple.invalid"):
+                try:
+                    outils(action, origine)
+                    assert False, "Une autre page a pu accéder aux documents."
+                except urllib.error.HTTPError as err:
+                    assert err.code == 403
+        assert outils({"action": "documents"}) == {"documents": [{**attendu, "nombre": 1}]}
+        assert "erreur" in outils({**supprimer, "confirme": False})
+        for mauvais_id in ("../note.txt", "g" * 32, document.name[:-1], "0" * 32, 123):
+            assert "erreur" in outils({**supprimer, "id": mauvais_id})
+        assert document.is_dir()
+        assert "message" in outils(supprimer)
+        assert not document.exists() and outils({"action": "documents"}) == {"documents": []}
+        assert not lire("/fait?id=D1")["faits"]
+        assert not lire("/chercher?q=privee&statut=document_prive")["ids"]
+        assert "erreur" in outils(supprimer)
+
+        assert "erreur" in outils({"action": "rapport", "phrase": ""})
+        r = outils({"action": "rapport", "phrase": "Le logiciel se bloque pour personne@exemple.invalid."})
+        assert set(r) == {"rapport"} and "se bloque" in r["rapport"] and "@" not in r["rapport"]
+        with ajout_document:
+            assert "lecture est en cours" in outils({"action": "sauver"})["erreur"]
+        assert "message" in outils({"action": "sauver"})
+        choix = outils({"action": "liste"})["fichiers"][0]["choix"]
+        assert "erreur" in outils({"action": "restaurer", "choix": choix})
+        assert "erreur" in outils({"action": "restaurer", "choix": "../ailleurs.zip", "confirme": True})
+        assert "message" in outils({"action": "restaurer", "choix": choix, "confirme": True})
+        assert lire("/etat")["pause_main"]
+        poster("/reprendre", {})
         test_banc(d)
         test_moteur(d)
+
+    with tempfile.TemporaryDirectory() as d:
+        t = T.Travailleur(d)
+        document = D.ajouter(t.donnees, "note.txt", "x", {"x": "but"}, b"Une phrase privee.")
+        t.etape = "Lecture des documents"
+        arrets = []
+
+        def arreter(raison):
+            assert t.verrou_tour.locked() and document.is_dir()
+            D.garder(document, 1, [])
+            arrets.append(raison)
+
+        t.arreter = arreter
+        assert "message" in supprimer_document(t, {"id": document.name, "confirme": True})
+        assert len(arrets) == 1 and not document.exists() and not D.faits(t.donnees)
     print("test ok")
 
 
@@ -731,6 +1052,10 @@ def test_banc(d):
         time.sleep(0.4)
         avance("Fin", 2, 2)
         return json.loads(json.dumps(res))
+    for _ in range(600):  # la vraie mesure du démarrage ne doit pas finir après la fausse
+        if S["machine"] is not None:
+            break
+        time.sleep(0.1)
     MODS["machine"] = types.SimpleNamespace(
         mesurer=lambda: {"gpu": [], "cpu": {}, "ram_go": 16, "disques": [{"lettre": "C", "libre_go": 3.0, "total_go": 100.0}, {"lettre": "D", "libre_go": 200.0, "total_go": 500.0}]},
         vitesse_disque=lambda l: 321.4)

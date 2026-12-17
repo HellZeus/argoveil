@@ -110,8 +110,8 @@ def demarrer():
         if proc.poll() is not None:
             raise RuntimeError("Qwen s'est arrêté au chargement")
         try:
-            urllib.request.urlopen(url + "/health", timeout=1)
-            return proc, url
+            with C.ouvrir_local(url + "/health", timeout=1):
+                return proc, url
         except Exception:
             time.sleep(1)
     proc.kill()
@@ -130,7 +130,7 @@ def brut(url, texte, consigne_, forme=None):
              "temperature": 0.2, "response_format": forme or {"type": "json_object"}, "max_tokens": 3000}
     req = urllib.request.Request(url + "/v1/chat/completions", json.dumps(corps).encode("utf-8"),
                                  {"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=600) as r:
+    with C.ouvrir_local(req, timeout=600) as r:
         return json.load(r)["choices"][0]["message"]["content"]
 
 

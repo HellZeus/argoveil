@@ -92,9 +92,9 @@ Elle ne peut jamais modifier ta base. Tu vois ce qu’elle a cherché et demand�
 ## 🔒 Tes données restent chez toi
 
 - Ta base, c’est tout ce qu’Argoveil a appris pour toi : les informations, leur source et leur preuve. Elle reste sur ton ordinateur, comme tes sujets et tes vidéos. Aucun compte, aucune clé.
-- Pour vérifier, le **texte de l’information** part vers un moteur de recherche public (Keenable). Pour l’actualité, ce sont les mots que tu as écrits.
-- Si tu branches une IA en ligne, elle reçoit ta question et les informations trouvées.
-- Une aide extérieure (Context7) peut indiquer la bonne page de documentation. Elle est **coupée au départ**.
+- Pour vérifier une information tirée d’une vidéo ou d’une page web, son texte part vers un moteur de recherche public (Keenable). Pour l’actualité, ce sont les mots que tu as écrits.
+- Dans **Vidéos et documents**, tu peux ajouter des fichiers Word, Excel, PowerPoint, PDF ou texte de 10 Mo au plus chacun. L’IA du PC les lit. Leurs noms, leur texte et les informations tirées restent sur ton ordinateur. Dans **Savoir**, ces informations portent la mention **Tiré de ton document**.
+- Si tu branches une IA en ligne, elle reçoit ta question et les faits vérifiés trouvés par le connecteur. Les documents privés et leurs informations sont accessibles dans **Savoir**, sur ton PC.
 - La base commune n’est **pas encore ouverte** : rien ne part vers elle. Quand elle ouvrira, tu pourras partager des informations trouvées, et tu verras la liste avant l’envoi. Tes recherches et tes questions n’y iront pas.
 
 <br>

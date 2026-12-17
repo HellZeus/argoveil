@@ -130,7 +130,10 @@ def lire_page(url):
         raise OSError(f"réponse illisible : {type(e).__name__}") from e
     if brut[:1024].lstrip().startswith(b"%PDF-"):  # shortcut: PDF pas relus par le chef, à ajouter quand des preuves en dépendront
         raise ValueError("PDF non relu par le chef")
-    texte = qwen_doc.html_en_texte(brut.decode(codage, "replace"))
+    try:
+        texte = qwen_doc.html_en_texte(brut.decode(codage, "replace"))
+    except LookupError as e:
+        raise ValueError("codage de page inconnu") from e
     if not texte or not qwen_doc.lisible(texte):
         raise ValueError("page vide ou illisible")
     return texte
@@ -172,7 +175,7 @@ def controler(fait, reponse, page=lire_page):
     return ("illisible" if illisibles else "ok"), {"sens": sens, "confs": confs, "note": " ; ".join([reponse["note"], *illisibles])[:600]}
 
 
-def decider(avis):
+def decider(avis, autres=3):
     """Nouvel état d'un fait, d'après ses avis dans l'ordre d'arrivée (règles : docs/FEUILLE_DE_ROUTE.md, « Base commune »)."""
     sens = [a["sens"] for a in avis]
     if "contre" in sens:  # une personne de plus après le désaccord, puis l'équipe : jamais validé tout seul
@@ -180,7 +183,8 @@ def decider(avis):
     pour = [a["confs"] for a in avis if a["sens"] == "pour"]
     if len(pour) >= 2 and any(c[1] == "officielle" for confs in pour for c in confs):
         return "valide"
-    if len(pour) >= 3 and len({C.site(c[0]) for confs in pour[1:] for c in confs}) >= 2:
+    sources = pour if autres == 2 else pour[1:]
+    if len(pour) >= autres and len({C.site(c[0]) for confs in sources for c in confs}) >= 2:
         return "valide"
     if not pour and len(sens) >= SANS_PREUVE:
         return "sans_preuve"
@@ -201,14 +205,23 @@ def empreinte(cle):
 
 
 class Chef:
+    fichier_db = "chef.sqlite"
+    schema = SCHEMA
+    permis = PERMIS
+    minimum_equipe = 1
+    decision = staticmethod(decider)
+
+    def peut_verifier(self, db, nom, maintenant):
+        return True
+
     def __init__(self, dossier):
         self.dossier = Path(dossier)
         self.dossier.mkdir(parents=True, exist_ok=True)
         self.verrou = threading.RLock()
-        self.db = sqlite3.connect(self.dossier / "chef.sqlite", timeout=30, isolation_level=None, check_same_thread=False)
+        self.db = sqlite3.connect(self.dossier / self.fichier_db, timeout=30, isolation_level=None, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")
-        self.db.executescript(SCHEMA)
+        self.db.executescript(self.schema)
         # avant la validation, « fini » = une seule réponse contrôlée : elle est recontrôlée et devient un premier avis
         self.db.execute("UPDATE taches SET etat='recu', controles=0, controle_apres=0 WHERE etat='fini'")
 
@@ -248,26 +261,32 @@ class Chef:
         return v["nom"] if v else None
 
     # --- tâches ---
+    def ajouter_fait(self, db, f):
+        sujet, texte, genre = str(f.get("sujet") or "")[:120], str(f.get("texte") or "")[:2000], f.get("type")
+        if C.prive(f) or not texte.strip() or genre not in C.TYPES - {"avis", "pub"}:
+            return None
+        fait = {"theme": qwen_verif.theme_propre(f.get("theme")), "sujet": sujet, "texte": texte, "type": genre}
+        cle = hashlib.sha256("\n".join(qwen_verif.mot_pour_mot(fait)).encode()).hexdigest()
+        return db.execute("INSERT OR IGNORE INTO taches(cle, fait, source) VALUES(?,?,?)",
+                          (cle, json.dumps(fait, ensure_ascii=False), json.dumps(f.get("source") or {}, ensure_ascii=False)))
+
     def importer(self, faits, piege=False):
         n = 0
         with self.ecrire() as db:
             for f in faits:
-                sujet, texte, genre = str(f.get("sujet") or "")[:120], str(f.get("texte") or "")[:2000], f.get("type")
-                if not texte.strip() or genre not in C.TYPES - {"avis", "pub"}:
-                    continue  # un avis ou une pub ne se vérifie pas
-                fait = {"theme": qwen_verif.theme_propre(f.get("theme")), "sujet": sujet, "texte": texte, "type": genre}
-                cle = hashlib.sha256("\n".join(qwen_verif.mot_pour_mot(fait)).encode()).hexdigest()
-                ajout = db.execute("INSERT OR IGNORE INTO taches(cle, fait, source) VALUES(?,?,?)",
-                                   (cle, json.dumps(fait, ensure_ascii=False), json.dumps(f.get("source") or {}, ensure_ascii=False)))
-                n += ajout.rowcount
-                if piege and ajout.rowcount:
-                    db.execute("INSERT INTO pieges VALUES(?)", (ajout.lastrowid,))
+                ajout = self.ajouter_fait(db, f)
+                if ajout is not None and ajout.rowcount:
+                    n += 1
+                    if piege:
+                        db.execute("INSERT INTO pieges VALUES(?)", (ajout.lastrowid,))
         return n
 
     def donner(self, nom, maintenant=None, hasard=random.random):
         """Une tâche pour ce volontaire, ou None. S'il en avait déjà une (logiciel coupé par un jeu), il retrouve la même."""
         t0 = maintenant or time.time()
         with self.ecrire() as db:
+            if not self.peut_verifier(db, nom, t0):
+                return None
             db.execute("UPDATE taches SET etat='a_faire', volontaire=NULL, jeton=NULL WHERE etat='en_cours' AND echeance<?", (t0,))
             db.execute("UPDATE taches SET etat='abandon' WHERE etat='a_faire' AND essais>=?", (ESSAIS_MAX,))
             t = db.execute("SELECT * FROM taches WHERE etat='en_cours' AND volontaire=?", (nom,)).fetchone()
@@ -276,7 +295,7 @@ class Chef:
                 db.execute("UPDATE taches SET etat='abandon', volontaire=NULL, jeton=NULL WHERE id=?", (t["id"],))
                 t, jeton = None, secrets.token_urlsafe(16)
             if not t:  # les faits déjà commencés d'abord ; le piège est donné à la place d'un vrai, jamais quand il n'y a rien à faire
-                choix = ("SELECT * FROM taches WHERE etat='a_faire' AND " + PERMIS +
+                choix = ("SELECT * FROM taches WHERE etat='a_faire' AND " + self.permis +
                          " ORDER BY id IN (SELECT tache FROM avis) DESC, essais, id LIMIT 1")
                 t = db.execute(choix.format("NOT IN"), {"nom": nom}).fetchone()
                 if t and hasard() < PART_PIEGES:
@@ -314,6 +333,10 @@ class Chef:
             return False
         verdict, detail = controler(json.loads(t["fait"]), json.loads(t["reponse"]), page)  # hors verrou : le web est lent
         with self.ecrire() as db:
+            if not db.execute("SELECT 1 FROM taches WHERE id=? AND etat='recu' AND jeton IS ? AND controles=? "
+                              "AND controle_apres=? AND volontaire IS ?", (t["id"], t["jeton"], t["controles"],
+                                                                         t["controle_apres"], t["volontaire"])).fetchone():
+                return True
             if verdict == "illisible" and t["controles"] + 1 < CONTROLES_MAX:
                 db.execute("UPDATE taches SET controles=controles+1, controle_apres=? WHERE id=?", (t0 + ATTENTE_CONTROLE_S, t["id"]))
             elif verdict == "faux":
@@ -324,7 +347,7 @@ class Chef:
                            json.dumps(detail["confs"], ensure_ascii=False), detail["note"], t0))
                 piege = db.execute("SELECT 1 FROM pieges WHERE tache=?", (t["id"],)).fetchone()
                 avis = self.avis(t["id"])
-                etat = "a_faire" if piege else decider(avis)
+                etat = "a_faire" if piege else self.decision(avis)
                 fin = conclusion(json.loads(t["fait"]), json.loads(t["source"]), avis) if etat == "valide" else None
                 db.execute("UPDATE taches SET etat=?, resultat=?, volontaire=NULL, jeton=NULL, reponse=NULL, essais=0 WHERE id=?",
                            (etat, json.dumps(fin, ensure_ascii=False) if fin else None, t["id"]))
@@ -349,9 +372,10 @@ class Chef:
             t = db.execute("SELECT * FROM taches WHERE id=? AND etat='equipe'", (tache,)).fetchone()
             if not t:
                 raise ValueError("ce fait n'attend pas l'équipe")
-            fin = conclusion(json.loads(t["fait"]), json.loads(t["source"]), [a for a in self.avis(tache) if a["sens"] == "pour"])
-            if decision == "valide" and not fin["preuve"]:
-                raise ValueError("aucune preuve relue : impossible de le valider")
+            avis = [a for a in self.avis(tache) if a["sens"] == "pour"]
+            fin = conclusion(json.loads(t["fait"]), json.loads(t["source"]), avis)
+            if decision == "valide" and (len(avis) < self.minimum_equipe or not fin["preuve"]):
+                raise ValueError("Il manque des preuves confirmées pour accepter cette information.")
             fin["note"] = f"Tranché par l'équipe. {fin['note']}"[:600]
             db.execute("UPDATE taches SET etat=?, resultat=? WHERE id=?", (decision, json.dumps(fin, ensure_ascii=False), tache))
 
@@ -383,8 +407,11 @@ class Chef:
     def pour(self, nom):
         """Nombre de vraies tâches que ce volontaire peut faire maintenant."""
         with self.verrou:
+            t0 = time.time()
+            if not self.peut_verifier(self.db, nom, t0):
+                return 0
             return self.db.execute("SELECT COUNT(*) FROM taches WHERE (etat='a_faire' OR etat='en_cours' AND (volontaire=:nom OR echeance<:t)) AND "
-                                   + PERMIS.format("NOT IN"), {"nom": nom, "t": time.time()}).fetchone()[0]
+                                   + self.permis.format("NOT IN"), {"nom": nom, "t": t0}).fetchone()[0]
 
     def etat(self):
         with self.verrou:
@@ -468,7 +495,9 @@ def test():
     for nom in ("bob", "zoe"):
         c.inviter(nom)
     try:
-        assert c.importer([f1, f1, {**f1, "texte": "LE PORT  par défaut est 25565."}, f2, {**f2, "type": "pub"}, {**f2, "texte": ""}]) == 2
+        assert c.importer([f1, f1, {**f1, "texte": "LE PORT  par défaut est 25565."}, f2, {**f2, "type": "pub"}, {**f2, "texte": ""},
+                           {**f2, "texte": "Tiré d'un document.", "source": {"document_prive": True}}]) == 2
+        assert C.site("https://www.exemple.com:443/a") == C.site("https://exemple.com/b")
         cle = c.inviter("ana")
         assert c.qui(cle) == "ana" and c.qui("fausse") is None and cle.encode() not in (c.dossier / "chef.sqlite").read_bytes()
         a, b = c.donner("ana"), c.donner("bob")

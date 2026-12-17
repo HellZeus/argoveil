@@ -706,5 +706,25 @@
   "verifie": "2026-12-16",
   "compression": "Q8_0",
   "famille": "qwen"
+ },
+ {
+  "id": "bge-reranker-v2-m3",
+  "nom": "bge-reranker v2 m3 (classement des résultats)",
+  "role": "classement",
+  "taille_go": 0.6,
+  "vram_min_go": 1,
+  "fichiers": [
+   {
+    "url": "https://huggingface.co/gpustack/bge-reranker-v2-m3-GGUF/resolve/3093af03b1a635e67b084b1d8c03c5f5e020fd05/bge-reranker-v2-m3-Q8_0.gguf",
+    "nom": "bge-reranker-v2-m3-Q8_0.gguf",
+    "taille": 635676416,
+    "sha256": "a43c7c9b11a4c1517e5bf95151960e1621d1b72f7a493364b01e386cf1aaa1d3"
+   }
+  ],
+  "licence": "Apache-2.0",
+  "source": "https://huggingface.co/gpustack/bge-reranker-v2-m3-GGUF",
+  "verifie": "2026-12-17",
+  "compression": "Q8_0",
+  "famille": "bge"
  }
 ]

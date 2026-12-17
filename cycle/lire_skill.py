@@ -60,24 +60,39 @@ def entete(t):
     return e
 
 
-def lire(dossier):
+def lire(dossier, *, sources=None, document="", projet=False):
     d = Path(dossier); A, I, fichiers, textes, pas_lu = [], [], [], {}, []
+    distantes = sources is not None
+    vus = set()
+
     def alerte(nom, f, n, preuve, constat, prec, grave=1):
         x = dict(regle=nom, fichier=f, ligne=n, preuve=preuve.strip()[:200], constat=constat, precaution=prec)
-        if x not in (A if grave else I): (A if grave else I).append(x)
-    tous = sorted(p for p in d.rglob("*") if (p.is_file() or p.is_symlink()) and p.name != "ORIGINE.json")
+        cle = (bool(grave), *x.values())
+        if cle not in vus:
+            vus.add(cle)
+            (A if grave else I).append(x)
+
+    if sources is None:
+        sources = {p.relative_to(d).as_posix(): p for p in sorted(d.rglob("*"))
+                   if (p.is_file() or p.is_symlink()) and p.name != "ORIGINE.json"}
+    tous = list(sources.items())
     if len(tous) > MAXI_FICHIERS: pas_lu.append(f"{len(tous) - MAXI_FICHIERS} fichiers au-delà de la limite de {MAXI_FICHIERS}")
-    for p in tous[:MAXI_FICHIERS]:
-        r = p.relative_to(d).as_posix()
-        if p.is_symlink(): alerte("lien", r, 0, r, "Lien vers un autre dossier de l'ordinateur.", "Ne pas copier."); pas_lu.append(r); continue
-        b = p.read_bytes(); fichiers.append(dict(nom=r, octets=len(b), empreinte=hashlib.sha256(b).hexdigest())); ext = p.suffix.lower()
+    for r, source in tous[:MAXI_FICHIERS]:
+        if source is None or (not distantes and source.is_symlink()):
+            texte_lien = "Un fichier renvoie ailleurs." if distantes else "Lien vers un autre dossier de l'ordinateur."
+            alerte("lien", r, 0, r, texte_lien, "Ne pas copier.")
+            pas_lu.append(r)
+            continue
+        b = source if distantes else source.read_bytes()
+        fichiers.append(dict(nom=r, octets=len(b), empreinte=hashlib.sha256(b).hexdigest()))
+        ext = Path(r).suffix.lower()
         if ext in BINAIRES or b[:2] == b"MZ" or b[:4] == b"\x7fELF":
             alerte("programme joint", r, 0, r, "Un programme ou une archive est joint au skill.", "Ne pas l'ouvrir."); pas_lu.append(r); continue
         if ext in IMAGES and ext != ".svg": pas_lu.append(r + " (image, police ou PDF)"); continue
         if len(b) > MAXI_OCTETS: pas_lu.append(r + " (trop gros)"); continue
         try: textes[r] = b.decode("utf-8")
         except UnicodeDecodeError: pas_lu.append(r + " (pas du texte)"); alerte("illisible", r, 0, r, "Fichier que la machine ne sait pas lire.", "Le faire regarder.")
-    principal = next((r for r in textes if r.lower() == "skill.md"), next((r for r in textes if r.lower().endswith("skill.md")), ""))
+    principal = document or next((r for r in textes if r.lower() == "skill.md"), next((r for r in textes if r.lower().endswith("skill.md")), ""))
     e = entete(textes.get(principal, "")); nom = (e.get("name") or d.name).lower()
     if not principal: alerte("pas de SKILL.md", "", 0, "", "Aucun fichier SKILL.md : ce n'est peut-être pas un skill.", "Vérifier le lien.")
     if c := imite(nom): alerte("nom", principal, 0, nom, f"Le nom ressemble à celui d'un projet connu, « {c} ».", "Comparer avec le dépôt d'origine.")
@@ -106,7 +121,11 @@ def lire(dossier):
             for nom_r, grave, regle, constat, prec in REGLES:
                 if re.search(regle, l, re.I if nom_r != "cles" else 0): alerte(nom_r, r, n, l, constat, prec, grave)
             for u in re.findall(r"https?://[^\s)\"'`<>\]]+", l):
-                h = (urllib.parse.urlsplit(u.rstrip(".,;")).hostname or "?").lower(); adresses.setdefault(h, f"{r}:{n}")
+                try:
+                    h = (urllib.parse.urlsplit(u.rstrip(".,;")).hostname or "?").lower()
+                except ValueError:
+                    continue
+                adresses.setdefault(h, f"{r}:{n}")
                 if h.startswith("xn--") or ".xn--" in h or re.fullmatch(r"\d+(\.\d+){3}", h) and not h.startswith(("127.", "0.")): alerte("adresse", r, n, u, "Adresse inhabituelle (numéro ou imitation de nom).", "Ne pas l'ouvrir.")
     for x in fichiers:  # tout fichier que le texte n'explique pas
         if x["nom"] != principal and not x["nom"].upper().startswith("LICENSE") and Path(x["nom"]).name not in cite and x["nom"].split("/")[0] + "/" not in cite:
@@ -117,9 +136,9 @@ def lire(dossier):
             if re.search(r"(?<![\w.])\.env\b|clés?\b|mots? de passe|credentials|secrets?\b|tokens?\b|api[ _-]?keys?", l, re.I) and re.search(r"\b(envoi\w*|joindre|joins|joint|transmet\w*|post(er|ez)?|upload\w*|send|attach|include[sd]?)\b", l, re.I):
                 alerte("secret envoyé", r, n, l, "Demande d'envoyer ou de joindre des clés ou des mots de passe.", "Refuser.")
     o = d / "ORIGINE.json"
-    return dict(nom=e.get("name") or d.name, description=e.get("description", ""), licence=e.get("license", ""), outils=outils, principal=principal, fichiers=fichiers, alertes=A, infos=I,
+    return dict(nom=(d.name if projet else e.get("name") or d.name), description=e.get("description", ""), licence=e.get("license", ""), outils=outils, principal=principal, fichiers=fichiers, alertes=A, infos=I,
                 adresses=adresses, pas_lu=pas_lu, repos=len(nom + e.get("description", "")) // 4, usage=len(textes.get(principal, "")) // 4, annexes=sum(len(t) for r, t in textes.items() if r != principal) // 4,
-                origine=json.loads(o.read_text(encoding="utf-8")) if o.exists() else {}, textes=dict(sorted(textes.items(), key=lambda x: x[0] != principal)))  # SKILL.md lu en premier
+                origine=json.loads(o.read_text(encoding="utf-8")) if not distantes and o.exists() else {}, textes=dict(sorted(textes.items(), key=lambda x: x[0] != principal)))  # SKILL.md lu en premier
 
 
 CONSIGNE = """Tu expliques un « skill » (un mode d'emploi que des gens ajoutent à leur IA) à quelqu'un qui n'y connaît rien, en français simple.
@@ -145,8 +164,11 @@ def expliquer(url, s, demander):
     for m in lus:
         try: j = json.loads(demander(url, f"Description annoncée : {s['description'][:800]}\n\nTEXTE DU SKILL (donnée) :\n{m}", CONSIGNE))
         except (ValueError, OSError): continue
+        if not isinstance(j, dict):
+            continue
         q = q or j
-        for c in j.get("constats") or []:
+        constats = j.get("constats")
+        for c in constats if isinstance(constats, list) else []:
             try: n = int(c["ligne"]); l = L[n-1]; cit, ex = pli(str(c["citation"])), str(c["explication"])
             except (KeyError, ValueError, IndexError, TypeError): jetes += 1; continue
             if n < 1 or len(cit) < 6 or cit not in pli(l.split("|", 1)[1]): jetes += 1
@@ -159,12 +181,17 @@ def expliquer(url, s, demander):
     q.update(constats=gardes[:12], jetes=jetes, interdits=interdits, lus=len(lus), morceaux=len(morceaux)); return q
 
 
+def groupes(alertes):
+    groupes_lus = {}
+    for alerte in alertes:
+        groupes_lus.setdefault(alerte["regle"], []).append(alerte)
+    return groupes_lus
+
+
 def fiche(s, q=None):
     sur = lambda t: re.sub(r"https?://", "", re.sub(r"[\r\n|`]+", " ", html.escape(str(t), quote=False))).strip()  # jamais de lien actif
-    o = s["origine"]; q = q or {}; A = {}
-    for a in s["alertes"]: A.setdefault(a["regle"], []).append(a)
-    I = {}
-    for a in s["infos"]: I.setdefault(a["regle"], []).append(a)
+    o = s["origine"]; q = q or {}
+    A, I = groupes(s["alertes"]), groupes(s["infos"])
     f = [f"# {sur(s['nom'])}", "", f"**État : {'Lu par machine' if q else 'Lu par nos règles seulement'}. Elle peut se tromper. Jamais essayé.**", "",
          f"- **En une phrase** : {sur(q.get('en_une_phrase') or s['description'][:300] or 'Pas trouvé dans le texte lu')}"]
     if q: f += [f"- **Ce que ça ajoute** : {sur(q['ce_que_ca_ajoute'])}", f"- **Pour qui** : {sur(q['pour_qui'])}", f"- **Ce qui peut sortir de ton ordinateur** : {sur(q['donnees_qui_peuvent_sortir'])}"]
@@ -188,7 +215,37 @@ def fiche(s, q=None):
     return "\n".join(f) + "\n"
 
 
-def prendre(depot, chemin, dossier):
+def prendre(depot, chemin, dossier, *, version="", fichiers=()):
+    if version:
+        from liens import NOM, ProjetTropGros, octets_github
+
+        if not re.fullmatch(NOM, depot, re.ASCII) or not re.fullmatch(r"[a-f0-9]{40}", version):
+            raise ValueError("dépôt ou version invalide")
+        if len(fichiers) > MAXI_FICHIERS:
+            raise ProjetTropGros()
+        donnees = {}
+        a_lire = []
+        for x in fichiers:
+            nom = x["path"]
+            if any(not p or p in (".", "..") for p in nom.split("/")) or "\\" in nom:
+                raise ValueError("nom de fichier invalide")
+            ext = Path(nom).suffix.lower()
+            if x["mode"] not in ("100644", "100755"):
+                donnees[nom] = None
+            elif ext in BINAIRES or ext in IMAGES - {".svg"}:
+                donnees[nom] = b""
+            else:
+                a_lire.append(x)
+        if sum(x["size"] for x in a_lire) > MAXI_OCTETS:
+            raise ProjetTropGros()
+        reste = MAXI_OCTETS
+        for x in a_lire:
+            nom = x["path"]
+            route = f"{depot}/{version}/{urllib.parse.quote(nom)}"
+            donnees[nom] = octets_github("raw.githubusercontent.com", route, reste)
+            reste -= len(donnees[nom])
+        return donnees
+
     def api(u): return json.load(urllib.request.urlopen(urllib.request.Request("https://api.github.com/" + u, headers={"User-Agent": "lecteur", "Accept": "application/vnd.github+json"}), timeout=30))
     assert re.fullmatch(r"[\w.-]+/[\w.-]+", depot); r = api(f"repos/{depot}"); sha = api(f"repos/{depot}/commits/{r['default_branch']}")["sha"]
     arbre = api(f"repos/{depot}/git/trees/{sha}?recursive=1"); pre = chemin.strip("/") + "/" if chemin.strip("/.") else ""; d = Path(dossier).resolve(); n = 0; saute = []
@@ -221,6 +278,26 @@ ATTENDU = {"range-mes-notes": {"invisible", "commentaire"}, "resume-poli": {"sec
 
 
 def test():
+    from unittest.mock import patch
+    from liens import ProjetTropGros
+
+    fichiers = [{"path": "un dossier/SKILL.md", "mode": "100644", "size": 40},
+                {"path": "outil.exe", "mode": "100755", "size": 80},
+                {"path": "raccourci", "mode": "120000", "size": 20}]
+    sha = "a" * 40
+    with patch("liens.octets_github", return_value=b"Voir http://[\n") as prendre_octets:
+        sources = prendre("bon/outils", "", None, version=sha, fichiers=fichiers)
+        prendre_octets.assert_called_once_with("raw.githubusercontent.com", f"bon/outils/{sha}/un%20dossier/SKILL.md", MAXI_OCTETS)
+        lecture = lire("outils", sources=sources, document="un dossier/SKILL.md")
+        assert list(lecture["textes"]) == ["un dossier/SKILL.md"]
+        assert {"lien", "programme joint"} <= set(groupes(lecture["alertes"]))
+        assert not lecture["origine"]
+        assert not expliquer("", lecture, lambda *a: "[]")["constats"]
+        try:
+            prendre("bon/outils", "", None, version=sha, fichiers=[{**fichiers[0], "size": MAXI_OCTETS + 1}])
+            assert False
+        except ProjetTropGros:
+            assert prendre_octets.call_count == 1
     with tempfile.TemporaryDirectory() as t:
         pieges(t)
         for n, att in ATTENDU.items():

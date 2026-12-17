@@ -2,6 +2,7 @@
 dès qu'il faut faire une pause, et la relance ensuite : chaque étape reprend là où elle en était
 (vidéo déjà téléchargée, transcription gardée, images décrites gardées groupe par groupe, faits gardés un par un).
 Ordre : vidéos d'abord, puis tri, vérification, pages web.  Test : python -I travailleur.py test"""
+import ctypes
 import hashlib
 import json
 import os
@@ -17,6 +18,8 @@ ICI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI))  # lancé avec -I : le dossier du script n'est pas dans le chemin
 import garde  # noqa: E402
 import moteur_video  # noqa: E402
+import sauvegardes  # noqa: E402
+from skills import TravailSkills  # noqa: E402
 RACINE = ICI.parent
 LOT_MAX = 10            # vidéos analysées d'affilée avant de trier et vérifier
 ESSAIS_MAX = 3          # arrêts anormaux de suite d'une même étape avant de ne plus la relancer tout de suite
@@ -27,7 +30,6 @@ DEFAUT = {"premier_lancement_fait": False, "base": "les_deux", "commune_demandee
           "modele_gguf": "Qwen3.5-9B-Q4_K_M.gguf",
           # phase 2 (banc d'essai) : jamais de clé ici, elle va dans le coffre de Windows
           "maj": True,  # avis de mise à jour : une demande par jour à GitHub, sans donnée de la personne
-          "context7": False,  # envoie des noms de logiciels à un service extérieur : seulement si la personne le coche
           "ia_reliee": "aucune", "ia_url": "", "ia_modele": "", "disque": "", "dossier_modeles": "", "banc": {"fait": False}}
 
 
@@ -59,9 +61,39 @@ def ident(url):
     return m[1] if m else "_" + hashlib.sha1(url.encode()).hexdigest()[:10]
 
 
+# L'étape attend d'être dans son groupe Windows avant de lancer ses sous-programmes.
+ATTENDRE_GROUPE = (
+    "import runpy, sys; "
+    "sys.stdin.buffer.read(1) == b'1' or sys.exit(1); "
+    "sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')"
+)
+
+
+def actifs_du_groupe(k, groupe):
+    compte = (ctypes.c_uint32 * 12)()  # JOBOBJECT_BASIC_ACCOUNTING_INFORMATION
+    if not k.QueryInformationJobObject(groupe, 1, compte, ctypes.sizeof(compte), None):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return compte[10]  # ActiveProcesses
+
+
+def vider_groupe(proc):
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    groupe = proc.travail
+    if actifs_du_groupe(k, groupe) and not k.TerminateJobObject(groupe, 1):
+        raise ctypes.WinError(ctypes.get_last_error())
+    limite = time.monotonic() + 30
+    while actifs_du_groupe(k, groupe):
+        if time.monotonic() >= limite:
+            raise TimeoutError("L’étape en cours ne s’arrête pas.")
+        time.sleep(0.05)
+    proc.wait(timeout=1)
+    k.CloseHandle(groupe)
+
+
 class Travailleur:
     def __init__(self, donnees):
         self.donnees = Path(donnees)
+        self.skills = TravailSkills(self.donnees / "base")
         self.file = self.donnees / "file"
         for d in ("a_faire", "fini", "erreurs"):
             (self.file / d).mkdir(parents=True, exist_ok=True)
@@ -75,6 +107,8 @@ class Travailleur:
         self.echecs, self.panne_fin, self.debut_etape = {}, 0.0, 0.0  # arrêts anormaux de suite, par étape
         self.journal = []
         self.arret, self.verrou = threading.Event(), threading.Lock()
+        self.acces = threading.Lock()  # requêtes de la fenêtre
+        self.verrou_tour = threading.Lock()  # lancement ou arrêt d'une étape
         self.restes = None           # reste à faire par étape, au dernier comptage
 
     # --- réglages et journal -------------------------------------------------
@@ -95,8 +129,11 @@ class Travailleur:
     def noter(self, texte):
         ligne = f"{datetime.now():%Y-%m-%d %H:%M:%S} {texte}"
         self.journal = (self.journal + [ligne])[-200:]
-        with open(self.donnees / "journal.log", "a", encoding="utf-8") as f:
-            f.write(ligne + "\n")
+        try:
+            with open(self.donnees / "journal.log", "a", encoding="utf-8") as f:
+                f.write(ligne + "\n")
+        except OSError:  # disque plein : la boucle de travail ne doit pas s'arrêter pour une ligne de journal
+            pass
 
     def dossier_travail(self, r):
         """Vidéos et sons provisoires : YT2MD refuse (sécurité) tout fichier hors de son dossier, donc dans son cache,
@@ -182,10 +219,13 @@ class Travailleur:
         """(nom, commande) de la prochaine étape à lancer, ou None s'il n'y a rien à faire."""
         if not r.get("yt2md"):
             return None
+        if self.skills.en_attente():
+            return "Explication d'un skill", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "skills"]
         # Chaque étape du savoir finie en entier d'abord ; les vidéos seulement quand tout est vérifié.
         restes = self.restes = self.a_faire_cycle(r)
         analyse = "Analyse des vidéos", [self.python_moteur(r), "-I", str(RACINE / "moteur" / "lot.py")]
-        for cle, nom in (("tri", "Tri par Qwen"), ("verif", "Vérification par Qwen"), ("ciel", "Ciel du savoir"), ("veille", "Actualité du jour"), ("pages", "Pages web"), ("questions", "Demandes de ton IA"),
+        for cle, nom in (("tri", "Tri par Qwen"), ("verif", "Vérification par Qwen"), ("ciel", "Ciel du savoir"), ("veille", "Actualité du jour"),
+                         ("documents", "Lecture des documents"), ("pages", "Pages web"), ("questions", "Demandes de ton IA"),
                          ("video_question", ""), ("approfondir", "Recherche poussée"), ("recherche", "Recherche de vidéos"),
                          ("depots", "Suivi des projets GitHub"), ("bouge", "Revérification des vieux faits")):
             if cle == "video_question":  # la question de la personne passe avant le reste de la file
@@ -223,18 +263,37 @@ class Travailleur:
     def lancer(self, nom, cmd, r):
         self.etape, self.debut_etape = nom, time.time()
         cwd = RACINE / ("moteur" if "lot.py" in cmd[-1] else "cycle")
-        self.proc = moteur_video.lier(subprocess.Popen(cmd, cwd=cwd, env=self.env(r), creationflags=SANS_FENETRE,
-                                                       stdout=subprocess.DEVNULL, stderr=open(self.donnees / "erreurs.log", "a")))
+        commande = [cmd[0], "-I", "-c", ATTENDRE_GROUPE, *cmd[2:]]
+        with open(self.donnees / "erreurs.log", "a", encoding="utf-8") as erreurs:
+            proc = subprocess.Popen(commande, cwd=cwd, env=self.env(r), creationflags=SANS_FENETRE,
+                                    stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=erreurs)
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        try:
+            with proc.stdin:
+                moteur_video.lier(proc)
+                membre = ctypes.c_int()
+                if not proc.travail or not proc.travail.value or not k.IsProcessInJob(
+                    ctypes.c_void_p(int(proc._handle)), proc.travail, ctypes.byref(membre)
+                ) or not membre.value:
+                    raise OSError("Impossible de préparer l’arrêt de cette étape.")
+                proc.stdin.write(b"1")
+        except Exception:
+            proc.kill()
+            proc.wait(timeout=30)
+            if getattr(proc, "travail", None):
+                k.CloseHandle(proc.travail)
+            raise
+        self.proc = proc
         self.noter(f"début : {nom}")
 
     def arreter(self, pourquoi):
-        """Arrête l'étape en cours tout de suite, avec tous ses sous-programmes (Qwen, téléchargement...)."""
-        if self.proc and self.proc.poll() is None:
-            subprocess.run(["taskkill", "/PID", str(self.proc.pid), "/T", "/F"], capture_output=True,
-                           creationflags=SANS_FENETRE)
-            self.proc.wait(timeout=30)
-            self.noter(f"pause ({pourquoi}) : {self.etape} arrêtée, elle reprendra où elle en était")
-        self.proc = None
+        """Attend que l'étape et tous ses sous-programmes soient arrêtés."""
+        if self.proc:
+            vivante = self.proc.poll() is None
+            vider_groupe(self.proc)
+            self.proc = None
+            if vivante:
+                self.noter(f"pause ({pourquoi}) : {self.etape} arrêtée, elle reprendra où elle en était")
 
     # --- boucle --------------------------------------------------------------
     def tour(self):
@@ -265,7 +324,7 @@ class Travailleur:
             if r["reprise"] == "demander" and not self.accord:
                 self.etat = "attente de ton accord pour reprendre"
                 return
-            if r["reprise"] == "auto" and attente > 0:
+            if r["reprise"] == "auto" and attente > 0 and not self.accord:  # « Reprendre » cliqué : tout de suite
                 self.etat = f"reprise dans {int(attente // 60)} min {int(attente % 60):02d} s"
                 return
             self.noter("reprise")
@@ -274,8 +333,9 @@ class Travailleur:
             self.etat = "travail"
             return
         if self.proc:  # étape finie
-            self.noter(f"fin : {self.etape} (code {self.proc.returncode})")
-            code, self.proc = self.proc.returncode, None
+            code = self.proc.returncode
+            self.arreter("")
+            self.noter(f"fin : {self.etape} (code {code})")
             self.ranger_videos()
             self.noter_echec(code)
         if time.time() < self.panne_fin:
@@ -293,11 +353,14 @@ class Travailleur:
     def boucle(self):
         while not self.arret.is_set():
             try:
-                self.tour()
+                with self.verrou_tour:
+                    if not sauvegardes.en_cours(self.donnees):
+                        self.tour()
             except Exception as e:  # noqa: BLE001 — la boucle ne doit jamais s'arrêter seule
                 self.noter(f"erreur du travailleur : {type(e).__name__} {e}")
             self.arret.wait(2)
-        self.arreter("logiciel fermé")
+        with self.verrou_tour:
+            self.arreter("logiciel fermé")
 
     def etat_public(self):
         return {"etat": self.etat, "etape": self.etape, "raison": self.raison, "pause_main": self.pause_main, "restes": self.restes or {},
@@ -314,6 +377,10 @@ def test():
         assert len(ident("https://www.tiktok.com/@x/video/1")) == 11
         assert t.ajouter(["https://youtu.be/abcdefghijk", "pas un lien", "https://youtu.be/abcdefghijk"]) == 1
         assert t.env({"yt2md": ""})["LLAMA_ARG_CACHE_RAM"] == "0"
+        vrai_attente, t.skills.en_attente = t.skills.en_attente, lambda: True
+        assert t.prochaine_etape({"yt2md": d})[1][-1] == "skills"
+        assert t.prochaine_etape({"yt2md": ""}) is None
+        t.skills.en_attente = vrai_attente
         assert t.preparer_lot() == ["abcdefghijk"]
         t.ajouter(["https://youtu.be/bbbbbbbbbbb"])
         vrai_reste, t.a_faire_cycle = t.a_faire_cycle, lambda r: {"video_question": "bbbbbbbbbbb", "recherche": 3}
@@ -326,6 +393,9 @@ def test():
         (t.file / "a_faire" / "ccccccccccc.txt").unlink()
         (t.file / "en_premier.txt").unlink()
         assert t.prochaine_etape({"yt2md": d})[0] == "Recherche poussée"
+        t.a_faire_cycle = lambda r: {"documents": 1, "pages": 2}
+        nom, cmd = t.prochaine_etape({"yt2md": d})
+        assert nom == "Lecture des documents" and cmd[-1] == "documents"
         t.a_faire_cycle = lambda r: {"revoir": 2, "bouge": 1}
         assert t.prochaine_etape({"yt2md": d})[1][-1] == "revoir"  # un projet a bougé : avant les vidéos
         t.a_faire_cycle = lambda r: {"revoir": 2}
@@ -352,6 +422,9 @@ def test():
         ecrire_json(t.chemin_reglages, {"premier_lancement_fait": True, "reprise": "auto", "delai_reprise_min": 5})
         t.tour()
         assert t.etat.startswith("reprise dans"), t.etat
+        t.accord = True  # « Reprendre » cliqué : plus d'attente
+        t.tour()
+        assert not t.etat.startswith("reprise dans") and not t.raison and not t.accord, t.etat
         t.banc_requis = True
         t.tour()
         assert t.etat == "moteur vidéo à installer", t.etat
@@ -368,8 +441,10 @@ def test():
             """Fait tourner la boucle avec un moteur qui plante ; renvoie le nombre de lancements (10 = sans fin)."""
             code = "import sys; sys.exit(3)" if not video else (
                 f"import pathlib, sys; pathlib.Path({str(suivi)!r}).write_text('{{\"video\": \"{video}\"}}'); sys.exit(3)")
+            script = Path(d) / "panne.py"
+            script.write_text(code, encoding="utf-8")
             lancer, n = t.lancer, []
-            t.lancer = lambda nom, cmd, r: (n.append(1), lancer(nom, [sys.executable, "-c", code], r))
+            t.lancer = lambda nom, cmd, r: (n.append(1), lancer(nom, [sys.executable, "-I", str(script)], r))
             while len(n) < 10:
                 t.tour()
                 if not t.proc:
@@ -385,9 +460,16 @@ def test():
         assert planter("abcdefghijk") == ESSAIS_MAX and t.etat == "rien à faire", t.etat
         assert (t.file / "erreurs" / "abcdefghijk.txt").exists()
         garde.raison_pause = vrai
-        # arrêt réel d'un arbre de processus : un faux travail qui dort
-        t.proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], creationflags=SANS_FENETRE)
-        t.etape = "essai"
+        # L'étape peut se terminer avant son sous-programme. Celui-ci doit aussi s'arrêter.
+        script = Path(d) / "groupe.py"
+        script.write_text("import subprocess, sys\n"
+                          "subprocess.Popen([sys.executable, '-I', '-c', 'import time; time.sleep(60)'])\n",
+                          encoding="utf-8")
+        t.lancer("essai", [sys.executable, "-I", str(script)], t.reglages())
+        proc = t.proc
+        proc.wait(timeout=10)
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        assert actifs_du_groupe(k, proc.travail) >= 1
         debut = time.time()
         t.arreter("essai")
         assert t.proc is None and time.time() - debut < 5

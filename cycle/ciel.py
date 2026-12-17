@@ -1,22 +1,26 @@
-"""Étape « Ciel du savoir » : place les nouveaux faits (ciel_places.py, avec le Python du moteur qui a numpy), puis Qwen nomme les sous-sujets.
-Sans cette étape, la page marche quand même : les étoiles sont posées simplement, sujet par sujet (chercher.ciel)."""
+"""Étape « Ciel du savoir » : classe les faits, place les étoiles, puis nomme les sous-sujets."""
 import json
+import re
 import subprocess
 import sys
+import unicodedata
 from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import categories as A  # noqa: E402
 import connaissances as C  # noqa: E402
+import documents  # noqa: E402
 import qwen_tri  # noqa: E402
 import sens  # noqa: E402
 
-CONSIGNE = """Tu donnes un nom court, en français, à un groupe d'informations qui parlent de choses proches.
-Le nom sert de titre dans une liste : 1 à 4 mots, précis, compris par un débutant, sans phrase ni point.
-Choisis ce que la plupart des informations ont en commun, pas le détail d'une seule. Garde tel quel le nom d'un logiciel s'il revient partout.
-N'utilise pas un nom déjà pris, ni le nom du sujet général seul.
-Réponds en JSON : {"nom": "..."}"""
-FORME = {"type": "json_object", "schema": {"type": "object", "required": ["nom"], "properties": {"nom": {"type": "string", "minLength": 2, "maxLength": 34}}}}
+CONSIGNE = """Donne un nom court et précis, en français simple, à ce groupe d'informations.
+Choisis le point commun à la plupart des informations.
+Dans « jeu », écris le jeu vidéo dont parle le groupe (Minecraft, Roblox…), ou rien s'il y en a plusieurs ou aucun. Ne répète pas le jeu dans « nom ».
+Choisis un sujet différent de tous les titres déjà pris. Un synonyme, un pluriel ou des mots dans un autre ordre comptent comme le même titre.
+Évite le nom de la catégorie seule. Si tu ne trouves pas de nom différent, rends un nom vide.
+Réponds avec un objet JSON qui contient les clés « jeu » et « nom »."""
+FORME = {"type": "json_object", "schema": {"type": "object", "required": ["jeu", "nom"], "properties": {"jeu": {"type": "string", "maxLength": 20}, "nom": {"type": "string", "maxLength": 34}}}}
 
 
 def fichier():
@@ -27,28 +31,37 @@ def panne():
     return C.base() / "ciel_panne.txt"
 
 
+def panne_du_jour():
+    return panne().exists() and panne().read_text(encoding="utf-8") == str(date.today())
+
+
 def lire():
-    try:
-        return json.loads(fichier().read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
+    return A.lire_places(C.base())
 
 
-def actuels():
-    return [f for f in C.lire(C.base() / "faits.jsonl") if f.get("id") and f.get("texte") and not f.get("remplace_par")]
+def faits_publics():
+    return [f for f in C.lire(C.base() / "faits.jsonl") if isinstance(f, dict) and f.get("id") and f.get("texte")]
 
 
 def sans_nom(p):
-    return [(t, s) for t in p.get("themes", []) if len(t["sous"]) > 1 for s in t["sous"] if not s.get("nom")]
+    return [(t, n, s) for t in p.get("themes", []) if len(t["sous"]) > 1
+            for n, s in enumerate(t["sous"], 1) if not s.get("nom")]
+
+
+def sans_place(faits, classement, p):
+    return sum(A.position(p, f["id"], classement.get(f["id"], "divers")) is None for f in faits)
 
 
 def reste():
-    """Faits sans place et sous-sujets sans nom. Zéro si le calcul a échoué aujourd'hui : nouvel essai demain."""
-    if panne().exists() and panne().read_text(encoding="utf-8") == str(date.today()):
-        return 0
+    """Compte le classement même si le calcul des places doit attendre demain."""
+    publics, classement = faits_publics(), A.lire(C.base())
+    a_ranger = A.sans_categorie(publics + documents.faits(C.donnees()), classement)
+    if panne_du_jour():
+        return len(a_ranger)
     p = lire()
-    sujets, etoiles = [t["nom"] for t in p.get("themes", [])], p.get("etoiles", {})
-    return sum(f["id"] not in etoiles or sujets[etoiles[f["id"]][2]] != f.get("theme", "divers") for f in actuels()) + len(sans_nom(p))
+    ids = {f["id"] for f in a_ranger}
+    actifs = [f for f in publics if not f.get("remplace_par") and f["id"] not in ids]
+    return len(a_ranger) + sans_place(actifs, classement, p) + len(sans_nom(p))
 
 
 def placer():
@@ -58,50 +71,80 @@ def placer():
                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) if python.is_file() else None
     if r and r.returncode == 0:
         return True
-    print(r.stderr.decode("utf-8", "replace")[-2000:] if r else f"Python du moteur introuvable : {python}", file=sys.stderr)
+    print("Le calcul du ciel a échoué." if r else "Le Python du moteur vidéo est introuvable.", file=sys.stderr)
     C.ecrire_atomique(panne(), str(date.today()))
     return False
 
 
-def nommer(url, suivi):
-    p, faits = lire(), {f["id"]: f for f in actuels()}
+def cle_nom(nom):
+    texte = "".join(c for c in unicodedata.normalize("NFD", nom.casefold()) if not unicodedata.combining(c))
+    return sorted(m.rstrip("sx") or m for m in re.findall(r"[a-z0-9]+", texte))
 
-    def un(ts):
-        t, s = ts
+
+def nommer(url, suivi, p, faits):
+    faits = {f["id"]: f for f in faits}
+    for t, n, s in sans_nom(p):
+        categorie = A.NOMS[t["nom"]]
         pris = [x["nom"] for x in t["sous"] if x.get("nom")]
         lignes = "\n".join(f"- {faits[i].get('sujet', '')} : {faits[i]['texte'][:160]}" for i in s["exemples"] if i in faits)
-        rep = qwen_tri.brut(url, f"Sujet général : {t['nom'].replace('-', ' ')}\nMots fréquents : {s['mots']}\nNoms déjà pris : {', '.join(pris) or 'aucun'}\n\n{lignes}", CONSIGNE, FORME)
+        texte = f"Catégorie : {categorie}\nMots fréquents : {s['mots']}\nTitres déjà pris : {', '.join(pris) or 'aucun'}\n\n{lignes}"
         try:
-            return " ".join(str(json.loads(rep)["nom"]).split()).strip(" .\"«»")
-        except (ValueError, KeyError, TypeError):
-            return ""
-
-    for (t, s), nom in qwen_tri.en_parallele(un, sans_nom(p)):
-        deja = {x["nom"].lower() for x in t["sous"] if x.get("nom")}
-        s["nom"] = s["mots"] if not nom or nom.lower() in deja else nom[0].upper() + nom[1:]
-        C.ecrire_atomique(fichier(), json.dumps(p, ensure_ascii=False, separators=(",", ":")))  # arrêt au milieu : les noms déjà donnés restent
-        suivi.fait(f"{t['nom'].replace('-', ' ')} : {s['nom']}")
+            rep = json.loads(qwen_tri.brut(url, texte, CONSIGNE, FORME))
+            jeu, nom = (" ".join(str(rep.get(k) or "").split()).strip(" .:\"«»") for k in ("jeu", "nom"))
+            if t["nom"] == "jeux-video" and nom and jeu and jeu.casefold() not in nom.casefold():
+                nom = f"{jeu} : {nom[0].lower() if nom[1:2].islower() else nom[0]}{nom[1:]}"
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            nom = ""
+        cle = cle_nom(nom)
+        if (2 <= len(nom) <= 56 and cle and not re.fullmatch(r"groupe \d+", nom.casefold())
+                and cle not in [cle_nom(x) for x in [categorie, *pris]]):
+            s["nom"] = nom[0].upper() + nom[1:]
+        else:
+            s["nom"] = s["mots"] if cle_nom(s["mots"]) not in [cle_nom(x) for x in pris] else f"Groupe {n}"
+        C.ecrire_atomique(fichier(), json.dumps(p, ensure_ascii=False, separators=(",", ":")))
+        suivi.fait(f"{categorie} : {s['nom']}")
 
 
 def passage():
-    suivi = C.Suivi("ciel", 1)
-    if reste():
+    publics, classement = faits_publics(), A.lire(C.base())
+    actifs = [f for f in publics if not f.get("remplace_par")]
+    a_ranger = A.sans_categorie(publics + documents.faits(C.donnees()), classement)
+    suivi = C.Suivi("ciel", (len(a_ranger) + A.TAILLE - 1) // A.TAILLE)
+    if a_ranger:
+        suivi.en_cours("Range les faits par catégorie")
+        proc, url = qwen_tri.demarrer()
+        try:
+            for n in A.ranger(C.base(), url, a_ranger, classement):
+                suivi.fait(f"{n} faits rangés")
+        finally:
+            proc.kill()
+            proc.wait(timeout=30)
+
+    p = lire()
+    if not panne_du_jour() and sans_place(actifs, classement, p):
+        suivi.etat["total"] += 1
         suivi.en_cours("Place les étoiles")
-        if url := sens.serveur():  # les derniers faits n'ont pas encore d'empreinte de sens
+        if url := sens.serveur():
             try:
-                sens.vecteurs_faits(url, actuels())
+                sens.vecteurs_faits(url, actifs)
             except (OSError, ValueError, KeyError):
-                pass  # modèle en panne : le calcul se sert de ce qui existe
-            sens.fermer()
-        if placer():
-            panne().unlink(missing_ok=True)
-            suivi.etat["total"] += len(a := sans_nom(lire()))
-            suivi.fait("Étoiles placées")
-            if a:
-                proc, url = qwen_tri.demarrer()
-                try:
-                    nommer(url, suivi)
-                finally:
-                    proc.kill()
-                    proc.wait(timeout=30)
+                pass
+            finally:
+                sens.fermer()
+        if not placer():
+            suivi.fin()
+            return
+        panne().unlink(missing_ok=True)
+        p = lire()
+        suivi.fait("Étoiles placées")
+    a_nommer = sans_nom(p)
+    if a_nommer and not panne_du_jour():
+        suivi.etat["total"] += len(a_nommer)
+        suivi.en_cours("Nomme les sous-sujets")
+        proc, url = qwen_tri.demarrer()
+        try:
+            nommer(url, suivi, p, actifs)
+        finally:
+            proc.kill()
+            proc.wait(timeout=30)
     suivi.fin()

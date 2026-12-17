@@ -26,7 +26,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import connaissances as C  # noqa: E402
 import depots  # noqa: E402
-import context7  # noqa: E402
 import qwen_doc  # noqa: E402
 import qwen_tri  # noqa: E402
 import sens  # noqa: E402
@@ -277,25 +276,22 @@ def trancher(serveur, sortie, confs, raisons, contres):
     return sortie
 
 
-def chercher_preuves(serveur, sortie, f, confs, pages=None, maxi_pages=3, deja=((), ()), sauf=frozenset()):
+def chercher_preuves(serveur, sortie, f, confs, pages=None, maxi_pages=3, sauf=frozenset()):
     """Recherche web écrite ; pages officielles lues d'abord, maxi_pages au plus ; arrêt dès que « Vérifié » est acquis.
     pages : liste d'URL déjà trouvées (recherche poussée) ; sinon une recherche simple.
-    Si la recherche simple ne confirme rien, Context7 indique des pages de documentation (dernier recours).
-    Alors pages = {adresse: texte de Context7}, qui sert à retrouver le bon passage dans la vraie page.
-    deja : raisons et contradictions de ce 1er passage, gardées pour la conclusion. sauf : sites à ne pas lire."""
-    recours, reperes = pages is None, pages if isinstance(pages, dict) else {}
-    if recours:
+    sauf : sites à ne pas lire."""
+    if pages is None:
         requete = f"{sortie['sujet']} {sortie['texte'][:200]}"
         try:
             pages = [r["url"] for r in C.recherche_web(requete, maxi=5, exclure=qwen_doc.VIDEO_SITES) if r.get("url", "").startswith("http")]
         except (OSError, ValueError, KeyError, IndexError) as e:
             sortie["note"] = f"Recherche web impossible : {e}"
             return sortie
-    raisons, contres, vus = [*deja[0]], [*deja[1]], {C.source(c[0], f) for c in confs} | sauf
+    raisons, contres, vus = [], [], {C.source(c[0], f) for c in confs} | sauf
     pages = sorted((u for u in pages if C.source(u, f) not in vus), key=lambda u: RANG[C.niveau(u, f)])[:maxi_pages]  # tri stable
     for i, url in enumerate(pages):
         try:
-            extrait = passage_sens(qwen_doc.telecharger(url), {"texte": reperes[url][:1200]} if url in reperes else f)
+            extrait = passage_sens(qwen_doc.telecharger(url), f)
         except (OSError, ValueError) as e:
             raisons.append(f"{url} illisible ({type(e).__name__})")
             continue
@@ -314,14 +310,12 @@ def chercher_preuves(serveur, sortie, f, confs, pages=None, maxi_pages=3, deja=(
             raisons.append(f"{url} : Qwen pense que la page contredit : {raison} Citation : « {citation[:200]} »")
             continue
         raisons.append(f"{url} : {raison or 'rien sur ce fait'}")
-    if recours and not confs:
-        doc = context7.pages(serveur, f)  # rien si la personne ne l'a pas permis dans ses réglages
-        if doc:  # une page déjà lue est relue au bon endroit : son 1er avis ne compte plus
-            return chercher_preuves(serveur, sortie, f, confs, pages=doc, deja=(raisons, [c for c in contres if c[0] not in {qwen_doc.arrivee(u) for u in doc}]), sauf=sauf)
     return trancher(serveur, sortie, confs, raisons, contres)
 
 
 def verifier_fait(serveur, f, video, url_video):
+    if C.prive(f):
+        raise ValueError("Un document privé ne passe pas par la vérification web.")
     sortie = {"theme": theme_propre(f.get("theme")), "sujet": str(f.get("sujet", ""))[:120],
               "texte": str(f.get("texte", "")), "type": f.get("type") if f.get("type") in C.TYPES else "avis",
               "source": {"video": video, "url": url_video, "minutage": str(f.get("minutage", ""))},

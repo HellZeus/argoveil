@@ -20,11 +20,15 @@ from pathlib import Path
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "4")  # l'ordinateur reste libre pour la personne
 import numpy as np  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import categories as A  # noqa: E402
+import connaissances as C  # noqa: E402
+
 PAS = 10.5          # place d'une étoile
 PROCHES = 5         # liens cherchés par fait
 SEUIL = {"sens": 0.62, "mots": 0.30}
 GROUPE = 45         # faits par sous-sujet, environ
-MAX_GROUPES = 14
+MAX_GROUPES = 24
 VIDES = set("""le la les un une des du de et en au aux dans sur pour par avec sans que qui quoi dont ou mais ne pas plus se son sa ses ce cet cette ces il elle ils elles on est sont etre avoir
 peut peuvent doit doivent fait faire permet permettent utilise utiliser utilisation si comme entre vers chez plusieurs chaque tout tous toute toutes meme aussi bien tres lors apres avant depuis afin ainsi
 leur leurs vous votre vos nous notre lorsque quand aucun aucune autre autres deux trois via selon sera sous nouveau nouvelle nouveaux exemple type nom liste option options valeur valeurs defaut
@@ -42,15 +46,8 @@ def mots(f):
 
 
 def lire(p):
-    res = []
-    for l in p.read_text(encoding="utf-8").splitlines():
-        try:
-            f = json.loads(l)
-        except ValueError:  # ligne coupée par un arrêt
-            continue
-        if f.get("id") and f.get("texte") and not f.get("remplace_par"):
-            res.append(f)
-    return list({f["id"]: f for f in res}.values())
+    return list({f["id"]: f for f in C.lire(p) if isinstance(f, dict)
+                 and f.get("id") and f.get("texte") and not f.get("remplace_par")}.values())
 
 
 def unite(M):
@@ -200,33 +197,36 @@ def mots_du_groupe(g, par_mot, df, pris):
     return " · ".join(e[0].upper() + e[1:] for e in ecrits) or "Divers"
 
 
+def nombre_groupes(nombre):
+    return max(1, min(MAX_GROUPES, round(nombre / GROUPE)))
+
+
 def tout_placer(faits, M, par_mot, liens, ancien):
     hasard, df = np.random.default_rng(7), Counter(m for s in par_mot for m in s)
-    sujets = [t for t, _ in Counter(f.get("theme", "divers") for f in faits).most_common()]
-    noms = {}  # anciens sous-sujets nommés : un groupe resté presque le même garde son nom
+    presents = {f["categorie"] for f in faits}
+    sujets = [t for t in A.NOMS if t in presents]
+    noms = {}  # un groupe resté presque le même peut garder son nom
     for i, (_, _, t, s) in ancien.get("etoiles", {}).items():
-        if s >= 0 and ancien["themes"][t]["sous"][s].get("nom"):
-            noms.setdefault((ancien["themes"][t]["nom"], ancien["themes"][t]["sous"][s]["nom"]), set()).add(i)
+        if s >= 0 and (nom := ancien["themes"][t]["sous"][s].get("nom")) and not re.fullmatch(r"Groupe \d+", nom):
+            noms.setdefault((ancien["themes"][t]["nom"], nom), set()).add(i)
     places = []
     for t in sujets:
-        I = np.array([i for i, f in enumerate(faits) if f.get("theme", "divers") == t])
-        k = max(1, min(MAX_GROUPES, round(len(I) / GROUPE)))
+        I = np.array([i for i, f in enumerate(faits) if f["categorie"] == t])
+        k = nombre_groupes(len(I))
         a = grouper(unite(M[I] - M[I].mean(0) * .7), k, hasard) if k > 1 else np.zeros(len(I), int)
         groupes = sorted(([int(i) for i in I[a == g]] for g in range(k) if (a == g).any()), key=lambda g: (-len(g), g[0]))
         sous, pris = [], set()
         for g in groupes:
             ids, s = {faits[i]["id"] for i in g}, {"mots": mots_du_groupe(g, par_mot, df, pris)}
             s["exemples"] = [faits[g[j]]["id"] for j in np.argsort(-(M[g] @ M[g].mean(0)))[:14]]
-            for (theme, nom), avant in noms.items():
-                if theme == t and len(ids & avant) > .6 * len(ids | avant) and nom not in [x.get("nom") for x in sous]:
+            for (categorie, nom), avant in noms.items():
+                if categorie == t and len(ids & avant) > .6 * len(ids | avant) and nom not in [x.get("nom") for x in sous]:
                     s["nom"] = nom
             sous.append(s)
         tous, Q = placer_sujet(M, groupes, liens, hasard)
         places.append((t, groupes, sous, tous, Q, float(np.percentile(np.linalg.norm(Q, axis=1), 99)) + 8))
     P = ranger([p[5] * 1.06 + 14 for p in places], ressemblances(M, [p[3] for p in places]) if len(places) > 1 else None, 1.8)
-    res, couleur = {"themes": [], "etoiles": {}}, {t["nom"]: t["c"] for t in ancien.get("themes", []) if t["nom"] in sujets}  # un sujet garde sa couleur
-    for t in sujets:
-        couleur.setdefault(t, min(set(range(len(sujets))) - set(couleur.values()) or {len(couleur)}))
+    res, couleur = {"themes": [], "etoiles": {}}, {t: i for i, t in enumerate(A.NOMS)}
     for n, ((t, groupes, sous, tous, Q, r), p) in enumerate(zip(places, P)):
         res["themes"].append({"nom": t, "x": round(float(p[0]), 1), "y": round(float(p[1]), 1), "r": round(r, 1), "c": couleur[t], "sous": sous})
         rang = {i: s for s, g in enumerate(groupes) for i in g}
@@ -240,7 +240,7 @@ def ajouter(faits, M, ancien, sujets, nouveaux):
     etoiles = {f["id"]: ancien["etoiles"][f["id"]] for k, f in enumerate(faits) if k not in nouveaux}
     for n in sorted(nouveaux):
         f = faits[n]
-        t = sujets[f.get("theme", "divers")]
+        t = sujets[f["categorie"]]
         deja = np.array([i for i, g in enumerate(faits) if g["id"] in etoiles and etoiles[g["id"]][2] == t])
         x, y, s = ancien["themes"][t]["x"], ancien["themes"][t]["y"], -1
         if len(deja) and M[n].any():
@@ -251,31 +251,25 @@ def ajouter(faits, M, ancien, sujets, nouveaux):
 
 
 def calculer(base):
-    faits, sortie = lire(base / "faits.jsonl"), base / "ciel_places.json"
-    try:
-        ancien = json.loads(sortie.read_text(encoding="utf-8"))
-        ancien["n"], ancien["etoiles"], ancien["themes"], ancien["liens"], ancien["par"]
-    except (OSError, ValueError, KeyError, TypeError):
-        ancien = {}
+    faits = A.appliquer(lire(base / "faits.jsonl"), A.lire(base))
     if not faits:
         return
+    ancien = A.lire_places(base)
     par_mot = [mots(f) for f in faits]
     par, M = vecteurs(base, faits, par_mot)
     sujets = {t["nom"]: n for n, t in enumerate(ancien.get("themes", []))}
-    place = lambda f: f["id"] in ancien.get("etoiles", {}) and ancien["etoiles"][f["id"]][2] == sujets.get(f.get("theme", "divers"))  # noqa: E731
-    if not ancien or ancien["par"] != par or len(faits) > ancien["n"] * 1.2 or any(f.get("theme", "divers") not in sujets for f in faits):
+    rang = {f["id"]: i for i, f in enumerate(faits)}
+    nouveaux = {i for i, f in enumerate(faits) if A.position(ancien, f["id"], f["categorie"]) is None}
+    if (ancien.get("par") != par or len(faits) > ancien.get("n", 0) * 1.2
+            or {f["categorie"] for f in faits} - sujets.keys()):  # sinon, rien de ce qui est déjà placé ne bouge
         liens = proches(M, np.arange(len(faits)), SEUIL[par])
         res = {"n": len(faits), **tout_placer(faits, M, par_mot, liens, ancien)}
     else:
-        nouveaux = {i for i, f in enumerate(faits) if not place(f)}
-        rang = {f["id"]: i for i, f in enumerate(faits)}
-        liens = {(rang[a], rang[b]) for a, b in ancien["liens"] if a in rang and b in rang and rang[a] not in nouveaux and rang[b] not in nouveaux}
+        liens = {(rang[a], rang[b]) for a, b in ancien["liens"] if a in rang and b in rang}
         liens |= proches(M, np.array(sorted(nouveaux), int), SEUIL[par])
         res = {"n": ancien["n"], **ajouter(faits, M, ancien, sujets, nouveaux)}
-    res.update(par=par, liens=[[faits[a]["id"], faits[b]["id"]] for a, b in sorted(liens)])
-    tmp = sortie.with_name(sortie.name + ".tmp")
-    tmp.write_text(json.dumps(res, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    os.replace(tmp, sortie)
+    res.update(par_categories=True, par=par, liens=[[faits[a]["id"], faits[b]["id"]] for a, b in sorted(liens)])
+    C.ecrire_atomique(base / "ciel_places.json", json.dumps(res, ensure_ascii=False, separators=(",", ":")))
 
 
 def test():
@@ -285,31 +279,43 @@ def test():
         lit = lambda: json.loads((base / "ciel_places.json").read_text(encoding="utf-8"))  # noqa: E731
         ecrit = lambda faits: (base / "faits.jsonl").write_text("".join(json.dumps(f) + "\n" for f in faits), encoding="utf-8")  # noqa: E731
         sujets = ["four pain levure", "four tarte pomme", "vis perceuse mur", "scie planche bois"]
-        faits = [{"id": f"F{i}", "theme": "cuisine" if i % 4 < 2 else "bricolage", "sujet": sujets[i % 4], "texte": f"{sujets[i % 4]} conseil{i % 9}"} for i in range(240)]
+        faits = [{"id": f"F{i}", "theme": "mon-projet", "sujet": sujets[i % 4], "texte": f"{sujets[i % 4]} conseil{i % 9}"} for i in range(240)]
+        classement = {f["id"]: "cuisine" if i % 4 < 2 else "bricolage-maison" for i, f in enumerate(faits)}
+        classement.update(F240="cuisine", F241="jardin-nature")
+        (base / A.FICHIER).write_text(json.dumps(classement), encoding="utf-8")
+        assert nombre_groupes(120) == 3 and nombre_groupes(2400) == 24 and nombre_groupes(4800) == 24
         for n in (0, 1, 2, 5):  # les toutes petites bases aussi
             (base / "ciel_places.json").unlink(missing_ok=True)
             ecrit(faits[:n])
             calculer(base)
             assert not n or len(lit()["etoiles"]) == n
         ecrit(faits)
+        (base / "ciel_places.json").write_text(json.dumps({"themes": [{"nom": "mon-projet"}], "etoiles": {"F0": [9999, 9999, 0, 0]}}), encoding="utf-8")
         calculer(base)
         p = lit()
+        assert p["par_categories"] and [t["nom"] for t in p["themes"]] == ["bricolage-maison", "cuisine"]
+        assert p["etoiles"]["F0"][2] == 1 and p["etoiles"]["F0"][:2] != [9999, 9999]
         assert p["par"] == "mots" and len(p["etoiles"]) == 240 and [len(t["sous"]) for t in p["themes"]] == [3, 3] and p["liens"]
         Q = np.array([e[:2] for e in p["etoiles"].values()])
         ecarts = np.linalg.norm(Q[:, None] - Q[None], axis=2) + np.eye(240) * 99
         assert ecarts.min() > PAS * .3 and all(t["r"] < 200 for t in p["themes"])  # ni empilées, ni éparpillées
         p["themes"][0]["sous"][0]["nom"] = "Gardé"
         (base / "ciel_places.json").write_text(json.dumps(p), encoding="utf-8")
-        ecrit([*faits[1:], {"id": "N1", "theme": "cuisine", "sujet": "four pain levure", "texte": "pain"}])
+        ecrit([*faits, {"id": "F240", "theme": "mon-projet", "sujet": "four pain levure", "texte": "pain"}])
         calculer(base)
         q = lit()
-        assert "N1" in q["etoiles"] and "F0" not in q["etoiles"] and all(q["etoiles"][i] == e for i, e in p["etoiles"].items() if i != "F0")  # rien d'autre ne bouge
-        assert any("N1" in l for l in q["liens"]) and not any("F0" in l for l in q["liens"])
-        ecrit([*faits, {"id": "J1", "theme": "jardin", "sujet": "Semis", "texte": "tomate"}])  # nouveau sujet : tout est refait, noms et couleurs gardés
+        assert "F240" in q["etoiles"] and all(q["etoiles"][i] == e for i, e in p["etoiles"].items())
+        assert any("F240" in l for l in q["liens"])
+        ecrit([*faits, {"id": "F241", "theme": "mon-projet", "sujet": "Semis", "texte": "tomate"}])
         calculer(base)
         r = lit()
         couleurs = lambda x: {t["nom"]: t["c"] for t in x["themes"]}  # noqa: E731
-        assert couleurs(r) == {**couleurs(p), "jardin": 2} and "Gardé" in [s.get("nom") for t in r["themes"] for s in t["sous"]]
+        assert couleurs(r) == {**couleurs(p), "jardin-nature": list(A.NOMS).index("jardin-nature")}
+        assert "F240" not in r["etoiles"] and all("F240" not in l for l in r["liens"])
+        classement["F0"] = "jardin-nature"
+        (base / A.FICHIER).write_text(json.dumps(classement), encoding="utf-8")
+        calculer(base)
+        assert A.position(lit(), "F0", "jardin-nature") is not None
     print("test ok")
 
 

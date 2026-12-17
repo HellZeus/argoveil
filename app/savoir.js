@@ -4,6 +4,7 @@ const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;
 const fr = n => Number(n).toLocaleString('fr-FR');
 const pluriel = n => n > 1 ? 's' : '';
 const STATUTS = {verifie: 'Vérifié', probable: 'Probable', montre: 'Montré en vidéo', conflit: 'En conflit', non_verifie: 'Non vérifié', faux: 'Faux'};
+if ($('docAjout')) STATUTS.document_prive = 'Tiré de ton document';
 const libelleStatut = s => Object.hasOwn(STATUTS, s) ? STATUTS[s] : s || 'Statut inconnu';
 const nomTheme = t => {
   const mots = {video: 'vidéo', modeles: 'modèles', velo: 'vélo', mecanique: 'mécanique', ia: 'IA', '3d': '3D'};
@@ -11,7 +12,7 @@ const nomTheme = t => {
   return nom.charAt(0).toUpperCase() + nom.slice(1);
 };
 $('rStatut').insertAdjacentHTML('beforeend', Object.entries(STATUTS).map(([k, n]) =>
-  `<option value="${esc(k)}">${esc(n)}</option>`).join('') + '<option value="perdu">Plus confirmé ou remplacé</option>');
+  `<option value="${esc(k)}">${esc(n)}</option>`).join('') + '<option value="neuf">Nouveau cette semaine</option><option value="perdu">Plus confirmé ou remplacé</option>');
 
 const lien = (u, texte, classe = '') => /^https?:\/\//i.test(u || '') ?
   `<a class="${esc(classe)}" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(texte)}</a>` : '';
@@ -20,7 +21,7 @@ const jourFr = j => {
   return d ? `${d[3]}/${d[2]}/${d[1]}` : '';
 };
 const quand = f => jourFr(f.date) ?
-  ` · ${f.statut === 'verifie' ? 'vérifié' : f.remplace_par ? 'remplacé' : 'contrôlé'} le ${jourFr(f.date)}` : '';
+  ` · ${f.statut === 'document_prive' ? 'lu' : f.statut === 'verifie' ? 'vérifié' : f.remplace_par ? 'remplacé' : 'contrôlé'} le ${jourFr(f.date)}` : '';
 const anciennes = f => !(f.anciennes || []).length ? '' :
   `<details><summary>${f.anciennes.length > 1 ? `${esc(fr(f.anciennes.length))} anciennes versions` : 'Ancienne version'}</summary>${f.anciennes.map(a =>
     `<p class="detail">${jourFr(a.du) ? `Vérifié le ${esc(jourFr(a.du))}, r` : 'R'}emplacé le ${esc(jourFr(a.au) || 'jour inconnu')} : ${esc(a.texte)} ${lien(a.preuve, 'Ancienne preuve')}</p>`).join('')}</details>`;
@@ -54,11 +55,13 @@ const ICONES_STATUT = {
 };
 function carteFait(f) {
   const s = f.source || {};
-  const statut = Object.hasOwn(STATUTS, f.statut) ? f.statut : 'non_verifie';
-  const actions = lien(f.preuve, 'Voir la preuve') +
+  const prive = s.document_prive || f.statut === 'document_prive';
+  const statut = prive ? 'document_prive' : Object.hasOwn(STATUTS, f.statut) ? f.statut : 'non_verifie';
+  const actions = prive ? '' : lien(f.preuve, 'Voir la preuve') +
     lien(auMoment(s), /^doc_/.test(s.video || '') ? 'Voir la page' : 'Voir la vidéo', 'video');
-  return `<article class="fait"><span class="badge ${esc(statut)}"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${esc(ICONES_STATUT[statut])}"/></svg>${esc(libelleStatut(f.statut))}</span><h3>${esc(f.sujet)}</h3>
-    <p>${esc(f.texte)}</p><div class="detail">${esc(nomTheme(f.theme))}${s.minutage ? ' · à ' + esc(s.minutage) : ''}${esc(quand(f))}${f.perdu && !f.remplace_par ? ' · <b>n’est plus confirmé</b>' : ''}${f.par_sens ? ' · même sens, avec d’autres mots' : f.proche ? ' · seulement une partie de tes mots' : ''}</div>
+  return `<article class="fait"><span class="badge ${esc(statut)}"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${esc(ICONES_STATUT[statut] || ICONES_STATUT.non_verifie)}"/></svg>${esc(libelleStatut(prive ? statut : f.statut))}</span><h3>${esc(f.sujet)}</h3>
+    <p>${esc(f.texte)}</p><div class="detail">${f.categorie_nom ? esc(f.categorie_nom) + ' · ' : ''}${esc(nomTheme(f.theme))}${s.minutage ? ' · à ' + esc(s.minutage) : ''}${esc(quand(f))}${f.perdu && !f.remplace_par ? ' · <b>n’est plus confirmé</b>' : ''}${f.par_sens ? ' · même sens, avec d’autres mots' : f.proche ? ' · seulement une partie de tes mots' : ''}</div>
+    ${prive ? `<details><summary>Citation du document</summary><p class="detail">${esc(s.nom)}</p><p style="white-space:pre-wrap">${esc(s.citation)}</p></details>` : ''}
     ${actions ? `<div class="actions">${actions}</div>` : ''}
     ${projet(f)}${anciennes(f)}${f.note ? `<details><summary>Pourquoi ce statut</summary><p class="detail">${esc(f.note)}</p></details>` : ''}</article>`;
 }
@@ -69,43 +72,53 @@ async function lireJSON(url) {
 }
 
 /* ---------- Le ciel : places, sous-sujets et vrais liens viennent de /ciel ---------- */
-const COULEURS = ['#8FA6FF', '#FF8A7A', '#FFC861', '#5AD6A0', '#FF9BD2', '#D3A871', '#63D2F0', '#C08BFF', '#B7E05A', '#A4ACD0'];
+const COULEURS = ['#8FA6FF', '#FF8A7A', '#FFC861', '#5AD6A0', '#FF9BD2', '#D3A871', '#63D2F0', '#C08BFF', '#B7E05A', '#A4ACD0', '#FFB4A3', '#A8D0FF', '#EBD67A', '#DAB7FA', '#CBD5E1'];
 const PAGE = 30;
 const CIEL = {
   pts: [], themes: [], liens: [], par: new Map(),
   vue: {x: 0, y: 0, z: 1}, tout: {x: 0, y: 0, z: 1}, but: null, cadre: null,
   sous: null, maxi: PAGE, feux: null, partiels: new Set(),
-  recherche: {q: '', statut: '', theme: '', sous: null, total: null, ids: null}, stats: null,
+  recherche: {q: '', statut: '', theme: '', categorie: '', libelle: '', sous: null, total: null, ids: null}, stats: null,
   choisie: null, survol: null, vise: null, message: '', erreurCiel: '', chargement: 0
 };
 const toile = $('toile'), dessin = toile.getContext('2d');
 const teteCiel = $('ciel').querySelector('.ciel-tete'), piedCiel = $('ciel').querySelector('.ciel-pied');
 const calme = matchMedia('(prefers-reduced-motion: reduce)'), etroit = matchMedia('(max-width:859px)');
-const choixTheme = () => CIEL.themes.find(t => t.nom === CIEL.recherche.theme);
+const choixTheme = () => CIEL.themes.find(t => t.nom === CIEL.recherche.categorie);
 
 let numR = 0;
-async function chercher() {
+/* classer : 2e demande, plus lente ; la liste est déjà affichée, seul l'ordre change. */
+async function chercher(classer = false) {
   const n = ++numR;
-  const q = $('rQ').value.trim(), statut = $('rStatut').value, theme = $('rTheme').value, sous = theme ? CIEL.sous : null;
+  const q = $('rQ').value.trim(), statut = $('rStatut').value, theme = $('rTheme').value;
+  const categorie = $('rCategorie').value, sous = categorie ? CIEL.sous : null;
   const liste = $('rFaits');
-  fermerEtoile(false);
-  liste.setAttribute('aria-busy', 'true');
+  if (!classer) { fermerEtoile(false); liste.setAttribute('aria-busy', 'true'); }
   try {
-    const r = await lireJSON('/chercher?' + new URLSearchParams({q, statut, theme, sous: sous ?? '', maxi: CIEL.maxi}));
+    const r = await lireJSON('/chercher?' + new URLSearchParams({q, statut, theme, categorie, sous: sous ?? '', maxi: CIEL.maxi, classer: classer ? '1' : ''}));
     if (n !== numR) return;
+    // la personne lit déjà : on ne lui déplace rien sous les yeux
+    if (classer && (r.a_classer || !$('etoile').hidden || liste.contains(document.activeElement) || document.querySelector('.savoir-defile').scrollTop > 40)) { CIEL.message = ''; return bilanCiel(); }
     $('rTheme').innerHTML = '<option value="">Tous</option>' + r.themes.map(t =>
       `<option value="${esc(t)}">${esc(nomTheme(t))}</option>`).join('');
     $('rTheme').value = r.themes.includes(theme) ? theme : '';
+    $('rCategorie').innerHTML = '<option value="">Toutes</option>' + Object.entries(r.categories).map(([k, v]) =>
+      `<option value="${esc(k)}">${esc(v)}</option>`).join('');
+    $('rCategorie').value = Object.hasOwn(r.categories, categorie) ? categorie : '';
     const avant = CIEL.recherche, reste = r.total - r.faits.length;
-    CIEL.recherche = {q, statut, theme: $('rTheme').value, sous, total: r.total, ids: q ? r.ids || [] : null};
+    CIEL.recherche = {q, statut, theme: $('rTheme').value, categorie: $('rCategorie').value,
+      libelle: r.categories[categorie] || '', sous, total: r.total, ids: q || theme ? r.ids : null};
     CIEL.partiels = new Set(r.partiels || []);
-    CIEL.message = !r.themes.length ? 'Ta base est encore vide. Elle se remplit quand le logiciel analyse des vidéos.'
+    CIEL.message = !Object.keys(r.categories).length ? 'Ta base est encore vide. Elle se remplit quand le logiciel analyse des vidéos.'
       : !r.total ? 'Aucun résultat. Essaie d’autres mots ou change les filtres.' : '';
     liste.innerHTML = r.faits.length ?
       `<ol role="list">${r.faits.map(f => `<li data-id="${esc(f.id)}">${carteFait(f)}</li>`).join('')}</ol>${reste > 0 ? `<button type="button" class="second" id="rSuite">Voir la suite (${fr(reste)})</button>` : ''}` : '';
-    allumer(avant.theme !== CIEL.recherche.theme || avant.sous !== sous);
+    if (r.a_classer) CIEL.message = 'Je mets les réponses les plus utiles en premier…';
+    allumer(avant.categorie !== CIEL.recherche.categorie || avant.sous !== sous);
+    if (r.a_classer) setTimeout(() => { if (n === numR) chercher(true); }, 700);
   } catch {
     if (n !== numR) return;
+    if (classer) { CIEL.message = ''; return bilanCiel(); }
     CIEL.message = 'La recherche n’a pas marché. Réessaie dans un instant.';
     bilanCiel();
   } finally {
@@ -124,29 +137,46 @@ $('rFaits').onclick = async e => {
 };
 
 function bilanCiel() {
-  const {q, statut, theme, sous, total} = CIEL.recherche, stats = CIEL.stats;
+  const {q, statut, theme, categorie, libelle, sous, total} = CIEL.recherche, stats = CIEL.stats;
   const faits = `${fr(total ?? 0)} fait${pluriel(total ?? 0)}`;
-  const n = stats?.n ?? (!q && !statut && !theme ? total : null);
-  const ou = theme && (sous != null && choixTheme()?.sous[sous]?.nom || nomTheme(theme));
+  const filtre = q || statut || theme || categorie;
+  const n = stats?.n ?? (!filtre ? total : null);
+  const ou = categorie && (sous != null && choixTheme()?.sous[sous]?.nom || libelle) || (theme ? nomTheme(theme) : '');
   const nombre = q ? `${faits} pour « ${q} »${ou ? ` · ${ou}` : ''}` : ou ? `${ou} : ${faits}` :
-    statut ? `${faits} · ${statut === 'perdu' ? 'Plus confirmé ou remplacé' : libelleStatut(statut)}` :
+    statut ? `${faits} · ${statut === 'perdu' ? 'Plus confirmé ou remplacé' : statut === 'neuf' ? 'Nouveau cette semaine' : libelleStatut(statut)}` :
     n == null ? '' : `${fr(n)} étoile${pluriel(n)}`;
   if ($('cNombre').textContent !== nombre) $('cNombre').textContent = nombre;
-  $('cEffacer').hidden = !(q || theme || statut || $('rQ').value.trim());
-  const sujets = CIEL.themes.filter(t => t.pts.length).length;
-  $('cDetail').textContent = stats?.n && !q && !theme && !statut ?
-    `${fr(stats.verifies)} vérifiée${pluriel(stats.verifies)} · ${fr(sujets)} sujet${pluriel(sujets)} · ${fr(stats.sources)} source${pluriel(stats.sources)}${stats.neuf && stats.neuf < stats.n ? ` · ${fr(stats.neuf)} de plus en 7 jours` : ''}` : '';
-  document.querySelector('.savoir-vue').classList.toggle('cote', !!(q || theme || statut) && total > 0);
+  $('cEffacer').hidden = !(filtre || $('rQ').value.trim());
+  const categories = CIEL.themes.filter(t => t.pts.length).length;
+  $('cDetail').textContent = stats?.n && !filtre ?
+    `${fr(stats.verifies)} vérifiée${pluriel(stats.verifies)} · ${fr(categories)} catégorie${pluriel(categories)} · ${fr(stats.sources)} source${pluriel(stats.sources)}${stats.neuf && stats.neuf < stats.n ? ` · ${fr(stats.neuf)} de plus en 7 jours` : ''}` : '';
+  document.querySelector('.savoir-vue').classList.toggle('cote', !!filtre && total > 0);
   $('rBilan').textContent = CIEL.message || CIEL.erreurCiel;
 }
 function allumer(bouger) {
   const {ids, statut} = CIEL.recherche;
-  CIEL.feux = ids ? new Set(ids) : statut && statut !== 'perdu' ? new Set(CIEL.pts.filter(p => p.statut === statut).map(p => p.id)) : null;
+  CIEL.feux = ids ? new Set(ids) : statut && statut !== 'perdu' ? new Set(CIEL.pts.filter(p => statut === 'neuf' ? p.neuf : p.statut === statut).map(p => p.id)) : null;
   listeSujets();
+  filtresRapides();
   bilanCiel();
   if (bouger) cadrer();
   peindre();
 }
+
+/* Boutons rapides : la même chose que le filtre « Fiabilité », en un clic. Absents s'ils allumeraient tout ou rien. */
+function filtresRapides() {
+  const n = {neuf: 0, verifie: 0, conflit: 0};
+  for (const p of CIEL.pts) { if (p.neuf) n.neuf++; if (Object.hasOwn(n, p.statut)) n[p.statut]++; }
+  const voir = Object.entries({neuf: 'Nouveau cette semaine', verifie: 'Vérifié', conflit: 'En conflit'}).filter(([k]) => n[k] && n[k] < CIEL.pts.length);
+  const actif = $('cBoutons').contains(document.activeElement) && document.activeElement.dataset.f;
+  $('cBoutons').hidden = !voir.length;
+  $('cBoutons').innerHTML = voir.map(([k, nom]) => `<button type="button" class="second" data-f="${k}" aria-pressed="${CIEL.recherche.statut === k}">${nom} · ${fr(n[k])}</button>`).join('');
+  if (actif) $('cBoutons').querySelector(`[data-f="${actif}"]`)?.focus({preventScroll: true});
+}
+$('cBoutons').onclick = e => {
+  const b = e.target.closest('button');
+  if (b) { $('rStatut').value = $('rStatut').value === b.dataset.f ? '' : b.dataset.f; neuve(); }
+};
 
 async function chargerCiel() {
   const n = ++CIEL.chargement;
@@ -164,9 +194,10 @@ async function chargerCiel() {
   fermerEtoile(false);
   CIEL.survol = CIEL.vise = null;
   CIEL.themes = d.themes.map((t, i) => ({...t, i, couleur: COULEURS[t.c % COULEURS.length], pts: [], liens: [], sous: t.sous.map(nom => ({nom, pts: []}))}));
-  CIEL.pts = d.etoiles.map(([id, t, statut, sujet, , , x, y, s]) => {
+  const semaine = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  CIEL.pts = d.etoiles.map(([id, t, statut, sujet, , jour, x, y, s]) => {
     const sur = statut === 'verifie', moyen = statut === 'probable' || statut === 'montre';
-    const p = {id, t: CIEL.themes[t], s, statut, sujet, x, y, v: [], a: 1, r: sur ? 2.5 : moyen ? 1.75 : 1.15, force: sur ? 1 : moyen ? .8 : .5};
+    const p = {id, t: CIEL.themes[t], s, statut, sujet, neuf: jour > semaine, x, y, v: [], a: 1, r: sur ? 2.5 : moyen ? 1.75 : 1.15, force: sur ? 1 : moyen ? .8 : .5};
     p.t.pts.push(p);
     p.t.sous[s]?.pts.push(p);
     return p;
@@ -182,8 +213,7 @@ async function chargerCiel() {
     s.y = s.pts.reduce((n, p) => n + p.y, 0) / s.pts.length;
     s.r = s.pts.map(p => Math.hypot(p.x - s.x, p.y - s.y)).sort((a, b) => a - b)[Math.floor(s.pts.length * .92)] + 12;
   }
-  const semaine = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
-  CIEL.stats = {neuf: d.etoiles.filter(e => e[5] > semaine).length, n: CIEL.pts.length, verifies: CIEL.pts.filter(p => p.statut === 'verifie').length, sources: d.videos};
+  CIEL.stats = {neuf: CIEL.pts.filter(p => p.neuf).length, n: CIEL.pts.length, verifies: CIEL.pts.filter(p => p.statut === 'verifie').length, sources: d.videos};
   toile.setAttribute('aria-label', CIEL.pts.length ? `Carte de ${fr(CIEL.pts.length)} faits` : 'Ciel vide');
   disposer(true);
   allumer(false);
@@ -339,10 +369,10 @@ function nommer(c, g, X, Y, zone) {
   const force = CIEL.vise || CIEL.choisie ? .35 : 1, pres = choix()?.t;
   const detail = CIEL.themes.filter(t => t.sous.length > 1 && (zone ? zone.t === t && (pres === t || zone.s != null) : t.r * z > Math.min(g.l, g.bas - g.haut) * .42));
   for (const t of detail) t.sous.forEach((s, j) => { if (zone?.s == null || zone.s === j) ecrire(s.nom, s.pts, s, px, t.couleur, force); });
-  for (const t of [...CIEL.themes].sort((a, b) => b.pts.length - a.pts.length)) if (!detail.includes(t) && (t.pts.length * 400 > CIEL.pts.length || z > CIEL.tout.z * 2)) ecrire(nomTheme(t.nom), t.pts, t, g.l < 600 ? 13 : 16, t.couleur, !CIEL.vise && zone && zone.t !== t ? .25 : force);
+  for (const t of [...CIEL.themes].sort((a, b) => b.pts.length - a.pts.length)) if (!detail.includes(t) && (t.pts.length * 400 > CIEL.pts.length || z > CIEL.tout.z * 2)) ecrire(t.libelle, t.pts, t, g.l < 600 ? 13 : 16, t.couleur, !CIEL.vise && zone && zone.t !== t ? .25 : force);
 }
 
-/* ---------- La liste des sujets, à gauche du ciel ---------- */
+/* ---------- La liste des catégories du ciel ---------- */
 function listeSujets() {
   const c = choix(), boite = $('sujets');
   const bouton = (t, s, nom, pts) => {
@@ -350,16 +380,17 @@ function listeSujets() {
     return `<li><button type="button" data-t="${t.i}"${s == null ? '' : ` data-s="${s}"`} class="${n ? '' : 'vide'}" style="--c:${t.couleur}" aria-pressed="${c?.t === t && c.s === s}">${s == null ? '<i></i>' : ''}${esc(nom)}<span>${fr(n)}</span></button>`;
   };
   const sous = t => t.sous.length < 2 ? '' : `<ul>${t.sous.map((s, j) => s.pts.length ? bouton(t, j, s.nom, s.pts) + '</li>' : '').join('')}</ul>`;
-  const actif = boite.contains(document.activeElement) && document.activeElement.dataset, gauche = boite.querySelector('ul')?.scrollLeft || 0;
-  const T = CIEL.themes.filter(t => t.pts.length).sort((a, b) => b.pts.length - a.pts.length);
+  const actif = boite.contains(document.activeElement) && document.activeElement.dataset;
+  const gauche = [...boite.querySelectorAll(':scope > ul')].map(ul => ul.scrollLeft);
+  const T = CIEL.themes.filter(t => t.pts.length);
   boite.parentNode.hidden = !T.length;
-  boite.innerHTML = `<ul>${T.map(t => `${bouton(t, null, nomTheme(t.nom), t.pts)}${c?.t === t && !etroit.matches ? sous(t) : ''}</li>`).join('')}</ul>${etroit.matches && c ? sous(c.t) : ''}`;
-  boite.querySelector('ul').scrollLeft = gauche;
+  boite.innerHTML = `<ul>${T.map(t => `${bouton(t, null, t.libelle, t.pts)}${c?.t === t && !etroit.matches ? sous(t) : ''}</li>`).join('')}</ul>${etroit.matches && c ? sous(c.t) : ''}`;
+  boite.querySelectorAll(':scope > ul').forEach((ul, i) => { ul.scrollLeft = gauche[i] || 0; });
   if (actif) boite.querySelector(`[data-t="${actif.t}"]${actif.s == null ? ':not([data-s])' : `[data-s="${actif.s}"]`}`)?.focus({preventScroll: true});
 }
 function choisir(t, s = null) {
-  const select = $('rTheme');
-  if (t && ![...select.options].some(o => o.value === t.nom)) select.add(new Option(nomTheme(t.nom), t.nom));
+  const select = $('rCategorie');
+  if (t && ![...select.options].some(o => o.value === t.nom)) select.add(new Option(t.libelle, t.nom));
   select.value = t?.nom || '';
   CIEL.sous = s;
   CIEL.survol = null;
@@ -477,7 +508,7 @@ function arreterSurvol() {
     toile.classList.toggle('vise', !!(p || partie(m)));
     b.classList.toggle('cache', !p);
     if (p) {
-      b.innerHTML = `${esc(p.sujet)}<small>${esc(libelleStatut(p.statut))} · ${p.v.length} proche${pluriel(p.v.length)}</small>`;
+      b.innerHTML = `${esc(p.sujet)}<small>${esc(p.t.libelle)} · ${esc(libelleStatut(p.statut))} · ${p.v.length} proche${pluriel(p.v.length)}</small>`;
       b.style.left = `${Math.max(8, Math.min(m[0] + 14, g.l - b.offsetWidth - 8))}px`;
       b.style.top = `${Math.max(g.haut, Math.min(m[1] + 14, g.bas - b.offsetHeight))}px`;
     }
@@ -503,7 +534,7 @@ async function ouvrirEtoile(p) {
     const {X, Y} = projection(), a = X(p), b = Y(p);
     if (a < 30 || a > g.l - 30 || b < g.haut + 20 || b > g.bas - 20) viser({x: p.x, y: p.y, z: Math.max(CIEL.vue.z, CIEL.tout.z * 2.5)});
   }
-  $('etoileTitre').textContent = p.t.sous.length > 1 && p.t.sous[p.s]?.nom || nomTheme(p.t.nom);
+  $('etoileTitre').textContent = p.t.sous.length > 1 && p.t.sous[p.s]?.nom || p.t.libelle;
   $('etoileContenu').textContent = 'Chargement du fait…';
   $('etoile').hidden = false;
   document.querySelector('.savoir-defile').scrollTop = 0;
@@ -515,7 +546,7 @@ async function ouvrirEtoile(p) {
     if (n !== numFait) return;
     if (r.faits.length) {
       $('etoileContenu').innerHTML = r.faits.map(carteFait).join('') + (p.v.length ? `<h3 class="voisines">${p.v.length > 1 ? `${p.v.length} faits proches` : 'Un fait proche'}</h3><ul class="voisines">${p.v.map(q =>
-        `<li data-id="${esc(q.id)}"><button type="button" class="second">${esc(q.sujet)}<small>${esc(libelleStatut(q.statut))} · ${esc(nomTheme(q.t.nom))}</small></button></li>`).join('')}</ul>` : '');
+        `<li data-id="${esc(q.id)}"><button type="button" class="second">${esc(q.sujet)}<small>${esc(libelleStatut(q.statut))} · ${esc(q.t.libelle)}</small></button></li>`).join('')}</ul>` : '');
     } else $('etoileContenu').textContent = 'Ce fait n’est plus disponible.';
   } catch {
     if (n === numFait) $('etoileContenu').textContent = 'Ce fait ne se charge pas. Réessaie.';
@@ -538,14 +569,14 @@ function montrerFiltres(ouverts) {
 }
 $('rFiltresBouton').onclick = () => montrerFiltres($('rFiltres').hidden);
 $('formR').onsubmit = e => { e.preventDefault(); neuve(); };
-$('rStatut').onchange = neuve;
-$('rTheme').onchange = () => { CIEL.sous = null; neuve(); };
+$('rStatut').onchange = $('rTheme').onchange = neuve;
+$('rCategorie').onchange = () => { CIEL.sous = null; neuve(); };
 $('rQ').oninput = () => {
-  const {q, theme, statut} = CIEL.recherche;
-  $('cEffacer').hidden = !(q || theme || statut || $('rQ').value.trim());
+  const {q, theme, statut, categorie} = CIEL.recherche;
+  $('cEffacer').hidden = !(q || theme || statut || categorie || $('rQ').value.trim());
 };
 $('cEffacer').onclick = () => {
-  $('rQ').value = $('rStatut').value = '';
+  $('rQ').value = $('rStatut').value = $('rTheme').value = '';
   montrerFiltres(false);
   $('rQ').focus({preventScroll: true});
   choisir(null);

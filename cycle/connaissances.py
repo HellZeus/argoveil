@@ -25,7 +25,8 @@ OFFICIELLES = ("docs.papermc.io", "papermc.io", "minecraft.wiki", "minecraft.net
                "purpurmc.org", "luckperms.net", "essentialsx.net", "enginehub.org", "docs.blender.org", "create.roblox.com",
                "help.autodesk.com", "qwen.readthedocs.io", "developers.openai.com")
 RECONNUES = ("github.com", "gitlab.com", "modrinth.com", "hangar.papermc.io", "spigotmc.org", "bukkit.org",
-             "curseforge.com", "stackoverflow.com", "wikipedia.org")
+             "curseforge.com", "wikipedia.org")
+ECARTES = ("stackoverflow.com", "stackexchange.com")  # leurs règles limitent la collecte automatique : jamais cherchés
 # Docs officielles seulement pour leurs propres outils : une page d'un autre produit ne prouve rien.
 # (début d'adresse sans www, mots : l'un doit être dans le fait ou dans sa page d'origine)
 # shortcut: tout le thème outils-ia compte comme « parle de Claude », à resserrer si un fait sur un autre outil passe à tort
@@ -170,8 +171,14 @@ def mots(fichier):
     return set(fichier.read_text(encoding="utf-8").split()) if fichier.exists() else set()
 
 
+def prive(f):
+    source = f.get("source") if isinstance(f, dict) else None
+    return isinstance(f, dict) and (f.get("statut") == "document_prive"
+                                    or (isinstance(source, dict) and source.get("document_prive")))
+
+
 def lire(fichier):
-    """Lignes JSON d'un fichier ; une dernière ligne coupée par un arrêt est ignorée."""
+    """Lignes JSON du cycle public. Ignore les lignes coupées et les documents privés."""
     fichier = Path(fichier)
     if not fichier.exists():
         return []
@@ -179,7 +186,9 @@ def lire(fichier):
     for l in fichier.read_text(encoding="utf-8").splitlines():
         try:
             if l.strip():
-                res.append(json.loads(l))
+                entree = json.loads(l)
+                if not prive(entree):
+                    res.append(entree)
         except ValueError:
             continue
     return res
@@ -223,9 +232,6 @@ class Suivi:
 
 
 # ---------- niveaux de source ----------
-def site(url):
-    from urllib.parse import urlparse
-    return urlparse(url).netloc.lower().removeprefix("www.")
 
 
 def doc_outil(url, fait):
@@ -245,7 +251,7 @@ def source(url, fait):
 
 def site(url):
     from urllib.parse import urlparse
-    return urlparse(url).netloc.lower().removeprefix("www.")
+    return (urlparse(url).hostname or "").removeprefix("www.")
 
 
 def niveau(url, fait=None):
@@ -259,6 +265,8 @@ def niveau(url, fait=None):
 
 
 def valider(f):
+    if prive(f):
+        raise ValueError("Un fait privé ne peut pas entrer dans la base du cycle public.")
     manque = [c for c in CHAMPS if c not in f]
     if manque:
         raise ValueError(f"champs manquants {manque} : {f}")
@@ -362,6 +370,22 @@ def generer():
     ecrire_atomique(base() / "SOMMAIRE.md", "\n".join(sommaire) + "\n")
 
 
+def ouvrir_local(requete, timeout):
+    """Parle au moteur du PC sans passer par un relais ni suivre une redirection."""
+    import urllib.request
+
+    url = requete if isinstance(requete, str) else requete.full_url
+    if not re.fullmatch(r"http://127\.0\.0\.1:[0-9]{1,5}/(?:health|v1/chat/completions|v1/embeddings|v1/rerank)", url):
+        raise ValueError("L'adresse du moteur doit être sur cet ordinateur.")
+
+    class SansRedirection(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *args, **kwargs):
+            return None
+
+    ouvrir = urllib.request.build_opener(urllib.request.ProxyHandler({}), SansRedirection())
+    return ouvrir.open(requete, timeout=timeout)
+
+
 def recherche_web(requete, site=None, maxi=10, exclure=(), objectif="", apres=""):
     """Recherche web Keenable (gratuite, sans clé) : [{title, url, snippet, …}]. Lève OSError/ValueError si ça échoue.
     objectif : le but de l'utilisateur, que le moteur utilise pour classer les pages. apres : « 7d » = pages des 7 derniers jours."""
@@ -373,8 +397,7 @@ def recherche_web(requete, site=None, maxi=10, exclure=(), objectif="", apres=""
         args["published_after"] = apres
     if site:
         args["site"] = site
-    if exclure:
-        args["exclude_domains"] = list(exclure)
+    args["exclude_domains"] = [*exclure, *ECARTES]
     appel = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "search_web_pages", "arguments": args}}
     req = urllib.request.Request(KEENABLE, json.dumps(appel).encode(), {
         "Content-Type": "application/json", "Accept": "application/json, text/event-stream"})
