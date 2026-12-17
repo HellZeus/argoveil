@@ -12,7 +12,7 @@ Remplacer `DOSSIER` par un dossier vide, hors du logiciel.
 1. Ajouter des faits : `python chef/chef.py DOSSIER importer faits.jsonl`
 2. Inviter un volontaire : `python chef/chef.py DOSSIER inviter salon`
 3. Démarrer : `python chef/chef.py DOSSIER servir`
-4. Chez le volontaire : copier `DOSSIER/invitations/salon.json` dans son dossier de données sous le nom `chef.json`, puis `python chef/volontaire.py faire 5`
+4. Chez le volontaire : copier `DOSSIER/invitations/salon.json` dans son dossier de données sous le nom `chef.json`, puis `python cycle/volontaire.py faire 5`
    (variables `CYCLE_DONNEES`, `CYCLE_REGLAGES` et `CYCLE_YT2MD`, comme pour le cycle)
 5. Voir l'avancement : `python chef/chef.py DOSSIER etat`
 
@@ -54,7 +54,7 @@ Le même fait est donné à une autre personne, qui refait la recherche. Rien ne
 - Hors de la maison, il faut une adresse en `https` : le chef ne la fournit pas. Ne pas l'ouvrir directement sur Internet.
 
 ## Tests
-`python -I chef/chef.py test` et `python -I chef/volontaire.py test` (ni IA, ni carte graphique).
+`python -I chef/chef.py test` et `python -I cycle/volontaire.py test` (ni IA, ni carte graphique).
 
 ## Annuler
 Seulement la validation : remettre `chef.avant_validation_20261215.py`, `volontaire.avant_validation_20261215.py` et `README.avant_validation_20261215.md` à la place, et repartir d'un DOSSIER vide ou de sa copie d'avant.

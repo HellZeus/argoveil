@@ -2,6 +2,15 @@
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.8.0 (17 décembre 2026)
+
+- **Nouveau : la base commune ouvre, sur invitation.** Dans **Mes sujets**, colle le fichier d'invitation reçu pour la rejoindre.
+- **Tu choisis ce qui part** : la liste de tes faits vérifiés s'affiche avec leur preuve et la phrase qui les prouve. Tu coches, tu partages. Seuls partent le fait, sa vidéo et sa source ; rien de tes documents, de tes sujets ni de tes réglages. Ce que tu ne coches pas ne t'est plus proposé.
+- **D'autres personnes revérifient** chaque fait partagé avant qu'il entre dans la base commune. Personne ne vérifie ses propres faits.
+- **Les faits validés par les autres** arrivent dans **Savoir** et chez ton IA branchée, marqués « base commune ».
+- **« J'aide la base commune »** : quand tes sujets et tes vidéos sont finis, ton ordinateur vérifie quelques faits pour tout le monde. Il s'arrête dès que tu joues.
+- Tu peux quitter la base commune quand tu veux ; les faits déjà reçus restent.
+
 ## 0.7.9 (17 décembre 2026)
 
 - **Licence** : Argoveil est sous licence GPL-3.0 (fichier `LICENSE`).

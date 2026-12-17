@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.append(str(Path(__file__).resolve().parent.parent / "cycle"))
+import commune  # noqa: E402
 import chercher as R  # noqa: E402
 import sauvegardes  # noqa: E402
 import sens  # noqa: E402
@@ -317,6 +318,7 @@ def ancienne(f):
 
 def lire_base(donnees, question, anglais="", ia=""):
     faits = [f for f in R.lire(Path(donnees) / "base" / "faits.jsonl") if f.get("statut") == "verifie"]
+    faits += [f for f in commune.faits(donnees, faits) if f.get("statut") == "verifie"]  # validés par d'autres personnes
     questions = [q for q in (question, anglais) if q.strip()]
     try:
         yt2md = json.loads((Path(donnees) / "reglages.json").read_text(encoding="utf-8")).get("yt2md")

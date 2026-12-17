@@ -146,7 +146,7 @@ Voir `installateur/README.md`.
 
 ## Logo, sujets libres et demandes de l'IA (16/12/2026, version 0.3.0)
 - **Logo** : `app\logo.png` (fenêtre, barre des tâches, en-tête) et `installateur\argoveil.ico` (raccourcis), tirés de `docs\images\logo.png`.
-- **Mes buts** : plus de sujets proposés, chacun écrit les siens. « J'aide la base commune » est coché au départ (`base` = `les_deux`) ; `COMMUNE_OUVERTE` vaut `False` dans `serveur.py` et rien n'est envoyé. Décoché, et vidéos finies : la question est reposée, une fois par mois au plus.
+- **Mes buts** : plus de sujets proposés, chacun écrit les siens. « J'aide la base commune » est coché au départ (`base` = `les_deux`) ; depuis la 0.8.0, la base commune est ouverte dès que `donnees/chef.json` (l'invitation) existe. Décoché, et vidéos finies : la question est reposée, une fois par mois au plus.
 - **Questions** : seule l'IA branchée demande, par l'outil `demander_recherche` de `connexion.py` (3 demandes ouvertes au plus, sujets de la personne seulement). La personne les voit et les arrête dans « Mon IA ».
 - **Écriture** : un fichier lu par la fenêtre pendant son remplacement arrêtait l'étape (vu une fois) ; nouvel essai pendant 2 s.
 - **YT2MD d'origine** : sans `transcribe_many`, le son est lu fenêtre par fenêtre.
@@ -255,3 +255,10 @@ Voir `installateur/README.md`.
 - `LICENSE` : texte officiel de la GPL-3.0 (empreinte sha256 3972dc97…, identique à celui de gnu.org), copié dans l'installateur avec le reste.
 - `app/version.json` : « depot » donne l'adresse du dépôt public (propriétaire/nom) ; la fouille l'accepte à cet endroit seulement ; `maj.py` lit la dernière version publiée et ne propose qu'un `.exe` de ce dépôt, avec son empreinte.
 - **Annuler** : remettre « depot » à vide (plus aucune demande ne part) ; la licence d'une version déjà publiée ne se retire pas.
+
+## Base commune (17/12/2026, version 0.8.0)
+- **Chef** (`chef/chef.py`, le serveur de la base, hors installateur) : `POST /proposer {faits}` (100 au plus par envoi, 3 000 par jour et par personne ; un fait avec une adresse e-mail, une adresse privée, un dossier `C:\Users` ou une clé est refusé ; seuls thème, sujet, texte, type et source vidéo sont gardés) ; `POST /validee {depuis}` rend les faits validés après ce numéro, 500 par envoi, avec leur numéro `n`. La table `proposes` empêche de donner un fait à vérifier à la personne qui l'a proposé.
+- **PC** : `cycle/commune.py` et l'étape `commune` de `cycle_local.py`, en dernier dans `travailleur.prochaine_etape` (si `chef.json` existe et que l'attente de 10 min est passée, ou qu'une file d'envoi attend). Un passage : envoie `commune_a_envoyer.jsonl`, ajoute les faits validés à `base/commune.jsonl` (curseur `depuis` dans `commune_etat.json`), puis 5 tâches de vérification si `base` = `les_deux` (`cycle/volontaire.py`, déplacé de `chef/` pour être installé).
+- **Choix de la personne** : `GET /commune` (état et faits vérifiés pas encore vus), `POST /commune/invitation {texte}` ou `{retirer: true}`, `POST /commune/partager {oui, non}`. Les numéros vus sont dans `commune_vus.txt` (`+` partagé, `-` gardé).
+- **Lecture** : les faits de `commune.jsonl` (numéro `C…`, champ `commune`) s'ajoutent à `/chercher`, `/fait` et au connecteur, sans doublon avec la base de la personne.
+- **Annuler** : « Quitter la base commune » (efface `chef.json`) ; les fichiers `commune_*` peuvent être supprimés sans risque.

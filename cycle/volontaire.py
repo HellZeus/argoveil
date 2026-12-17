@@ -74,18 +74,23 @@ def faire(nombre):
     invitation = json.loads((C.donnees() / "chef.json").read_text(encoding="utf-8"))
     client = Client(invitation["adresse"], invitation["cle"])
     if raison := garde.raison_pause(C.reglages()):
-        return print(f"pause : {raison}")
+        print(f"pause : {raison}")
+        return "pause"
     if not client.envoyer("/etat")["pour_toi"]:
-        return print("rien à faire")  # l'IA n'est pas chargée pour rien
+        print("rien à faire")  # l'IA n'est pas chargée pour rien
+        return "rien"
     proc, serveur = qwen_tri.demarrer()
+    r = "rien"
     try:
         for _ in range(nombre):
             if raison := garde.raison_pause(C.reglages()):
-                return print(f"pause : {raison}")
+                print(f"pause : {raison}")
+                return "pause"
             r = faire_une(client, serveur)
             print(r, flush=True)
             if r in ("rien", "rendue"):
-                return
+                return r
+        return r
     finally:
         proc.kill()
         proc.wait()

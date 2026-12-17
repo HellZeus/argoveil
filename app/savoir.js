@@ -60,7 +60,7 @@ function carteFait(f) {
   const actions = prive ? '' : lien(f.preuve, 'Voir la preuve') +
     lien(auMoment(s), /^doc_/.test(s.video || '') ? 'Voir la page' : 'Voir la vidéo', 'video');
   return `<article class="fait"><span class="badge ${esc(statut)}"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${esc(ICONES_STATUT[statut] || ICONES_STATUT.non_verifie)}"/></svg>${esc(libelleStatut(prive ? statut : f.statut))}</span><h3>${esc(f.sujet)}</h3>
-    <p>${esc(f.texte)}</p><div class="detail">${f.categorie_nom ? esc(f.categorie_nom) + ' · ' : ''}${esc(nomTheme(f.theme))}${s.minutage ? ' · à ' + esc(s.minutage) : ''}${esc(quand(f))}${f.perdu && !f.remplace_par ? ' · <b>n’est plus confirmé</b>' : ''}${f.par_sens ? ' · même sens, avec d’autres mots' : f.proche ? ' · seulement une partie de tes mots' : ''}</div>
+    <p>${esc(f.texte)}</p><div class="detail">${f.categorie_nom ? esc(f.categorie_nom) + ' · ' : ''}${esc(nomTheme(f.theme))}${s.minutage ? ' · à ' + esc(s.minutage) : ''}${esc(quand(f))}${f.commune ? ' · base commune' : ''}${f.perdu && !f.remplace_par ? ' · <b>n’est plus confirmé</b>' : ''}${f.par_sens ? ' · même sens, avec d’autres mots' : f.proche ? ' · seulement une partie de tes mots' : ''}</div>
     ${prive ? `<details><summary>Citation du document</summary><p class="detail">${esc(s.nom)}</p><p style="white-space:pre-wrap">${esc(s.citation)}</p></details>` : ''}
     ${actions ? `<div class="actions">${actions}</div>` : ''}
     ${projet(f)}${anciennes(f)}${f.note ? `<details><summary>Pourquoi ce statut</summary><p class="detail">${esc(f.note)}</p></details>` : ''}</article>`;

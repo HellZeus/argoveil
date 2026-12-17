@@ -26,6 +26,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ciel  # noqa: E402
+import commune  # noqa: E402
 import connaissances as C  # noqa: E402
 import conseil  # noqa: E402
 import depots  # noqa: E402
@@ -96,7 +97,9 @@ def lancer(etape):
         return depots.suivre_paquet()
     if etape == "recherche":
         return recherche.passage_recherche() if reste["recherche"] else C.Suivi("recherche", 0).fin()
-    raise SystemExit(f"étape inconnue : {etape} (tri, verif, veille, pages, questions, conseils, approfondir, recherche, depots, revoir, ciel, a_faire, test)")
+    if etape == "commune":
+        return commune.passage()
+    raise SystemExit(f"étape inconnue : {etape} (commune, tri, verif, veille, pages, questions, conseils, approfondir, recherche, depots, revoir, ciel, a_faire, test)")
 
 
 # ---------- test sans Qwen ----------

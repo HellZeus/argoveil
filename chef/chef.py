@@ -61,10 +61,18 @@ CREATE TABLE IF NOT EXISTS refus(tache INTEGER, volontaire TEXT, raison TEXT, qu
 CREATE TABLE IF NOT EXISTS avis(tache INTEGER, volontaire TEXT, sens TEXT NOT NULL, confs TEXT NOT NULL, note TEXT, quand REAL,
   PRIMARY KEY(tache, volontaire));
 CREATE TABLE IF NOT EXISTS pieges(tache INTEGER PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS proposes(tache INTEGER PRIMARY KEY, auteur TEXT NOT NULL, jour TEXT NOT NULL);
 """
 # Tâches que ce volontaire peut encore faire : jamais un fait sur lequel il a déjà répondu
+# ni un fait qu'il a lui-même proposé
 PERMIS = ("id NOT IN (SELECT tache FROM refus WHERE volontaire=:nom) AND id NOT IN (SELECT tache FROM avis WHERE volontaire=:nom) "
-          "AND id {} (SELECT tache FROM pieges)")
+          "AND id NOT IN (SELECT tache FROM proposes WHERE auteur=:nom) AND id {} (SELECT tache FROM pieges)")
+PROPOSES_PAR_JOUR = 3000  # shortcut: limite large pour le premier essai à la maison, à baisser avant d'inviter des inconnus
+PROPOSES_PAR_ENVOI = 100
+VALIDEE_PAR_ENVOI = 500
+# Ce qu'un fait proposé ne doit jamais contenir : adresse e-mail, adresse de la maison, dossier personnel, clé
+PRIVE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+|\b(?:10|127|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}(?:\.\d{1,3})?\b|"
+                   r"[A-Za-z]:[\\/]+Users[\\/]|\b(?:sk-|gh[pousr]_|AKIA|AIza)[\w-]{12,}", re.I)
 
 
 # ---------- lecture d'une page donnée par un volontaire ----------
@@ -270,6 +278,29 @@ class Chef:
         return db.execute("INSERT OR IGNORE INTO taches(cle, fait, source) VALUES(?,?,?)",
                           (cle, json.dumps(fait, ensure_ascii=False), json.dumps(f.get("source") or {}, ensure_ascii=False)))
 
+    def proposer(self, nom, faits):
+        """Faits envoyés par un volontaire (il les a vus et acceptés) : ajoutés à la file, jamais donnés à lui-même.
+        Rend le nombre ajouté ; un doublon ou un texte avec une donnée privée est sauté."""
+        jour = time.strftime("%Y-%m-%d")
+        n = 0
+        with self.ecrire() as db:
+            deja = db.execute("SELECT COUNT(*) FROM proposes WHERE auteur=? AND jour=?", (nom, jour)).fetchone()[0]
+            for f in faits[:max(0, PROPOSES_PAR_JOUR - deja)]:
+                if not isinstance(f, dict) or PRIVE.search(json.dumps(f, ensure_ascii=False)):
+                    continue
+                ajout = self.ajouter_fait(db, {k: f.get(k) for k in ("theme", "sujet", "texte", "type")}
+                                          | {"source": {k: v for k, v in (f.get("source") or {}).items() if k in ("video", "url", "minutage")}})
+                if ajout is not None and ajout.rowcount:
+                    db.execute("INSERT INTO proposes VALUES(?,?,?)", (ajout.lastrowid, nom, jour))
+                    n += 1
+        return n
+
+    def validee_depuis(self, depuis, maxi=VALIDEE_PAR_ENVOI):
+        """Faits validés après le numéro « depuis », dans l'ordre, chacun avec son numéro « n » : la base commune se télécharge par morceaux."""
+        with self.verrou:
+            return [{**json.loads(t["resultat"]), "n": t["id"]} for t in self.db.execute(
+                "SELECT id, resultat FROM taches WHERE etat='valide' AND id>? ORDER BY id LIMIT ?", (depuis, maxi))]
+
     def importer(self, faits, piege=False):
         n = 0
         with self.ecrire() as db:
@@ -448,6 +479,16 @@ def serveur(chef, ip="127.0.0.1", port=PORT):
                     return self.repondre(200, {"tache": chef.donner(nom)})
                 if self.path == "/etat":
                     return self.repondre(200, {**chef.etat(), "pour_toi": chef.pour(nom)})
+                if self.path == "/proposer":
+                    faits = d["faits"]
+                    if not isinstance(faits, list) or len(faits) > PROPOSES_PAR_ENVOI:
+                        raise ValueError("liste de faits")
+                    return self.repondre(200, {"ajoutes": chef.proposer(nom, faits)})
+                if self.path == "/validee":
+                    depuis = d.get("depuis", 0)
+                    if type(depuis) is not int or not 0 <= depuis < 2**63:
+                        raise ValueError("depuis")
+                    return self.repondre(200, {"faits": chef.validee_depuis(depuis)})
                 if self.path not in ("/reponse", "/rendre"):
                     return self.repondre(404, {"erreur": "inconnu"})
                 id_, jeton = d["id"], d["jeton"]
@@ -652,8 +693,29 @@ def test_validation():
     finir(c, d)
 
 
+def test_partage():
+    import tempfile
+    d = tempfile.TemporaryDirectory()
+    c = Chef(d.name)
+    for nom in ("ana", "bob"):
+        c.inviter(nom)
+    f = {"theme": "minecraft-serveur", "sujet": "Port", "texte": "Le port par défaut est 25565.", "type": "chiffre",
+         "statut": "verifie", "note": "rien", "source": {"video": "v1", "url": "https://youtu.be/v1", "minutage": "00:01", "autre": "x"}}
+    prives = [{**f, "texte": t} for t in ("Écris à moi" + "@exemple.fr.", "Le serveur est en 192." + "168.1.20.", "Dans C:" + "\\Users\\jean\\x.", "Clé ghp_" + "a" * 20)]  # coupés : faux exemples, pas pour la fouille
+    assert c.proposer("ana", [f, f, "pas un fait", *prives]) == 1 and c.proposer("ana", [f]) == 0
+    t = json.loads(c.db.execute("SELECT fait, source FROM taches").fetchone()["source"])
+    assert t == {"video": "v1", "url": "https://youtu.be/v1", "minutage": "00:01"}
+    assert c.donner("ana") is None and c.donner("bob")["fait"]["texte"] == f["texte"]  # jamais son propre fait
+    c.db.execute("UPDATE taches SET etat='valide', resultat=?", (json.dumps({"texte": "ok", "statut": "verifie"}),))
+    v = c.validee_depuis(0)
+    assert [x["texte"] for x in v] == ["ok"] and c.validee_depuis(v[-1]["n"]) == []
+    c.db.close()
+    d.cleanup()
+
+
 def main(args):
     if args == ["test"]:
+        test_partage()
         return test()
     if len(args) < 2:
         raise SystemExit(__doc__)

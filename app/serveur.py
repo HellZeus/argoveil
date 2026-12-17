@@ -34,7 +34,50 @@ import travailleur as T  # noqa: E402
 PORT = 8771
 EDGE = Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
 SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-COMMUNE_OUVERTE = False  # base commune : rien ne part tant qu'elle n'existe pas. La page le dit.
+CLE_INVITATION = re.compile(r"[A-Za-z0-9_-]{16,200}")
+
+
+def etat_commune(t, propres):
+    """Pour la page « Mes sujets » : la base commune, et les faits vérifiés de la personne qu'elle n'a pas encore choisi de partager."""
+    d = t.donnees
+    inv = T.commune.invitation(d)
+    e = T.commune.lire_etat(d)
+    try:
+        en_file = sum(1 for l in (d / "commune_a_envoyer.jsonl").read_text(encoding="utf-8").splitlines() if l.strip())
+    except OSError:
+        en_file = 0
+    return {"reliee": bool(inv), "hote": urlparse(inv["adresse"]).netloc if inv else "", "erreur": e.get("erreur", ""),
+            "dernier": e.get("dernier", 0), "en_file": en_file, "recus": len(T.commune.faits(d)),
+            "a_partager": T.commune.a_partager(d, propres) if inv else []}
+
+
+def action_commune(t, chemin, corps):
+    """Invitation collée ou retirée, faits partagés ou gardés. Rend un message d'erreur, ou ""."""
+    d = t.donnees
+    if chemin == "/commune/invitation":
+        if corps.get("retirer") is True:
+            (d / "chef.json").unlink(missing_ok=True)
+            t.noter("base commune : invitation retirée")
+            return ""
+        try:
+            inv = json.loads(str(corps.get("texte", ""))[:2000])
+            adresse, cle = inv["adresse"], inv["cle"]
+            if not isinstance(adresse, str) or not isinstance(cle, str) or not CLE_INVITATION.fullmatch(cle):
+                raise ValueError
+            T.commune.V_client(adresse, cle)
+        except (ValueError, KeyError, TypeError):
+            return "Ce n'est pas une invitation valable : colle tout le contenu du fichier reçu, accolades comprises."
+        T.commune.C.ecrire_atomique(d / "chef.json", json.dumps({"adresse": adresse, "cle": cle}))
+        T.commune.noter_etat(d, prochain=0, erreur="")
+        t.noter("base commune : invitation enregistrée")
+    elif chemin == "/commune/partager":
+        oui, non = corps.get("oui"), corps.get("non")
+        if not isinstance(oui, list) or not isinstance(non, list) or not all(isinstance(i, str) for i in oui + non):
+            return "Choix illisible."
+        n = T.commune.partager(d, R.lire(d / "base" / "faits.jsonl"), oui, non)
+        t.noter(f"base commune : {n} fait(s) acceptés pour le partage")
+    t.reveil.set()
+    return ""
 
 
 # ---------- Banc d'essai (phase 2) ----------
@@ -574,7 +617,7 @@ def etat(t):
             "video": {**{k: video.get(k) for k in ("titre", "url", "phase", "fait", "total", "ecoule_s", "estime_s")},
                       "transcription": (video.get("transcription") or [])[-3:], "images": (video.get("images") or [])[-3:],
                       "vivante": video_vivante},
-            "commune_ouverte": COMMUNE_OUVERTE, "banc": etat_banc(t), "ia": ia_publique(t, t.reglages()), "connexion": C.etat(d),
+            "commune_ouverte": bool(T.commune.invitation(d)), "banc": etat_banc(t), "ia": ia_publique(t, t.reglages()), "connexion": C.etat(d),
             "questions": questions_publiques(d), "conseils": conseils_publics(d), "sens": etat_sens(t.reglages()),
             "maj": M.public(), "moteur": etat_moteur(t.reglages())}
 
@@ -721,7 +764,7 @@ def fabrique(t):
                 q = {k: v[0][:300] for k, v in parse_qs(urlparse(self.path).query).items()}
                 faits, question = R.lire(base / "faits.jsonl"), q.get("q", "")
                 proches = C.sens.proches(t.donnees, t.reglages()["yt2md"], faits, [question])[0] if question.strip() else None
-                faits = R.avec_categories(faits + D.faits(t.donnees), base)
+                faits = R.avec_categories(faits + D.faits(t.donnees) + T.commune.faits(t.donnees, faits), base)
                 r = R.repondre(faits, q, R.places(base), proches,
                                lambda f: C.sens.classer(t.reglages()["yt2md"], question, f, q.get("classer") == "1"))
                 return self.envoyer(json.dumps(r, ensure_ascii=False).encode("utf-8"))
@@ -732,11 +775,14 @@ def fabrique(t):
             if self.path.startswith("/fait?"):
                 base = t.donnees / "base"
                 i = parse_qs(urlparse(self.path).query).get("id", [""])[0]
-                faits = D.faits(t.donnees) if i.startswith("D") else R.lire(base / "faits.jsonl")
+                faits = D.faits(t.donnees) if i.startswith("D") else T.commune.faits(t.donnees) if i.startswith("C") else R.lire(base / "faits.jsonl")
                 faits = R.avec_categories([f for f in faits if f.get("id") == i], base)
                 return self.envoyer(json.dumps(R.chercher(faits, ""), ensure_ascii=False).encode("utf-8"))
             if self.path.startswith("/etat"):
                 return self.envoyer(json.dumps(etat(t), ensure_ascii=False).encode("utf-8"))
+            if self.path == "/commune":
+                propres = R.lire(t.donnees / "base" / "faits.jsonl")
+                return self.envoyer(json.dumps(etat_commune(t, propres), ensure_ascii=False).encode("utf-8"))
             if self.path in ("/logo.png", "/favicon.ico"):
                 return self.envoyer((ICI / "logo.png").read_bytes(), "image/png")
             scripts = {"/savoir.js": "savoir.js", "/skills.js": "skills.js", "/demander.js": "demander.js"}
@@ -841,6 +887,9 @@ def fabrique(t):
             elif self.path in ("/question", "/sens/telecharger", "/moteur"):
                 erreur = arreter_question(t, corps) if self.path == "/question" else action_moteur(t, corps) if self.path == "/moteur" else telecharger_sens(t)
                 if erreur:
+                    return self.envoyer(json.dumps({**etat(t), "erreur": erreur}, ensure_ascii=False).encode("utf-8"))
+            elif self.path in ("/commune/invitation", "/commune/partager"):
+                if erreur := action_commune(t, self.path, corps):
                     return self.envoyer(json.dumps({**etat(t), "erreur": erreur}, ensure_ascii=False).encode("utf-8"))
             elif self.path == "/maj":
                 M.agir(corps.get("action"), t.donnees / "mises_a_jour")

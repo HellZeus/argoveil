@@ -226,6 +226,7 @@
     .skills-saisie, .skills-listes, #skillsFiche dl { grid-template-columns:minmax(0,1fr); }
     #skillsFiche dd { margin-bottom:8px; }
   }
+  .partage { list-style:none; padding:0; } .partage li { margin:10px 0; padding-bottom:8px; border-bottom:1px solid var(--carte2); }
 </style>
 </head>
 <body>
@@ -408,7 +409,8 @@
       </section>
     </div>
     <div data-page="buts" class="cache"><h1>Mes sujets</h1><section class="carte"><div id="formButs"></div>
-      <button style="margin-top:12px" onclick="enregistrerButs()">Enregistrer</button> <span id="butsOk" class="detail" role="status"></span></section></div>
+      <button style="margin-top:12px" onclick="enregistrerButs()">Enregistrer</button> <span id="butsOk" class="detail" role="status"></span></section>
+      <section class="carte" id="communeBloc" aria-live="polite"></section></div>
     <div data-page="reglages" class="cache"><h1>Réglages</h1><section class="carte"><div id="formReglages"></div>
       <button style="margin-top:12px" onclick="enregistrerReglages()">Enregistrer</button> <span id="reglOk" class="detail" role="status"></span></section>
       <section class="carte"><h2>Besoin d’aide ?</h2>
@@ -668,7 +670,63 @@ async function lancerBanc(p) { msgBanc = ''; await api('/banc/lancer', {}); msgB
 async function changer(p) { await api('/banc/changer', {modele: $(p + 'Chg').value}); msgBanc = E.erreur || ''; majBancBloc(p); }
 async function telecharger(p) { msgBanc = ''; await api('/banc/telecharger', {}); msgBanc = E.erreur || ''; majBancBloc(p); }
 const coche = (r, n, v) => r[n] === v ? 'checked' : '';
-const ETAT_COMMUNE = () => E.commune_ouverte ? '' : ' Elle n’est pas encore ouverte : rien ne part pour l’instant.';
+const ETAT_COMMUNE = () => E.commune_ouverte ? '' : ' Il faut d’abord une invitation (plus bas, « Rejoindre une base commune ») : sans elle, rien ne part.';
+/* ---------- Base commune : invitation, faits à partager (la personne voit et accepte ce qui part) ---------- */
+let COMMUNE = null, partageVu = 30;
+async function chargerCommune() {
+  try { COMMUNE = await lireJSON('/commune'); } catch { COMMUNE = null; }
+  dessinerBlocCommune();
+}
+function dessinerBlocCommune(message = '') {
+  const c = COMMUNE, b = $('communeBloc'), msg = `<p id="communeMsg" class="detail" role="status">${esc(message)}</p>`;
+  if (!c) { b.innerHTML = `<h2>La base commune</h2><p class="detail">${MSG_RESEAU}</p>`; return; }
+  if (!c.reliee) {
+    b.innerHTML = `<h2>Rejoindre une base commune</h2>
+      <p class="detail">Une base commune se rejoint sur invitation. Colle ici tout le contenu du fichier d’invitation que tu as reçu. Il contient une clé : ne le montre à personne.</p>
+      <label for="invTexte">Invitation</label><textarea id="invTexte" rows="3" spellcheck="false" autocomplete="off"></textarea>
+      <div class="actions"><button onclick="envoyerInvitation()">Rejoindre</button></div>${msg}`;
+    return;
+  }
+  const n = c.a_partager.length, liste = c.a_partager.slice(0, partageVu);
+  b.innerHTML = `<h2>Partager avec la base commune</h2>
+    <p class="detail">Reliée à ${esc(c.hote)}. ${c.recus} fait(s) validé(s) par d’autres personnes sont dans ta recherche et pour ton IA.${c.en_file ? ` ${c.en_file} fait(s) partent au prochain passage.` : ''}${c.erreur ? ' <b>' + esc(c.erreur) + '</b>' : ''}</p>
+    ${n ? `<p>Tes faits vérifiés pas encore partagés : <b>${n}</b>. Pour chacun, seuls partent le fait, sa vidéo et sa source. Rien de tes documents, de tes sujets ni de tes réglages. D’autres personnes le revérifient avant qu’il entre dans la base commune.</p>
+      <div class="actions"><button class="second" onclick="cocherPartage(true)">Tout cocher</button><button class="second" onclick="cocherPartage(false)">Tout décocher</button></div>
+      <ul class="partage" id="listePartage">${liste.map(f => `<li><label><input type="checkbox" value="${esc(f.id)}" checked> <b>${esc(f.sujet)}</b> : ${esc(f.texte)}</label>
+        <div class="detail">${f.citation ? 'Phrase qui le prouve : « ' + esc(f.citation) + ' »' : ''}</div>
+        <div class="actions">${lien(f.preuve, 'Voir la preuve')}${lien(f.video, 'Voir la vidéo', 'video')}</div></li>`).join('')}</ul>
+      <div class="actions"><button onclick="partagerCoches()">Partager les ${liste.length} faits affichés qui sont cochés</button>
+        ${n > liste.length ? `<button class="second" onclick="partageVu += 30; dessinerBlocCommune()">Voir 30 de plus (${n - liste.length} restants)</button>` : ''}
+        ${n > liste.length ? `<button class="second" onclick="toutPartager()">Tout partager (${n})</button>` : ''}</div>`
+      : '<p class="detail">Tous tes faits vérifiés ont déjà été vus. Les nouveaux apparaîtront ici.</p>'}
+    ${msg}
+    <details><summary>Quitter la base commune</summary><p class="detail">Ton ordinateur n’aide plus et ne partage plus rien. Les faits déjà reçus restent dans ta recherche. Pour revenir, il faudra recoller l’invitation.</p>
+      <button class="second" onclick="retirerInvitation()">Quitter la base commune</button></details>`;
+}
+function cocherPartage(oui) { document.querySelectorAll('#listePartage input').forEach(x => { x.checked = oui; }); }
+async function actionCommune(chemin, corps, ok) {
+  let message;
+  try { await api(chemin, corps); message = E.erreur || ok; } catch { message = MSG_RESEAU; }
+  await chargerCommune();
+  dessinerBlocCommune(message);
+  $('communeMsg').focus?.();
+}
+function envoyerInvitation() {
+  const texte = $('invTexte').value.trim();
+  if (!texte) { $('communeMsg').textContent = 'Colle d’abord le contenu du fichier d’invitation.'; $('invTexte').focus(); return; }
+  actionCommune('/commune/invitation', {texte}, 'Base commune rejointe.');
+}
+function retirerInvitation() { actionCommune('/commune/invitation', {retirer: true}, 'Tu as quitté la base commune.'); }
+function partagerCoches() {
+  const cases = [...document.querySelectorAll('#listePartage input')];
+  actionCommune('/commune/partager', {oui: cases.filter(x => x.checked).map(x => x.value), non: cases.filter(x => !x.checked).map(x => x.value)},
+    'C’est noté : les faits cochés partent au prochain passage, les autres ne te seront plus proposés.');
+}
+function toutPartager() {
+  const n = COMMUNE.a_partager.length;
+  if (!confirm(`Partager tes ${n} faits vérifiés ? Pour chacun partent seulement le fait, sa vidéo et sa source. D’autres personnes les revérifient.`)) return;
+  actionCommune('/commune/partager', {oui: COMMUNE.a_partager.map(f => f.id), non: []}, `C’est noté : ${n} faits partent au prochain passage.`);
+}
 function ligneSujet(r, k = '', simple = false) {
   const place = r.pauses.includes(k) ? 'pause' : r.priorites.includes(k) ? 'priorite' : '';
   return `<fieldset class="sujet"><legend class="sr">${k ? 'Sujet ' + esc(k) : 'Nouveau sujet'}</legend>
@@ -776,7 +834,7 @@ function ouvrir(o) {
   if (o === 'monia') ficheIA();
   if (o === 'skills') { $('titreSkills').focus({preventScroll: true}); ouvrirSkills(); }
   if (o === 'videos') actualiserDocuments();
-  if (o === 'buts') $('formButs').innerHTML = formButs(E.reglages);
+  if (o === 'buts') { $('formButs').innerHTML = formButs(E.reglages); chargerCommune(); }
   if (o === 'reglages') {
     $('formReglages').innerHTML = formReglages(E.reglages);
     if (!sauvegardeEnCours) agirSauvegarde('liste');
@@ -1136,7 +1194,7 @@ function dessinerIA() {
 }
 
 const ligneClaire = l => l.replace(/\[([a-z_]+)\]/, (_, c) => `[${c === 'hors_but' ? 'Hors de tes sujets' : Object.hasOwn(STATUTS, c) ? STATUTS[c] : c.replaceAll('_', ' ')}]`);
-const ETAPES = {conseils: 'Je cherche ta réponse', tri: 'Tri par Qwen', verif: 'Vérification par Qwen', pages: 'Pages web', documents: 'Lecture des documents', questions: 'Demandes de ton IA', veille: 'Actualité du jour', approfondir: 'Recherche poussée', recherche: 'Recherche de vidéos', depots: 'Suivi des projets GitHub', revoir: 'Revérification des vieux faits', ciel: 'Ciel du savoir'};
+const ETAPES = {conseils: 'Je cherche ta réponse', tri: 'Tri par Qwen', verif: 'Vérification par Qwen', pages: 'Pages web', documents: 'Lecture des documents', questions: 'Demandes de ton IA', veille: 'Actualité du jour', approfondir: 'Recherche poussée', recherche: 'Recherche de vidéos', depots: 'Suivi des projets GitHub', revoir: 'Revérification des vieux faits', ciel: 'Ciel du savoir', commune: 'Base commune'};
 const NOMS = {tri: 'Tri par ton IA locale', verif: 'Vérification par ton IA locale', depots: 'Suivi de logiciels'};
 const nomIALocale = texte => String(texte ?? '').replace(/\bQwen\b(?![\d.-])/gi, 'ton IA locale');  // « Qwen3.5-9B » reste : c'est le nom du modèle
 function dessinerQuestions() {

@@ -22,6 +22,8 @@ import moteur_video  # noqa: E402
 import sauvegardes  # noqa: E402
 from skills import TravailSkills  # noqa: E402
 RACINE = ICI.parent
+sys.path.insert(1, str(RACINE / "cycle"))
+import commune  # noqa: E402
 ETAPE_CONSEILS = ("conseils", "Je cherche ta réponse")
 LOT_MAX = 10            # vidéos analysées d'affilée avant de trier et vérifier
 ESSAIS_MAX = 3          # arrêts anormaux de suite d'une même étape avant de ne plus la relancer tout de suite
@@ -255,6 +257,9 @@ class Travailleur:
                 return nom, [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "revoir" if cle in ("bouge", "revoir") else cle]
         if any((self.file / "a_faire").glob("*.txt")) and self.preparer_lot():
             return analyse
+        # base commune en dernier : faits acceptés à envoyer, base validée à recevoir, aide si la personne l'a choisie
+        if commune.a_faire(self.donnees, r):
+            return "Base commune", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "commune"]
         return None
 
     def noter_echec(self, code):

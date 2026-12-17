@@ -109,7 +109,7 @@ Elle ne peut jamais modifier ta base. Tu vois ce qu’elle a cherché et demand�
 - Pour vérifier une information tirée d’une vidéo ou d’une page web, son texte part vers un moteur de recherche public (Keenable). Pour l’actualité, ce sont les mots que tu as écrits. Dans **Demander**, ce sont des recherches tirées de ta question : n’y mets ni nom ni adresse. Ta question et tes réponses restent sur ton ordinateur, et tu peux les effacer.
 - Dans **Vidéos et documents**, tu peux ajouter des fichiers Word, Excel, PowerPoint, PDF ou texte de 10 Mo au plus chacun. L’IA du PC les lit. Leurs noms, leur texte et les informations tirées restent sur ton ordinateur. Dans **Savoir**, ces informations portent la mention **Tiré de ton document**.
 - Si tu branches une IA en ligne, elle reçoit ta question et les faits vérifiés trouvés par le connecteur. Les documents privés et leurs informations sont accessibles dans **Savoir**, sur ton PC.
-- La base commune n’est **pas encore ouverte** : rien ne part vers elle. Quand elle ouvrira, tu pourras partager des informations trouvées, et tu verras la liste avant l’envoi. Tes recherches et tes questions n’y iront pas.
+- La base commune se rejoint **sur invitation** (dans **Mes sujets**). Rien ne part sans que tu l’aies coché : tu vois chaque information, sa preuve et la phrase qui la prouve avant l’envoi. Seuls partent le fait, sa vidéo et sa source. Tes recherches, tes questions, tes documents et tes sujets n’y vont jamais.
 
 <br>
 
@@ -144,7 +144,8 @@ Ce qui change à chaque version est écrit dans le [suivi des versions](CHANGELO
 - [x] Sujets en priorité ou en pause, actualité du jour
 - [x] Anciennes versions gardées avec leur date, vieilles informations vérifiées de nouveau
 - [x] Un seul programme d’installation, qui met aussi en place le moteur vidéo
-- [ ] Base commune : chaque information sera validée par d’autres personnes avant d’être partagée
+- [x] Base commune sur invitation : chaque information est revérifiée par d’autres personnes avant d’être partagée
+- [ ] Base commune ouverte à tous, avec un hébergement
 
 Pour aller plus loin : [feuille de route](docs/FEUILLE_DE_ROUTE.md) · [fonctionnement technique](docs/TECHNIQUE.md) · [le site en lecture seule](site/README.md)
 

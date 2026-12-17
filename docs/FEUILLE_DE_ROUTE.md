@@ -16,7 +16,7 @@
 - Choix du disque, mesure de la machine, puis choix du modèle selon des essais réels.
 - Fait : connecteur en lecture seule pour que l'IA de la personne lise sa base (16/12/2026, page « Mon IA »). Reste : l'avancement.
 
-## 3. Base commune
+## 3. Base commune (sur invitation depuis la 0.8.0)
 Deux bases : **validée** (pour tout le monde) et **à valider** (à part, bien marquée).
 
 1. La personne voit et accepte ce qui part : l'information, sa source et la phrase qui la prouve.
