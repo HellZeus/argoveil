@@ -1,7 +1,7 @@
 """Chef d'orchestre de la base commune : donne une petite tâche à chaque volontaire, contrôle la réponse, fait valider le fait par d'autres.
 Pas d'IA ici, seulement SQLite et la bibliothèque standard.
 
-  python chef.py <dossier> importer <faits.json|faits.jsonl>   ajoute des faits à vérifier (doublons sautés)
+  python chef.py <dossier> importer <faits.json|faits.jsonl> [volontaire]   ajoute des faits à vérifier (doublons sautés) ; avec le nom du volontaire à qui ils appartiennent, il ne les recevra jamais
   python chef.py <dossier> inviter <nom> [adresse du chef]     crée la clé d'un volontaire dans invitations\\<nom>.json
   python chef.py <dossier> retirer <nom>                       la clé du volontaire ne marche plus
   python chef.py <dossier> servir [ip] [port]                  écoute (127.0.0.1:8772 par défaut)
@@ -306,7 +306,8 @@ class Chef:
             return [{**json.loads(t["resultat"]), "n": t["id"]} for t in self.db.execute(
                 "SELECT id, resultat FROM taches WHERE etat='valide' AND id>? ORDER BY id LIMIT ?", (depuis, maxi))]
 
-    def importer(self, faits, piege=False):
+    def importer(self, faits, piege=False, auteur=""):
+        """auteur : le volontaire à qui appartiennent ces faits ; il ne les recevra jamais à vérifier."""
         n = 0
         with self.ecrire() as db:
             for f in faits:
@@ -315,6 +316,8 @@ class Chef:
                     n += 1
                     if piege:
                         db.execute("INSERT INTO pieges VALUES(?)", (ajout.lastrowid,))
+                    elif auteur:  # jour « import » : hors de la limite d'envois par jour
+                        db.execute("INSERT INTO proposes VALUES(?,?,'import')", (ajout.lastrowid, auteur))
         return n
 
     def donner(self, nom, maintenant=None, hasard=random.random):
@@ -560,7 +563,7 @@ def test():
     f1 = {"theme": "minecraft-serveur", "sujet": "Port", "texte": "Le port par défaut est 25565.", "type": "chiffre", "source": {"video": "v1"}}
     f2 = {**f1, "sujet": "Plugins", "texte": "La commande /plugins affiche la liste.", "type": "astuce"}
     bonne = lire_reponse({"preuves": [{"url": "https://minecraft.wiki/w/Server", "citation": "Le port par défaut est 25565 partout."}]})
-    d = tempfile.TemporaryDirectory()
+    d = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)  # Windows garde parfois chef.sqlite un instant
     c = Chef(d.name)
     for nom in ("bob", "zoe"):
         c.inviter(nom)
@@ -724,7 +727,7 @@ def test_validation():
 
 def test_partage():
     import tempfile
-    d = tempfile.TemporaryDirectory()
+    d = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)  # Windows garde parfois chef.sqlite un instant
     c = Chef(d.name)
     for nom in ("ana", "bob"):
         c.inviter(nom)
@@ -743,6 +746,10 @@ def test_partage():
     s = c.pour_site()
     assert s[1]["categorie"] == "jeux-video"
     assert [(x["id"], x["statut"], x["texte"]) for x in s] == [("C1", "verifie", "ok"), ("C2", "en_attente", "Un second fait, pas encore vérifié.")] and s[1]["preuve"] == ""
+    assert c.importer([{**f, "texte": "Un fait importé de chez bob."}], auteur="bob") == 1
+    permis = lambda nom: c.db.execute(f"SELECT 1 FROM taches WHERE id=3 AND {PERMIS.format('NOT IN')}", {"nom": nom}).fetchone()  # noqa: E731
+    assert not permis("bob") and permis("ana")  # jamais son propre fait importé
+    c.db.execute("DELETE FROM taches WHERE id=3")
     c.db.execute("INSERT INTO pieges VALUES(2)")
     assert len(c.pour_site()) == 1  # un piège ne sort jamais
     c.db.close()
@@ -759,7 +766,7 @@ def main(args):
     if ordre in ("importer", "pieges") and reste:
         p = Path(reste[0])
         faits = C.lire(p) if p.suffix == ".jsonl" else json.loads(p.read_text(encoding="utf-8")).get("faits", [])
-        print(f"{chef.importer(faits, ordre == "pieges")} fait(s) ajouté(s) sur {len(faits)}")
+        print(f"{chef.importer(faits, ordre == "pieges", reste[1] if len(reste) > 1 else "")} fait(s) ajouté(s) sur {len(faits)}")
     elif ordre == "inviter" and reste:
         adresse = reste[1] if len(reste) > 1 else f"http://127.0.0.1:{PORT}"
         cle = chef.inviter(reste[0])
