@@ -2,6 +2,12 @@
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.8.5 (17 décembre 2026)
+
+- **Choix de la base** dans « Mes sujets » : « Ma base + la base commune » ou « Seulement ma base ». Ta recherche et ton IA suivent ce choix.
+- **Base commune sans invitation** : Argoveil reçoit les faits validés de la base commune dès qu’elle est en ligne, en lecture seule. Rien de toi ne part, seulement le numéro du dernier fait reçu. Avec « Seulement ma base », Argoveil ne la contacte pas.
+- Serveur de la base : lecture publique `/lecture`, sans clé ; un fait qui contient une donnée privée n’en sort jamais.
+
 ## 0.8.4 (17 décembre 2026)
 
 - **Base commune sur un serveur loué** : installation en une commande pour Ubuntu 24.04 (`chef/vps/`). Le site des étoiles et le serveur de la base passent en https, avec un certificat automatique ; le reste du serveur est fermé. Rien ne change dans le logiciel lui-même.

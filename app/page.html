@@ -530,7 +530,7 @@ const ECRANS = [
     <p>Rien n'est perdu : chaque étape garde où elle en était (vidéo téléchargée, phrases écrites, images décrites, faits vérifiés) et <b>reprend au même endroit</b>, jamais depuis le début.</p>
     <p>Tu choisis à la fin du guide ou dans <b>Réglages</b> : reprise toute seule après le délai prévu, ou une question « Je peux reprendre ? ».</p>`],
   ['Ce qui reste sur ton PC', `<ul><li>Argoveil lit seulement les documents que tu ajoutes. Les fichiers, leurs noms et ce qu’il en tire restent sur ton ordinateur.</li>
-    <li>Pour vérifier un fait, son texte est envoyé à un moteur de recherche public. Pour chercher une vidéo, quelques mots-clés partent sur YouTube et ce moteur, jamais une question entière. Le reste ne part pas sans ton accord. La base commune n'est pas encore ouverte : rien ne part vers elle. Quand elle ouvrira, si tu l'aides, seuls les faits trouvés partiront, et tu verras la liste avant l'envoi.</li>
+    <li>Pour vérifier un fait, son texte est envoyé à un moteur de recherche public. Pour chercher une vidéo, quelques mots-clés partent sur YouTube et ce moteur, jamais une question entière. Le reste ne part pas sans ton accord. Pour recevoir la base commune, seul part le numéro du dernier fait déjà reçu (choix « Seulement ma base » : rien du tout). Tes faits ne partent que si tu as une invitation et que tu les coches toi-même dans la liste.</li>
     <li>Il ne supprime rien en dehors de son propre dossier.</li></ul>`],
   ['Comment suivre', `<p>La page <b>Accueil</b> montre l'étape en cours, ce qu'elle fait en ce moment, ce qui reste, et ta base.</p>
     <p>Le bouton <b>Pause</b> arrête tout quand tu veux. Le bouton <b>Aide</b> réaffiche cette explication.</p>
@@ -684,7 +684,8 @@ function dessinerBlocCommune(message = '') {
     b.innerHTML = `<h2>Rejoindre une base commune</h2>
       <p class="detail">Une base commune se rejoint sur invitation. Colle ici tout le contenu du fichier d’invitation que tu as reçu. Il contient une clé : ne le montre à personne.</p>
       <label for="invTexte">Invitation</label><textarea id="invTexte" rows="3" spellcheck="false" autocomplete="off"></textarea>
-      <div class="actions"><button onclick="envoyerInvitation()">Rejoindre</button></div>${msg}`;
+      <div class="actions"><button onclick="envoyerInvitation()">Rejoindre</button></div>
+      <p class="detail">${!c.publique ? 'La base commune n’est pas encore en ligne.' : E.reglages.commune_lire === false ? 'Tu as choisi « Seulement ma base » : la base commune n’est pas lue.' : `Sans invitation, tu reçois déjà la base commune : ${c.recus} fait(s) validé(s) dans ta recherche et pour ton IA.${c.erreur ? ' <b>' + esc(c.erreur) + '</b>' : ''}`}</p>${msg}`;
     return;
   }
   const n = c.a_partager.length, liste = c.a_partager.slice(0, partageVu);
@@ -746,6 +747,11 @@ function formButs(r, simple = false) {
       <p class="detail">En priorité : ce sujet, puis tes vidéos, passent avant les autres sujets. En pause : le sujet attend, rien n’est perdu. Retirer un sujet garde ses faits dans ta base.</p>
       <p class="detail">Actualité : des mots séparés par des virgules. Ils partent chaque jour vers un moteur de recherche sur internet, n’y mets rien de privé.</p></details>
     <h2 style="margin-top:26px">La base commune</h2>
+    <p class="detail">Quelle base ta recherche et ton IA utilisent-elles ?</p>
+    <div class="choix"><label><input type="radio" name="communeLire" value="oui" ${r.commune_lire !== false ? 'checked' : ''}> <b>Ma base + la base commune</b>
+      <small>Tes faits, plus ceux que d’autres personnes ont vérifiés. Pour la recevoir, rien de toi ne part : seulement le numéro du dernier fait déjà reçu.</small></label>
+      <label><input type="radio" name="communeLire" value="non" ${r.commune_lire === false ? 'checked' : ''}> <b>Seulement ma base</b>
+      <small>Seulement les faits que ton ordinateur a trouvés et vérifiés. Argoveil ne contacte pas la base commune.</small></label></div>
     <div class="choix"><label><input type="checkbox" id="aideCommune" ${r.base !== 'ma_base' ? 'checked' : ''}> <b>J’aide la base commune</b>
       <small>Tes sujets et tes vidéos passent toujours d’abord. Quand ils sont finis, ton ordinateur aide à vérifier des faits pour tout le monde. Tu peux décocher quand tu veux.${ETAT_COMMUNE()}</small></label></div>`;
 }
@@ -790,7 +796,7 @@ function lireButs() {
     if (v('.sPlace') === 'priorite') priorites.push(k);
     if (v('.sSuivi')) veille[k] = v('.sSuivi');
   });
-  return {base: $('aideCommune').checked ? 'les_deux' : 'ma_base', buts, pauses, priorites, veille};
+  return {base: $('aideCommune').checked ? 'les_deux' : 'ma_base', commune_lire: coche1('communeLire') !== 'non', buts, pauses, priorites, veille};
 }
 function lireReglages() {
   return {reprise: coche1('reprise'), delai_reprise_min: +$('delai').value || 0,

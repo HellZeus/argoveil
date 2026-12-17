@@ -46,7 +46,7 @@ def etat_commune(t, propres):
         en_file = sum(1 for l in (d / "commune_a_envoyer.jsonl").read_text(encoding="utf-8").splitlines() if l.strip())
     except OSError:
         en_file = 0
-    return {"reliee": bool(inv), "hote": urlparse(inv["adresse"]).netloc if inv else "", "erreur": e.get("erreur", ""),
+    return {"reliee": bool(inv), "hote": urlparse(inv["adresse"]).netloc if inv else "", "publique": bool(T.commune.adresse_publique()), "erreur": e.get("erreur", ""),
             "dernier": e.get("dernier", 0), "en_file": en_file, "recus": len(T.commune.faits(d)),
             "a_partager": T.commune.a_partager(d, propres) if inv else []}
 

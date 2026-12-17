@@ -29,7 +29,7 @@ LOT_MAX = 10            # vidéos analysées d'affilée avant de trier et vérif
 ESSAIS_MAX = 3          # arrêts anormaux de suite d'une même étape avant de ne plus la relancer tout de suite
 ATTENTE_PANNE_S = 1800  # puis un nouvel essai toutes les 30 min
 SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-DEFAUT = {"premier_lancement_fait": False, "base": "les_deux", "commune_demandee": "", "buts": {}, "pauses": [], "priorites": [], "veille": {}, "reprise": "auto", "delai_reprise_min": 5,
+DEFAUT = {"premier_lancement_fait": False, "base": "les_deux", "commune_lire": True, "commune_demandee": "", "buts": {}, "pauses": [], "priorites": [], "veille": {}, "reprise": "auto", "delai_reprise_min": 5,
           "pause_programmes": [], "heures": {"debut": "00:00", "fin": "23:59"}, "yt2md": "",
           "modele_gguf": "Qwen3.5-9B-Q4_K_M.gguf",
           # phase 2 (banc d'essai) : jamais de clé ici, elle va dans le coffre de Windows

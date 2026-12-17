@@ -1,5 +1,7 @@
 """Base commune, côté PC : envoie les faits que la personne a acceptés, télécharge la base validée, aide à vérifier.
 Rien ne part sans invitation (donnees\\chef.json) ni sans l'accord de la personne (page « Mes sujets », « La base commune »).
+Sans invitation, la base validée se lit quand même à l'adresse publique (app\\version.json, « commune »), si la personne garde
+le choix « Ma base + la base commune » (réglage commune_lire) ; seul le numéro du dernier fait reçu part alors.
 
   python commune.py test   contrôle complet avec un vrai chef local, sans IA ni recherche web"""
 import json
@@ -32,6 +34,23 @@ def preuve_et_phrase(f):
     return f.get("preuve") or "", phrases[-1] if phrases else ""
 
 
+def adresse_publique():
+    """Base commune ouverte à tous, en lecture seule : vide tant qu'aucune n'est en ligne."""
+    try:
+        a = json.loads((Path(__file__).resolve().parents[1] / "app" / "version.json").read_text(encoding="utf-8")).get("commune", "")
+        return a if isinstance(a, str) else ""
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
+def lire_commune(donnees):
+    """Choix de la personne : vrai = « Ma base + la base commune », faux = « Seulement ma base »."""
+    try:
+        return json.loads((Path(donnees) / "reglages.json").read_text(encoding="utf-8")).get("commune_lire", True) is not False
+    except (OSError, ValueError, AttributeError):
+        return True
+
+
 def invitation(donnees):
     try:
         i = json.loads((Path(donnees) / "chef.json").read_text(encoding="utf-8"))
@@ -60,7 +79,7 @@ def noter_etat(donnees, **valeurs):
 
 def a_faire(donnees, reglages):
     """Vrai si l'étape « Base commune » doit passer maintenant."""
-    if not invitation(donnees):
+    if not invitation(donnees) and not (adresse_publique() and lire_commune(donnees)):
         return False
     attente = time.time() < float(lire_etat(donnees).get("prochain", 0) or 0)
     envois = (Path(donnees) / "commune_a_envoyer.jsonl").is_file()
@@ -73,7 +92,9 @@ def norme(texte):
 
 def faits(donnees, propres=()):
     """Faits validés par d'autres personnes, pour la recherche et l'IA : numéro « C… », marqués « commune ».
-    Ceux que la personne a déjà dans sa base ne sont pas montrés deux fois."""
+    Ceux que la personne a déjà dans sa base ne sont pas montrés deux fois. Rien si elle a choisi « Seulement ma base »."""
+    if not lire_commune(donnees):
+        return []
     deja = {norme(f.get("texte")) for f in propres}
     vus, sortie = set(), []
     for f in C.lire(Path(donnees) / "base" / "commune.jsonl"):
@@ -133,13 +154,15 @@ def envoyer(client, donnees):
     return n
 
 
-def telecharger(client, donnees):
-    """Ajoute à base\\commune.jsonl les faits validés depuis la dernière fois."""
+def telecharger(client, donnees, chemin="/validee"):
+    """Ajoute à base\\commune.jsonl les faits validés depuis la dernière fois (« /lecture » : sans invitation)."""
     depuis, n = int(lire_etat(donnees).get("depuis", 0) or 0), 0
-    while lot := client.envoyer("/validee", depuis=depuis)["faits"]:
+    while lot := client.envoyer(chemin, depuis=depuis)["faits"]:
+        if any(type(f.get("n")) is not int or f["n"] <= depuis for f in lot):
+            raise OSError("réponse illisible")  # sinon la lecture pourrait tourner en rond
         with open(Path(donnees) / "base" / "commune.jsonl", "a", encoding="utf-8", newline="\n") as s:
-            s.writelines(json.dumps(f, ensure_ascii=False) + "\n" for f in lot)
-        depuis, n = lot[-1]["n"], n + len(lot)
+            s.writelines(json.dumps(f, ensure_ascii=False) + "\n" for f in lot if not f.get("ecarte"))
+        depuis, n = lot[-1]["n"], n + sum(not f.get("ecarte") for f in lot)
         noter_etat(donnees, depuis=depuis)
     return n
 
@@ -150,6 +173,12 @@ def passage(aider=None):
     inv = invitation(d)
     suivi = C.Suivi("commune", 3)
     if not inv:
+        try:
+            if (adresse := adresse_publique()) and lire_commune(d):
+                suivi.fait(f"{telecharger(V.Client(adresse, ''), d, '/lecture')} fait(s) validé(s) reçu(s)")
+            noter_etat(d, prochain=time.time() + ATTENTE_S * 6, erreur="", dernier=time.time())  # lecture seule : une fois par heure suffit
+        except (OSError, ValueError) as e:
+            noter_etat(d, prochain=time.time() + ATTENTE_S, erreur=f"La base commune ne répond pas ({type(e).__name__}).")
         return suivi.fin()
     client = V.Client(inv["adresse"], inv["cle"])
     try:
@@ -203,6 +232,28 @@ def test():
         assert json.loads(chef.db.execute("SELECT fait FROM taches").fetchone()[0])["categorie"] == "jeux-video"
         assert [f["id"] for f in faits(d, propres)] == ["C1"] and faits(d, [{"texte": "validé par d'autres"}]) == []
         assert lire_etat(d)["prochain"] <= time.time() and lire_etat(d)["depuis"] == 1
+        # sans invitation : lecture seule à l'adresse publique, rien d'autre ne part ; « Seulement ma base » coupe tout
+        global adresse_publique
+        garde, adresse_publique = adresse_publique, lambda: f"http://127.0.0.1:{serveur.server_address[1]}"
+        try:
+            inv = (d / "chef.json").read_bytes()
+            (d / "chef.json").unlink()
+            (d / "base" / "commune.jsonl").unlink()
+            noter_etat(d, prochain=0, depuis=0)
+            chef.importer([{**f1, "texte": "Écris à moi" + "@exemple.fr."}, {**f1, "texte": "Un fait de plus."}])  # coupé : faux exemple
+            chef.db.execute("UPDATE taches SET etat='valide', resultat=json_object('texte', 'Écris à moi' || '@exemple.fr', 'statut', 'verifie') WHERE id=2")
+            chef.db.execute("UPDATE taches SET etat='valide', resultat=json_object('texte', 'Un fait de plus.', 'statut', 'verifie') WHERE id=3")
+            assert chef.db.execute("SELECT COUNT(*) FROM taches").fetchone()[0] == 3, "le fait privé doit être en base pour l'essai"
+            (d / "reglages.json").write_text('{"commune_lire": false}', encoding="utf-8")
+            assert not a_faire(d, {}) and faits(d) == []
+            (d / "reglages.json").write_text('{"commune_lire": true}', encoding="utf-8")
+            assert a_faire(d, {})
+            passage(aider=lambda n: 1 / 0)  # sans invitation, jamais d'aide ni d'envoi
+            assert [f["texte"] for f in faits(d)] == ["Validé par d'autres.", "Un fait de plus."] and lire_etat(d)["depuis"] == 3 and not a_faire(d, {})
+            assert "@" not in (d / "base" / "commune.jsonl").read_text(encoding="utf-8")
+        finally:
+            adresse_publique = garde
+        (d / "chef.json").write_bytes(inv)
         serveur.shutdown()
         serveur.server_close()
         noter_etat(d, prochain=0)

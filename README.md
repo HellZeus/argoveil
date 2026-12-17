@@ -109,7 +109,8 @@ Elle ne peut jamais modifier ta base. Tu vois ce qu’elle a cherché et demand�
 - Pour vérifier une information tirée d’une vidéo ou d’une page web, son texte part vers un moteur de recherche public (Keenable). Pour l’actualité, ce sont les mots que tu as écrits. Dans **Demander**, ce sont des recherches tirées de ta question : n’y mets ni nom ni adresse. Ta question et tes réponses restent sur ton ordinateur, et tu peux les effacer.
 - Dans **Vidéos et documents**, tu peux ajouter des fichiers Word, Excel, PowerPoint, PDF ou texte de 10 Mo au plus chacun. L’IA du PC les lit. Leurs noms, leur texte et les informations tirées restent sur ton ordinateur. Dans **Savoir**, ces informations portent la mention **Tiré de ton document**.
 - Si tu branches une IA en ligne, elle reçoit ta question et les faits vérifiés trouvés par le connecteur. Les documents privés et leurs informations sont accessibles dans **Savoir**, sur ton PC.
-- La base commune se rejoint **sur invitation** (dans **Mes sujets**). Rien ne part sans que tu l’aies coché : tu vois chaque information, sa preuve et la phrase qui la prouve avant l’envoi. Seuls partent le fait, sa vidéo et sa source. Tes recherches, tes questions, tes documents et tes sujets n’y vont jamais.
+- Dans **Mes sujets**, tu choisis la base qu’utilisent ta recherche et ton IA : **Ma base + la base commune** (les faits vérifiés par d’autres personnes, reçus sans rien envoyer de toi) ou **Seulement ma base**.
+- Pour aider la base commune et y partager tes faits, il faut une **invitation** (dans **Mes sujets**). Rien ne part sans que tu l’aies coché : tu vois chaque information, sa preuve et la phrase qui la prouve avant l’envoi. Seuls partent le fait, sa vidéo et sa source. Tes recherches, tes questions, tes documents et tes sujets n’y vont jamais.
 
 <br>
 

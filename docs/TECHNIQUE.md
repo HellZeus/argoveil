@@ -279,3 +279,8 @@ Voir `installateur/README.md`.
 
 ## Serveur loué (17/12/2026, version 0.8.4)
 - `chef/vps/installer_vps.sh NOM VERSION DEPOT` (Ubuntu 24.04, Python 3.12 ou plus) : utilisateur système `argoveil`, code de la version publiée dans `/opt/argoveil/code`, base dans `/var/lib/argoveil/chef`, services systemd durcis (chef sur 127.0.0.1:8773, site sur 127.0.0.1:8790, mise à jour du site chaque heure par `chef/site_commune.sh`), Caddy devant (`/chef/*` vers le chef, le reste vers le site), pare-feu ufw 22/80/443. Guide : `chef/vps/README.md`.
+
+## Base commune sans invitation (17/12/2026, version 0.8.5)
+- Réglage `commune_lire` (vrai par défaut) : faux = `commune.faits` rend une liste vide (recherche, fiche d'un fait, IA) et aucun contact avec la base commune sans invitation.
+- `app/version.json`, clé `commune` : adresse publique du chef (vide tant qu'aucune base n'est en ligne). Sans invitation, `commune.passage` lit `POST /lecture {"depuis": n}` une fois par heure ; ni envoi, ni aide.
+- Chef : `/lecture` sans clé rend `validee_depuis` ; un fait qui contient une donnée privée (`PRIVE`) est remplacé par `{"n", "ecarte"}` pour que la lecture avance. Pas de limite par personne (`shortcut:` dans le code).

@@ -562,6 +562,17 @@ def serveur(chef, ip="127.0.0.1", port=PORT):
             self.wfile.write(corps)
 
         def do_POST(self):
+            if self.path == "/lecture":  # base validée, en lecture seule et sans clé : Argoveil la lit sans invitation
+                # shortcut: pas de limite par personne (derrière Caddy, tout vient de 127.0.0.1) ; en ajouter une si le serveur sature
+                try:
+                    taille = int(self.headers.get("Content-Length", ""))
+                    depuis = json.loads(self.rfile.read(taille) or b"{}").get("depuis", 0) if 0 <= taille <= 200 else None
+                    if type(depuis) is not int or not 0 <= depuis < 2**63:
+                        raise ValueError("depuis")
+                except (ValueError, AttributeError, RecursionError):
+                    return self.repondre(400, {"erreur": "envoi refusé"})
+                lot = chef.validee_depuis(depuis)  # le numéro du dernier fait suit même s'il est écarté, sinon la lecture tournerait en rond
+                return self.repondre(200, {"faits": [f if not PRIVE.search(json.dumps(f, ensure_ascii=False)) else {"n": f["n"], "ecarte": True} for f in lot]})
             nom = chef.qui(self.headers.get("Authorization", "").removeprefix("Bearer "))
             if not nom:
                 return self.repondre(401, {"erreur": "clé refusée"})
