@@ -2,6 +2,10 @@
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.7.1 (17 décembre 2026)
+
+- **Nouveau** : à l'installation, une case (cochée) lance Argoveil quand Windows démarre. Il travaille alors sans ouvrir sa fenêtre. Pour l'enlever : réinstaller en décochant la case, ou retirer « Argoveil » des applications de démarrage de Windows.
+
 ## 0.7.0 (17 décembre 2026)
 
 - **Nouveau** : la page « Demander ». Pose une question sur n’importe quel sujet. Argoveil lit plusieurs pages, les compare, te pose jusqu’à trois questions si c’est utile, puis te donne la solution qu’il choisit pour toi, les autres, et les sources.

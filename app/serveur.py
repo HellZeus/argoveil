@@ -1180,7 +1180,12 @@ def test_banc(d):
 if __name__ == "__main__":
     if sys.argv[1:] == ["test"]:
         test()
-    elif deja_lance():
-        ouvrir()
     else:
-        demarrer(Path(sys.argv[1]) if sys.argv[1:] else ICI.parent / "donnees")
+        # --discret : lancé par Windows à l'ouverture de session, il travaille sans ouvrir de fenêtre
+        discret = "--discret" in sys.argv[1:]
+        args = [a for a in sys.argv[1:] if a != "--discret"]
+        if deja_lance():
+            if not discret:
+                ouvrir()
+        else:
+            demarrer(Path(args[0]) if args else ICI.parent / "donnees", fenetre=not discret)

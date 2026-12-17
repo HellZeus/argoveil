@@ -31,6 +31,7 @@ fr.FinishedLabel=Argoveil est installé. Ta base se trouve dans le dossier « do
 
 [Tasks]
 Name: "bureau"; Description: "Mettre une icône sur le bureau"
+Name: "demarrage"; Description: "Lancer Argoveil quand Windows démarre (il travaille sans ouvrir sa fenêtre)"
 
 [InstallDelete]
 ; restes d'une copie coupée
@@ -49,6 +50,7 @@ Source: "argoveil.ico"; DestDir: "{app}"; Flags: ignoreversion
 [Icons]
 Name: "{autoprograms}\Argoveil"; Filename: "{app}\python\pythonw.exe"; Parameters: "-X utf8 ""{app}\app\serveur.py"""; WorkingDir: "{app}"; IconFilename: "{app}\argoveil.ico"
 Name: "{autodesktop}\Argoveil"; Filename: "{app}\python\pythonw.exe"; Parameters: "-X utf8 ""{app}\app\serveur.py"""; WorkingDir: "{app}"; IconFilename: "{app}\argoveil.ico"; Tasks: bureau
+Name: "{userstartup}\Argoveil"; Filename: "{app}\python\pythonw.exe"; Parameters: "-X utf8 ""{app}\app\serveur.py"" --discret"; WorkingDir: "{app}"; IconFilename: "{app}\argoveil.ico"; Tasks: demarrage
 
 [Run]
 Filename: "{app}\python\pythonw.exe"; Parameters: "-X utf8 ""{app}\app\serveur.py"""; WorkingDir: "{app}"; Description: "Ouvrir Argoveil"; Flags: nowait postinstall skipifsilent

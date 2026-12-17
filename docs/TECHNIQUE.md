@@ -197,3 +197,9 @@ Voir `installateur/README.md`.
 - **Vie privée** : les recherches écrites à partir de la question, puis des réponses, partent vers Keenable.
 - **Tests** : `python -I cycle\test_conseil.py test`.
 - **Annuler** : retirer `ETAPE_CONSEILS` de `app/travailleur.py` et l'onglet de `app/page.html`.
+
+## Démarrage avec Windows (17/12/2026, version 0.7.1)
+
+- **Quoi** : la tâche « demarrage » de l'installateur (cochée par défaut) met un raccourci dans le dossier Démarrage de la personne : `serveur.py --discret`. Argoveil tourne alors sans ouvrir sa fenêtre ; s'il tourne déjà, ce lancement s'arrête sans rien faire.
+- **Limite** : il démarre à l'ouverture de session, pas avant : l'installation se fait sans droits d'administrateur.
+- **Annuler** : décocher la case en réinstallant, ou retirer « Argoveil » des applications de démarrage de Windows. La désinstallation enlève le raccourci.
