@@ -1,1 +1,2 @@
 cycle/bibliotheques/** -text
+*.sh text eol=lf

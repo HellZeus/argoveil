@@ -276,3 +276,6 @@ Voir `installateur/README.md`.
 - Site : `POST /avis {id: "C…", sens: pour|contre}` (personne connectée, fait « en_attente » seulement, même limite de 60 par minute) ajoute une ligne à `donnees_site/votes.jsonl` ; `GET /mes_avis` rend les numéros déjà notés. `SITE_JS` ajoute les boutons aux cartes « En attente de validation » (`data-id` posé par `carteFait`).
 - Chef : `chef.py DOSSIER votes FICHIER [nom_site=volontaire]` ; chaque personne du site devient le volontaire `site-NOM` (clé jamais donnée), sauf l'alias de la personne qui a partagé les faits. Avis `pour` sans page (`confs` vide) : il ne valide qu'avec une preuve déjà relue (règles de `decider` inchangées). `site_commune.cmd` le lance avant l'export, avec l'alias en 4e argument.
 - `pour_site` montre, pour un fait en attente, la page déjà relue par le chef.
+
+## Serveur loué (17/12/2026, version 0.8.4)
+- `chef/vps/installer_vps.sh NOM VERSION DEPOT` (Ubuntu 24.04, Python 3.12 ou plus) : utilisateur système `argoveil`, code de la version publiée dans `/opt/argoveil/code`, base dans `/var/lib/argoveil/chef`, services systemd durcis (chef sur 127.0.0.1:8773, site sur 127.0.0.1:8790, mise à jour du site chaque heure par `chef/site_commune.sh`), Caddy devant (`/chef/*` vers le chef, le reste vers le site), pare-feu ufw 22/80/443. Guide : `chef/vps/README.md`.

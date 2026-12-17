@@ -2,6 +2,10 @@
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.8.4 (17 décembre 2026)
+
+- **Base commune sur un serveur loué** : installation en une commande pour Ubuntu 24.04 (`chef/vps/`). Le site des étoiles et le serveur de la base passent en https, avec un certificat automatique ; le reste du serveur est fermé. Rien ne change dans le logiciel lui-même.
+
 ## 0.8.3 (17 décembre 2026)
 
 - **Vérifier depuis le site, sans rien installer** : sur le site de la base commune, chaque fait en attente montre sa preuve et deux boutons, « C’est juste » et « C’est faux ». Une personne invitée lit la page, puis donne son avis. Il compte comme celui d’un volontaire, et le fait change d’état dans l’heure.
