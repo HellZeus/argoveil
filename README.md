@@ -1,80 +1,66 @@
 <div align="center">
 
-<img src="docs/images/accueil.jpg" alt="Un observatoire la nuit : des points de lumière sortent d’un écran et forment des constellations" width="900">
-
-<br><br>
-
-<img src="docs/images/logo.png" alt="Logo d’Argoveil : un petit observatoire, un écran et quatre étoiles" width="112">
+<img src="docs/images/logo.png" alt="Logo d’Argoveil : un petit observatoire, un écran et quatre étoiles" width="96">
 
 # Argoveil
 
-### Il regarde les tutoriels pour toi, vérifie ce qu’ils disent, et le range dans ta base.
+### Il regarde tes tutoriels vidéo, cherche des preuves sur le web, et range le tout sur ton PC.
 
-Sur ton ordinateur · Sans compte · Pendant que tu fais autre chose
+**Gratuit · Open source (GPL-3.0) · Sans compte**
 
-**[Comment ça marche](#comment-ça-marche)** · **[Ton IA](#ton-ia-sen-sert)** · **[Tes données](#tes-données-restent-chez-toi)** · **[Essayer](#essayer)** · **[Où on en est](#où-on-en-est)**
-
-</div>
-
-> [!NOTE]
-> **Version d’essai.** Elle peut encore avoir des défauts. Tout ce qu’il te faut : voir [Essayer](#essayer).
+**[Télécharger (Windows)](../../releases/latest)** · **[Matériel requis](#-matériel-requis)** · **[Comment ça marche](#-comment-ça-marche)** · **[Tes données](#-tes-données)** · **[Essayer](#-essayer)**
 
 <br>
 
-## ✨ Pourquoi
+<img src="docs/images/accueil.jpg" alt="Un observatoire la nuit : des points de lumière sortent d’un écran et forment des constellations" width="640">
 
-Tu as vu la bonne astuce dans une vidéo. Mais laquelle ? À quelle minute ? Et était-ce vrai ?
+</div>
 
-Une vidéo peut se tromper, dater ou faire de la pub. Argoveil garde chaque information **avec sa source, la minute où elle est dite et la phrase qui la prouve**.
+**C’est quoi ?** Un logiciel Windows qui regarde des vidéos (son, images, texte à l’écran), en relève les informations utiles, les compare à des pages web, puis les range dans une base consultable.
 
-<table>
-<tr>
-<td width="33%" valign="top"><h3>🎬 Il regarde</h3>Le son, les images et le texte à l’écran. Tu donnes des vidéos, ou il en cherche pour tes sujets.</td>
-<td width="33%" valign="top"><h3>🔎 Il vérifie</h3>Chaque information est comparée à des pages web. Pas de preuve, pas de « vérifié ».</td>
-<td width="33%" valign="top"><h3>🌌 Il range</h3>Chaque information devient une étoile. Tu la retrouves en quelques mots.</td>
-</tr>
-<tr>
-<td valign="top"><h3>🤖 Il aide ton IA</h3>Claude, Codex ou Cursor lit ta base avant de te répondre, et cite les sources.</td>
-<td valign="top"><h3>🎮 Il s’efface</h3>Tu lances un jeu ? Il s’arrête, puis reprend au même endroit.</td>
-<td valign="top"><h3>🏠 Il reste chez toi</h3>L’IA tourne sur ta carte graphique. Tout ce qu’il apprend est rangé sur ton ordinateur, dans un dossier à toi.</td>
-</tr>
-</table>
+**Pour qui ?** Pour celles et ceux qui apprennent avec des vidéos et veulent retrouver une astuce, sa source et la minute exacte, sans tout revoir. Aussi pour brancher une base de connaissances à son IA (Claude, Codex, Cursor).
+
+**Ce que ça apporte :** chaque information est gardée avec sa source, la minute où elle est dite et la phrase qui la montre. Il travaille pendant que tu fais autre chose, et se met en pause quand tu lances un jeu.
+
+> [!NOTE]
+> **Version d’essai.** Elle peut encore avoir des défauts. Le programme n’est pas signé : Windows affiche un avertissement ([explication](docs/AIDE_INSTALLATION.md)).
+
+> [!IMPORTANT]
+> **Il vérifie, mais il peut se tromper.** L’IA qui lit les vidéos et celle qui compare les pages peuvent faire des erreurs. Les statuts sont une aide, pas une garantie : ouvre la preuve et la source avant de t’y fier. Pour une urgence, la santé ou le droit, passe par un professionnel.
+
+<!-- capture à ajouter : résultat de recherche (information, statut, preuve, lien vers la minute de la vidéo) ou GIF court -->
+
+<br>
+
+## 💻 Matériel requis
+
+| Il te faut | |
+|---|---|
+| Système | Windows 11 |
+| Carte graphique | NVIDIA, 6 Go de mémoire au moins, 8 Go ou plus conseillés |
+| Moteur vidéo | 11 à 18 Go à télécharger (17 à 24 Go une fois installé) ; garde au moins 25 Go libres |
+
+Pas de carte NVIDIA, un Mac ou Linux : Argoveil ne marchera pas pour l’instant.
+
+## 🌐 Ce qui part en ligne
+
+Argoveil tourne sur ton PC, mais **certaines recherches utilisent internet** :
+
+- Pour vérifier une information, son texte est envoyé à un moteur de recherche public (Keenable). Dans **Demander**, ce sont des recherches tirées de ta question : n’y mets ni nom ni adresse.
+- La **base commune** (faits vérifiés par d’autres personnes) est facultative. Tu la reçois sans rien envoyer de toi. Pour y partager, il faut une invitation, et tu valides chaque fait avant l’envoi.
+- Si tu branches une **IA en ligne**, elle reçoit ta question et les faits trouvés.
+
+Détails plus bas : [Tes données](#-tes-données).
 
 <br>
 
 ## 🔭 Comment ça marche
 
-<img src="docs/images/etapes.svg" alt="1. Il regarde la vidéo. 2. Il relève ce qui sert à tes sujets. 3. Il vérifie avec une page web. 4. Il range une étoile dans ta base." width="900">
+<img src="docs/images/etapes.svg" alt="1. Il regarde la vidéo. 2. Il relève ce qui sert à tes sujets. 3. Il vérifie avec une page web. 4. Il range une étoile dans ta base." width="800">
 
 **Tu écris tes sujets, avec tes mots.** Cuisine, jardin, montage vidéo… Il cherche, trie et vérifie seulement pour eux. Tu peux en mettre un en priorité, ou en pause.
 
-<img src="docs/images/mes-sujets.png" alt="La page Mes sujets : un sujet, ce qu’on veut réussir, son ordre et l’actualité à suivre" width="900">
-
-<br>
-
-## 💬 Pose-lui une question, sur n’importe quel sujet
-
-Cuisine, bricolage, logement, animaux… Dans **Demander**, tu écris ta question. Il lit plusieurs pages, les compare, puis te pose jusqu’à trois questions seulement si ta réponse change son choix.
-
-- **Une réponse, pas dix pages** : « Pour toi, je prends… », pourquoi, et la marche à suivre quand une page la donne en entier.
-- **Les autres solutions**, avec ce qui les rendrait meilleures pour toi.
-- **Les sources**, à ouvrir d’un clic. Pour la santé, l’électricité ou le droit, il cherche d’abord des sites officiels et le dit quand il n’en trouve pas.
-
-Il faut une à trois minutes. Il peut se tromper : pour une urgence, appelle les secours ou un professionnel.
-
-<br>
-
-## 🌌 Ton savoir devient un ciel
-
-<img src="docs/images/constellation.png" alt="La base vue comme un ciel : la liste des sujets à gauche, une étoile par information, une couleur par sujet" width="900">
-
-*Chaque étoile est une information, chaque couleur un sujet. Un trait relie deux informations proches. (Base d’exemple.)*
-
-Passe la souris sur un sujet : sa partie du ciel s’éclaire. Clique dessus : le ciel s’approche et montre ses sous-sujets, trouvés et nommés par l’IA de ton PC. Une étoile choisie montre ses voisines, celles qui parlent de la même chose.
-
-Écris quelques mots : les étoiles qui en parlent s’allument. Clique sur l’une d’elles pour lire l’information, sa preuve, et ouvrir la vidéo au bon moment (YouTube).
-
-<img src="docs/images/recherche.png" alt="Une recherche affiche les informations trouvées, avec leur statut et leur preuve" width="900">
+<img src="docs/images/mes-sujets.png" alt="La page Mes sujets : un sujet, ce qu’on veut réussir, son ordre et l’actualité à suivre" width="800">
 
 Chaque information dit à quel point elle est sûre :
 
@@ -86,73 +72,70 @@ Chaque information dit à quel point elle est sûre :
 | ▲ **En conflit** | Deux sources sérieuses se contredisent |
 | ○ **Non vérifié** | Rien de solide trouvé, ou simple avis |
 
-<br>
+« Vérifié » veut dire que des sources ont été trouvées et sont montrées, pas que c’est certain.
+
+## 🌌 Ton savoir devient un ciel
+
+<img src="docs/images/constellation.png" alt="La base vue comme un ciel : la liste des sujets à gauche, une étoile par information, une couleur par sujet" width="800">
+
+*Chaque étoile est une information, chaque couleur un sujet. (Base d’exemple.)*
+
+Écris quelques mots : les étoiles qui en parlent s’allument. Clique sur l’une d’elles pour lire l’information, sa preuve, et ouvrir la vidéo au bon moment (YouTube).
+
+<img src="docs/images/recherche.png" alt="Une recherche affiche les informations trouvées, avec leur statut et leur preuve" width="800">
+
+## 💬 Pose-lui une question
+
+Dans **Demander**, tu écris une question sur n’importe quel sujet. Il lit plusieurs pages, les compare, et te pose jusqu’à trois questions seulement si ta réponse change son choix. Tu reçois une réponse, les autres solutions, et les sources à ouvrir d’un clic. Il faut une à trois minutes.
 
 ## 🤖 Ton IA s’en sert
 
-<img src="docs/images/mon-ia.png" alt="La page Mon IA : choisir son IA, copier un message, le coller" width="900">
+<img src="docs/images/mon-ia.png" alt="La page Mon IA : choisir son IA, copier un message, le coller" width="800">
 
-Tu copies un message, tu le colles dans ton IA, et c’est branché. Ensuite :
-
-1. Elle **cherche dans ta base** avant de répondre, et donne la source.
-2. Si la base ne sait pas, elle peut **demander à Argoveil d’apprendre**, si tu es d’accord. Il cherche des vidéos, vérifie, et range la réponse.
-
-3. Elle peut aussi lancer une recherche dans **Demander**, te poser les questions et te lire la réponse.
-
-Elle ne peut jamais modifier ta base. Tu vois ce qu’elle a cherché et demandé, et tu peux arrêter une demande.
+Tu copies un message, tu le colles dans ton IA, et c’est branché. Elle cherche dans ta base avant de répondre et cite la source. Si la base ne sait pas, elle peut demander à Argoveil d’apprendre, si tu es d’accord. Elle ne peut jamais modifier ta base, et tu peux arrêter une demande.
 
 <br>
 
-## 🔒 Tes données restent chez toi
+## 🔒 Tes données
 
-- Ta base, c’est tout ce qu’Argoveil a appris pour toi : les informations, leur source et leur preuve. Elle reste sur ton ordinateur, comme tes sujets et tes vidéos. Aucun compte, aucune clé.
-- Pour vérifier une information tirée d’une vidéo ou d’une page web, son texte part vers un moteur de recherche public (Keenable). Pour l’actualité, ce sont les mots que tu as écrits. Dans **Demander**, ce sont des recherches tirées de ta question : n’y mets ni nom ni adresse. Ta question et tes réponses restent sur ton ordinateur, et tu peux les effacer.
-- Dans **Vidéos et documents**, tu peux ajouter des fichiers Word, Excel, PowerPoint, PDF ou texte de 10 Mo au plus chacun. L’IA du PC les lit. Leurs noms, leur texte et les informations tirées restent sur ton ordinateur. Dans **Savoir**, ces informations portent la mention **Tiré de ton document**.
-- Si tu branches une IA en ligne, elle reçoit ta question et les faits vérifiés trouvés par le connecteur. Les documents privés et leurs informations sont accessibles dans **Savoir**, sur ton PC.
-- Dans **Mes sujets**, tu choisis la base qu’utilisent ta recherche et ton IA : **Ma base + la base commune** (les faits vérifiés par d’autres personnes, reçus sans rien envoyer de toi) ou **Seulement ma base**.
-- Pour aider la base commune et y partager tes faits, il faut une **invitation** (dans **Mes sujets**). Rien ne part sans que tu l’aies coché : tu vois chaque information, sa preuve et la phrase qui la prouve avant l’envoi. Seuls partent le fait, sa vidéo et sa source. Tes recherches, tes questions, tes documents et tes sujets n’y vont jamais.
+- Ta base (informations, sources, preuves), tes sujets, tes vidéos et tes questions restent sur ton ordinateur. Aucun compte, aucune clé.
+- Les fichiers que tu ajoutes (Word, Excel, PowerPoint, PDF, texte, 10 Mo au plus) sont lus par l’IA du PC et restent chez toi.
+- Dans **Mes sujets**, tu choisis : **Ma base + la base commune**, ou **Seulement ma base** (Argoveil ne contacte alors pas la base commune).
+- Si tu partages à la base commune, seuls partent le fait, sa vidéo et sa source. Tes recherches, questions, documents et sujets n’y vont jamais.
 
 <br>
 
 ## 🚀 Essayer
 
-| Il te faut | |
-|---|---|
-| Système | Windows 11 |
-| Carte graphique | NVIDIA, 6 Go de mémoire au moins, 8 Go ou plus conseillés |
-| Moteur vidéo | 11 à 18 Go à télécharger (17 à 24 Go une fois installé) ; garde au moins 25 Go libres |
+1. Ouvre la [page des versions](../../releases/latest), télécharge le fichier `.exe` (par exemple `Argoveil-x.y.z.exe`) et double-clique dessus.
+2. Si Windows affiche un avertissement : **Informations complémentaires**, puis **Exécuter quand même**. Il apparaît car le programme n’est pas signé ; vérifie que le fichier vient bien de cette page.
+3. Argoveil s’ouvre, t’explique tout, puis propose d’installer le moteur vidéo. Il choisit l’IA adaptée à ta carte.
+4. Écris tes sujets. C’est parti.
 
-1. Ouvre la [page des versions](../../releases/latest), télécharge le fichier qui finit par .exe, par exemple Argoveil-x.y.z.exe, et double-clique dessus.
-2. Windows peut afficher un avertissement, car le programme n'est pas signé : **Informations complémentaires**, puis **Exécuter quand même**.
-3. Argoveil s'ouvre, t'explique tout, puis propose d'installer le moteur vidéo. Il choisit l'IA adaptée à ta carte.
-4. Écris tes sujets. C'est parti.
+Un écran de Windows ou de ton antivirus te fait peur ? Voir l’[aide à l’installation](docs/AIDE_INSTALLATION.md). Une coupure pendant le téléchargement ? Il reprend où il en était.
 
-Un écran de Windows ou de ton antivirus te fait peur ? Tout est expliqué dans l’[aide à l’installation](docs/AIDE_INSTALLATION.md).
+**Désinstaller :** désinstalle Argoveil depuis Windows ; il te demande s’il doit aussi effacer le moteur vidéo.
 
-Une coupure pendant le téléchargement ? Il reprend où il en était. Pour tout enlever : désinstalle Argoveil depuis Windows, il te demande s'il doit aussi effacer le moteur.
-
-<br>
-
-Ce qui change à chaque version est écrit dans le [suivi des versions](CHANGELOG.md).
+**Mises à jour :** Argoveil cherche tout seul une nouvelle version et te propose de l’installer en un clic. Voir le [suivi des versions](CHANGELOG.md).
 
 ## 🗺️ Où on en est
 
 - [x] Analyse, tri, vérification, recherche de vidéos, pause pendant les jeux
-- [x] Essai automatique pour choisir l’IA adaptée à ta machine
+- [x] Choix automatique de l’IA adaptée à ta machine
 - [x] Ciel du savoir et recherche, par les mots et par le sens
 - [x] Ton IA lit la base et peut demander une recherche
-- [x] Une question sur n’importe quel sujet, avec une réponse choisie pour toi
+- [x] Questions sur n’importe quel sujet
 - [x] Sujets en priorité ou en pause, actualité du jour
-- [x] Anciennes versions gardées avec leur date, vieilles informations vérifiées de nouveau
-- [x] Un seul programme d’installation, qui met aussi en place le moteur vidéo
-- [x] Base commune sur invitation : chaque information est revérifiée par d’autres personnes avant d’être partagée
-- [ ] Base commune ouverte à tous, avec un hébergement
+- [x] Un seul programme d’installation, mises à jour en un clic
+- [x] Base commune sur invitation, avec faits revérifiés par d’autres personnes
+- [ ] Base commune ouverte à tous
+- [ ] Version légère pour petits PC sans carte graphique
 
-Pour aller plus loin : [feuille de route](docs/FEUILLE_DE_ROUTE.md) · [fonctionnement technique](docs/TECHNIQUE.md) · [le site en lecture seule](site/README.md)
+[Feuille de route](docs/FEUILLE_DE_ROUTE.md) · [Fonctionnement technique](docs/TECHNIQUE.md) · [Le site en lecture seule](site/README.md)
 
 ## 💛 Soutenir le projet
 
-Argoveil est gratuit et fait par une seule personne. Les dons ne sont pas encore ouverts. Ils serviront à **héberger la base commune**, à **signer le programme** pour que Windows ne s’inquiète plus, et à le faire avancer. Personne n’aura de fonction réservée. [À quoi servira l’argent, et comment aider sans payer](docs/SOUTENIR.md).
+Argoveil est gratuit et fait par une seule personne. Les dons ne sont pas encore ouverts : ils serviront à héberger la base commune et à signer le programme. Personne n’aura de fonction réservée. [Détails](docs/SOUTENIR.md).
 
 <br>
 
