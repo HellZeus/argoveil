@@ -2,6 +2,15 @@
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.7.2 (17 décembre 2026)
+
+- **Nouveau** : avant le grand téléchargement, Argoveil vérifie ta carte graphique et dit clairement ce qui ne va pas : pas de carte NVIDIA, pilote absent ou trop ancien, carte trop petite ou trop vieille. Rien de lourd n'est téléchargé pour rien.
+- **Nouveau** : sur une base vide, l'Accueil propose « Ajoute ta première vidéo ».
+- **Nouveau** : une [aide à l'installation](docs/AIDE_INSTALLATION.md) pour l'alerte de Windows, l'antivirus et le composant Visual C++.
+- **Corrigé** : si le moteur vidéo tombait en panne au chargement, Argoveil pouvait relancer la même vidéo sans fin. Il réessaie maintenant trois fois, puis attend.
+- **Corrigé** : la vidéo, son son et ses images restaient sur le disque après l'analyse. Ils sont effacés une fois l'analyse rangée, et le disque ne se remplit plus.
+- **Corrigé** : quand la recherche web est saturée, Argoveil attend un peu puis réessaie, au lieu de laisser des informations sans vérification.
+
 ## 0.7.1 (17 décembre 2026)
 
 - **Nouveau** : à l'installation, une case (cochée) lance Argoveil quand Windows démarre. Il travaille alors sans ouvrir sa fenêtre. Pour l'enlever : réinstaller en décochant la case, ou retirer « Argoveil » des applications de démarrage de Windows.

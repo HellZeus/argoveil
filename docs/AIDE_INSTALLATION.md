@@ -1,0 +1,48 @@
+# Installer Argoveil sans t’inquiéter
+
+Cette page t’accompagne pendant l’installation. Si quelque chose te bloque, regarde ici d’abord.
+
+## Avant de commencer
+
+- **Ta carte graphique** : il faut une carte **NVIDIA** avec **6 Go** de mémoire au moins. Pour le savoir : clic droit sur le bouton Démarrer, **Gestionnaire des tâches**, onglet **Performance**, puis **GPU**. Le nom de la carte est en haut à droite, et « Mémoire GPU dédiée » donne sa taille.
+- **La place** : garde environ **25 Go** libres.
+- **Internet** : Argoveil télécharge 10 à 18 Go **une seule fois**. Une coupure ne fait pas tout recommencer.
+
+Argoveil vérifie aussi ta carte avant le grand téléchargement. S’il dit qu’elle ne convient pas, rien de lourd n’a été téléchargé.
+
+## « Windows a protégé votre ordinateur »
+
+Cet écran bleu s’affiche parce qu’Argoveil n’est pas encore **signé** : une signature coûte cher chaque année, et ce projet est gratuit. Ce n’est pas un virus.
+
+1. Clique sur **Informations complémentaires** (petit lien sous le texte).
+2. Clique sur **Exécuter quand même**.
+
+Tu ne le verras qu’une fois.
+
+## Ton antivirus bloque le programme
+
+Certains antivirus se méfient des programmes récents que peu de gens ont installés. Si le tien met Argoveil en quarantaine :
+
+1. Ouvre ton antivirus et cherche la **quarantaine** (ou l’historique de protection).
+2. Restaure le fichier d’Argoveil et autorise-le.
+3. Relance l’installation.
+
+Ne désactive pas ton antivirus : autorise seulement Argoveil.
+
+## « Il manque un composant de Microsoft (Visual C++) »
+
+Le moteur vidéo a besoin d’un petit composant gratuit de Microsoft, déjà présent sur la plupart des PC.
+
+1. Télécharge-le sur le site de Microsoft : https://aka.ms/vs/17/release/vc_redist.x64.exe
+2. Ouvre-le et suis les étapes. Windows peut demander le mot de passe d’un compte administrateur : demande-le à la personne qui gère le PC.
+3. Rouvre Argoveil et relance l’installation du moteur.
+
+## Après l’installation
+
+- Argoveil se lance tout seul quand Windows démarre, sans ouvrir sa fenêtre (tu peux décocher cette case à l’installation).
+- Pour le rouvrir : l’icône **Argoveil** dans le menu Démarrer.
+- Quand tu joues, il se met en pause tout seul.
+
+## Toujours bloqué ?
+
+Dans Argoveil : **Réglages**, puis **Signaler un problème**. Il prépare un rapport sans tes données personnelles, que tu relis avant de l’envoyer.

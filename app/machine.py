@@ -18,29 +18,47 @@ MARGE_GO = 1.0  # place gardée libre sur la carte graphique en plus du minimum 
 SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
-def _lancer(cmd, delai=8):
-    """Lance une commande sans fenêtre ; renvoie le texte, ou None si absente ou en erreur."""
+def _lancer(cmd, delai=8, absent=None):
+    """Lance une commande sans fenêtre ; distingue un programme absent si demandé."""
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=delai,
                            creationflags=SANS_FENETRE, encoding="utf-8", errors="replace")
-        return r.stdout if r.returncode == 0 else None
+        return r.stdout if r.returncode == 0 or r.stdout.strip() == "No devices were found" else None
+    except FileNotFoundError:
+        return absent
     except (OSError, subprocess.SubprocessError):
         return None
 
 
-def _gpu():
-    # nvidia-smi absent = pas de carte NVIDIA (ou pilote non installé) : liste vide.
-    txt = _lancer(["nvidia-smi", "--query-gpu=name,memory.total,driver_version",
-                   "--format=csv,noheader,nounits"])
+def _gpu(lancer=_lancer):
+    fmt = "--format=csv,noheader,nounits"
+    txt = lancer(["nvidia-smi", "--query-gpu=name,memory.total,driver_version", fmt], absent=False)
+    if txt is None or txt is False or txt.strip() == "No devices were found":
+        ids = lancer(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+                      "$ErrorActionPreference = 'Stop'; "
+                      "Get-CimInstance Win32_VideoController | ForEach-Object { $_.PNPDeviceID }"])
+        if ids is None:
+            return [], "inconnue"
+        if "VEN_10DE&" in ids.upper():  # identifiant PCI NVIDIA, même sans pilote
+            return [], "sans_pilote" if txt is False else "inconnue"
+        return [], "absente"
     cartes = []
     for ligne in (txt or "").splitlines():
         p = [x.strip() for x in ligne.split(",")]
-        if len(p) >= 3:
-            try:
-                cartes.append({"nom": p[0], "vram_go": round(float(p[1]) / 1024, 1), "pilote": p[2]})
-            except ValueError:
-                pass
-    return cartes
+        try:
+            vram = int(p[1])
+            if vram < 0:
+                return [], "inconnue"
+            cartes.append({"nom": p[0], "vram_go": round(vram / 1024, 1), "pilote": p[2]})
+        except (IndexError, ValueError):
+            return [], "inconnue"  # garde le même ordre de cartes pour les deux requêtes
+    if not cartes:
+        return [], "inconnue"
+    caps = (lancer(["nvidia-smi", "--query-gpu=compute_cap", fmt]) or "").splitlines()
+    if len(caps) == len(cartes):
+        for carte, cap in zip(cartes, caps):
+            carte["calcul"] = cap.strip()
+    return cartes, ""
 
 
 def _ram_go():
@@ -100,9 +118,11 @@ def _disques():
 
 
 def mesurer():
-    gpu = _gpu()
+    gpu, etat_gpu = _gpu()
+    notes = {"absente": "Je ne trouve aucune carte NVIDIA.", "sans_pilote": "Le pilote de ta carte NVIDIA manque.",
+             "inconnue": "Je n'ai pas pu vérifier ta carte."}
     return {"gpu": gpu, "cpu": _cpu(), "ram_go": _ram_go(), "disques": _disques(),
-            "note_gpu": "" if gpu else "Aucune carte NVIDIA détectée (nvidia-smi absent ou sans carte) : modèles sur le processeur seulement."}
+            "etat_gpu": etat_gpu, "note_gpu": notes.get(etat_gpu, "")}
 
 
 def vitesse_disque(lettre, mo=256):
@@ -138,6 +158,21 @@ def candidats(mesure, catalogue=None):
 
 
 def _test():
+    def gpu(info, calcul=None, windows=None):
+        def lancer(cmd, absent=None):
+            if "Win32_VideoController" in cmd[-1]:
+                return windows
+            return calcul if cmd[1] == "--query-gpu=compute_cap" else info
+        return _gpu(lancer)
+
+    assert gpu(False, windows=r"PCI\VEN_1002&DEV_1234") == ([], "absente")
+    assert gpu(False, windows=r"PCI\VEN_10DE&DEV_1234") == ([], "sans_pilote")
+    assert gpu(False, windows="") == ([], "absente")
+    assert gpu(False) == gpu(None) == gpu("sortie illisible") == ([], "inconnue")
+    info = "NVIDIA GeForce, 6144, 570.12"
+    assert gpu(info, "6.1") == ([{"nom": "NVIDIA GeForce", "vram_go": 6.0,
+                                  "pilote": "570.12", "calcul": "6.1"}], "")
+    assert "calcul" not in gpu(info)[0][0]
     m = mesurer()
     print(json.dumps(m, indent=1, ensure_ascii=False))
     assert m["cpu"]["coeurs"] > 0 and m["ram_go"] and m["disques"]

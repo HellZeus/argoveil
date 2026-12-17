@@ -203,3 +203,11 @@ Voir `installateur/README.md`.
 - **Quoi** : la tâche « demarrage » de l'installateur (cochée par défaut) met un raccourci dans le dossier Démarrage de la personne : `serveur.py --discret`. Argoveil tourne alors sans ouvrir sa fenêtre ; s'il tourne déjà, ce lancement s'arrête sans rien faire.
 - **Limite** : il démarre à l'ouverture de session, pas avant : l'installation se fait sans droits d'administrateur.
 - **Annuler** : décocher la case en réinstallant, ou retirer « Argoveil » des applications de démarrage de Windows. La désinstallation enlève le raccourci.
+
+## Prêt pour un ami (17/12/2026, version 0.7.2)
+
+- **Carte graphique** : `machine._gpu` distingue « absente », « sans pilote » (carte NVIDIA vue par Windows, `PCI\VEN_10DE`, sans `nvidia-smi`) et « inconnue ». `moteur_video.controle_gpu` bloque l'installation du moteur si le pilote est sous 528.33 (minimum de NVIDIA pour CUDA 12), la mémoire sous 6 Go ou la capacité de calcul sous 6.1. Si la lecture échoue, il prévient sans bloquer.
+- **Panne du moteur** : `moteur/lot.py` sort avec le code 1 après une panne générale ; le travailleur réessaie trois fois puis attend 30 minutes.
+- **Disque** : `lot.liberer` efface la vidéo, son son et ses images dès que l'analyse est rangée. Le titre, la description et la transcription restent.
+- **Recherche web** : `connaissances.recherche_web` réessaie après un refus 429 ou 5xx, ou un délai dépassé, en suivant `Retry-After` (2 minutes au plus), sinon 10, 20 puis 40 secondes plus un peu de hasard.
+- **Annuler** : revenir à la version 0.7.1.

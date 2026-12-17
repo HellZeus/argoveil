@@ -386,9 +386,20 @@ def ouvrir_local(requete, timeout):
     return ouvrir.open(requete, timeout=timeout)
 
 
+def attente_web(essai, demande=None):
+    """Secondes à attendre avant un nouvel essai : ce que le site demande (2 min au plus), sinon 10, 20, 40 s.
+    Un peu de hasard en plus, pour que plusieurs PC saturés ne reviennent pas tous à la même seconde."""
+    import random
+    try:
+        return min(120.0, float(demande))
+    except (TypeError, ValueError):
+        return 10 * 2 ** essai + random.uniform(0, 5)
+
+
 def recherche_web(requete, site=None, maxi=10, exclure=(), objectif="", apres=""):
     """Recherche web Keenable (gratuite, sans clé) : [{title, url, snippet, …}]. Lève OSError/ValueError si ça échoue.
     objectif : le but de l'utilisateur, que le moteur utilise pour classer les pages. apres : « 7d » = pages des 7 derniers jours."""
+    import urllib.error
     import urllib.request
     args = {"query": requete, "max_results": maxi, "output_format": "json"}
     if objectif:
@@ -401,12 +412,24 @@ def recherche_web(requete, site=None, maxi=10, exclure=(), objectif="", apres=""
     appel = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "search_web_pages", "arguments": args}}
     req = urllib.request.Request(KEENABLE, json.dumps(appel).encode(), {
         "Content-Type": "application/json", "Accept": "application/json, text/event-stream"})
-    for essai in range(3):  # le moteur répond parfois un texte d'erreur (limite d'appels) au lieu des résultats
-        with urllib.request.urlopen(req, timeout=60) as r:
-            rep = json.loads(r.read().decode("utf-8"))
+    texte = ""
+    for essai in range(4):  # saturé (trop d'appels, panne passagère) : on attend un peu plus à chaque fois
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                rep = json.loads(r.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            if e.code not in (429, 500, 502, 503, 504) or essai == 3:
+                raise
+            time.sleep(attente_web(essai, e.headers.get("Retry-After")))
+            continue
+        except TimeoutError:
+            if essai == 3:
+                raise
+            time.sleep(attente_web(essai))
+            continue
         texte = (rep.get("result", {}).get("content") or [{}])[0].get("text", "")
         try:
             return json.loads(texte).get("results", [])
-        except ValueError:
-            time.sleep(10 * (essai + 1))
+        except ValueError:  # le moteur répond parfois un texte d'erreur (limite d'appels) au lieu des résultats
+            time.sleep(attente_web(essai))
     raise OSError(f"recherche web sans résultats : {texte[:150]!r}")  # OSError : chaque appelant le gère déjà

@@ -127,6 +127,8 @@ Elle ne peut jamais modifier ta base. Tu vois ce qu’elle a cherché et demand�
 3. Argoveil s'ouvre, t'explique tout, puis propose d'installer le moteur vidéo. Il choisit l'IA adaptée à ta carte.
 4. Écris tes sujets. C'est parti.
 
+Un écran de Windows ou de ton antivirus te fait peur ? Tout est expliqué dans l’[aide à l’installation](docs/AIDE_INSTALLATION.md).
+
 Une coupure pendant le téléchargement ? Il reprend où il en était. Pour tout enlever : désinstalle Argoveil depuis Windows, il te demande s'il doit aussi effacer le moteur.
 
 <br>

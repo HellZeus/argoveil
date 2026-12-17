@@ -240,19 +240,26 @@ def fil_telechargement(t):
 
 
 # ---------- moteur vidéo (moteur_video.py) ----------
-def modeles_moteur(r=None):
+def modeles_moteur(r=None, mesure=None):
     """Modèles pour la carte de cette machine, ou None. En réparation, le modèle déjà choisi est gardé."""
-    vram = max([g["vram_go"] for g in (S["machine"] or {}).get("gpu", [])] or [0])
-    mo = V.choisir(vram, catalogue())
+    mesure = S["machine"] if mesure is None else mesure
+    carte, _, bloque = V.controle_gpu(mesure or {})
+    if mesure is None or bloque:
+        return None
+    mo = V.choisir(carte["vram_go"] if carte else V.VRAM_MIN, catalogue())
     choix = ((r or {}).get("banc") or {}).get("choix") or {}
     garde = next((m for m in catalogue() if m["id"] == choix.get("modele") and m.get("role") == "texte_images"), None)
     return {**mo, "vue": garde} if mo and garde and V.gere(r["yt2md"]) else mo
 
 
 def etat_moteur(r):
-    m, mo, g = {k: v for k, v in S["moteur"].items() if k != "arret"}, modeles_moteur(r), (S["machine"] or {}).get("gpu", [])
-    return {**m, "installe": bool(r["yt2md"]) and (Path(r["yt2md"]) / "worker").is_dir(), "a_jour": not V.a_mettre_a_jour(r["yt2md"]), "mesure": S["machine"] is not None,
-            "carte": g[0] if g else None, "ia": mo["vue"]["nom"] if mo else "", "place_go": V.place_go(mo) if mo else 0,
+    mesure = S["machine"]
+    m = {k: v for k, v in S["moteur"].items() if k != "arret"}
+    carte, message, bloque = V.controle_gpu(mesure or {})
+    mo = modeles_moteur(r, mesure) if mesure is not None else None
+    return {**m, "installe": bool(r["yt2md"]) and (Path(r["yt2md"]) / "worker").is_dir(), "a_jour": not V.a_mettre_a_jour(r["yt2md"]), "mesure": mesure is not None,
+            "carte": carte, "message_gpu": message if mesure is not None else "", "bloque_gpu": bloque,
+            "ia": mo["vue"]["nom"] if mo else "", "place_go": V.place_go(mo) if mo else 0,
             "telechargement_go": V.telechargement_go(mo) if mo else 0, "dossier": str(Path(r["yt2md"]).parent) if r["yt2md"] else S.get("dossier_moteur") or "",
             "repli": str(Path(os.environ.get("LOCALAPPDATA", "C:\\")) / "Argoveil_moteur")}
 
@@ -294,10 +301,11 @@ def action_moteur(t, corps):
         return "Cette version d'Argoveil est incomplète : réinstalle-la."
     if r["yt2md"] and not V.gere(r["yt2md"]):
         return "Un moteur installé à la main est déjà branché (Réglages)."
-    mesurer_machine()
-    modeles = modeles_moteur(r)
-    if not modeles:
-        return "Il faut une carte graphique NVIDIA avec au moins 6 Go de mémoire, et son pilote installé."
+    mesure = mesurer_machine()
+    _, message, bloque = V.controle_gpu(mesure)
+    if bloque:
+        return message
+    modeles = modeles_moteur(r, mesure)
     if V.gere(r["yt2md"]):
         dossier = Path(r["yt2md"]).parent
     elif str(corps.get("dossier") or "").strip():
@@ -1059,13 +1067,41 @@ def test_moteur(d):
     import urllib.request
     poster = lambda corps: json.loads(urllib.request.urlopen(urllib.request.Request(  # noqa: E731
         f"http://127.0.0.1:{PORT}/moteur", json.dumps(corps).encode(), {"Content-Type": "application/json"})).read())
-    carte, d = {"nom": "Carte", "vram_go": 4.0}, Path(d)
+    import machine
+
+    d = Path(d)
     lettre = d.resolve().drive[:1]
+    info, calcul, ids = False, None, r"PCI\VEN_1002&DEV_1234"
+
+    def lancer(cmd, absent=None):
+        if "Win32_VideoController" in cmd[-1]:
+            return ids
+        return calcul if cmd[1] == "--query-gpu=compute_cap" else info
+
+    def mesurer():
+        gpu, etat_gpu = machine._gpu(lancer)
+        return {"gpu": gpu, "etat_gpu": etat_gpu, "disques": [{"lettre": lettre, "libre_go": 900, "total_go": 999}]}
+
     MODS.update(telechargement=types.SimpleNamespace(telecharger=None),
-                machine=types.SimpleNamespace(mesurer=lambda: {"gpu": [carte], "disques": [{"lettre": lettre, "libre_go": 900, "total_go": 999}]}))
-    assert "6 Go" in poster({"action": "installer", "disque": lettre})["erreur"]
-    carte["vram_go"] = 8.0
-    assert "disque" in poster({"action": "installer", "disque": "?"})["erreur"]
+                machine=types.SimpleNamespace(mesurer=mesurer))
+    for info, calcul, ids, texte in (
+        (False, None, r"PCI\VEN_1002&DEV_1234", "Ta carte graphique ne convient pas"),
+        (False, None, r"PCI\VEN_10DE&DEV_1234", "son pilote manque"),
+        ("NVIDIA, 8192, 528.24", "7.5", None, "pilote NVIDIA est trop ancien"),
+        ("NVIDIA, 4096, 570.12", "7.5", None, "il en faut au moins 6"),
+        ("NVIDIA, 8192, 570.12", "6.0", None, "carte NVIDIA est trop ancienne"),
+    ):
+        e = poster({"action": "installer", "disque": lettre})
+        m = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/etat").read())["moteur"]
+        assert m["bloque_gpu"] and texte in m["message_gpu"] and m["message_gpu"] == e["erreur"], e
+        assert not (d / "moteur_video.txt").exists()
+    info, calcul = None, None
+    e = poster({"action": "installer", "disque": "?"})
+    assert "disque" in e["erreur"] and not e["moteur"]["bloque_gpu"]
+    assert e["moteur"]["message_gpu"] == "Je n'ai pas pu vérifier ta carte." and e["moteur"]["ia"]
+    info, calcul = "NVIDIA, 8192, 570.12", "6.1"
+    e = poster({"action": "installer", "disque": "?"})
+    assert "disque" in e["erreur"] and not e["moteur"]["message_gpu"]
     assert "séparé" in poster({"action": "installer", "dossier": str(d / "dedans")})["erreur"] and not (d / "moteur_video.txt").exists()
     vrai, avant, moteur = V.installer, V.verifier_avant, d / "moteur" / "code"
     def faux(dossier, modeles, telecharger, dire, arret):

@@ -18,6 +18,7 @@ ICI = Path(__file__).resolve().parent
 SOURCE = ICI.parent / "moteur" / "yt2md"
 SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 VRAM_MIN = 5.9     # une carte de 6 Go est annoncée entre 5,9 et 6,0
+PILOTE_MIN = (528, 33)  # pilote NVIDIA minimal sous Windows pour une application CUDA 12 (documentation de NVIDIA, « minor version compatibility »)
 PROVISOIRE_GO = 11  # bibliothèques installées (6), archives et vidéos en cours (5)
 MARQUE = "argoveil_moteur.json"
 ETAPES = "etapes.json"  # posé dès le début : ce dossier est à nous
@@ -42,6 +43,31 @@ def liste():
 def signature():
     """Change quand Argoveil apporte d'autres programmes ou bibliothèques : le moteur est alors à mettre à jour."""
     return hashlib.sha256((ICI / "moteur_liste.json").read_bytes().replace(b"\r\n", b"\n")).hexdigest()[:16]
+
+
+def controle_gpu(mesure):
+    """Renvoie la carte choisie, le message et le blocage éventuel."""
+    cartes = mesure.get("gpu", [])
+    carte = max(cartes, key=lambda g: g["vram_go"], default=None)
+    if carte is None:
+        if mesure.get("etat_gpu") == "absente":
+            return None, ("Ta carte graphique ne convient pas : il faut une carte NVIDIA de 6 Go au moins. "
+                          "Tu peux quand même lire et chercher dans une base."), True
+        if mesure.get("etat_gpu") == "sans_pilote":
+            return None, ("Ta carte NVIDIA est là, mais son pilote manque. "
+                          "Installe le pilote depuis le site de NVIDIA, puis rouvre Argoveil."), True
+    else:
+        pilote = re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", carte.get("pilote", ""))
+        calcul = re.fullmatch(r"([0-9]+)\.([0-9]+)", carte.get("calcul", ""))
+        if pilote and tuple(map(int, pilote[0].split(".")[:2])) < PILOTE_MIN:
+            return carte, "Ton pilote NVIDIA est trop ancien. Mets-le à jour, puis rouvre Argoveil.", True
+        if carte["vram_go"] < VRAM_MIN:
+            return carte, f"Ta carte {carte['nom']} a {carte['vram_go']:g} Go de mémoire : il en faut au moins 6.", True
+        if calcul and tuple(map(int, calcul.groups())) < (6, 1):
+            return carte, "Ta carte NVIDIA est trop ancienne pour le moteur.", True
+        if pilote and calcul:
+            return carte, "", False
+    return carte, "Je n'ai pas pu vérifier ta carte.", False
 
 
 def choisir(vram, catalogue):

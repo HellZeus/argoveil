@@ -100,9 +100,41 @@ def lancer(etape):
 
 
 # ---------- test sans Qwen ----------
+def test_web():
+    """Recherche web saturée (429) : on attend ce que le site demande, puis on réessaie."""
+    import io
+    import urllib.error
+    import urllib.request
+    from email.message import Message
+    reponses, attentes = [], []
+    entete = Message()
+    entete["Retry-After"] = "3"
+    ok = io.BytesIO(json.dumps({"result": {"content": [{"text": json.dumps({"results": [{"url": "https://a.invalid"}]})}]}}).encode())
+    def faux(req, timeout):
+        reponses.append(1)
+        if len(reponses) < 3:
+            raise urllib.error.HTTPError(req.full_url, 429, "trop", entete, None)
+        return ok
+    avant = urllib.request.urlopen, C.time.sleep
+    urllib.request.urlopen, C.time.sleep = faux, attentes.append
+    try:
+        assert C.recherche_web("x") == [{"url": "https://a.invalid"}] and attentes == [3.0, 3.0]
+        reponses.clear()
+        urllib.request.urlopen = lambda req, timeout: (_ for _ in ()).throw(urllib.error.HTTPError(req.full_url, 404, "non", Message(), None))
+        try:
+            C.recherche_web("x")
+            raise AssertionError("une page introuvable ne doit pas être réessayée")
+        except urllib.error.HTTPError as e:
+            assert e.code == 404
+    finally:
+        urllib.request.urlopen, C.time.sleep = avant
+    assert 10 <= C.attente_web(0) <= 15 and C.attente_web(2, "999") == 120.0
+
+
 def test():
     import os
     import tempfile
+    test_web()
     here = Path(__file__).resolve().parent
     interdits = ["D:" + "\\Claude", "192." + "168", "dyl" + "an", "antigra" + "vity"]
     for p in list(here.glob("*.py")) + list(here.glob("*.md")):

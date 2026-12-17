@@ -5,6 +5,7 @@ from datetime import datetime
 from pathlib import Path
 import json
 import msvcrt
+import shutil
 import os
 import sys
 from time import perf_counter, sleep
@@ -144,6 +145,13 @@ def entrees(identifier, paths, frames):
     dossier = LOT / identifier
     return {"cle_images": base.CLE_IMAGES,
             "images": [dict(f, fichier=p.relative_to(dossier).as_posix()) for f, p in zip(frames, paths)]}
+
+
+def liberer(identifier):
+    """Analyse rangée : la vidéo, son son et ses images ne servent plus. Sans ça, le disque se remplit vidéo après vidéo.
+    Le titre, la description et la transcription restent (petits fichiers texte)."""
+    (LOT / f"{identifier}.mp4").unlink(missing_ok=True)
+    shutil.rmtree(LOT / identifier, ignore_errors=True)
 
 
 def images_a_jour(identifier):
@@ -399,6 +407,8 @@ def main():
                     audio = audio or images_a_jour(identifier)
                     rapport(identifier, audio, worker)
                     base.supprimer_partage(identifier)
+                    with suppress(OSError):
+                        liberer(identifier)
                     termines += 1
                     photo_nouveau += 1
                     erreurs.pop(identifier, None)
@@ -444,6 +454,15 @@ def reste():
 def finir():
     etat = json.loads((LOT / "progression.json").read_text(encoding="utf-8"))
     json_save(LOT / "progression.json", {**etat, "termine": True})
+
+
+def test_liberer():
+    (LOT / "abcdefghijk" / "scene2").mkdir(parents=True, exist_ok=True)
+    for f in ("abcdefghijk.mp4", "abcdefghijk.titre.txt", "abcdefghijk/audio.wav", "abcdefghijk/scene2/0001.jpg"):
+        (LOT / f).write_bytes(b"x")
+    liberer("abcdefghijk")
+    assert not (LOT / "abcdefghijk.mp4").exists() and not (LOT / "abcdefghijk").exists() and (LOT / "abcdefghijk.titre.txt").exists()
+    (LOT / "abcdefghijk.titre.txt").unlink()
 
 
 def test_decrire():
@@ -504,6 +523,7 @@ def test_decrire():
 
 
 if __name__ == "__main__" and sys.argv[1:] == ["test"]:
+    test_liberer()
     test_decrire()
     second_lecteur.test()
 elif __name__ == "__main__":
@@ -521,6 +541,7 @@ elif __name__ == "__main__":
         json_save(LOT / "progression.json", {"phase": "Arrêt sur erreur", "termine": True,
                   "total": TOTAL, "audio": 0, "finis": 0, "erreurs": 1, "reste_s": 0,
                   "temps_s": round(perf_counter()-START), "video": "Consulter calcul.log"})
+        sys.exit(1)  # panne générale (chargement d'un modèle…) : le travailleur réessaie puis attend, sans boucler
 
 
 

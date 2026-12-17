@@ -262,8 +262,16 @@
       <form id="formA" class="ligneR" role="search"><div class="large"><label for="aQ">Chercher dans ma base</label>
         <input id="aQ" type="text" maxlength="300" autocomplete="off" placeholder="Par exemple : couper les silences"></div><button>Chercher</button></form>
       <section class="carte hl cache" id="moteurBloc" data-moteur aria-live="polite"></section>
+      <section class="carte hl cache" id="premiereVideo" aria-labelledby="titrePremiereVideo">
+        <h2 id="titrePremiereVideo">Ajoute ta première vidéo</h2>
+        <form id="formPremiereVideo" class="ligneR"><div class="large">
+          <label for="lienPremiereVideo">Colle un lien YouTube</label>
+          <input id="lienPremiereVideo" type="url" required>
+        </div><button>Analyser</button></form>
+      </section>
       <section class="carte hl cache" id="demandeCommune" role="status"></section>
       <section class="carte hl"><h2>En ce moment</h2>
+        <div id="etatPremiereVideo" class="detail" role="status"></div>
         <div class="gros" id="maintenant">…</div><div class="detail" id="raison"></div>
         <div id="enCours"></div>
       </section>
@@ -529,7 +537,7 @@ let msgMoteur = '', disqueMoteur = '', cheminMoteur = null;  // null = pas encor
 function montrerMoteur() {
   $('tuto').innerHTML = pas(NB, 'Le moteur vidéo') + `<p>C'est lui qui regarde les vidéos. Il s'installe une seule fois, dans un seul dossier, sans rien changer à Windows.</p>
     <div id="tMoteur" data-moteur aria-live="polite"></div>
-    <p class="detail">${E.moteur.installe && E.moteur.a_jour ? 'Tu peux continuer.' : "Clique d'abord sur Installer : tu peux ensuite continuer et te servir de ton PC pendant le téléchargement. Garde seulement Argoveil ouvert."}</p>${boutons(NB - 1, `montrerTuto(${NB + 1})`, 'Continuer', 'second')}`;
+    <p class="detail">${E.moteur.installe && E.moteur.a_jour ? 'Tu peux continuer.' : E.moteur.bloque_gpu ? 'Tu peux continuer et utiliser une base existante.' : "Clique d'abord sur Installer : tu peux ensuite continuer et te servir de ton PC pendant le téléchargement. Garde seulement Argoveil ouvert."}</p>${boutons(NB - 1, `montrerTuto(${NB + 1})`, 'Continuer', 'second')}`;
   memo.tMoteur = null; dessinerMoteur('tMoteur');
   tick = setInterval(async () => { await api('/etat'); dessinerMoteur('tMoteur'); }, 1000);
 }
@@ -548,16 +556,18 @@ function dessinerMoteur(id) {
       <div class="actions"><button class="second" data-agir="arreter">Arrêter</button></div>`;
   } else if (pret) h += '<p class="ok">Le moteur vidéo est prêt.</p>';
   else if (!m.mesure) h += '<p>Je regarde ta carte graphique…</p>';
-  else if (!m.ia) h += `<p class="erreur">${m.carte ? `Ta carte ${esc(m.carte.nom)} a ${m.carte.vram_go} Go de mémoire : il en faut au moins 6.` : 'Je ne trouve pas de carte graphique NVIDIA, ou son pilote n’est pas installé.'}</p>
-      <p class="detail">Sans elle, tu peux ouvrir une base existante, mais aucune vidéo ne sera regardée.</p>`;
+  else if (m.bloque_gpu) h += `<p class="erreur">${esc(m.message_gpu)}</p>
+    <div class="actions"><button disabled>${m.installe ? 'Mettre à jour' : 'Installer le moteur vidéo'}</button></div>`;
   else {
-    h += `<p>Ta carte : <b>${esc(m.carte.nom)}</b> (${m.carte.vram_go} Go). Argoveil a choisi une IA qui tient dedans et comprend le son et les images.</p><p class="detail">Son nom : ${esc(m.ia)}.</p>`;
+    if (m.message_gpu) h += `<p class="detail">${esc(m.message_gpu)}</p>`;
+    if (m.carte && !m.message_gpu) h += `<p>Ta carte : <b>${esc(m.carte.nom)}</b> (${m.carte.vram_go} Go). Argoveil a choisi une IA qui tient dedans et comprend le son et les images.</p>`;
+    h += `<p class="detail">IA choisie : ${esc(m.ia)}.</p>`;
     if (!m.installe) h += `<p class="detail">À télécharger : ${m.telechargement_go} Go, environ ${Math.round(m.telechargement_go * 1000 / E.banc.estimation.debit_mo_s / 60)} min avec la fibre. Place à garder libre : ${m.place_go} Go.</p>`
       + (ok.length ? `<label for="${id}D">Où l'installer</label><select id="${id}D" data-disque>${disques.map(d => `<option value="${esc(d.lettre)}" ${d.ok ? '' : 'disabled'} ${d.lettre === disqueMoteur ? 'selected' : ''}>${esc(d.lettre)}: — ${Math.round(d.libre_go)} Go libres${d.ok ? '' : ' (pas assez)'}</option>`).join('')}</select>`
         : `<p class="erreur">Aucun disque n'a ${m.place_go} Go libres. Fais de la place, puis rouvre Argoveil.</p>`);
-    if (!m.installe && ok.length) h += `<details ${chemin ? 'open' : ''}><summary>Choisir un autre dossier</summary><label for="${id}C">Chemin complet d'un dossier vide ou nouveau</label>
+    if (!m.installe && (ok.length || m.message_gpu)) h += `<details ${chemin ? 'open' : ''}><summary>Choisir un autre dossier</summary><label for="${id}C">Chemin complet d'un dossier vide ou nouveau</label>
       <input type="text" id="${id}C" data-chemin maxlength="60" placeholder="D:\\Outils\\Argoveil_moteur"><p class="detail">Laisse vide pour le disque choisi plus haut. Court et sans accent.</p></details>`;
-    if (m.installe || ok.length) h += `<div class="actions"><button data-agir="installer">${m.installe ? 'Mettre à jour' : err || m.etat !== 'inactif' ? 'Reprendre' : 'Installer le moteur vidéo'}</button></div>`;
+    if (m.installe || ok.length || m.message_gpu) h += `<div class="actions"><button data-agir="installer">${m.installe ? 'Mettre à jour' : err || m.etat !== 'inactif' ? 'Reprendre' : 'Installer le moteur vidéo'}</button></div>`;
   }
   if (err) h += `<p class="erreur" role="alert">${esc(err)}</p>`;
   const avant = $(id).querySelector('[data-chemin]'); poser(id, h);
@@ -720,6 +730,30 @@ $('bPause').onclick = () => api('/pause', {}).then(dessiner);
 $('bReprendre').onclick = () => api('/reprendre', {}).then(dessiner);
 async function ajouter() { const n = $('liens').value; await api('/ajouter', {liens: n}); $('liens').value = '';
   $('ajoutOk').textContent = `File : ${E.file.a_faire} vidéo(s) à faire`; }
+
+$('formPremiereVideo').onsubmit = async e => {
+  e.preventDefault();
+  const champ = $('lienPremiereVideo'), url = new URL(champ.value);
+  const bouton = e.currentTarget.querySelector('button'), statut = $('etatPremiereVideo');
+  if (!['https:', 'http:'].includes(url.protocol) || !/(^|\.)youtube\.com$|^youtu\.be$/i.test(url.hostname)) {
+    statut.textContent = 'Colle un lien YouTube.';
+    champ.focus();
+    return;
+  }
+  bouton.disabled = true;
+  statut.textContent = '';
+  try {
+    const retour = await api('/ajouter', {liens: url.href, premier: true});
+    if (retour.erreur || !(retour.file?.a_faire || retour.file?.fini)) throw new Error();
+    champ.value = '';
+    $('premiereVideo').classList.add('cache');
+    statut.textContent = "C'est parti : la première analyse prend 10 à 15 minutes.";
+  } catch {
+    statut.textContent = "Je n'ai pas pu ajouter ta vidéo. Réessaie.";
+  } finally {
+    bouton.disabled = false;
+  }
+};
 
 function sujetsDocuments() {
   const select = $('docSujet'), choisi = select.value;
@@ -1046,6 +1080,7 @@ function dessiner() {
   }
   $('enCours').innerHTML = html;
   const f = e.file;
+  $('premiereVideo').classList.toggle('cache', !e.moteur.installe || !!(f.fini || f.a_faire));
   const tuile = (nom, actif, gros, dessous, pc) => `<div class="etape ${actif ? 'actif' : ''}"><h3>${nom}</h3><b>${gros}</b><small>${dessous}</small>
     ${pc === null ? '' : `<div class="barre"><i style="width:${pc}%"></i></div>`}</div>`;
   // « reste » = tout ce qui attend, compté au début du passage ; « ce passage » = le paquet en cours
