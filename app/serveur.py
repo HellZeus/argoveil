@@ -991,6 +991,8 @@ def page_privee(t, jeton):
                     self.envoyer(b'{"ok":true}')
 
                 self.close_connection = True
+                # lire le petit corps envoyé ({}) : fermer avec des octets non lus fait couper la connexion par Windows
+                self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 1024))
                 return self.acces_donnees(commande)
             self.refuser()
 

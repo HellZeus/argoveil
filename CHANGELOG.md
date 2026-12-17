@@ -2,6 +2,10 @@
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.7.6 (17 décembre 2026)
+
+- **Corrigé** : les commandes « pause » et « reprendre » envoyées par un outil marchaient, mais répondaient parfois par une coupure de connexion. Argoveil lit maintenant la demande en entier avant de répondre.
+
 ## 0.7.5 (17 décembre 2026)
 
 - **Nouveau** : la recherche poussée reprend aussi les faits « En conflit », et les « Non vérifié » pour lesquels aucune page n'avait été trouvée, après les « Probable ». Plus de sources pour trancher un conflit, une seconde chance pour un fait mal cherché. Un fait toujours sans conclusion attend un mois avant un nouvel essai.
