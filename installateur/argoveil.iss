@@ -107,26 +107,12 @@ function Attributs(Chemin: String): DWORD; external 'GetFileAttributesW@kernel32
 
 function LireCheminMoteur: String;
 var
-  Fichier: String;
-  Flux: Variant;
+  Texte: AnsiString;
 begin
   Result := '';
-  Fichier := ExpandConstant('{app}\donnees\moteur_video.txt');
-  if not FileExists(Fichier) then exit;
-  try
-    Flux := CreateOleObject('ADODB.Stream');
-    Flux.Type := 2;
-    Flux.Charset := 'utf-8';
-    Flux.Open;
-    try
-      Flux.LoadFromFile(Fichier);
-      Result := Trim(Flux.ReadText(-1));
-    finally
-      Flux.Close;
-    end;
-  except
-    Log('Impossible de lire le chemin du moteur.');
-  end;
+  // l'application écrit ce chemin en UTF-8 : sans ce décodage, un accent serait mal lu
+  if LoadStringFromFile(ExpandConstant('{app}\donnees\moteur_video.txt'), Texte) then
+    Result := Trim(UTF8Decode(Texte));
 end;
 
 function DansDonneesOuLien(Chemin: String): Boolean;
