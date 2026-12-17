@@ -393,10 +393,27 @@ de réglage, de plugin ou d'outil, comme dans une documentation officielle.
 Réponds en JSON seulement : {"requetes": ["...", "..."]}"""
 
 
+REPOUSSER_JOURS = 30  # un fait « En conflit » ou « Non vérifié » déjà poussé sans conclusion attend un mois avant un nouvel essai
+
+
+def a_repousser(f):
+    """« En conflit », ou « Non vérifié » faute de page (pas un avis, une pub ni une erreur de lecture de la vidéo)."""
+    note = f.get("note", "")
+    if not (f["statut"] == "conflit" or f["statut"] == "non_verifie" and ("Aucune page" in note or note.startswith("N'est plus « Vérifié »"))):
+        return False
+    try:
+        jours = date.today().toordinal() - date.fromisoformat(f.get("approfondi", "")[:10]).toordinal()
+    except ValueError:  # jamais poussé, ou ancienne marque sans année (« 14/12 : … ») : assez vieux
+        return True
+    return jours >= REPOUSSER_JOURS
+
+
 def a_approfondir(faits=None):
+    """Les « Probable » jamais poussés d'abord, puis les « En conflit » et « Non vérifié » à revoir."""
     faits = C.lire(C.base() / "faits.jsonl") if faits is None else faits
-    return sorted((f for f in faits if f["statut"] == "probable" and not f.get("approfondi")
-                   and f.get("approfondi_essai") != date.today().isoformat() and C.actif(f.get("theme", ""))), key=lambda f: C.rang(f["theme"]))
+    return sorted((f for f in faits if (f["statut"] == "probable" and not f.get("approfondi") or a_repousser(f))
+                   and f.get("approfondi_essai") != date.today().isoformat() and C.actif(f.get("theme", ""))),
+                  key=lambda f: (f["statut"] != "probable", C.rang(f["theme"])))
 
 
 def pages_poussees(serveur, f, deja):
@@ -435,15 +452,17 @@ def approfondir_paquet(serveur, maxi=20):
     suivi = C.Suivi("approfondir", len(choix))
 
     def un(f):
-        confs = [(f["preuve"], C.niveau(f["preuve"], f), f.get("note", "")[:300])]
+        # un fait sans preuve (« Non vérifié ») n'a pas de première source à compter
+        confs = [(f["preuve"], C.niveau(f["preuve"], f), f.get("note", "")[:300])] if f.get("preuve") else []
         try:
-            pages, requetes = pages_poussees(serveur, f, {C.source(f["preuve"], f)})
+            pages, requetes = pages_poussees(serveur, f, {C.source(f["preuve"], f)} if f.get("preuve") else set())
         except OSError:  # recherche web en panne : le fait est repris demain
             return {"approfondi_essai": date.today().isoformat()}
         nouveau = chercher_preuves(serveur, {**f}, f, confs, pages=pages, maxi_pages=6)
         marque = {"approfondi": f"{date.today().isoformat()} : {len(pages)} pages, recherches {requetes}"[:300]}
         return {**marque, **({**{k: nouveau[k] for k in ("statut", "preuve", "note")}, "verifie_le": date.today().isoformat()}
-                            if nouveau["statut"] in ("verifie", "conflit") else {})}  # sans conclusion, la date d'avant reste
+                            if nouveau["statut"] in ("verifie", "conflit") or f["statut"] == "non_verifie" and nouveau["statut"] == "probable"
+                            else {})}  # sans conclusion, la date d'avant reste
 
     for f, change in qwen_tri.en_parallele(un, choix):
         f.update(change)

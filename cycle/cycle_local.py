@@ -6,7 +6,7 @@
   python -I cycle_local.py documents  lit un document privé sur cet ordinateur
   python -I cycle_local.py questions  juge la question en cours de la personne, ou lui choisit une vidéo
   python -I cycle_local.py conseils  cherche des solutions pour une demande de conseil
-  python -I cycle_local.py approfondir  jusqu'à 20 faits « Probable » cherchés plus loin sur le web
+  python -I cycle_local.py approfondir  jusqu'à 20 faits « Probable », puis « En conflit » ou « Non vérifié » faute de page, cherchés plus loin sur le web
   python -I cycle_local.py veille     une fois par jour, pages récentes sur les mots suivis (réglage « veille ») ; sans Qwen
   python -I cycle_local.py recherche  met de nouvelles vidéos courtes dans file\a_faire (chaînes fiables, puis manques sans page) ; sans Qwen
   python -I cycle_local.py revoir     revérifie jusqu'à 10 faits « Vérifié » (90 jours passés, ou nouveau fait très proche) ; remplace ceux dont la valeur a changé
@@ -545,6 +545,18 @@ def test_conflit_et_video():
             pousse = C.lire(C.base() / "faits.jsonl")[0]
             assert pousse["date"] == "x" and pousse["verifie_le"] == qwen_verif.date.today().isoformat()  # nouvelle conclusion, nouvelle date
             assert pousse["statut"] == "verifie" and pousse["approfondi"] and not qwen_verif.a_approfondir(), pousse
+            # « Non vérifié » faute de page et « En conflit » : repris ; un avis ou une erreur de lecture de la vidéo : jamais
+            vieux = (qwen_verif.date.today() - qwen_verif.timedelta(days=31)).isoformat()
+            C.ecrire_jsonl(C.base() / "faits.jsonl", [
+                {**fait, "id": "F1", "source": {"video": "v"}, "statut": "non_verifie", "preuve": "", "note": "Aucune page ne le confirme. x", "date": "x"},
+                {**fait, "id": "F2", "source": {"video": "v"}, "statut": "conflit", "preuve": "https://blog.fr/a", "note": "En conflit.", "date": "x", "approfondi": vieux},
+                {**fait, "id": "F3", "source": {"video": "v"}, "statut": "non_verifie", "preuve": "", "note": "Avis ou pub : jamais vérifié.", "date": "x"},
+                {**fait, "id": "F4", "source": {"video": "v"}, "statut": "conflit", "preuve": "https://blog.fr/a", "note": "En conflit.", "date": "x",
+                 "approfondi": qwen_verif.date.today().isoformat()}])
+            assert [f["id"] for f in qwen_verif.a_approfondir()] == ["F1", "F2"]
+            assert qwen_verif.approfondir_paquet("srv") == 2
+            repris = {f["id"]: f for f in C.lire(C.base() / "faits.jsonl")}
+            assert repris["F1"]["statut"] == "verifie" and repris["F1"]["approfondi"] and not qwen_verif.a_approfondir(), repris
             # vidéo qui déforme : écartée sans recherche web
             qwen_tri.brut = lambda s, t, c, f=None: json.dumps({"verdict": "deforme", "citation": "Transcription : The /mm reload command", "raison": "r"}) \
                 if c == qwen_verif.DANS_VIDEO_CONSIGNE else faux_qwen(s, t, c)

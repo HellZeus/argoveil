@@ -2,6 +2,11 @@
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.7.5 (17 décembre 2026)
+
+- **Nouveau** : la recherche poussée reprend aussi les faits « En conflit », et les « Non vérifié » pour lesquels aucune page n'avait été trouvée, après les « Probable ». Plus de sources pour trancher un conflit, une seconde chance pour un fait mal cherché. Un fait toujours sans conclusion attend un mois avant un nouvel essai.
+- Les avis, les publicités et les erreurs de lecture de la vidéo ne sont pas repris : le web ne peut pas les vérifier.
+
 ## 0.7.4 (17 décembre 2026)
 
 - **Sécurité** : seule la fenêtre d'Argoveil ouverte par ton compte Windows peut lire ta base. Si un autre compte du même PC lance Argoveil, il a sa propre copie, sur un autre port, et ne voit pas la tienne.

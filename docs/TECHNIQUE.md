@@ -226,3 +226,9 @@ Voir `installateur/README.md`.
 - **Matériel** : l'index `nvidia-smi` de la carte choisie sert partout ; le dossier `C:\Argoveil_moteur` est essayé en écriture avant d'être pris ; les adresses du catalogue sont vérifiées avant le premier octet ; « Retester » refait toutes les mesures.
 - **Garde** : lecture de la carte par la classe WMI `Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine`, indépendante de la langue.
 - **Annuler** : revenir à la version 0.7.3.
+
+## Recherche poussée élargie (17/12/2026, version 0.7.5)
+
+- `qwen_verif.a_approfondir` : les « Probable » jamais poussés, puis (`a_repousser`) les « En conflit » et les « Non vérifié » dont la note dit « Aucune page » ou « N'est plus « Vérifié » ». Un fait déjà poussé attend `REPOUSSER_JOURS` = 30 jours ; une ancienne marque sans année compte comme vieille.
+- Un « Non vérifié » n'a pas de preuve : aucune première source n'est comptée. Il peut devenir « Probable », « Vérifié » ou « En conflit » ; un « En conflit » ne change que pour « Vérifié » ou « En conflit ».
+- **Annuler** : revenir à la version 0.7.4.
