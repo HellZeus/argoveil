@@ -2,6 +2,11 @@
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.7.9 (17 décembre 2026)
+
+- **Licence** : Argoveil est sous licence GPL-3.0 (fichier `LICENSE`).
+- **Mises à jour** : le dépôt devient public ; Argoveil peut maintenant te proposer lui-même les nouvelles versions (rien n'est installé sans ton clic).
+
 ## 0.7.8 (17 décembre 2026)
 
 - **Plus rapide** : le choix de l'étape suivante prend 1,4 s au lieu de 5 s (les réglages ne sont plus relus 15 000 fois). Le moteur vidéo n'attend plus 60 s pour rien à la fin d'un lot.

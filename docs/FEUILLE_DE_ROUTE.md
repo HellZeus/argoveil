@@ -37,6 +37,7 @@ On ne valide jamais ses propres informations. Valider celles des autres compte c
 
 ## Décidé
 - **Nom** (17/12/2026) : on garde « Argoveil ». Registre mondial des marques (WIPO) : trois anciens dépôts du même mot, en chimie, tous expirés ; aucun dépôt en cours.
+- **Licence** (17/12/2026) : GPL-3.0 (fichier `LICENSE`). Le dépôt devient public.
 
 ## Pas encore décidé
-Licence, langues, hébergement de la base commune.
+Langues, hébergement de la base commune.

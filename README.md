@@ -158,7 +158,7 @@ Argoveil est gratuit et fait par une seule personne. Les dons ne sont pas encore
 
 **Le nom** : Argos, le géant aux cent yeux de la mythologie grecque, et la veille.
 
-Licence pas encore choisie : tous droits réservés pour l’instant.<br>
+Licence : [GPL-3.0](LICENSE). Tu peux utiliser, modifier et partager Argoveil ; une version modifiée que tu partages doit rester sous cette même licence, avec son code.<br>
 Les parties venant d’autres projets sont dans [LICENCES_TIERCES.md](LICENCES_TIERCES.md).
 
 </div>

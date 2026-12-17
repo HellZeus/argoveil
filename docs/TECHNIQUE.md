@@ -249,3 +249,9 @@ Voir `installateur/README.md`.
 - **Page** : aide refermable (`fermerTuto`), premier lancement réduit aux sujets et à la reprise, `nomIALocale` pour l'affichage, erreurs gérées dans `ajouter`, `enregistrerButs`, `enregistrerReglages`.
 - **Écarté après mesure** : garder l'IA chargée entre deux étapes (5 s par chargement, environ 7 min par jour : trop peu pour le risque) ; réécriture de la base par fait (0,05 s) ; index de recherche gardé (0,1 s).
 - **Annuler** : revenir à la version 0.7.7.
+
+## Version 0.7.9 (17/12/2026)
+
+- `LICENSE` : texte officiel de la GPL-3.0 (empreinte sha256 3972dc97…, identique à celui de gnu.org), copié dans l'installateur avec le reste.
+- `app/version.json` : « depot » donne l'adresse du dépôt public (propriétaire/nom) ; la fouille l'accepte à cet endroit seulement ; `maj.py` lit la dernière version publiée et ne propose qu'un `.exe` de ce dépôt, avec son empreinte.
+- **Annuler** : remettre « depot » à vide (plus aucune demande ne part) ; la licence d'une version déjà publiée ne se retire pas.

@@ -45,6 +45,8 @@ def main():
     tous, mauvais = fichiers(), 0
     for p in tous:
         texte = str(p.relative_to(RACINE)) + "\n" + p.read_bytes().decode("utf-8", "replace")
+        if p.relative_to(RACINE).as_posix() == "app/version.json":  # l'adresse du dépôt public est permise ici, et seulement ici (choix du 17/12/2026)
+            texte = re.sub(r'"depot": "[\w.-]+/[\w.-]+"', '"depot": ""', texte)
         tiers = p.relative_to(RACINE).as_posix().startswith(TIERS)
         for quoi, ou in fouiller(texte, mots):
             if tiers and quoi == "adresse e-mail":
