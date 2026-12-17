@@ -509,7 +509,7 @@ def test():
         assert t.etat == "banc d'essai en cours", t.etat
         # moteur qui plante : jamais relancé sans fin (vraies étapes qui s'arrêtent sur une erreur)
         t.banc_requis = t.banc_en_cours = False
-        ecrire_json(t.chemin_reglages, {"premier_lancement_fait": True, "yt2md": str(moteur)})
+        ecrire_json(t.chemin_reglages, {"premier_lancement_fait": True, "yt2md": str(moteur), "commune_lire": False})  # sans la vraie base commune
         t.raison, t.a_faire_cycle = "", lambda r: {}
         suivi = t.dossier_travail(t.reglages()) / "progression.json"
 

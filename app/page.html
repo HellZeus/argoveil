@@ -779,7 +779,7 @@ function formReglages(r) {
     <label for="progs">Toujours en pause quand ces programmes tournent (un par ligne, ex. obs64.exe)</label>
     <textarea id="progs" rows="2">${esc(r.pause_programmes.join('\n'))}</textarea>
     <label>Mises à jour</label><div class="choix">
-      <label><input type="checkbox" id="rMaj" ${r.maj ? 'checked' : ''}> Me prévenir quand une nouvelle version est prête<small>Une demande par jour à GitHub, sans rien envoyer sur toi. Rien ne s'installe sans ton clic. Version actuelle : ${esc(E.maj.version)}.</small></label></div>
+      <label><input type="checkbox" id="rMaj" ${r.maj ? 'checked' : ''}> Me prévenir quand une nouvelle version est prête<small>Quatre demandes par jour à GitHub, sans rien envoyer sur toi. La nouvelle version est téléchargée et contrôlée toute seule, puis une notification Windows te prévient. Rien ne s'installe sans ton clic. Version actuelle : ${esc(E.maj.version)}.</small></label></div>
     <details><summary>Réglage avancé</summary>
       <label for="yt2md">Dossier du moteur vidéo (rempli automatiquement à l'installation, ne le modifie que si tu l'as déplacé)</label>
       <input id="yt2md" type="text" value="${esc(r.yt2md)}"></details>`;
@@ -1217,7 +1217,8 @@ $('mesQuestions').onclick = e => { const b = e.target.closest('[data-arreter]');
 function dessinerMaj() {
   const m = E.maj, n = m.nouvelle; $('majBloc').classList.toggle('cache', !n);
   if (!n) return;
-  poser('majBloc', `<h2>Mise à jour ${esc(n.version)}</h2>` + (m.prete ? '<p>Elle est téléchargée et contrôlée. Ta base reste en place.</p><button data-maj="installer">Installer</button>'
+  poser('majBloc', `<h2>Mise à jour ${esc(n.version)}</h2>` + (m.installe ? '<p>Installation en cours : Argoveil se ferme et se rouvre tout seul dans une minute.</p>'
+    : m.prete ? '<p>Elle est téléchargée et contrôlée. Ta base reste en place. Argoveil se ferme, s’installe et se rouvre tout seul.</p><button data-maj="installer">Installer et redémarrer</button>'
     : m.pourcent !== null ? `<p>Téléchargement : ${m.pourcent} %</p><div class="barre"><i style="width:${m.pourcent}%"></i></div>`
     : `${n.notes ? `<details><summary>Ce qui change</summary><p style="white-space:pre-line">${esc(n.notes)}</p></details>` : ''}${m.texte ? `<p class="erreur">${esc(m.texte)}</p>` : ''}<div class="actions"><button data-maj="telecharger">Télécharger${n.taille ? ` (${Math.max(1, Math.round(n.taille / 1048576))} Mo)` : ''}</button></div>`));
 }
@@ -1285,7 +1286,8 @@ async function maj() {
     try { await api('/etat'); }
     catch (e) {
       $('etat').textContent = 'Logiciel arrêté';
-      afficherArret(e.message === 'jeton' ? 'Ferme cette fenêtre et rouvre Argoveil depuis le menu Démarrer.'
+      afficherArret(E.maj && E.maj.installe ? 'Mise à jour en cours : Argoveil se rouvre tout seul dans une nouvelle fenêtre. Tu peux fermer celle-ci.'
+        : e.message === 'jeton' ? 'Ferme cette fenêtre et rouvre Argoveil depuis le menu Démarrer.'
         : 'Argoveil est arrêté. Rouvre l’icône Argoveil dans le menu Démarrer pour reprendre.');
       return;
     }

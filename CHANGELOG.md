@@ -2,6 +2,10 @@
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.8.8 (17 décembre 2026)
+
+- **Mises à jour en un clic** : Argoveil regarde toutes les 6 heures s'il existe une nouvelle version, la télécharge et la contrôle tout seul, puis te prévient par une notification Windows. Un clic sur « Installer maintenant » (ou sur « Installer et redémarrer » dans Argoveil) l'installe sans fenêtre, et Argoveil se rouvre tout seul avec tes données. Plus besoin de le rouvrir depuis le menu Démarrer.
+
 ## 0.8.7 (17 décembre 2026)
 
 - **Serveur de la base mieux protégé** : la lecture publique est limitée à 30 demandes par minute et par adresse internet. Une invitation permet 300 envois par jour, sauf si la personne qui gère le serveur en accorde plus (`chef.py DOSSIER limite NOM N`).

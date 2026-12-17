@@ -892,7 +892,8 @@ def fabrique(t):
                 if erreur := action_commune(t, self.path, corps):
                     return self.envoyer(json.dumps({**etat(t), "erreur": erreur}, ensure_ascii=False).encode("utf-8"))
             elif self.path == "/maj":
-                M.agir(corps.get("action"), t.donnees / "mises_a_jour")
+                if M.agir(corps.get("action"), t.donnees / "mises_a_jour"):
+                    fermer_pour_maj(t)
             elif self.path == "/ajouter":
                 t.ajouter(str(corps.get("liens", "")).split(), corps.get("premier") is True)
             elif self.path == "/pause":
@@ -906,6 +907,16 @@ def fabrique(t):
         def log_message(self, *a):
             pass
     return Page
+
+
+def fermer_pour_maj(t):
+    """L'installation attend 3 s puis remplace les fichiers : Argoveil s'arrête avant, le script de mise à jour le relance."""
+    t.arret.set()
+    threading.Timer(1.5, os._exit, args=(0,)).start()
+
+
+MAJ_PAGE = """<!DOCTYPE html><meta charset="utf-8"><title>Argoveil</title><body style="font-family:system-ui;background:#0f1424;color:#e8ecf8;padding:40px">
+<h1>{titre}</h1><p>{texte}</p></body>"""
 
 
 def donnees_lancement():
@@ -1021,6 +1032,14 @@ def page_privee(t, jeton):
                 titre = f"<title>{titre_fenetre(PORT)}</title>".encode()
                 page = page.replace(b"<title>Argoveil</title>", titre + script, 1)
                 return self.envoyer(page, "text/html; charset=utf-8")
+            if self.path.startswith("/maj/installer?"):  # lien de la notification Windows : code à usage unique, sans le jeton
+                code = parse_qs(urlparse(self.path).query).get("code", [""])[0]
+                ok = M.code_valide(code) and M.agir("installer", t.donnees / "mises_a_jour")
+                self.envoyer(MAJ_PAGE.format(**({"titre": "Mise à jour en cours", "texte": "Argoveil se ferme, s’installe et se rouvre tout seul dans une minute. Tu peux fermer cet onglet."} if ok else
+                                                 {"titre": "Lien périmé", "texte": "Ouvre Argoveil : la mise à jour s’y trouve, dans un cadre en haut de l’accueil."})).encode(), "text/html; charset=utf-8")
+                if ok:
+                    fermer_pour_maj(t)
+                return
             if self.path in ("/logo.png", "/favicon.ico", "/savoir.js", "/skills.js", "/demander.js") or self.jeton_valide():
                 return super().do_GET()
             self.refuser()
@@ -1136,7 +1155,7 @@ def demarrer_seul(donnees, fenetre):
         t.boucle()
 
     threading.Thread(target=travailler, daemon=True).start()
-    threading.Thread(target=M.veiller, args=(avis_maj,), daemon=True).start()
+    threading.Thread(target=M.veiller, args=(avis_maj, t.donnees / "mises_a_jour", PORT), daemon=True).start()
     if fenetre:
         threading.Timer(1, ouvrir, args=((PORT, jeton),)).start()
     try:

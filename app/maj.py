@@ -1,10 +1,14 @@
-"""Avis de mise à jour : regarde une fois par jour la dernière version publiée sur GitHub, la télécharge si la personne clique.
-Rien n'est installé sans son clic. version.json : « depot » vide = pas encore de version publique, aucune demande ne part.
+"""Mise à jour : regarde toutes les 6 heures la dernière version publiée sur GitHub, la télécharge et la contrôle toute seule,
+puis prévient par une notification Windows. Rien n'est installé sans le clic de la personne ; après ce clic, l'installation
+se fait sans fenêtre et Argoveil se rouvre tout seul, avec les mêmes données. version.json : « depot » vide = pas encore de version publique, aucune demande ne part.
 Test : python -I maj.py test"""
 import hashlib
 import json
 import os
+import base64
 import re
+import secrets
+import subprocess
 import sys
 import threading
 import time
@@ -14,9 +18,10 @@ from pathlib import Path
 
 ICI = Path(__file__).resolve().parent
 API, SITE = "https://api.github.com", "https://github.com"
-ATTENTE = 86400
+ATTENTE = 6 * 3600
 MAXI = 4 * 1024 ** 3  # shortcut: installateur de 4 Go au plus, à revoir si les modèles y entrent un jour
-ETAT = {"version": "", "nouvelle": None, "texte": "", "pourcent": None, "fichier": None}
+ETAT = {"version": "", "nouvelle": None, "texte": "", "pourcent": None, "fichier": None, "code": "", "installe": False}
+DETACHE = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0)  # pas DETACHED_PROCESS : PowerShell ne démarre plus
 
 
 def ici():
@@ -76,15 +81,60 @@ def telecharger(n, dossier):
         partiel.unlink(missing_ok=True)
 
 
-def veiller(oui):
-    """Tourne en fond : une demande au démarrage, puis une par jour. « oui() » dit si la personne accepte encore cet avis."""
+def ps(texte):
+    """Texte entre apostrophes pour PowerShell."""
+    return "'" + str(texte).replace("'", "''") + "'"
+
+
+def lancer_ps(script):
+    """PowerShell caché et détaché : il survit à la fermeture d'Argoveil. -EncodedCommand : aucun souci d'accents ni de guillemets."""
+    commande = ["powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand",
+                base64.b64encode(script.encode("utf-16-le")).decode()]
+    try:
+        subprocess.Popen(commande, creationflags=DETACHE | 0x01000000, close_fds=True)  # 0x01000000 : sortir du groupe de la tâche planifiée
+    except OSError:
+        subprocess.Popen(commande, creationflags=DETACHE, close_fds=True)
+
+
+def script_installation(fichier, app, python, args):
+    """Installe sans fenêtre dans le même dossier, puis relance Argoveil avec les mêmes données (fenêtre ouverte)."""
+    relance = " ".join(f'"{a}"' for a in ["-X", "utf8", str(Path(app) / "app" / "serveur.py"), *args])
+    return (f"Start-Sleep -Seconds 3\n"
+            f"Start-Process -Wait -FilePath {ps(fichier)} -ArgumentList {ps(f'/SILENT /SUPPRESSMSGBOXES /NORESTART /DIR="{app}"')}\n"
+            f"Start-Process -FilePath {ps(python)} -ArgumentList {ps(relance)} -WorkingDirectory {ps(app)}\n")
+
+
+def notifier(version, lien):
+    """Notification Windows ; un clic ouvre « lien » (installation puis relance). Sans effet si Windows la refuse."""
+    xml = (f'<toast launch="{lien}" activationType="protocol"><visual><binding template="ToastGeneric">'
+           f'<text>Argoveil {version} est prêt</text><text>Clique pour l\'installer : Argoveil se ferme et se rouvre tout seul.</text>'
+           f'</binding></visual><actions><action content="Installer maintenant" activationType="protocol" arguments="{lien}"/></actions></toast>')
+    lancer_ps("[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null\n"
+              "[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] > $null\n"
+              f"$x = New-Object Windows.Data.Xml.Dom.XmlDocument; $x.LoadXml({ps(xml)})\n"
+              "$id = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe'\n"
+              "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($id).Show([Windows.UI.Notifications.ToastNotification]::new($x))\n")
+
+
+def veiller(oui, dossier=None, port=None):
+    """Tourne en fond : une demande au démarrage, puis toutes les 6 heures. « oui() » dit si la personne accepte encore cet avis.
+    Une version trouvée est téléchargée et contrôlée tout de suite, puis annoncée par une notification (une fois par version)."""
+    annoncee = ""
     while True:
         v = ici()
         if v.get("depot") and oui() and not ETAT["fichier"]:
             try:
                 ETAT["nouvelle"] = regarder(v["depot"], v["version"])
             except (OSError, ValueError):
-                pass  # pas d'internet, ou rien de publié : on réessaie demain
+                pass  # pas d'internet, ou rien de publié : on réessaie plus tard
+            if ETAT["nouvelle"] and dossier is not None and ETAT["pourcent"] is None:
+                ETAT["pourcent"] = 0
+                fil(dossier)
+        n = ETAT["nouvelle"]
+        if n and ETAT["fichier"] and port and annoncee != n["version"]:
+            annoncee = n["version"]
+            ETAT["code"] = ETAT["code"] or secrets.token_hex(16)
+            notifier(n["version"], f"http://127.0.0.1:{port}/maj/installer?code={ETAT['code']}")
         time.sleep(ATTENTE)
 
 
@@ -99,13 +149,25 @@ def agir(action, dossier):
     if action == "telecharger" and ETAT["nouvelle"] and ETAT["pourcent"] is None and not ETAT["fichier"]:
         ETAT.update(pourcent=0, texte="")
         threading.Thread(target=fil, args=(dossier,), daemon=True).start()
-    elif action == "installer" and ETAT["fichier"]:
-        os.startfile(ETAT["fichier"])
+    elif action == "installer" and ETAT["fichier"] and not ETAT["installe"]:
+        app = ICI.parent
+        args = [a for a in sys.argv[1:] if a != "--discret"]  # mêmes données qu'avant ; la fenêtre se rouvre
+        lancer_ps(script_installation(ETAT["fichier"], app, sys.executable, args))
+        ETAT["installe"] = True
+        return True
+    return False
+
+
+def code_valide(code):
+    """Code à usage unique du lien de la notification (sans lui, une page web ne peut pas lancer l'installation)."""
+    import hmac
+    return bool(ETAT["code"]) and isinstance(code, str) and hmac.compare_digest(code.encode(), ETAT["code"].encode())
 
 
 def public():
     n = ETAT["nouvelle"]
-    return {"version": ici()["version"], "nouvelle": n and {k: n[k] for k in ("version", "notes", "taille")}, "texte": ETAT["texte"], "pourcent": ETAT["pourcent"], "prete": bool(ETAT["fichier"])}
+    return {"version": ici()["version"], "nouvelle": n and {k: n[k] for k in ("version", "notes", "taille")}, "texte": ETAT["texte"], "pourcent": ETAT["pourcent"],
+            "prete": bool(ETAT["fichier"]), "installe": ETAT["installe"]}
 
 
 def test():
@@ -156,6 +218,11 @@ def test():
                 break
             time.sleep(.1)
         assert public()["prete"] and "url" not in public()["nouvelle"]
+    s_ = script_installation(r"C:\x\Argoveil-0.2.exe", r"D:\Mon Argo'veil", r"D:\Mon Argo'veil\python\pythonw.exe", [r"E:\données"])
+    assert "-FilePath 'C:\\x\\Argoveil-0.2.exe'" in s_ and "/DIR=\"D:\\Mon Argo''veil\"" in s_, s_
+    assert "'\"-X\" \"utf8\" \"D:\\Mon Argo''veil\\app\\serveur.py\" \"E:\\données\"'" in s_, s_
+    ETAT["code"] = "abc"
+    assert code_valide("abc") and not code_valide("abd") and not code_valide(None)
     s.shutdown()
     print("test ok")
 

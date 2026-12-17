@@ -288,3 +288,7 @@ Voir `installateur/README.md`.
 ## Limites du chef (17/12/2026, version 0.8.7)
 - `LECTURES_PAR_MINUTE = 30` sur `/lecture`, par adresse : derrière Caddy (connexion depuis 127.0.0.1), la dernière adresse de `X-Forwarded-For` ; classe `Compteur`, réponse 429.
 - `PROPOSES_PAR_JOUR = 300` par volontaire ; `limites.json` dans le dossier du chef (commande `limite NOM N`) accorde plus à certains.
+
+## Mise à jour automatique (17/12/2026, version 0.8.8)
+- `maj.veiller` : toutes les 6 h ; une version trouvée est téléchargée et contrôlée (empreinte GitHub), puis annoncée une fois par une notification Windows (PowerShell, WinRT). Le lien de la notification, `GET /maj/installer?code=…`, porte un code à usage unique (sans le jeton de la page).
+- `maj.agir("installer")` : PowerShell caché (`-EncodedCommand`, groupe de processus à part) attend 3 s, lance l'installateur en `/SILENT /SUPPRESSMSGBOXES /NORESTART /DIR="dossier actuel"`, puis relance `serveur.py` avec les mêmes arguments, sans `--discret` (la fenêtre se rouvre). Argoveil s'arrête 1,5 s après le clic (`fermer_pour_maj`). Pas de `DETACHED_PROCESS` : PowerShell ne démarre pas avec.
