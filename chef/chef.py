@@ -15,6 +15,7 @@ Pas d'IA ici, seulement SQLite et la bibliothèque standard.
   python chef.py <dossier> votes <votes.jsonl> [nom_site=volontaire]   compte les avis donnés à la main sur le site
   python chef.py <dossier> ranger <faits.jsonl>               donne leur catégorie aux faits qui n'en ont pas
   python chef.py <dossier> relancer                            remet en file les tâches abandonnées
+  python chef.py <dossier> limite <nom> <n>                    accorde n envois par jour à ce volontaire (300 sinon)
   python chef.py test                                          contrôle rapide, sans réseau ni IA
 
 Vie d'une tâche : a_faire -> en_cours -> recu -> un avis de plus, puis a_faire (il en faut d'autres) ou une fin :
@@ -72,7 +73,8 @@ CREATE TABLE IF NOT EXISTS proposes(tache INTEGER PRIMARY KEY, auteur TEXT NOT N
 # ni un fait qu'il a lui-même proposé
 PERMIS = ("id NOT IN (SELECT tache FROM refus WHERE volontaire=:nom) AND id NOT IN (SELECT tache FROM avis WHERE volontaire=:nom) "
           "AND id NOT IN (SELECT tache FROM proposes WHERE auteur=:nom) AND id {} (SELECT tache FROM pieges)")
-PROPOSES_PAR_JOUR = 3000  # shortcut: limite large pour le premier essai à la maison, à baisser avant d'inviter des inconnus
+PROPOSES_PAR_JOUR = 300  # par volontaire ; plus haut pour certains : limites.json, commande « limite NOM N »
+LECTURES_PAR_MINUTE = 30  # /lecture sans clé, par adresse internet (une base de 2 500 faits se lit en 5 demandes)
 PROPOSES_PAR_ENVOI = 100
 VALIDEE_PAR_ENVOI = 500
 # Ce qu'un fait proposé ne doit jamais contenir : adresse e-mail, adresse de la maison, dossier personnel, clé
@@ -302,7 +304,7 @@ class Chef:
         n = 0
         with self.ecrire() as db:
             deja = db.execute("SELECT COUNT(*) FROM proposes WHERE auteur=? AND jour=?", (nom, jour)).fetchone()[0]
-            for f in faits[:max(0, PROPOSES_PAR_JOUR - deja)]:
+            for f in faits[:max(0, self.limites().get(nom, PROPOSES_PAR_JOUR) - deja)]:
                 if not isinstance(f, dict) or PRIVE.search(json.dumps(f, ensure_ascii=False)):
                     continue
                 ajout = self.ajouter_fait(db, {k: f.get(k) for k in ("theme", "sujet", "texte", "type", "categorie")}
@@ -313,6 +315,14 @@ class Chef:
                         db.execute("UPDATE taches SET etat='recu', volontaire=?, reponse=? WHERE id=?", (nom, json.dumps(r, ensure_ascii=False), ajout.lastrowid))
                     n += 1
         return n
+
+    def limites(self):
+        """Envois par jour accordés à certains volontaires au-delà de PROPOSES_PAR_JOUR (limites.json, écrit par « limite NOM N »)."""
+        try:
+            l = json.loads((self.dossier / "limites.json").read_text(encoding="utf-8"))
+            return {k: v for k, v in l.items() if isinstance(k, str) and type(v) is int and v >= 0}
+        except (OSError, ValueError, AttributeError):
+            return {}
 
     def validee_depuis(self, depuis, maxi=VALIDEE_PAR_ENVOI):
         """Faits validés après le numéro « depuis », dans l'ordre, chacun avec son numéro « n » : la base commune se télécharge par morceaux."""
@@ -549,7 +559,27 @@ class Chef:
 
 
 # ---------- réseau ----------
+class Compteur:
+    """Demandes par adresse sur la dernière minute ; les adresses muettes sont oubliées."""
+    def __init__(self, maxi):
+        self.maxi, self.vus, self.verrou = maxi, {}, threading.Lock()
+
+    def accepte(self, adresse, t=None):
+        t = time.time() if t is None else t
+        with self.verrou:
+            if len(self.vus) > 10_000:
+                self.vus = {a: q for a, q in self.vus.items() if q[-1] > t - 60}
+            q = [x for x in self.vus.get(adresse, []) if x > t - 60]
+            if len(q) >= self.maxi:
+                self.vus[adresse] = q
+                return False
+            self.vus[adresse] = q + [t]
+            return True
+
+
 def serveur(chef, ip="127.0.0.1", port=PORT):
+    lectures = Compteur(LECTURES_PAR_MINUTE)
+
     class Porte(BaseHTTPRequestHandler):
         timeout = 30  # une connexion qui n'envoie rien est coupée
 
@@ -563,7 +593,11 @@ def serveur(chef, ip="127.0.0.1", port=PORT):
 
         def do_POST(self):
             if self.path == "/lecture":  # base validée, en lecture seule et sans clé : Argoveil la lit sans invitation
-                # shortcut: pas de limite par personne (derrière Caddy, tout vient de 127.0.0.1) ; en ajouter une si le serveur sature
+                adresse = self.client_address[0]
+                if adresse in ("127.0.0.1", "::1"):  # derrière Caddy : la vraie adresse est la dernière de X-Forwarded-For
+                    adresse = self.headers.get("X-Forwarded-For", adresse).split(",")[-1].strip()
+                if not lectures.accepte(adresse):
+                    return self.repondre(429, {"erreur": "trop de demandes, réessaie dans une minute"})
                 try:
                     taille = int(self.headers.get("Content-Length", ""))
                     depuis = json.loads(self.rfile.read(taille) or b"{}").get("depuis", 0) if 0 <= taille <= 200 else None
@@ -813,6 +847,13 @@ def test_partage():
     assert t == {"video": "v1", "url": "https://youtu.be/v1", "minutage": "00:01"}
     assert c.donner("ana") is None and c.donner("bob")["fait"]["texte"] == f["texte"]  # jamais son propre fait
     c.db.execute("UPDATE taches SET etat='valide', resultat=?", (json.dumps({"texte": "ok", "statut": "verifie"}),))
+    k = Compteur(2)
+    assert k.accepte("a", 0) and k.accepte("a", 1) and not k.accepte("a", 2) and k.accepte("b", 2) and k.accepte("a", 61)
+    (Path(d.name) / "limites.json").write_text('{"bob": 1, "x": "beaucoup"}', encoding="utf-8")
+    assert c.limites() == {"bob": 1}
+    assert c.proposer("bob", [{**f, "texte": "Un"}, {**f, "texte": "Deux"}]) == 1 and c.proposer("bob", [{**f, "texte": "Trois"}]) == 0
+    c.db.execute("DELETE FROM taches WHERE id IN (SELECT tache FROM proposes WHERE auteur='bob')")
+    c.db.execute("DELETE FROM proposes WHERE auteur='bob'")
     v = c.validee_depuis(0)
     assert [x["texte"] for x in v] == ["ok"] and c.validee_depuis(v[-1]["n"]) == []
     assert c.proposer("ana", [{**f, "texte": "Un second fait, pas encore vérifié."}]) == 1
@@ -893,6 +934,11 @@ def main(args):
         print(f"{chef.votes_site(C.lire(p) if p.is_file() else [], alias)} avis du site ajouté(s)")
     elif ordre == "ranger" and reste:
         print(f"{chef.ranger(C.lire(Path(reste[0])))} fait(s) rangé(s) dans leur catégorie")
+    elif ordre == "limite" and len(reste) == 2:
+        l = chef.limites()
+        l[reste[0]] = int(reste[1])
+        C.ecrire_atomique(chef.dossier / "limites.json", json.dumps(l))
+        print(f"{reste[0]} : {reste[1]} envoi(s) par jour")
     elif ordre == "relancer":
         print(f"{chef.relancer()} tâche(s) remise(s) en file")
     else:

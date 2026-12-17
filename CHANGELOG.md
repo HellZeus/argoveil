@@ -2,6 +2,10 @@
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.8.7 (17 décembre 2026)
+
+- **Serveur de la base mieux protégé** : la lecture publique est limitée à 30 demandes par minute et par adresse internet. Une invitation permet 300 envois par jour, sauf si la personne qui gère le serveur en accorde plus (`chef.py DOSSIER limite NOM N`).
+
 ## 0.8.6 (17 décembre 2026)
 
 - **La base commune est en ligne** : Argoveil la reçoit tout seul, sans invitation, si tu gardes le choix « Ma base + la base commune ». Seuls les faits validés par plusieurs personnes arrivent.

@@ -39,6 +39,10 @@ Les codes du site (`codes.json`, `secret.txt`) ne déménagent jamais : on en cr
 - Volontaire avec Argoveil : `sudo -u argoveil python3 -I /opt/argoveil/code/chef/chef.py /var/lib/argoveil/chef inviter NOM https://NOM_DU_SERVEUR/chef`. L'invitation est écrite dans `/var/lib/argoveil/chef/invitations/NOM.json` : à donner seulement à cette personne, puis l'effacer.
 - Un volontaire déjà invité ailleurs garde sa clé : il change seulement l'adresse (`https://NOM_DU_SERVEUR/chef`).
 
+## Limites
+- Lecture publique : 30 demandes par minute et par adresse internet (au-delà : 429, Argoveil réessaie plus tard).
+- Envois : 300 faits par jour et par invitation. Pour en accorder plus : `sudo -u argoveil python3 -I /opt/argoveil/code/chef/chef.py /var/lib/argoveil/chef limite NOM N`.
+
 ## Mettre à jour
 `cd /opt/argoveil/code && sudo git fetch --depth 1 origin tag vX.Y.Z && sudo git checkout vX.Y.Z`, puis `sudo systemctl restart argoveil-chef argoveil-site-maj argoveil-site`.
 

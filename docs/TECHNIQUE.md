@@ -284,3 +284,7 @@ Voir `installateur/README.md`.
 - Réglage `commune_lire` (vrai par défaut) : faux = `commune.faits` rend une liste vide (recherche, fiche d'un fait, IA) et aucun contact avec la base commune sans invitation.
 - `app/version.json`, clé `commune` : adresse publique du chef (vide tant qu'aucune base n'est en ligne). Sans invitation, `commune.passage` lit `POST /lecture {"depuis": n}` une fois par heure ; ni envoi, ni aide.
 - Chef : `/lecture` sans clé rend `validee_depuis` ; un fait qui contient une donnée privée (`PRIVE`) est remplacé par `{"n", "ecarte"}` pour que la lecture avance. Pas de limite par personne (`shortcut:` dans le code).
+
+## Limites du chef (17/12/2026, version 0.8.7)
+- `LECTURES_PAR_MINUTE = 30` sur `/lecture`, par adresse : derrière Caddy (connexion depuis 127.0.0.1), la dernière adresse de `X-Forwarded-For` ; classe `Compteur`, réponse 429.
+- `PROPOSES_PAR_JOUR = 300` par volontaire ; `limites.json` dans le dossier du chef (commande `limite NOM N`) accorde plus à certains.
