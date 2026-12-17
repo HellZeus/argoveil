@@ -71,8 +71,17 @@ def analyses():
     return Path(os.environ.get("CYCLE_ANALYSES") or donnees() / "analyses")
 
 
+_REGLAGES = {}
+
+
 def reglages():
-    return json.loads(_env("CYCLE_REGLAGES").read_text(encoding="utf-8"))
+    """Relu seulement si le fichier a changé : le comptage du travail l'appelait 15 000 fois (3 s). Ne pas modifier le résultat."""
+    p = _env("CYCLE_REGLAGES")
+    s = p.stat()
+    cle = (str(p), s.st_mtime_ns, s.st_size)
+    if _REGLAGES.get("cle") != cle:
+        _REGLAGES.update(cle=cle, valeur=json.loads(p.read_text(encoding="utf-8")))
+    return _REGLAGES["valeur"]
 
 
 def nv():
@@ -386,12 +395,18 @@ def ouvrir_local(requete, timeout):
     return ouvrir.open(requete, timeout=timeout)
 
 
+_CACHE_WEB = {}
+_WEB_EN_COURS = set()
+_CONDITION_WEB = threading.Condition()
+_REPRISE_WEB = 0.0
+
+
 def attente_web(essai, demande=None):
     """Secondes à attendre avant un nouvel essai : ce que le site demande (2 min au plus), sinon 10, 20, 40 s.
     Un peu de hasard en plus, pour que plusieurs PC saturés ne reviennent pas tous à la même seconde."""
     import random
     try:
-        return min(120.0, float(demande))
+        return min(120.0, max(0.0, float(demande)))
     except (TypeError, ValueError):
         return 10 * 2 ** essai + random.uniform(0, 5)
 
@@ -399,8 +414,37 @@ def attente_web(essai, demande=None):
 def recherche_web(requete, site=None, maxi=10, exclure=(), objectif="", apres=""):
     """Recherche web Keenable (gratuite, sans clé) : [{title, url, snippet, …}]. Lève OSError/ValueError si ça échoue.
     objectif : le but de l'utilisateur, que le moteur utilise pour classer les pages. apres : « 7d » = pages des 7 derniers jours."""
+    if apres:
+        return _recherche_web(requete, site, maxi, exclure, objectif, apres)[1]
+    exclure = tuple(exclure)
+    cle = requete, site, maxi, exclure, objectif
+    with _CONDITION_WEB:
+        _CONDITION_WEB.wait_for(lambda: cle not in _WEB_EN_COURS)
+        maintenant = time.monotonic()
+        for k, (expiration, _) in list(_CACHE_WEB.items()):
+            if expiration <= maintenant:
+                del _CACHE_WEB[k]
+        if cle in _CACHE_WEB:
+            return json.loads(_CACHE_WEB[cle][1])["results"]
+        _WEB_EN_COURS.add(cle)
+    try:
+        texte, resultats = _recherche_web(requete, site, maxi, exclure, objectif, apres)
+        with _CONDITION_WEB:
+            _CACHE_WEB[cle] = time.monotonic() + 600, texte
+        return resultats
+    finally:
+        with _CONDITION_WEB:
+            _WEB_EN_COURS.remove(cle)
+            _CONDITION_WEB.notify_all()
+
+
+def _recherche_web(requete, site, maxi, exclure, objectif, apres):
     import urllib.error
     import urllib.request
+    from datetime import timezone
+    from email.utils import parsedate_to_datetime
+
+    global _REPRISE_WEB
     args = {"query": requete, "max_results": maxi, "output_format": "json"}
     if objectif:
         args["objective"] = objectif
@@ -414,22 +458,46 @@ def recherche_web(requete, site=None, maxi=10, exclure=(), objectif="", apres=""
         "Content-Type": "application/json", "Accept": "application/json, text/event-stream"})
     texte = ""
     for essai in range(4):  # saturé (trop d'appels, panne passagère) : on attend un peu plus à chaque fois
+        while True:
+            with _CONDITION_WEB:
+                reste = _REPRISE_WEB - time.monotonic()
+            if reste <= 0:
+                break
+            time.sleep(reste)
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
                 rep = json.loads(r.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
-            if e.code not in (429, 500, 502, 503, 504) or essai == 3:
+            demande = e.headers.get("Retry-After") if e.headers is not None else None
+            if e.code == 429:
+                try:
+                    date_reprise = parsedate_to_datetime(demande)
+                    date_reprise = date_reprise.replace(tzinfo=date_reprise.tzinfo or timezone.utc)
+                    demande = date_reprise.timestamp() - time.time()
+                except (TypeError, ValueError, OverflowError, OSError):
+                    pass
+                with _CONDITION_WEB:
+                    _REPRISE_WEB = max(_REPRISE_WEB, time.monotonic() + attente_web(essai, demande))
+                if essai == 3:
+                    raise
+            elif e.code in (500, 502, 503, 504) and essai < 3:
+                time.sleep(attente_web(essai, demande))
+            else:
                 raise
-            time.sleep(attente_web(essai, e.headers.get("Retry-After")))
             continue
         except TimeoutError:
             if essai == 3:
                 raise
             time.sleep(attente_web(essai))
             continue
-        texte = (rep.get("result", {}).get("content") or [{}])[0].get("text", "")
+        resultat = rep.get("result") or {}
+        texte = (resultat.get("content") or [{}])[0].get("text", "")
         try:
-            return json.loads(texte).get("results", [])
-        except ValueError:  # le moteur répond parfois un texte d'erreur (limite d'appels) au lieu des résultats
+            resultats = json.loads(texte).get("results")
+            if not rep.get("error") and not resultat.get("isError") and isinstance(resultats, list):
+                return texte, resultats
+        except (ValueError, AttributeError):
+            pass  # le moteur répond parfois un texte d'erreur (limite d'appels) au lieu des résultats
+        if essai < 3:
             time.sleep(attente_web(essai))
     raise OSError(f"recherche web sans résultats : {texte[:150]!r}")  # OSError : chaque appelant le gère déjà

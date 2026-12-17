@@ -5,8 +5,7 @@ Cette page t’accompagne pendant l’installation. Si quelque chose te bloque, 
 ## Avant de commencer
 
 - **Ta carte graphique** : il faut une carte **NVIDIA** avec **6 Go** de mémoire au moins. Pour le savoir : clic droit sur le bouton Démarrer, **Gestionnaire des tâches**, onglet **Performance**, puis **GPU**. Le nom de la carte est en haut à droite, et « Mémoire GPU dédiée » donne sa taille.
-- **La place** : garde environ **25 Go** libres.
-- **Internet** : Argoveil télécharge 11 à 18 Go selon ta carte, **une seule fois**. Une coupure ne fait pas tout recommencer.
+- **Moteur vidéo** : 11 à 18 Go à télécharger (17 à 24 Go une fois installé) ; garde au moins 25 Go libres. Une coupure ne fait pas tout recommencer.
 
 Argoveil vérifie aussi ta carte avant le grand téléchargement. S’il dit qu’elle ne convient pas, rien de lourd n’a été téléchargé.
 
@@ -41,6 +40,7 @@ Le moteur vidéo a besoin d’un petit composant gratuit de Microsoft, déjà pr
 
 - Argoveil se lance tout seul quand Windows démarre, sans ouvrir sa fenêtre (tu peux décocher cette case à l’installation).
 - Pour le rouvrir : l’icône **Argoveil** dans le menu Démarrer.
+- Tu peux réduire ou fermer la page web. Argoveil continue de travailler en arrière-plan tant que ton PC reste allumé. Pour mettre les analyses en pause, utilise **Pause**. Pour interrompre le téléchargement du moteur, clique sur **Arrêter**.
 - Quand tu joues, il se met en pause tout seul.
 
 ## Toujours bloqué ?

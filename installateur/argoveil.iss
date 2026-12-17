@@ -26,8 +26,8 @@ AllowCancelDuringInstall=no
 Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
 
 [Messages]
-fr.WelcomeLabel2=Argoveil regarde des tutoriels pour toi, vérifie ce qu'ils disent et range le tout dans ta base.%n%nIl te faut une carte graphique NVIDIA (6 Go au moins) et environ 25 Go libres.%n%nAu premier lancement, Argoveil te proposera de télécharger le moteur qui regarde les vidéos et ses IA (10 à 17 Go).
-fr.FinishedLabel=Argoveil est installé. Ta base se trouve dans le dossier « donnees », à côté du logiciel. Une mise à jour ou une désinstallation n'y touche pas.
+fr.WelcomeLabel2=Argoveil regarde des tutoriels pour toi, vérifie ce qu'ils disent et range le tout dans ta base.%n%nAu premier lancement, Argoveil te proposera d'installer le moteur vidéo : 11 à 18 Go à télécharger (17 à 24 Go une fois installé) ; garde au moins 25 Go libres.%n%nIl te faut une carte graphique NVIDIA avec au moins 6 Go de mémoire. Tu ne connais pas ta carte graphique ? Continue : Argoveil la vérifie tout seul avant de télécharger le moteur.
+fr.FinishedLabel=Argoveil est installé. Ta base reste sur ton PC : une mise à jour ou une désinstallation n'y touche pas. Tu peux la sauvegarder à tout moment dans l'onglet « Réglages ».
 
 [Tasks]
 Name: "bureau"; Description: "Mettre une icône sur le bureau"
@@ -187,7 +187,7 @@ begin
   // sans la marque ni le fichier d'étapes d'Argoveil, ce dossier n'est pas à nous : on n'y touche pas
   if not FileExists(Dossier + '\code\argoveil_moteur.json') and not FileExists(Dossier + '\etapes.json') then exit;
   if FileExists(Dossier + '\code\argoveil_moteur.json') then
-    Message := 'Effacer aussi le moteur vidéo et ses IA (17 à 24 Go) ?'
+    Message := 'Effacer aussi le moteur vidéo et ses IA ?'
   else
     Message := 'L''installation du moteur vidéo semble incomplète. Effacer aussi les fichiers du moteur ?';
   if SuppressibleMsgBox(Message + #13#10 + Dossier + #13#10 + 'Ta base n''est pas touchée.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) <> IDYES then exit;

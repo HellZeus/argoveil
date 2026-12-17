@@ -132,9 +132,90 @@ def test_web():
 
 
 def test():
+    import io
     import os
     import tempfile
-    test_web()
+    import urllib.error
+    import urllib.request
+    from email.message import Message
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    # --- cache web, veille, reprise partagée et dernier essai ---
+    attentes, appels = [], []
+    avance = [0]
+    horloge = SimpleNamespace(monotonic=lambda: avance[0] + sum(attentes), sleep=attentes.append)
+    entete = Message()
+    entete["Retry-After"] = "3"
+    ok = {"result": {"content": [{"text": json.dumps({"results": [{"url": "https://a.invalid"}]})}]}}
+
+    def faux_web(req, timeout):
+        appels.append(req)
+        reponse = next(reponses)
+        if isinstance(reponse, int):
+            raise urllib.error.HTTPError(req.full_url, reponse, "essai", entete, None)
+        return io.BytesIO(json.dumps(reponse).encode())
+
+    with (patch.object(urllib.request, "urlopen", faux_web), patch.object(C, "time", horloge),
+          patch.object(C, "_CACHE_WEB", {}), patch.object(C, "_REPRISE_WEB", 0)):
+        reponses = iter([429] * 4 + [ok, ok, ok, ok, 404, ok] + [{}] * 4)
+        try:
+            C.recherche_web("limite")
+            raise AssertionError("429 attendu")
+        except urllib.error.HTTPError as e:
+            assert e.code == 429 and attentes == [3, 3, 3]
+        assert C.recherche_web("suite") == [{"url": "https://a.invalid"}] and attentes == [3] * 4
+        assert C.recherche_web("suite") and len(appels) == 5
+        avance[0] += 600
+        assert C.recherche_web("suite") and len(appels) == 6
+        assert C.recherche_web("limite", apres="7d") and C.recherche_web("limite", apres="7d") and len(appels) == 8
+        try:
+            C.recherche_web("introuvable")
+            raise AssertionError("404 attendu")
+        except urllib.error.HTTPError as e:
+            assert e.code == 404 and len(appels) == 9
+        assert C.recherche_web("introuvable") and len(appels) == 10
+        attentes.clear()
+        try:
+            C.recherche_web("illisible")
+            raise AssertionError("réponse illisible attendue")
+        except OSError:
+            assert len(attentes) == 3 and len(appels) == 14
+    assert 10 <= C.attente_web(0) <= 15 and C.attente_web(2, "999") == 120.0
+
+    # --- même page pendant un fait, confiance sur le site d'arrivée ---
+    url, arrivee = "https://docs.papermc.io/offre", "https://autre.invalid/offre"
+    phrase = "Le serveur conserve les réglages du monde."
+    fait = {"theme": "minecraft-serveur", "sujet": "Réglages", "texte": phrase, "type": "outil",
+            "statut": "verifie", "preuve": url, "revoir_rate": "2020-01-01"}
+
+    def fausse_page(*a, **k):
+        r = io.BytesIO(phrase.encode())
+        r.url, r.headers = arrivee, Message()
+        return r
+
+    avis = json.dumps({"verdict": "confirme", "citation": phrase})
+    with (patch.object(urllib.request, "urlopen", side_effect=fausse_page) as lire,
+          patch.object(qwen_tri, "brut", return_value=avis),
+          patch.object(C, "recherche_web", return_value=[{"url": arrivee}]),
+          patch.object(qwen_doc, "ARRIVEES", {})):
+        for n in (1, 2):
+            change = qwen_verif.revoir_fait("s", fait)
+            assert change["statut"] == "probable" and change["preuve"] == arrivee and lire.call_count == n, change
+    with patch.object(qwen_tri, "brut", return_value='{"requetes": ["a", "a", "b"]}'):
+        assert qwen_verif.requetes_poussees("s", fait) == ["a", "b"]
+
+    # --- même analyse pour deux faits, puis modification du fichier ---
+    p = Path("analyse_cache.md")
+    with (patch.object(C, "analyses", return_value=p.parent),
+          patch.object(Path, "stat", side_effect=[SimpleNamespace(st_mtime_ns=n) for n in (1, 1, 2)]),
+          patch.object(Path, "read_text", side_effect=["avant", "après"]) as lire,
+          patch.object(qwen_tri, "brut", return_value='{"verdict": "dit"}') as brut):
+        for texte in ("avant", "avant", "après"):
+            qwen_verif.dans_la_video("s", fait, p.stem)
+            assert brut.call_args.args[1].endswith(texte)
+        assert lire.call_count == 2
+
     here = Path(__file__).resolve().parent
     interdits = ["D:" + "\\Claude", "192." + "168", "dyl" + "an", "antigra" + "vity"]
     for p in list(here.glob("*.py")) + list(here.glob("*.md")):
@@ -145,7 +226,10 @@ def test():
     tmp = Path(tempfile.mkdtemp(prefix="cycle_test_"))
     os.environ.update(CYCLE_DONNEES=str(tmp / "donnees"), CYCLE_REGLAGES=str(tmp / "reglages.json"),
                       CYCLE_YT2MD=str(tmp / "yt2md"), CYCLE_ANALYSES=str(tmp / "donnees" / "analyses"))
+    (tmp / "reglages.json").write_text(json.dumps({"buts": {"x": "y"}}), encoding="utf-8")
+    assert C.buts() == {"x": "y"}  # réglages gardés en mémoire, mais relus dès que le fichier change
     (tmp / "reglages.json").write_text(json.dumps({"buts": {"minecraft-serveur": "gérer un serveur"}}), encoding="utf-8")
+    assert C.buts() == {"minecraft-serveur": "gérer un serveur"}
     C._carte[:] = [False]  # une demande à la fois : ordre des appels connu
     ana = C.analyses()
     ana.mkdir(parents=True)

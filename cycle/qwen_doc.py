@@ -12,6 +12,7 @@ import hashlib
 import json
 import re
 import sys
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -152,13 +153,17 @@ def decoder(brut, charset):
         return brut.decode("utf-8", "replace")
 
 
+_ARRIVEE = threading.local()
+
+
 def telecharger(url):
+    _ARRIVEE.url = url
     if m := FICHE_MODRINTH.match(url):
         ARRIVEES.pop(url, None)
         return fiche_modrinth(m[1])
     with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30) as r:
         if C.site(r.url) != C.site(url):
-            ARRIVEES[url] = r.url
+            _ARRIVEE.url = ARRIVEES[url] = r.url
         else:
             ARRIVEES.pop(url, None)
         brut = r.read(3_000_000)
@@ -168,6 +173,19 @@ def telecharger(url):
         charset = r.headers.get_content_charset()
     texte = html_en_texte(decoder(brut, charset))
     return texte if lisible(texte) else ""
+
+
+def lire_page(url, lectures=None):
+    """Texte et adresse lue. Une revérification peut garder ses lectures réussies."""
+    if lectures is not None and url in lectures:
+        return lectures[url]
+    _ARRIVEE.url = url
+    texte = telecharger(url)
+    lue = _ARRIVEE.url
+    if lectures is not None and texte:
+        lectures[url] = texte, lue
+        lectures.setdefault(lue, (texte, lue))
+    return texte, lue
 
 
 PDF_MAX = 100_000_000

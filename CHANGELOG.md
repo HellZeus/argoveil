@@ -2,6 +2,13 @@
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.7.8 (17 décembre 2026)
+
+- **Plus rapide** : le choix de l'étape suivante prend 1,4 s au lieu de 5 s (les réglages ne sont plus relus 15 000 fois). Le moteur vidéo n'attend plus 60 s pour rien à la fin d'un lot.
+- **Moins d'appels au web** : une page déjà lue n'est pas retéléchargée pendant une revérification, une recherche identique faite il y a moins de 10 minutes est réutilisée, et quand le moteur de recherche dit « trop d'appels », tout le monde attend une seule fois.
+- **Plus clair** : le bouton « Aide » se ferme ; le premier lancement ne montre que tes sujets ; « Qwen » devient « ton IA locale » ; brancher une autre IA est dit facultatif ; les deux zones de l'Accueil sont expliquées.
+- **Messages** : un ajout de vidéo, un enregistrement ou un Argoveil arrêté disent maintenant clairement quoi faire ; les tailles de téléchargement sont les mêmes partout ; meilleures étiquettes pour les lecteurs d'écran.
+
 ## 0.7.7 (17 décembre 2026)
 
 - **Corrigé** : certaines vidéos YouTube échouaient au téléchargement, car le solveur de défis de YouTube était trop vieux pour yt-dlp. Il passe en 0.9.0, et le contrôle du moteur vérifie maintenant ce point.

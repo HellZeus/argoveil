@@ -20,6 +20,7 @@ import os
 import re
 import shutil
 import sys
+import threading
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -153,14 +154,25 @@ def juger(reponse, extrait, fait=""):
     return "non_verifie", "", str(d.get("raison", ""))[:200]
 
 
+_VERROU_ANALYSE = threading.Lock()
+
+
+@functools.lru_cache(maxsize=1)
+def _lire_analyse(p, modification):
+    return p.read_text(encoding="utf-8", errors="replace")
+
+
 def dans_la_video(serveur, f, video):
     """La vidéo dit-elle vraiment ce fait ? Renvoie (statut, note) pour l'écarter sans recherche web, ("lecteur2", "") si la seule
     preuve est un texte « [lecteur 2] » (recherche web obligatoire), ou None
     (présent, analyse introuvable, réponse illisible : on continue). « non_verifie » dans les deux cas : jamais « faux » d'office."""
     p = C.analyses() / f"{video}.md"
-    if not p.is_file():
+    try:
+        with _VERROU_ANALYSE:
+            texte = _lire_analyse(p, p.stat().st_mtime_ns)
+    except OSError:
         return None
-    extrait = passage(p.read_text(encoding="utf-8", errors="replace"), f, FENETRE_VIDEO)
+    extrait = passage(texte, f, FENETRE_VIDEO)
     try:
         d = json.loads(qwen_tri.brut(serveur, f"Fait : {f.get('texte', '')}\n\nExtrait de l'analyse de la vidéo :\n{extrait}",
                                      DANS_VIDEO_CONSIGNE))
@@ -276,7 +288,7 @@ def trancher(serveur, sortie, confs, raisons, contres):
     return sortie
 
 
-def chercher_preuves(serveur, sortie, f, confs, pages=None, maxi_pages=3, sauf=frozenset()):
+def chercher_preuves(serveur, sortie, f, confs, pages=None, maxi_pages=3, sauf=frozenset(), lectures=None):
     """Recherche web écrite ; pages officielles lues d'abord, maxi_pages au plus ; arrêt dès que « Vérifié » est acquis.
     pages : liste d'URL déjà trouvées (recherche poussée) ; sinon une recherche simple.
     sauf : sites à ne pas lire."""
@@ -291,11 +303,13 @@ def chercher_preuves(serveur, sortie, f, confs, pages=None, maxi_pages=3, sauf=f
     pages = sorted((u for u in pages if C.source(u, f) not in vus), key=lambda u: RANG[C.niveau(u, f)])[:maxi_pages]  # tri stable
     for i, url in enumerate(pages):
         try:
-            extrait = passage_sens(qwen_doc.telecharger(url), f)
+            page, lue = qwen_doc.lire_page(url, lectures)
+            extrait = passage_sens(page, f)
         except (OSError, ValueError) as e:
             raisons.append(f"{url} illisible ({type(e).__name__})")
             continue
-        if (url := qwen_doc.arrivee(url)) != pages[i] and C.source(url, f) in sauf | {C.source(c[0], f) for c in confs}:
+        url = lue
+        if url != pages[i] and C.source(url, f) in sauf | {C.source(c[0], f) for c in confs}:
             continue  # renvoie vers un site déjà compté ou écarté
         statut, citation, raison = juger(qwen_tri.brut(serveur, f"Fait : {sortie['texte']}\n\nExtrait de {url} :\n{extrait}", CONSIGNE), extrait, sortie["texte"])
         if statut == "verifie":
@@ -420,10 +434,10 @@ def requetes_poussees(serveur, f):
     """2 recherches reformulées par Qwen (ou le fait lui-même)."""
     try:
         requetes = [str(q)[:120] for q in json.loads(qwen_tri.brut(serveur, f"Fait : {f.get('sujet', '')} : {f['texte']}",
-                                                                   REQUETES_CONSIGNE)).get("requetes", [])][:2]
+                                                                   REQUETES_CONSIGNE)).get("requetes", [])]
     except ValueError:
         requetes = []
-    return requetes or [f"{f.get('sujet', '')} {f['texte'][:150]}"]
+    return list(dict.fromkeys(requetes))[:2] or [f"{f.get('sujet', '')} {f['texte'][:150]}"]
 
 
 def pages_poussees(f, q, deja):
@@ -553,7 +567,7 @@ def encore_actuel(serveur, f, url, citation, page):
         return "doute"
 
 
-def version_actuelle(serveur, f, notees, nouveau=None, anciens=()):
+def version_actuelle(serveur, f, notees, nouveau=None, anciens=(), lectures=None):
     """Ce qui change dans f si une page OFFICIELLE donne clairement une autre valeur pour la même chose, sinon None.
     nouveau : fait « Vérifié » déjà dans la base ; sans lui, Qwen réécrit le fait d'après sa page, et la réécriture est vérifiée comme
     n'importe quel fait (rendue dans « nouveau », à ajouter à la base). Deux lectures sur deux doivent dire « remplace ».
@@ -562,9 +576,11 @@ def version_actuelle(serveur, f, notees, nouveau=None, anciens=()):
         if C.niveau(url, f) != "officielle":
             continue
         try:
-            passe, extrait = url in anciens, passage_sens(qwen_doc.telecharger(url), f)
-            if C.niveau(url := qwen_doc.arrivee(url), f) != "officielle":
+            passe = url in anciens
+            page, url = qwen_doc.lire_page(url, lectures)
+            if C.niveau(url, f) != "officielle":
                 continue
+            extrait = passage_sens(page, f)
             lire = lambda texte: juger(qwen_tri.brut(serveur, f"Fait : {texte}\n\nExtrait de {url} :\n{extrait}", CONSIGNE), extrait, texte)  # noqa: B023, E731
             avis = lire(f["texte"])[0]
             if not passe and (avis == "verifie" or (nouveau and avis != "contredit")):
@@ -602,27 +618,27 @@ def revoir_fait(serveur, f, nouveau=None):
     puis cherche sur le web. Si une page officielle donne maintenant une autre valeur, le fait est remplacé (version_actuelle). 3. Toujours rien : noté, réessayé REESSAI_JOURS plus tard (panne, page en travaux, erreur de Qwen) ;
     au deuxième échec le fait perd « Vérifié ». Rien n'est effacé : l'ancien statut et sa preuve restent dans « avant »."""
     jour, notees = date.today().isoformat(), preuves_notees(f)
-    confs, anciens = [], []
+    confs, anciens, lectures = [], [], {}
     for url, citation in notees:
         try:
-            page = qwen_doc.telecharger(url)
+            page, lue = qwen_doc.lire_page(url, lectures)
         except (OSError, ValueError):
             continue
         if citation and qwen_doc.citation_ok(citation, page):
-            lue, avis = qwen_doc.arrivee(url), encore_actuel(serveur, f, url, citation, page)
+            avis = encore_actuel(serveur, f, url, citation, page)
             if avis == "actuel":
                 confs.append((lue, C.niveau(lue, f), f"Phrase toujours dans la page. Citation : « {citation} »"))
             elif avis == "ancien":
                 anciens.append(url)
-    sauf = frozenset(C.source(x, f) for u in anciens for x in (u, qwen_doc.arrivee(u)))  # ces sites ne peuvent plus confirmer l'ancienne valeur
+    sauf = frozenset(C.source(x, f) for u in anciens for x in (u, lectures[u][1]))  # ces sites ne peuvent plus confirmer l'ancienne valeur
     bon = {"verifie_le": jour, "revoir_rate": ""}
     if conclure(dict(f), confs)["statut"] == "verifie":
         return bon  # la note d'avant, avec sa citation, reste juste
     for pages in ([u for u, _ in notees], None):
-        r = chercher_preuves(serveur, {**f, "statut": "", "note": ""}, f, [], pages=pages, sauf=sauf)
+        r = chercher_preuves(serveur, {**f, "statut": "", "note": ""}, f, [], pages=pages, sauf=sauf, lectures=lectures)
         if r["statut"] == "verifie":
             return {**bon, "preuve": r["preuve"], "note": r["note"]}
-        if pages is not None and (change := version_actuelle(serveur, f, notees, nouveau, anciens)):
+        if pages is not None and (change := version_actuelle(serveur, f, notees, nouveau, anciens, lectures=lectures)):
             return change
         if nouveau:  # simple comparaison, avant les REVOIR_JOURS : ne compte pas comme un échec
             return {}

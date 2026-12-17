@@ -35,5 +35,8 @@ On ne valide jamais ses propres informations. Valider celles des autres compte c
 
 À régler avant l'ouverture : le chef contrôle que la citation existe dans la page et que les chiffres y sont, pas qu'elle parle bien du fait. Deux personnes de mauvaise foi pourraient citer une phrase vraie mais hors sujet. Pistes : une relecture par l'IA locale du chef, ou un Gardien pour les faits sans chiffre.
 
+## Décidé
+- **Nom** (17/12/2026) : on garde « Argoveil ». Registre mondial des marques (WIPO) : trois anciens dépôts du même mot, en chimie, tous expirés ; aucun dépôt en cours.
+
 ## Pas encore décidé
 Licence, langues, hébergement de la base commune.

@@ -424,9 +424,8 @@ def main():
     statut("Terminé" if termines == TOTAL else "Fini avec erreurs")
 
 
-def absorber(attente=60):
-    """Flux continu : passe les liens de ajouts\\ dans la liste active, sans relancer le processus.
-    Attend jusqu'à 60 s (deux tours de la garde) qu'un lien arrive ; False = rien de nouveau, le lot s'arrête."""
+def absorber(attente=0):
+    """Passe les liens déjà posés dans ajouts\\ dans la liste active, sans relancer le processus. False = rien de nouveau."""
     global IDS, TOTAL
     limite = perf_counter() + attente
     while not (demandes := file.ajouts()) and len(file.actifs()) == TOTAL:
@@ -532,8 +531,9 @@ elif __name__ == "__main__":
     msvcrt.locking(verrou.fileno(), msvcrt.LK_NBLCK, 1)
     try:
         main()
-        # tours de 3 jusqu'au bout de la liste, puis attente des liens de la garde
-        while (LISTE_ACTIVE.is_file() and absorber(attente=0)) or reste() or (LISTE_ACTIVE.is_file() and absorber()):
+        # tours de 3 jusqu'au bout de la liste ; pas d'attente à la fin : Argoveil n'écrit jamais dans ajouts\
+        # (une vidéo ajoutée pendant le lot va dans sa file et part au lot suivant), attendre 60 s ne servait à rien
+        while (LISTE_ACTIVE.is_file() and absorber(attente=0)) or reste():
             main()
         finir()
     except Exception:

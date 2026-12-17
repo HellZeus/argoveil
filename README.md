@@ -119,10 +119,9 @@ Elle ne peut jamais modifier ta base. Tu vois ce qu’elle a cherché et demand�
 |---|---|
 | Système | Windows 11 |
 | Carte graphique | NVIDIA, 6 Go de mémoire au moins, 8 Go ou plus conseillés |
-| Place libre | environ 25 Go |
-| Internet | 11 à 18 Go à télécharger selon ta carte, une seule fois |
+| Moteur vidéo | 11 à 18 Go à télécharger (17 à 24 Go une fois installé) ; garde au moins 25 Go libres |
 
-1. Télécharge le programme d'installation dans la [page des versions](../../releases/latest) et ouvre-le.
+1. Ouvre la [page des versions](../../releases/latest), télécharge le fichier qui finit par .exe, par exemple Argoveil-x.y.z.exe, et double-clique dessus.
 2. Windows peut afficher un avertissement, car le programme n'est pas signé : **Informations complémentaires**, puis **Exécuter quand même**.
 3. Argoveil s'ouvre, t'explique tout, puis propose d'installer le moteur vidéo. Il choisit l'IA adaptée à ta carte.
 4. Écris tes sujets. C'est parti.

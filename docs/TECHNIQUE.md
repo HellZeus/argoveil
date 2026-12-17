@@ -240,3 +240,12 @@ Voir `installateur/README.md`.
 - **Solveur YouTube** : `yt-dlp-ejs` passe en 0.9.0, la version que demande yt-dlp 2026.12.06 (avec la 0.8.0, certaines vidéos échouaient au téléchargement). Le contrôle du moteur (`CONTROLE` dans `moteur_video.py`) vérifie maintenant que les deux versions vont ensemble.
 - **Vidéo remise dans la file** : `ranger_videos` ne la renvoie plus en échec à cause d'un bilan plus ancien qu'elle.
 - **Annuler** : revenir à la version 0.7.6.
+
+## Version 0.7.8 (17/12/2026)
+
+- **Réglages en mémoire** : `connaissances.reglages()` ne relit le fichier que si sa date ou sa taille change (le comptage `a_faire` passait de 5 s à 1,4 s). Le résultat ne doit pas être modifié par l'appelant.
+- **Fin de lot** : `moteur/lot.py` n'attend plus 60 s de nouveaux liens dans `ajouts\` (Argoveil n'y écrit jamais ; une vidéo ajoutée pendant un lot part au lot suivant).
+- **Web** : `recherche_web` garde 10 min les résultats réussis pour les mêmes arguments (sauf `apres`, la veille) et partage un appel en cours ; une limite 429 fixe une heure de reprise commune (`_REPRISE_WEB`, Retry-After compris). `qwen_doc.lire_page(url, lectures)` évite de retélécharger une page pendant la revérification d'un fait ; `dans_la_video` garde la dernière analyse lue (rechargée si le fichier change).
+- **Page** : aide refermable (`fermerTuto`), premier lancement réduit aux sujets et à la reprise, `nomIALocale` pour l'affichage, erreurs gérées dans `ajouter`, `enregistrerButs`, `enregistrerReglages`.
+- **Écarté après mesure** : garder l'IA chargée entre deux étapes (5 s par chargement, environ 7 min par jour : trop peu pour le risque) ; réécriture de la base par fait (0,05 s) ; index de recherche gardé (0,1 s).
+- **Annuler** : revenir à la version 0.7.7.
