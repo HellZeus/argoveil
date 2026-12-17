@@ -238,7 +238,7 @@
     <span id="etat" class="etat" role="status">…</span>
     <button id="bPause" class="second">Pause</button>
     <button id="bReprendre" class="cache">Reprendre</button>
-    <button class="second" aria-label="Revoir l'explication" title="Revoir l'explication" onclick="montrerTuto(0)">?</button>
+    <button class="second" title="Revoir l'explication" onclick="montrerTuto(0)">Aide</button>
   </header>
   <section id="majBloc" class="carte hl cache" role="status" style="margin-bottom:16px"></section>
   <nav aria-label="Menu principal">
@@ -247,8 +247,8 @@
     <button data-onglet="savoir">Savoir</button>
     <button data-onglet="monia">Mon IA</button>
     <button data-onglet="videos">Vidéos et documents</button>
-    <button data-onglet="skills">Skills</button>
-    <button data-onglet="buts">Mes buts</button>
+    <button data-onglet="skills">Consignes IA</button>
+    <button data-onglet="buts">Mes sujets</button>
     <button data-onglet="reglages">Réglages</button>
   </nav>
   <main>
@@ -386,13 +386,13 @@
         <label for="liens">Colle un ou plusieurs liens (YouTube, TikTok…), un par ligne</label>
         <textarea id="liens" rows="5"></textarea>
         <div style="margin-top:10px"><button onclick="ajouter()">Ajouter à la file</button> <span id="ajoutOk" class="detail" role="status"></span></div>
-        <p class="detail">Le logiciel cherche aussi des vidéos tout seul pour les sujets de tes buts.</p>
+        <p class="detail">Le logiciel cherche aussi des vidéos tout seul pour tes sujets.</p>
       </section>
       <section class="carte" id="docAjout" aria-labelledby="docTitre"><h2 id="docTitre">Ajouter un document</h2>
         <p class="detail" id="docAide">Choisis un sujet, puis choisis ou dépose un ou plusieurs fichiers ici. Word (.docx), Excel (.xlsx), PowerPoint (.pptx), PDF ou texte (.txt, .md). 10 Mo au plus par fichier.</p>
         <p class="detail">Une copie reste sur ton ordinateur. Après la lecture par l’IA du PC, retrouve les informations et leurs citations dans « Savoir ».</p>
         <label for="docSujet">Sujet du document</label>
-        <select id="docSujet" aria-describedby="docAide" required><option value="">Ajoute d’abord un sujet dans « Mes buts »</option></select>
+        <select id="docSujet" aria-describedby="docAide" required><option value="">Ajoute d’abord un sujet dans « Mes sujets »</option></select>
         <label for="docFichiers">Fichiers à ajouter</label>
         <input id="docFichiers" type="file" accept=".docx,.xlsx,.pptx,.pdf,.txt,.md" multiple disabled
                aria-describedby="docAide" style="display:block;width:100%;min-height:44px;font:inherit">
@@ -401,10 +401,19 @@
         <div id="docListe"></div>
       </section>
     </div>
-    <div data-page="buts" class="cache"><h1>Mes buts</h1><section class="carte"><div id="formButs"></div>
+    <div data-page="buts" class="cache"><h1>Mes sujets</h1><section class="carte"><div id="formButs"></div>
       <button style="margin-top:12px" onclick="enregistrerButs()">Enregistrer</button> <span id="butsOk" class="detail" role="status"></span></section></div>
     <div data-page="reglages" class="cache"><h1>Réglages</h1><section class="carte"><div id="formReglages"></div>
       <button style="margin-top:12px" onclick="enregistrerReglages()">Enregistrer</button> <span id="reglOk" class="detail" role="status"></span></section>
+      <section class="carte"><h2>Besoin d’aide ?</h2>
+        <ul>
+          <li>Le bouton <b>Aide</b>, en haut, réaffiche l’explication du début.</li>
+          <li>Quand tu joues, Argoveil se met en pause tout seul. Le bouton <b>Pause</b> l’arrête quand tu veux.</li>
+          <li>La première vidéo prend 10 à 15 minutes ; les suivantes vont plus vite.</li>
+          <li>Un message d’erreur sur la carte graphique ou un composant de Microsoft ? Ouvre l’<b>Accueil</b> : Argoveil dit quoi faire.</li>
+          <li>Rien ne marche ? Fais un rapport juste en dessous et envoie-le à la personne qui t’a donné Argoveil.</li>
+        </ul>
+      </section>
       <section class="carte"><h2>Signaler un problème</h2>
         <form id="formRapport">
           <label for="phraseRapport">Décris le problème en une phrase</label>
@@ -444,7 +453,7 @@
         <p class="detail">Pour changer d'IA ou de disque : bouton « ? » en haut, puis les écrans « Ton IA » et « Ton disque ».</p></section></div>
     <div data-page="skills" class="cache" id="pageSkills">
       <div>
-        <h1 id="titreSkills" tabindex="-1">Skills</h1>
+        <h1 id="titreSkills" tabindex="-1">Consignes pour ton IA</h1>
         <p>Un skill est un petit dossier de consignes pour ton IA. Ici, rien ne s’installe : Argoveil repère, l’IA explique, et tu décides.</p>
       </div>
       <form class="carte" id="skillsForm">
@@ -542,19 +551,21 @@ function montrerMoteur() {
   tick = setInterval(async () => { await api('/etat'); dessinerMoteur('tMoteur'); }, 1000);
 }
 function dessinerMoteur(id) {
-  const m = E.moteur, pret = m.installe && m.a_jour;
+  const m = E.moteur, pret = m.installe && m.a_jour && !m.a_reparer;
   if (id === 'moteurBloc') $(id).classList.toggle('cache', pret && m.etat !== 'en_cours');
   const disques = E.banc.disques, ok = disques.filter(d => d.ok);
   if (!ok.some(d => d.lettre === disqueMoteur)) disqueMoteur = (ok.slice().sort((x, y) => y.libre_go - x.libre_go)[0] || {}).lettre || '';
   const chemin = cheminMoteur ?? m.dossier;
   const err = msgMoteur || (m.etat === 'erreur' || m.etat === 'arrete' ? m.texte : '');
-  let h = id === 'moteurBloc' ? `<h2>${m.installe ? 'Moteur vidéo à mettre à jour' : 'Il manque le moteur vidéo'}</h2>` : '';
+  let h = id === 'moteurBloc' ? `<h2>${m.a_reparer ? 'Moteur vidéo à réparer' : m.installe ? 'Moteur vidéo à mettre à jour' : 'Il manque le moteur vidéo'}</h2>` : '';
   if (m.etat === 'en_cours') {
     const pc = m.total ? Math.min(100, 100 * m.fait / m.total) : 0;
     h += `<div class="gros">${esc(m.texte)}</div><div class="detail">${m.total ? `${go(m.fait)} / ${go(m.total)} Go` : ''}</div>
       <div class="barre" role="progressbar" aria-label="Installation" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pc)}"><i style="width:${pc}%"></i></div>
       <div class="actions"><button class="second" data-agir="arreter">Arrêter</button></div>`;
-  } else if (pret) h += '<p class="ok">Le moteur vidéo est prêt.</p>';
+  } else if (m.a_reparer) h += `<p class="erreur">Un fichier du moteur manque (souvent l'antivirus). Clique sur Réparer pour le remettre.</p>
+    <div class="actions"><button data-agir="installer">Réparer</button></div>`;
+  else if (pret) h += '<p class="ok">Le moteur vidéo est prêt.</p>';
   else if (!m.mesure) h += '<p>Je regarde ta carte graphique…</p>';
   else if (m.bloque_gpu) h += `<p class="erreur">${esc(m.message_gpu)}</p>
     <div class="actions"><button disabled>${m.installe ? 'Mettre à jour' : 'Installer le moteur vidéo'}</button></div>`;
@@ -758,7 +769,7 @@ $('formPremiereVideo').onsubmit = async e => {
 function sujetsDocuments() {
   const select = $('docSujet'), choisi = select.value;
   const sujets = Object.keys(E.reglages.buts || {}).filter(k => E.reglages.buts[k]).sort();
-  const options = '<option value="">' + (sujets.length ? 'Choisis un sujet' : 'Ajoute d’abord un sujet dans « Mes buts »') + '</option>'
+  const options = '<option value="">' + (sujets.length ? 'Choisis un sujet' : 'Ajoute d’abord un sujet dans « Mes sujets »') + '</option>'
     + sujets.map(k => `<option value="${esc(k)}">${esc(nomTheme(k))}</option>`).join('');
   poser('docSujet', options);
   select.value = sujets.includes(choisi) ? choisi : '';
@@ -1061,7 +1072,7 @@ function dessiner() {
   dessinerMoteur('moteurBloc');
   const classe = e.etat === 'travail' ? 'travail' : e.etat === 'pause' ? 'pause' : 'attente';
   $('etat').className = 'etat ' + classe;
-  $('etat').textContent = e.etat === 'travail' ? '● Au travail' : e.etat === 'pause' ? '⏸ En pause' : e.etat;
+  $('etat').textContent = e.etat === 'travail' ? '● Au travail' : e.etat === 'pause' ? '⏸ En pause' : e.etat.charAt(0).toUpperCase() + e.etat.slice(1);
   $('bPause').classList.toggle('cache', e.pause_main);
   $('bReprendre').classList.toggle('cache', !(e.pause_main || e.etat.startsWith('attente de ton accord')));
   $('maintenant').textContent = e.etat === 'pause' ? 'En pause' : e.etape || (e.etat === 'rien à faire' ? 'Rien à faire pour le moment' : e.etat);

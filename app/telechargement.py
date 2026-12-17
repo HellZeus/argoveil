@@ -12,9 +12,11 @@ import http.server
 import os
 import shutil
 import socket
+import ssl
 import sys
 import tempfile
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -22,6 +24,7 @@ import urllib.request
 MARGE_OCTETS = 200 * 2**20  # place gardée libre en plus du téléchargement
 BLOC = 1024 * 1024
 DELAI_RESEAU = 30
+DELAIS_REPRISE = (5, 15, 45, 135, 405)
 
 
 class ErreurTelechargement(Exception):
@@ -49,38 +52,60 @@ def _verifier_url(url):
 
 
 def _un_fichier(f, destination, avance_octets):
-    """Télécharge un fichier ; avance_octets(n) reçoit les octets reçus."""
+    """Télécharge et vérifie un fichier. Garde sa partie reçue entre les essais."""
     _verifier_url(f["url"])
     part = destination + ".part"
-    deja = os.path.getsize(part) if os.path.exists(part) else 0
-    if deja > f["taille"]:  # reste d'un autre fichier : on repart de zéro
-        os.remove(part)
-        deja = 0
-    if deja < f["taille"]:
+    nom, taille = f["nom"], f["taille"]
+    for delai in (0, *DELAIS_REPRISE):
+        # Le rappel vérifie aussi le bouton Arrêter, même sans octet reçu.
+        for _ in range(delai * 4):
+            avance_octets(0)
+            time.sleep(0.25)
+        avance_octets(0)
+        deja = os.path.getsize(part) if os.path.exists(part) else 0
+        if deja > taille:
+            os.remove(part)
+            avance_octets(-deja)
+            deja = 0
+        if deja == taille and os.path.isfile(part):
+            break
         req = urllib.request.Request(f["url"], headers={"User-Agent": "CycleConnaissances"})
         if deja:
             req.add_header("Range", "bytes=%d-" % deja)
         try:
             with urllib.request.urlopen(req, timeout=DELAI_RESEAU) as r:
-                if deja and r.status != 206:
-                    deja = 0  # le serveur ne gère pas la reprise : on recommence ce fichier
-                    avance_octets(-os.path.getsize(part))
-                with open(part, "ab" if deja else "wb") as out:
-                    while bloc := r.read(BLOC):
+                reprendre = deja and r.status == 206
+                if reprendre and not r.headers.get("Content-Range", "").startswith(f"bytes {deja}-"):
+                    raise ErreurTelechargement(f"Le serveur a envoyé une mauvaise partie de {nom}.")
+                with open(part, "ab" if reprendre else "wb") as out:
+                    if deja and not reprendre:
+                        avance_octets(-deja)
+                    while bloc := r.read1(BLOC):
                         out.write(bloc)
                         avance_octets(len(bloc))
         except urllib.error.HTTPError as e:
-            if e.code == 416 and deja:  # déjà tout reçu, la vérification dira si c'est bon
-                pass
-            else:
-                raise ErreurTelechargement("Le serveur a refusé le téléchargement de %s (erreur %d). Réessayez plus tard." % (f["nom"], e.code))
-        except (urllib.error.URLError, socket.timeout, http.client.HTTPException, ConnectionError, OSError) as e:
-            raise ErreurTelechargement("La connexion internet s'est coupée pendant %s (%s). Ce qui est reçu est gardé : relancez, ça reprendra là où ça s'est arrêté." % (f["nom"], getattr(e, "reason", e)))
-    if os.path.getsize(part) != f["taille"]:
-        raise ErreurTelechargement("Le fichier %s est incomplet (%d sur %d octets). Relancez : ça reprendra." % (f["nom"], os.path.getsize(part), f["taille"]))
+            e.close()
+            probleme = f"Le serveur a refusé le téléchargement de {nom} (erreur {e.code})."
+            if not 500 <= e.code < 600:
+                raise ErreurTelechargement(probleme) from None
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.IncompleteRead) as e:
+            raison = getattr(e, "reason", e)
+            if isinstance(raison, ssl.SSLCertVerificationError):
+                raise ErreurTelechargement(f"Le certificat du serveur de {nom} est refusé.") from None
+            probleme = f"La connexion s'est coupée pendant le téléchargement de {nom}."
+        else:
+            recu = os.path.getsize(part)
+            if recu == taille:
+                break
+            if recu > taille:
+                os.remove(part)
+                raise ErreurTelechargement(f"Le fichier {nom} est plus gros que prévu. Il a été effacé.")
+            probleme = f"Le fichier {nom} est incomplet ({recu} sur {taille} octets)."
+    else:
+        raise ErreurTelechargement(probleme + " Ce qui est reçu est gardé. Relance pour reprendre.")
     if f.get("sha256") and _sha256(part) != f["sha256"]:
         os.remove(part)  # contenu faux : inutile de le reprendre
-        raise ErreurTelechargement("Le fichier %s est abîmé (empreinte sha256 différente). Il a été effacé, relancez pour le retélécharger." % f["nom"])
+        raise ErreurTelechargement(f"Le fichier {nom} est abîmé (empreinte différente). Il a été effacé. Relance pour le télécharger.")
     os.replace(part, destination)
 
 
@@ -136,6 +161,7 @@ def _serveur(donnees, coupure):
             r = self.headers.get("Range")
             if r:
                 debut = int(r.split("=")[1].rstrip("-"))
+                coupure["reprise"] = debut
             corps = donnees[debut:]
             self.send_response(206 if r else 200)
             self.send_header("Content-Length", str(len(corps)))
@@ -156,30 +182,24 @@ def _serveur(donnees, coupure):
 
 
 def _test():
+    global DELAIS_REPRISE
     donnees = os.urandom(3 * BLOC + 12345)
     sha = hashlib.sha256(donnees).hexdigest()
     coupure = {}
     s = _serveur(donnees, coupure)
     url = "http://127.0.0.1:%d/m.gguf" % s.server_address[1]
     dossier = tempfile.mkdtemp(prefix="essai_tel_")
+    delais, DELAIS_REPRISE = DELAIS_REPRISE, (0,) * len(DELAIS_REPRISE)
     try:
         entree = {"id": "essai", "fichiers": [{"url": url, "nom": "m.gguf", "taille": len(donnees), "sha256": sha}]}
         final = os.path.join(dossier, "essai", "m.gguf")
-        # 1. coupure à 1,5 Mo puis reprise
+        # 1. coupure à 1,5 Mo puis reprise automatique
         coupure["octets"] = BLOC + BLOC // 2
-        try:
-            telecharger(entree, dossier)
-            raise SystemExit("ECHEC : la coupure n'a pas été vue")
-        except ErreurTelechargement as e:
-            print("coupure vue :", e)
-        part = final + ".part"
-        assert 0 < os.path.getsize(part) < len(donnees), "le .part doit rester"
-        reçu = os.path.getsize(part)
         suivi = []
         telecharger(entree, dossier, lambda a, b: suivi.append((a, b)))
-        assert os.path.getsize(final) == len(donnees) and _sha256(final) == sha and not os.path.exists(part)
-        assert suivi[0][0] >= reçu and suivi[-1] == (len(donnees), len(donnees)), suivi[-1]
-        print("reprise OK : %d octets déjà reçus, fichier final bon" % reçu)
+        assert os.path.getsize(final) == len(donnees) and _sha256(final) == sha and not os.path.exists(final + ".part")
+        assert coupure["reprise"] == BLOC + BLOC // 2 and suivi[-1] == (len(donnees), len(donnees)), suivi
+        print("reprise automatique : OK")
         # 2. déjà complet : rien à refaire (le serveur est coupé, ça planterait sinon)
         s.shutdown(); s.server_close()
         telecharger(entree, dossier)
@@ -216,6 +236,7 @@ def _test():
             print("http refusé :", e)
         print("telechargement.py : tests OK")
     finally:
+        DELAIS_REPRISE = delais
         shutil.rmtree(dossier, ignore_errors=True)
 
 

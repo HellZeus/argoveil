@@ -252,12 +252,25 @@ def modeles_moteur(r=None, mesure=None):
     return {**mo, "vue": garde} if mo and garde and V.gere(r["yt2md"]) else mo
 
 
+def manque_moteur(r, rafraichir=False):
+    cle = r["yt2md"], r["modele_gguf"]
+    with S["verrou"]:
+        ancienne_cle, date, manque = S.get("controle_moteur", (None, 0, False))
+        maintenant = time.monotonic()
+        if rafraichir or cle != ancienne_cle or maintenant - date >= 10:
+            manque = bool(V.fichiers_manquants(*cle))
+            S["controle_moteur"] = cle, maintenant, manque
+    return manque
+
+
 def etat_moteur(r):
     mesure = S["machine"]
     m = {k: v for k, v in S["moteur"].items() if k != "arret"}
     carte, message, bloque = V.controle_gpu(mesure or {})
     mo = modeles_moteur(r, mesure) if mesure is not None else None
-    return {**m, "installe": bool(r["yt2md"]) and (Path(r["yt2md"]) / "worker").is_dir(), "a_jour": not V.a_mettre_a_jour(r["yt2md"]), "mesure": mesure is not None,
+    manque = m["etat"] != "en_cours" and manque_moteur(r)
+    return {**m, "installe": manque or (bool(r["yt2md"]) and (Path(r["yt2md"]) / "worker").is_dir()),
+            "a_reparer": manque, "a_jour": not V.a_mettre_a_jour(r["yt2md"]), "mesure": mesure is not None,
             "carte": carte, "message_gpu": message if mesure is not None else "", "bloque_gpu": bloque,
             "ia": mo["vue"]["nom"] if mo else "", "place_go": V.place_go(mo) if mo else 0,
             "telechargement_go": V.telechargement_go(mo) if mo else 0, "dossier": str(Path(r["yt2md"]).parent) if r["yt2md"] else S.get("dossier_moteur") or "",
@@ -285,6 +298,7 @@ def fil_moteur(t, dossier, modeles):
         t.noter(f"installation du moteur arrêtée : {type(e).__name__} {e}")
     finally:
         mesurer_machine()
+        manque_moteur(t.reglages(), rafraichir=True)
         t.banc_en_cours = t.installation = False
         m.update(fin)  # en dernier : le bouton « Reprendre » n'apparaît que si on peut vraiment relancer
 
@@ -855,6 +869,7 @@ def demarrer(donnees, fenetre=True):
             V.copier_code(r["yt2md"])  # le code du moteur suit la version d'Argoveil
         except OSError as e:
             t.noter(f"code du moteur pas mis à jour ({e}) : nouvel essai au prochain démarrage")
+    manque_moteur(r, rafraichir=True)
     if r["yt2md"]:
         os.environ.update({k: v for k, v in t.env(r).items() if k in ("PATH", "CYCLE_YT2MD", "CYCLE_FFMPEG")})
     choisi = t.donnees / "moteur_video.txt"
@@ -1043,6 +1058,7 @@ def test():
         poster("/reprendre", {})
         test_banc(d)
         test_moteur(d)
+        assert lire("/etat")["moteur"]["a_reparer"], "le faux moteur installé n'a pas ses programmes"
 
     with tempfile.TemporaryDirectory() as d:
         t = T.Travailleur(d)

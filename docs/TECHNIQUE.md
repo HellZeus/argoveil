@@ -211,3 +211,11 @@ Voir `installateur/README.md`.
 - **Disque** : `lot.liberer` efface la vidéo, son son et ses images dès que l'analyse est rangée. Le titre, la description et la transcription restent.
 - **Recherche web** : `connaissances.recherche_web` réessaie après un refus 429 ou 5xx, ou un délai dépassé, en suivant `Retry-After` (2 minutes au plus), sinon 10, 20 puis 40 secondes plus un peu de hasard.
 - **Annuler** : revenir à la version 0.7.1.
+
+## Robustesse (17/12/2026, version 0.7.3)
+
+- **Moteur abîmé** : `moteur_video.fichiers_manquants` vérifie la présence des programmes et des modèles d'un moteur installé par Argoveil (mis en cache 10 s dans `serveur.manque_moteur`). `/etat` donne `a_reparer` ; le bouton Réparer relance l'installation, qui refait les programmes absents.
+- **Téléchargement** : `telechargement._un_fichier` réessaie 5 fois (5, 15, 45, 135, 405 s) après une coupure ou une erreur 5xx, en reprenant le `.part` ; une erreur 4xx ou une empreinte fausse arrête tout de suite.
+- **Désinstallation** : chemin du moteur lu en UTF-8 ; un moteur sans marque est proposé à l'effacement seulement s'il a le fichier `etapes.json` d'Argoveil ; les restes (3 au plus) sont montrés.
+- **YouTube** : `recherche._yt` passe le Node fourni (`--js-runtimes`) et lève une erreur si yt-dlp échoue ; une panne est notée dans `recherche_panne.txt` et la recherche attend une heure ; une chaîne inconnue est revue après 30 jours.
+- **Annuler** : revenir à la version 0.7.2.

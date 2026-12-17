@@ -13,6 +13,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from collections import defaultdict
 from datetime import date, datetime
 from pathlib import Path
@@ -38,10 +39,17 @@ def ident(url):
 
 
 def _yt(args, timeout=180):
-    """Lignes de sortie de yt-dlp (erreur : OSError ou TimeoutExpired). Remplacé par un faux dans les tests."""
-    s = subprocess.run([str(C.ytdlp()), "--no-warnings", *args], capture_output=True, text=True, encoding="utf-8",
+    """Lignes de sortie de yt-dlp. Lève une erreur si la commande échoue."""
+    commande = [str(C.ytdlp()), "--no-warnings"]
+    racine = os.environ.get("CYCLE_YT2MD")
+    if racine:
+        node = Path(racine).parent / "node" / "node.exe"
+        if node.is_file():
+            commande += ["--js-runtimes", f"node:{node}"]
+    s = subprocess.run([*commande, *args], capture_output=True, text=True, encoding="utf-8",
                        errors="replace", timeout=timeout, creationflags=_NO_WIN,
                        env={**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"})
+    s.check_returncode()
     return (s.stdout or "").splitlines()
 
 
@@ -95,24 +103,50 @@ def lire_cache():
         return {}
 
 
+PANNE_S = 3600  # YouTube ou yt-dlp en panne : nouvel essai une heure plus tard, pas en boucle
+
+
+def noter_panne():
+    C.ecrire_atomique(C.base() / "recherche_panne.txt", str(time.time()))
+
+
+def en_panne():
+    try:
+        return time.time() - float((C.base() / "recherche_panne.txt").read_text()) < PANNE_S
+    except (OSError, ValueError):
+        return False
+
+
+def chaine_a_resoudre(entree):
+    if entree is None:
+        return True
+    if entree[0] != "?":
+        return False
+    if len(entree) < 3:  # ancienne entrée sans date
+        return True
+    return date.today().toordinal() - date.fromisoformat(entree[2]).toordinal() >= 30
+
+
 def resoudre(ids, maxi):
     """Retrouve la chaîne des vidéos YouTube pas encore connues (maxi par passage). Renvoie le cache."""
     cache = lire_cache()
-    manquants = [i for i in ids if i not in cache][:maxi]
+    manquants = [i for i in ids if chaine_a_resoudre(cache.get(i))][:maxi]
     for k in range(0, len(manquants), 20):
         lot = manquants[k:k + 20]
         try:
             lignes = _yt(["--skip-download", "--print", "%(id)s|%(channel_id)s|%(channel)s",
                           *[f"https://www.youtube.com/watch?v={i}" for i in lot]])
-        except (OSError, subprocess.TimeoutExpired):
-            break
+        except (OSError, subprocess.SubprocessError):
+            noter_panne()
+            continue
         for l in lignes:
             i, _, reste = l.partition("|")
             cid, _, nom = reste.partition("|")
             if i in lot and cid not in ("", "NA"):
                 cache[i] = [cid, nom]
         for i in lot:
-            cache.setdefault(i, ["?", ""])  # introuvable (privée, supprimée) : on n'insiste pas
+            if i not in cache or cache[i][0] == "?":
+                cache[i] = ["?", "", date.today().isoformat()]
         C.ecrire_atomique(cache_fichier(), json.dumps(cache, ensure_ascii=False))
     return cache
 
@@ -173,10 +207,14 @@ def lister(cle):
     else:
         pages = [f"https://www.youtube.com/channel/{cle[3:]}/shorts", f"https://www.youtube.com/channel/{cle[3:]}/videos"]
     res = []
+    pannes = 0
     for p in pages:
         try:
             lignes = _yt(["--flat-playlist", "--playlist-end", "80", "--print", "%(id)s|%(duration)s|%(webpage_url)s|%(title)s", p], 120)
-        except (OSError, subprocess.TimeoutExpired):
+        except (OSError, subprocess.SubprocessError):
+            pannes += 1  # une chaîne sans onglet « Shorts » fait aussi échouer yt-dlp : on essaie l'autre page
+            if pannes == len(pages):
+                raise
             continue
         for l in lignes:
             i, dur, _, titre = (l.split("|", 3) + ["", "", ""])[:4]
@@ -219,7 +257,7 @@ def a_parcourir(faits=None, cache=None):
 def ids_youtube_inconnus():
     cache = lire_cache()
     return [f["source"]["video"] for f in C.lire(C.base() / "faits.jsonl")
-            if "youtube.com" in f["source"].get("url", "") and f["source"]["video"] not in cache]
+            if "youtube.com" in f["source"].get("url", "") and chaine_a_resoudre(cache.get(f["source"]["video"]))]
 
 
 # ---------- (b) manques sans page ----------
@@ -255,7 +293,7 @@ def a_chercher(tous=None):
 
 
 def chercher_pour(m, vus):
-    """Une vidéo pour un manque : (video|None). Lève OSError/ValueError/KeyError si la recherche échoue (réessai demain)."""
+    """Une vidéo pour un manque. Si la recherche échoue, elle sera reprise au prochain passage."""
     lignes = _yt(["--flat-playlist", "-J", f"ytsearch20:{m['notion']} {m['theme'].replace('-', ' ')} #shorts"], 120)
     r = choisir_video(json.loads("\n".join(lignes)).get("entries", []), vus)
     if r:
@@ -269,7 +307,7 @@ def chercher_pour(m, vus):
 # ---------- le passage ----------
 def reste():
     """Travail de recherche à faire (0 s'il y a déjà des vidéos à analyser ou si la limite du jour est atteinte)."""
-    if any(dossier_file("a_faire").glob("*.txt")) or restant_jour() == 0:
+    if any(dossier_file("a_faire").glob("*.txt")) or restant_jour() == 0 or en_panne():
         return 0
     return len(a_chercher()) + len(a_parcourir()) + (1 if ids_youtube_inconnus() else 0)
 
@@ -289,13 +327,17 @@ def passage_recherche():
         if restant_jour() == 0:
             break
         suivi.en_cours(f"chaîne {d['nom']}")
-        k = 0
-        for v in choisir_chaine(cle, d, vus, min(PAR_CREATEUR, restant_jour())):
+        try:
+            videos = choisir_chaine(cle, d, vus, min(PAR_CREATEUR, restant_jour()))
+        except (OSError, subprocess.SubprocessError):
+            noter_panne()
+            suivi.fait(f"Argoveil réessaiera la chaîne « {d['nom']} » au prochain tour.")
+            continue
+        for v in videos:
             mettre_en_file(v["id"], v["url"], createur=d["nom"], titre=v["title"])
-            k += 1
         C.ajouter_ligne(C.base() / "chaines_faites.jsonl", json.dumps({"cle": cle, "date": date.today().isoformat()}))
-        n += k
-        suivi.fait(f"chaîne {d['nom']} : {k} vidéos")
+        n += len(videos)
+        suivi.fait(f"chaîne {d['nom']} : {len(videos)} vidéos")
     servis = {a.get("manque"): a for a in C.lire(ajoutees_fichier()) if a.get("manque")}
     for m in manques:
         if restant_jour() == 0:
@@ -307,10 +349,9 @@ def passage_recherche():
         else:
             try:
                 v = chercher_pour(m, vus)
-            except (OSError, ValueError, KeyError, IndexError, subprocess.TimeoutExpired) as e:
-                m["video_essai"] = date.today().isoformat()  # pas de nouvel essai avant demain
-                C.ecrire_jsonl(C.manques_fichier(), tous)
-                suivi.fait(f"recherche échouée ({type(e).__name__}) : {m['notion'][:60]}")
+            except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError):
+                noter_panne()
+                suivi.fait(f"Argoveil réessaiera « {m['notion'][:60]} » au prochain tour.")
                 continue
             if v:
                 vus.add(v["id"])
@@ -325,3 +366,28 @@ def passage_recherche():
         suivi.fait(f"{m['statut']} : {m['notion'][:60]}")
     suivi.fin()
     return n
+
+
+def test():
+    from unittest.mock import patch
+
+    with patch.object(C, "ytdlp", return_value="yt-dlp"), patch.object(subprocess, "run") as lancer:
+        lancer.return_value = subprocess.CompletedProcess([], 0, stdout="")
+        assert _yt([]) == []
+        lancer.return_value = subprocess.CompletedProcess([], 1, stdout="")
+        try:
+            _yt([])
+        except subprocess.CalledProcessError:
+            pass
+        else:
+            raise AssertionError("Une panne de yt-dlp doit déclencher un nouvel essai.")
+    with patch.object(C, "base", return_value=Path(os.environ.get("TEMP", "."))):
+        noter_panne()
+        assert en_panne()
+        (C.base() / "recherche_panne.txt").unlink()
+        assert not en_panne()
+    print("test ok")
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["test"]:
+    test()

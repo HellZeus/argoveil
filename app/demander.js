@@ -74,7 +74,7 @@ const dessinerConseils = (() => {
       return;
     }
     poser('conseilTitre', esc(q.demande));
-    poser('conseilNumero', q.id ? `Demande ${esc(q.id)}` : '');
+    poser('conseilNumero', q.id ? `Demande n° ${esc(q.id.replace(/^D0*/, ''))}` : '');
     const recherche = ['recue', 'cherche', 'choisit'].includes(q.etat);
     const danger = q.etat === 'finie' && q.resultat?.danger;
     const urgence = risques.includes(q.risque) ? (q.risque === 'animal'

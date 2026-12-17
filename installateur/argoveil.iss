@@ -103,26 +103,127 @@ begin
   DeleteFile(ExpandConstant('{app}\reparation.exe'));  // impossible si c'est elle qui tourne : effacée à la mise à jour suivante
 end;
 
-// Le moteur vidéo (environ 20 Go) est hors du dossier du logiciel : on demande avant de l'effacer, et seulement s'il porte notre marque.
+function Attributs(Chemin: String): DWORD; external 'GetFileAttributesW@kernel32.dll stdcall';
+
+function LireCheminMoteur: String;
+var
+  Fichier: String;
+  Flux: Variant;
+begin
+  Result := '';
+  Fichier := ExpandConstant('{app}\donnees\moteur_video.txt');
+  if not FileExists(Fichier) then exit;
+  try
+    Flux := CreateOleObject('ADODB.Stream');
+    Flux.Type := 2;
+    Flux.Charset := 'utf-8';
+    Flux.Open;
+    try
+      Flux.LoadFromFile(Fichier);
+      Result := Trim(Flux.ReadText(-1));
+    finally
+      Flux.Close;
+    end;
+  except
+    Log('Impossible de lire le chemin du moteur.');
+  end;
+end;
+
+function DansDonneesOuLien(Chemin: String): Boolean;
+var
+  NomDossier: String;
+  Bits: DWORD;
+begin
+  NomDossier := ExtractFileName(Chemin);
+  Bits := Attributs(Chemin);
+  Result := (CompareText(NomDossier, 'donnees') = 0) or
+    (NomDossier <> Trim(NomDossier)) or
+    (Copy(NomDossier, Length(NomDossier), 1) = '.') or
+    (Bits = $FFFFFFFF) or ((Bits and $400) <> 0);
+end;
+
+function RetirerMoteur(Chemin: String; Restes: TStringList): Boolean;
+var
+  Bits: DWORD;
+  Erreur: Integer;
+  Entree: TFindRec;
+begin
+  Bits := Attributs(Chemin);
+  if Bits = $FFFFFFFF then
+  begin
+    Erreur := DLLGetLastError;
+    Result := (Erreur = 2) or (Erreur = 3);
+  end
+  else if DansDonneesOuLien(Chemin) then
+    Result := False
+  else if (Bits and $10) = 0 then
+    Result := DeleteFile(Chemin)
+  else
+  begin
+    Result := True;
+    if FindFirst(Chemin + '\*', Entree) then
+    try
+      repeat
+        if (Entree.Name <> '.') and (Entree.Name <> '..') then
+          if not RetirerMoteur(Chemin + '\' + Entree.Name, Restes) then
+            Result := False;
+      until not FindNext(Entree);
+    finally
+      FindClose(Entree);
+    end;
+    if not Result then exit;
+    Result := RemoveDir(Chemin);
+  end;
+  if not Result and (Restes.Count < 3) then
+    Restes.Add(Chemin);
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  Texte: AnsiString;
-  Dossier: String;
+  Dossier, Parent, Message: String;
+  Restes: TStringList;
 begin
   if CurUninstallStep <> usUninstall then exit;
   RegDeleteValue(HKCU, Cle, Nom);
-  if not LoadStringFromFile(ExpandConstant('{app}\donnees\moteur_video.txt'), Texte) then exit;
-  Dossier := Trim(String(Texte));
-  if not FileExists(Dossier + '\code\argoveil_moteur.json') then exit;
-  if SuppressibleMsgBox('Effacer aussi le moteur vidéo et ses IA (environ 20 Go) ?' + #13#10 + Dossier + #13#10 + 'Ta base n''est pas touchée.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
+  Dossier := LireCheminMoteur;
+  if (ExtractFileDrive(Dossier) = '') or
+     (Pos(AddBackslash(ExtractFileDrive(Dossier)), Dossier) <> 1) then exit;
+  Dossier := RemoveBackslashUnlessRoot(ExpandFileName(Dossier));
+  if not DirExists(Dossier) or (ExtractFileDir(Dossier) = Dossier) then exit;
+  if Pos(Lowercase(AddBackslash(Dossier)), Lowercase(ExpandConstant('{app}\'))) = 1 then exit;
+  Parent := Dossier;
+  while (Parent <> '') and (Parent <> ExtractFileDir(Parent)) do
   begin
+    if DansDonneesOuLien(Parent) then exit;
+    Parent := ExtractFileDir(Parent);
+  end;
+
+  // sans la marque ni le fichier d'étapes d'Argoveil, ce dossier n'est pas à nous : on n'y touche pas
+  if not FileExists(Dossier + '\code\argoveil_moteur.json') and not FileExists(Dossier + '\etapes.json') then exit;
+  if FileExists(Dossier + '\code\argoveil_moteur.json') then
+    Message := 'Effacer aussi le moteur vidéo et ses IA (environ 20 Go) ?'
+  else
+    Message := 'L''installation du moteur vidéo semble incomplète. Effacer aussi les fichiers du moteur ?';
+  if SuppressibleMsgBox(Message + #13#10 + Dossier + #13#10 + 'Ta base n''est pas touchée.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) <> IDYES then exit;
+
+  Restes := TStringList.Create;
+  try
     // seulement ce qu'Argoveil y a mis ; le dossier lui-même ne part que s'il est vide
-    DelTree(Dossier + '\code', True, True, True);
-    DelTree(Dossier + '\python312', True, True, True);
-    DelTree(Dossier + '\ffmpeg', True, True, True);
-    DelTree(Dossier + '\node', True, True, True);
-    DelTree(Dossier + '\telechargements', True, True, True);
-    DeleteFile(Dossier + '\etapes.json');
-    RemoveDir(Dossier);
+    RetirerMoteur(Dossier + '\code', Restes);
+    RetirerMoteur(Dossier + '\python312', Restes);
+    RetirerMoteur(Dossier + '\ffmpeg', Restes);
+    RetirerMoteur(Dossier + '\node', Restes);
+    RetirerMoteur(Dossier + '\telechargements', Restes);
+    RetirerMoteur(Dossier + '\etapes.json', Restes);
+    if Restes.Count = 0 then
+    begin
+      RemoveDir(Dossier);
+      SuppressibleMsgBox('Les fichiers du moteur ont été retirés.', mbInformation, MB_OK, IDOK);
+    end
+    else
+      SuppressibleMsgBox('Certains fichiers ou dossiers du moteur sont encore sur ton PC :' + #13#10 +
+        Restes.Text, mbError, MB_OK, IDOK);
+  finally
+    Restes.Free;
   end;
 end;

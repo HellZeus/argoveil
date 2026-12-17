@@ -233,6 +233,33 @@ def verifier_avant(dossier, modeles, systeme=None):
     return None
 
 
+def _programmes(code):
+    dossier = code.parent
+    return (dossier / "python312" / "python.exe", dossier / "ffmpeg" / "bin" / "ffmpeg.exe",
+            dossier / "ffmpeg" / "bin" / "ffprobe.exe", dossier / "node" / "node.exe",
+            code / "models" / "native-vision" / "bin" / "llama-server.exe")
+
+
+def fichiers_manquants(code, modele_gguf=""):
+    """Vérifie la présence des fichiers du moteur installé par Argoveil."""
+    if not gere(code):
+        return []
+    code = Path(code)
+    modeles = code / "models" / "native-vision" / "models"
+    catalogue = lire(ICI / "catalogue.json", []) or []
+    ids = (lire(code / MARQUE, {}) or {}).get("modeles", {}).copy()
+    fichiers = [*_programmes(code), code / ".venv" / "Scripts" / "python.exe", code / "worker" / "runtime.py"]
+    if modele_gguf:
+        modele = modeles / modele_gguf
+        fichiers.append(modele)
+        if any(m["id"] == modele.parent.name for m in catalogue):
+            ids["vue"] = modele.parent.name
+    for m in catalogue:
+        if m["id"] in ids.values():
+            fichiers.extend(modeles / m["id"] / f["nom"] for f in m["fichiers"])
+    return [p for p in dict.fromkeys(fichiers) if not p.is_file()]
+
+
 def installer(dossier, modeles, telecharger, dire=lambda texte, fait, total: None, arret=lambda: False, controle=True):
     """Installe ou répare. dire(texte, octets_faits, octets_en_tout). Renvoie les réglages à enregistrer."""
     dossier = Path(dossier)
@@ -250,8 +277,11 @@ def installer(dossier, modeles, telecharger, dire=lambda texte, fait, total: Non
     etat = lire(dossier / ETAPES, {}) or {}
     version = {n: hashlib.sha256(json.dumps(li[n]).encode()).hexdigest()[:16] for n in li}
     py = code / ".venv" / "Scripts" / "python.exe"
-    faire_prog = etat.get("programmes") != version["programmes"]
-    faire_bib = faire_prog or etat.get("bibliotheques") != version["bibliotheques"] or not py.is_file()
+    programmes_changes = etat.get("programmes") != version["programmes"]
+    faire_prog = programmes_changes or not all(p.is_file() for p in _programmes(code))
+    faire_bib = programmes_changes or etat.get("bibliotheques") != version["bibliotheques"] or not py.is_file()
+    if faire_prog and etat.pop("programmes", None):
+        _ecrire(dossier / ETAPES, etat)
     if faire_bib and etat.pop("bibliotheques", None):  # noté tout de suite : une coupure ne doit pas faire croire qu'elles sont bonnes
         _ecrire(dossier / ETAPES, etat)
     lots = []
@@ -348,8 +378,15 @@ def test():
             assert not (d / "dehors.txt").exists()
         copier_code(d / "code")
         assert (d / "code" / "worker" / "runtime.py").is_file() and not gere(d / "code") and not a_mettre_a_jour(d / "code")
-        _ecrire(d / "code" / MARQUE, {"signature": "ancienne"})
+        vue = choisir(6, cat)["vue"]
+        _ecrire(d / "code" / MARQUE, {"signature": "ancienne", "modeles": {"vue": vue["id"]}})
         assert a_mettre_a_jour(d / "code")
+        modele = d / "code" / "models" / "native-vision" / "models" / vue["id"] / vue["fichiers"][0]["nom"]
+        manque = fichiers_manquants(d / "code")
+        assert modele in manque and d / "python312" / "python.exe" in manque
+        modele.parent.mkdir(parents=True)
+        modele.touch()
+        assert modele not in fichiers_manquants(d / "code")
         def coupe(entree, ou, avance):
             avance(1, 2)
         try:

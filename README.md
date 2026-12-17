@@ -48,7 +48,7 @@ Une vidéo peut se tromper, dater ou faire de la pub. Argoveil garde chaque info
 
 **Tu écris tes sujets, avec tes mots.** Cuisine, jardin, montage vidéo… Il cherche, trie et vérifie seulement pour eux. Tu peux en mettre un en priorité, ou en pause.
 
-<img src="docs/images/mes-sujets.png" alt="La page Mes buts : un sujet, ce qu’on veut réussir, son ordre et l’actualité à suivre" width="900">
+<img src="docs/images/mes-sujets.png" alt="La page Mes sujets : un sujet, ce qu’on veut réussir, son ordre et l’actualité à suivre" width="900">
 
 <br>
 

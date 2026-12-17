@@ -2,6 +2,15 @@
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.7.3 (17 décembre 2026)
+
+- **Nouveau** : si un fichier du moteur vidéo disparaît (souvent l'antivirus), Argoveil le voit et propose un bouton « Réparer ».
+- **Nouveau** : une carte « Besoin d'aide ? » dans Réglages, et le bouton « ? » s'appelle maintenant « Aide ».
+- **Changé** : des mots plus clairs : « Mes sujets » au lieu de « Mes buts », « Consignes IA » au lieu de « Skills », « Demande n° 11 » au lieu de « D011 ».
+- **Corrigé** : une coupure d'internet pendant le grand téléchargement ne demande plus de relancer à la main : Argoveil réessaie jusqu'à 5 fois et reprend là où il en était.
+- **Corrigé** : la désinstallation lit bien un dossier du moteur dont le nom a des accents, propose d'effacer un moteur à moitié installé et dit ce qui n'a pas pu être retiré.
+- **Corrigé** : une panne de YouTube passait pour « aucun résultat » et une chaîne pouvait être oubliée pour toujours. Argoveil réessaie maintenant une heure plus tard, et revoit les chaînes inconnues tous les 30 jours.
+
 ## 0.7.2 (17 décembre 2026)
 
 - **Nouveau** : avant le grand téléchargement, Argoveil vérifie ta carte graphique et dit clairement ce qui ne va pas : pas de carte NVIDIA, pilote absent ou trop ancien, carte trop petite ou trop vieille. Rien de lourd n'est téléchargé pour rien.
