@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1] / "chef")]
+import categories as A  # noqa: E402
 import connaissances as C  # noqa: E402
 
 ATTENTE_S = 600   # rien à faire chez le chef : on repasse dans 10 minutes
@@ -88,14 +89,14 @@ def a_partager(donnees, propres):
 def partager(donnees, propres, oui, non):
     """La personne a choisi : « oui » part au prochain passage, « non » ne lui est plus montré. Rend le nombre mis en attente."""
     a_montrer = {f["id"]: f for f in a_partager(donnees, propres)}
-    originaux = {f.get("id"): f for f in propres}
+    originaux = {f.get("id"): f for f in A.appliquer(propres, A.lire(Path(donnees) / "base"))}  # la catégorie part avec le fait
     oui = [i for i in dict.fromkeys(oui) if i in a_montrer]
     non = [i for i in dict.fromkeys(non) if i in a_montrer and i not in oui]
     if oui:
         with open(Path(donnees) / "commune_a_envoyer.jsonl", "a", encoding="utf-8", newline="\n") as s:
             for i in oui:
                 f = originaux[i]  # le fait complet (type, source), pas l'aperçu montré à la personne
-                s.write(json.dumps({k: f.get(k) for k in ("theme", "sujet", "texte", "type", "source")}, ensure_ascii=False) + "\n")
+                s.write(json.dumps({k: f.get(k) for k in ("theme", "sujet", "texte", "type", "source", "categorie")}, ensure_ascii=False) + "\n")
     with open(Path(donnees) / "commune_vus.txt", "a", encoding="utf-8", newline="\n") as s:
         s.writelines([f"+{i}\n" for i in oui] + [f"-{i}\n" for i in non])
     return len(oui)
@@ -167,7 +168,9 @@ def test():
         propres = [f1, f2, f3]
         assert not a_faire(d, {})  # sans invitation : rien ne part
         assert [x["id"] for x in a_partager(d, propres)] == ["F1", "F2"] and a_partager(d, propres)[0]["citation"] == "port par défaut 25565"
+        (d / "base" / A.FICHIER).write_text('{"F1": "jeux-video"}', encoding="utf-8")
         assert partager(d, propres, ["F1", "F1", "F9"], ["F2"]) == 1 and a_partager(d, propres) == []
+        assert C.lire(d / "commune_a_envoyer.jsonl")[0]["categorie"] == "jeux-video"
         C.ecrire_atomique(d / "chef.json", json.dumps({"adresse": f"http://127.0.0.1:{serveur.server_address[1]}", "cle": chef.inviter("pc")}))
         assert a_faire(d, {})
         passage(aider=lambda n: "rien")
@@ -176,6 +179,7 @@ def test():
         chef.db.execute("UPDATE taches SET etat='valide', resultat=?", (json.dumps({**f1, "id": "X", "texte": "Validé par d'autres."}),))
         noter_etat(d, prochain=0)
         passage(aider=lambda n: "recu")
+        assert json.loads(chef.db.execute("SELECT fait FROM taches").fetchone()[0])["categorie"] == "jeux-video"
         assert [f["id"] for f in faits(d, propres)] == ["C1"] and faits(d, [{"texte": "validé par d'autres"}]) == []
         assert lire_etat(d)["prochain"] <= time.time() and lire_etat(d)["depuis"] == 1
         serveur.shutdown()

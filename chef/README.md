@@ -37,6 +37,9 @@ Le même fait est donné à une autre personne, qui refait la recherche. Rien ne
 - Ajouter des pièges : `python chef/chef.py DOSSIER pieges faux.jsonl`. Ce sont des faits **faux exprès**. Une tâche sur dix en est un, jamais deux fois le même pour une personne, et ils ne sont jamais rangés dans une base.
 - `etat` montre par volontaire les preuves inventées et les pièges ratés. Rien n'est automatique : l'équipe décide de `retirer` quelqu'un. Ses avis ne comptent alors plus pour les faits pas encore validés ; ceux déjà validés ne changent pas.
 
+## Site de la base commune
+`chef\site_commune.cmd DONNEES_DU_CHEF DOSSIER_DU_SITE FICHIER_DES_MOTS` : faits validés et en attente (marqués « En attente de validation »), avec leur catégorie, copiés dans le dossier du site. À lancer chaque heure par une tâche planifiée ; le site (`site/web.py maison`, voir `site/README.md`) relit ses fichiers tout seul. Les faits importés avant la 0.8.1 reçoivent leur catégorie par `chef.py DOSSIER ranger faits.jsonl`.
+
 ## Ce qui est garanti
 - Une tâche n'est jamais donnée à deux personnes en même temps. Sans réponse au bout de 30 minutes, elle repart.
 - Une réponse envoyée deux fois compte une fois. Une réponse trop tardive est refusée.

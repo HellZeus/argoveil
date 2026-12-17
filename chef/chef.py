@@ -10,6 +10,8 @@ Pas d'IA ici, seulement SQLite et la bibliothèque standard.
   python chef.py <dossier> a_trancher                          faits que l'équipe doit trancher, avec les avis
   python chef.py <dossier> trancher <numéro> valide|refuse     décision de l'équipe
   python chef.py <dossier> exporter                            écrit validee.jsonl et a_valider.jsonl dans <dossier>
+  python chef.py <dossier> site <fichier.jsonl>                faits pour le site : validés, puis en attente (sans preuve)
+  python chef.py <dossier> ranger <faits.jsonl>               donne leur catégorie aux faits qui n'en ont pas
   python chef.py <dossier> relancer                            remet en file les tâches abandonnées
   python chef.py test                                          contrôle rapide, sans réseau ni IA
 
@@ -37,6 +39,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "cycle"))
+import categories as A  # noqa: E402
 import connaissances as C  # noqa: E402
 import qwen_doc  # noqa: E402
 import qwen_verif  # noqa: E402
@@ -275,6 +278,8 @@ class Chef:
             return None
         fait = {"theme": qwen_verif.theme_propre(f.get("theme")), "sujet": sujet, "texte": texte, "type": genre}
         cle = hashlib.sha256("\n".join(qwen_verif.mot_pour_mot(fait)).encode()).hexdigest()
+        if f.get("categorie") in A.NOMS:  # après la clé : la catégorie ne change pas le doublon
+            fait["categorie"] = f["categorie"]
         return db.execute("INSERT OR IGNORE INTO taches(cle, fait, source) VALUES(?,?,?)",
                           (cle, json.dumps(fait, ensure_ascii=False), json.dumps(f.get("source") or {}, ensure_ascii=False)))
 
@@ -288,7 +293,7 @@ class Chef:
             for f in faits[:max(0, PROPOSES_PAR_JOUR - deja)]:
                 if not isinstance(f, dict) or PRIVE.search(json.dumps(f, ensure_ascii=False)):
                     continue
-                ajout = self.ajouter_fait(db, {k: f.get(k) for k in ("theme", "sujet", "texte", "type")}
+                ajout = self.ajouter_fait(db, {k: f.get(k) for k in ("theme", "sujet", "texte", "type", "categorie")}
                                           | {"source": {k: v for k, v in (f.get("source") or {}).items() if k in ("video", "url", "minutage")}})
                 if ajout is not None and ajout.rowcount:
                     db.execute("INSERT INTO proposes VALUES(?,?,?)", (ajout.lastrowid, nom, jour))
@@ -417,6 +422,30 @@ class Chef:
     def validee(self):
         with self.verrou:
             return [json.loads(t["resultat"]) for t in self.db.execute("SELECT resultat FROM taches WHERE etat='valide' ORDER BY id")]
+
+    def ranger(self, faits):
+        """Donne leur catégorie aux faits déjà là qui n'en ont pas (importés avant la 0.8.1). Rend le nombre rangé."""
+        n = 0
+        with self.ecrire() as db:
+            for f in faits:
+                if f.get("categorie") not in A.NOMS or f["categorie"] == "divers":
+                    continue
+                cle = hashlib.sha256("\n".join(qwen_verif.mot_pour_mot(f)).encode()).hexdigest()
+                t = db.execute("SELECT id, fait FROM taches WHERE cle=?", (cle,)).fetchone()
+                if t and "categorie" not in (fait := json.loads(t["fait"])):
+                    db.execute("UPDATE taches SET fait=? WHERE id=?", (json.dumps({**fait, "categorie": f["categorie"]}, ensure_ascii=False), t["id"]))
+                    n += 1
+        return n
+
+    def pour_site(self):
+        """Faits pour le site en lecture seule : les validés, puis ceux qui attendent encore (statut « en_attente », sans preuve).
+        Numéros « C… » : deux personnes peuvent avoir le même numéro F chez elles. Les pièges et les faits écartés ne sortent pas."""
+        with self.verrou:
+            lignes = self.db.execute("SELECT id, etat, fait, source, resultat FROM taches WHERE etat NOT IN ('refuse','abandon','sans_preuve') "
+                                     "AND id NOT IN (SELECT tache FROM pieges) ORDER BY id").fetchall()
+        return [{**json.loads(t["resultat"]), "id": f"C{t['id']}"} if t["etat"] == "valide" else
+                {**json.loads(t["fait"]), "source": json.loads(t["source"]), "id": f"C{t['id']}", "statut": "en_attente", "preuve": ""}
+                for t in lignes]
 
     def a_valider(self):
         """Faits qui ont au moins un avis et attendent la suite. À part, jamais mélangés à la base validée."""
@@ -709,6 +738,13 @@ def test_partage():
     c.db.execute("UPDATE taches SET etat='valide', resultat=?", (json.dumps({"texte": "ok", "statut": "verifie"}),))
     v = c.validee_depuis(0)
     assert [x["texte"] for x in v] == ["ok"] and c.validee_depuis(v[-1]["n"]) == []
+    assert c.proposer("ana", [{**f, "texte": "Un second fait, pas encore vérifié."}]) == 1
+    assert c.ranger([{**f, "texte": "Un second fait, pas encore vérifié.", "categorie": "jeux-video"}]) == 1
+    s = c.pour_site()
+    assert s[1]["categorie"] == "jeux-video"
+    assert [(x["id"], x["statut"], x["texte"]) for x in s] == [("C1", "verifie", "ok"), ("C2", "en_attente", "Un second fait, pas encore vérifié.")] and s[1]["preuve"] == ""
+    c.db.execute("INSERT INTO pieges VALUES(2)")
+    assert len(c.pour_site()) == 1  # un piège ne sort jamais
     c.db.close()
     d.cleanup()
 
@@ -745,6 +781,13 @@ def main(args):
         for nom, faits in (("validee", chef.validee()), ("a_valider", chef.a_valider())):
             C.ecrire_jsonl(chef.dossier / f"{nom}.jsonl", faits)
             print(f"{nom}.jsonl : {len(faits)} fait(s)")
+    elif ordre == "site" and reste:  # puis : site/web.py preparer FICHIER DOSSIER_DU_SITE
+        faits = chef.pour_site()
+        C.ecrire_jsonl(Path(reste[0]), faits)
+        C.ecrire_atomique(Path(reste[0]).parent / A.FICHIER, json.dumps({f["id"]: f["categorie"] for f in faits if f.get("categorie") in A.NOMS}))
+        print(f"{reste[0]} : {sum(f['statut'] != 'en_attente' for f in faits)} validé(s), {sum(f['statut'] == 'en_attente' for f in faits)} en attente")
+    elif ordre == "ranger" and reste:
+        print(f"{chef.ranger(C.lire(Path(reste[0])))} fait(s) rangé(s) dans leur catégorie")
     elif ordre == "relancer":
         print(f"{chef.relancer()} tâche(s) remise(s) en file")
     else:

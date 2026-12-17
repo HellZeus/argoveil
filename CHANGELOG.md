@@ -2,6 +2,11 @@
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.8.1 (17 décembre 2026)
+
+- **Le site de la base commune** montre ses étoiles : les faits validés, et à part ceux qui attendent encore la vérification d'une autre personne, marqués « En attente de validation ».
+- **Catégories** : un fait partagé garde la catégorie choisie chez toi. Les faits de la base commune se rangent dans les bonnes catégories du ciel, chez toi comme sur le site.
+
 ## 0.8.0 (17 décembre 2026)
 
 - **Nouveau : la base commune ouvre, sur invitation.** Dans **Mes sujets**, colle le fichier d'invitation reçu pour la rejoindre.

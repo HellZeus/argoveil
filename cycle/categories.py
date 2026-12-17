@@ -23,7 +23,7 @@ NOMS = {
 }
 FICHIER = "categories.json"
 TAILLE = 20
-IDENTIFIANT = re.compile(r"(?:F[0-9]+|D(?:[0-9]+|[0-9a-f]{32}-[1-9][0-9]*))")
+IDENTIFIANT = re.compile(r"(?:[FC][0-9]+|D(?:[0-9]+|[0-9a-f]{32}-[1-9][0-9]*))")
 
 CONSIGNE = """Range chaque information d'après ce qu'elle dit. Le but de la personne est seulement un indice.
 Un outil d'IA ou un modèle de langage va dans ia.
@@ -48,7 +48,8 @@ def lire(base):
 
 
 def appliquer(faits, classement):
-    return [{**f, "categorie": classement.get(f.get("id"), "divers")} for f in faits]
+    # un fait de la base commune arrive avec la catégorie choisie chez la personne qui l'a partagé
+    return [{**f, "categorie": classement.get(f.get("id")) or (f.get("categorie") if f.get("categorie") in NOMS else "divers")} for f in faits]
 
 
 def sans_categorie(faits, classement):

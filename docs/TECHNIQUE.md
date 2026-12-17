@@ -262,3 +262,7 @@ Voir `installateur/README.md`.
 - **Choix de la personne** : `GET /commune` (état et faits vérifiés pas encore vus), `POST /commune/invitation {texte}` ou `{retirer: true}`, `POST /commune/partager {oui, non}`. Les numéros vus sont dans `commune_vus.txt` (`+` partagé, `-` gardé).
 - **Lecture** : les faits de `commune.jsonl` (numéro `C…`, champ `commune`) s'ajoutent à `/chercher`, `/fait` et au connecteur, sans doublon avec la base de la personne.
 - **Annuler** : « Quitter la base commune » (efface `chef.json`) ; les fichiers `commune_*` peuvent être supprimés sans risque.
+
+## Site de la base commune (17/12/2026, version 0.8.1)
+- `chef.py DOSSIER site FICHIER` écrit les faits pour le site (validés, puis en attente avec `statut` = `en_attente` et sans preuve ; numéros `C…` ; ni pièges ni faits écartés) et `categories.json` à côté. `chef/site_commune.cmd` enchaîne cette commande et `site/web.py preparer` ; une tâche planifiée la lance chaque heure, le site relit ses fichiers tout seul.
+- La catégorie voyage avec le fait partagé (`categorie`, gardée par le chef après le calcul du doublon). `chef.py DOSSIER ranger FICHIER` donne leur catégorie aux faits importés avant. `categories.IDENTIFIANT` accepte les numéros `C…`, et `appliquer` prend la catégorie du fait quand la base de la personne n'en a pas.

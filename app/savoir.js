@@ -3,7 +3,7 @@ const $ = id => document.getElementById(id);
 const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fr = n => Number(n).toLocaleString('fr-FR');
 const pluriel = n => n > 1 ? 's' : '';
-const STATUTS = {verifie: 'Vérifié', probable: 'Probable', montre: 'Montré en vidéo', conflit: 'En conflit', non_verifie: 'Non vérifié', faux: 'Faux'};
+const STATUTS = {verifie: 'Vérifié', probable: 'Probable', montre: 'Montré en vidéo', conflit: 'En conflit', non_verifie: 'Non vérifié', faux: 'Faux', en_attente: 'En attente de validation'};
 if ($('docAjout')) STATUTS.document_prive = 'Tiré de ton document';
 const libelleStatut = s => Object.hasOwn(STATUTS, s) ? STATUTS[s] : s || 'Statut inconnu';
 const nomTheme = t => {
