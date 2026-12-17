@@ -4,10 +4,10 @@ Seuls partent des liens de pages publiques, la phrase qui prouve le fait et une 
 
   python volontaire.py faire [nombre]   fait jusqu'à [nombre] tâches (1 par défaut), s'arrête si le PC sert à autre chose
   python volontaire.py test             contrôle complet avec un vrai chef local, sans IA ni recherche web"""
-import ipaddress
 import json
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -18,6 +18,10 @@ sys.path[:0] = [str(RACINE / "cycle"), str(RACINE / "app"), str(RACINE / "chef")
 import connaissances as C  # noqa: E402
 import qwen_tri  # noqa: E402
 import qwen_verif  # noqa: E402
+
+
+LECTURE_MAX = 4_000_000  # un lot de 500 faits (texte 2 000 + note 600 signes chacun) peut dépasser 1 Mo
+ECHEANCE_S = 120         # durée totale d'un échange, pas seulement d'une lecture
 
 
 class SansRedirection(urllib.request.HTTPRedirectHandler):
@@ -36,15 +40,19 @@ class Client:
     def envoyer(self, chemin, **d):
         req = urllib.request.Request(self.adresse + chemin, json.dumps(d).encode(),
                                      {"Content-Type": "application/json", "Authorization": f"Bearer {self.cle}"})
-        with self.ouvreur.open(req, timeout=60) as r:
-            return json.loads(r.read(1_000_000))
+        fin, brut = time.monotonic() + ECHEANCE_S, b""
+        with self.ouvreur.open(req, timeout=30) as r:
+            while len(brut) <= LECTURE_MAX and (bloc := r.read1(65536)):
+                brut += bloc
+                if time.monotonic() > fin:  # un chef qui goutte-à-goutte ne bloque pas le passage (seuil vérifié à chaque bloc)
+                    raise OSError("réponse trop lente")
+        if len(brut) > LECTURE_MAX:
+            raise OSError("réponse trop grosse")
+        return json.loads(brut)
 
 
 def maison(hote):
-    try:
-        return hote == "localhost" or ipaddress.ip_address(hote).is_private
-    except ValueError:
-        return False
+    return hote in ("localhost", "127.0.0.1", "::1")  # une IP privée du réseau ne passe pas : le http en clair reste sur ce PC
 
 
 def verifier(serveur, fait):
@@ -103,12 +111,33 @@ def test():
     import chef as K
     page = "Le port par défaut est 25565 partout, sauf si on le change."
     phrase = "Le port par défaut est 25565 partout"
-    for adresse in ("http://exemple.org", "ftp://127.0.0.1", "http://8.8.8.8"):
+    for adresse in ("http://exemple.org", "ftp://127.0.0.1", "http://8.8.8.8", "http://172.16." + "0.5", "http://10.0." + "0.2:8080", "http://[fe80::1]"):
         try:
             Client(adresse, "x")
         except ValueError:
             continue
         raise AssertionError(adresse)
+    assert maison("localhost") and maison("::1") and not maison("172.16." + "0.5") and not maison("::ffff:10.0." + "0.1") and not maison(None)
+    import http.server
+
+    class Gros(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b" " * (LECTURE_MAX + 10))
+
+        def log_message(self, *a):
+            pass
+    gros = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Gros)
+    threading.Thread(target=gros.serve_forever, daemon=True).start()
+    try:
+        Client(f"http://127.0.0.1:{gros.server_address[1]}", "x").envoyer("/x")
+        raise AssertionError("réponse trop grosse acceptée")
+    except OSError:
+        pass
+    finally:
+        gros.shutdown()
+        gros.server_close()
     vrais = C.recherche_web, qwen_verif.qwen_doc.telecharger, qwen_tri.brut
     with tempfile.TemporaryDirectory() as d:
         c = K.Chef(d)

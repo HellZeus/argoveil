@@ -1,0 +1,9 @@
+[Unit]
+Description=Argoveil : relance le vérificateur dès la fin du passage précédent (1 min s'il n'y avait rien à faire)
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=1min
+
+[Install]
+WantedBy=timers.target

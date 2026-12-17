@@ -9,8 +9,12 @@ Pour chaque manque « ouvert » ou « doc_a_lire » dont le thème a un but dans
 Arrêt à tout moment : chaque manque fini est écrit tout de suite (manques.jsonl remplacé en une fois), et sauté ensuite.
 """
 import hashlib
+import http.client
+import ipaddress
 import json
 import re
+import socket
+import ssl
 import sys
 import threading
 import time
@@ -156,12 +160,67 @@ def decoder(brut, charset):
 _ARRIVEE = threading.local()
 
 
+def connexion_sure(adresse, timeout=20, source_address=None, **_):
+    """Connexion seulement vers une adresse publique (comme chef.connexion_sure) : un lien trouvé sur le web ne doit pas
+    faire lire une machine de la maison. Le contrôle porte sur l'adresse vraiment utilisée, donc aussi à chaque redirection."""
+    hote, port = adresse
+    if port not in (80, 443):
+        raise OSError("port refusé")
+    for famille, genre, proto, _, cible in socket.getaddrinfo(hote, port, type=socket.SOCK_STREAM):
+        ip = ipaddress.ip_address(cible[0].split("%")[0])
+        if not (getattr(ip, "ipv4_mapped", None) or ip).is_global or ip.is_multicast:
+            raise OSError("adresse privée refusée")
+        s = socket.socket(famille, genre, proto)
+        s.settimeout(timeout)
+        try:
+            s.connect(cible)
+            return s
+        except OSError:
+            s.close()
+    raise OSError("site injoignable")
+
+
+class _Http(http.client.HTTPConnection):
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self._create_connection = connexion_sure
+
+
+class _Https(http.client.HTTPSConnection):
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self._create_connection = connexion_sure
+
+
+class _OuvreHttp(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(_Http, req)
+
+
+class _OuvreHttps(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_Https, req, context=ssl.create_default_context())
+
+
+_URLOPEN = urllib.request.urlopen  # shortcut: si un essai remplace urlopen, on l'appelle tel quel ; en vrai on passe toujours par l'ouvreur sûr
+
+
+def ouvrir(req, timeout=30):
+    if urllib.request.urlopen is not _URLOPEN:
+        return urllib.request.urlopen(req, timeout=timeout)
+    ouvreur = urllib.request.OpenerDirector()  # monté à la main : ni fichier local, ni ftp, ni proxy
+    for h in (_OuvreHttp, _OuvreHttps, urllib.request.HTTPRedirectHandler, urllib.request.HTTPDefaultErrorHandler, urllib.request.HTTPErrorProcessor,
+              urllib.request.UnknownHandler):
+        ouvreur.add_handler(h())
+    return ouvreur.open(req, timeout=timeout)
+
+
 def telecharger(url):
     _ARRIVEE.url = url
     if m := FICHE_MODRINTH.match(url):
         ARRIVEES.pop(url, None)
         return fiche_modrinth(m[1])
-    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30) as r:
+    with ouvrir(urllib.request.Request(url, headers=UA)) as r:
         if C.site(r.url) != C.site(url):
             _ARRIVEE.url = ARRIVEES[url] = r.url
         else:
@@ -412,3 +471,30 @@ def lire_paquet(demarrer, maxi=15):
             proc.kill()
     suivi.fin()
     return n
+
+
+def test():
+    for hote in ("127.0.0.1", "10.0." + "0.1", "172.16." + "0.5", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "::ffff:127.0.0.1", "fe80::1", "fd00::1", "localhost"):
+        try:
+            connexion_sure((hote, 80))
+        except OSError:
+            continue
+        raise AssertionError(hote)
+    try:
+        connexion_sure(("8.8.8.8", 8080))
+    except OSError:
+        pass
+    else:
+        raise AssertionError("port")
+    for url in ("http://127.0.0.1/", "http://[::1]/", "file:///etc/passwd"):  # la lecture complète refuse aussi, sans réseau public
+        try:
+            telecharger(url)
+        except (OSError, ValueError):
+            continue
+        raise AssertionError(url)
+    print("test ok")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["test"]:
+        test()

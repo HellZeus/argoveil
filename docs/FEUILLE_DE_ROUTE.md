@@ -11,7 +11,7 @@
 
 ## 2. Facile à installer
 - Fait : un seul installateur, qui met aussi en place l'IA locale et le lecteur de vidéos (16/12/2026). Reste : l'essayer sur le PC d'un ami.
-- Fait : avis de mise à jour et téléchargement contrôlé (16/12/2026). Reste : publier une première version avec son installateur.
+- Fait : avis de mise à jour et téléchargement contrôlé (16/12/2026). Publié depuis la 0.6 ; depuis la 0.8.8, notification Windows et installation en un clic.
 - Fait : constellation de la base, et site en lecture seule pour des invités (16/12/2026).
 - Choix du disque, mesure de la machine, puis choix du modèle selon des essais réels.
 - Fait : connecteur en lecture seule pour que l'IA de la personne lise sa base (16/12/2026, page « Mon IA »). Reste : l'avancement.
@@ -28,6 +28,9 @@ Deux bases : **validée** (pour tout le monde) et **à valider** (à part, bien 
 | Source officielle et phrase retrouvée | 1 autre personne (depuis la 0.8.2, la preuve de la personne qui partage, relue par le serveur, compte comme 1er avis) |
 | Autre source | 2 autres personnes, avec 2 sources différentes |
 | Avis contraires | 1 personne de plus, puis l'équipe |
+| « C'est juste » sur le site, sans preuve (depuis la 0.8.9) | ne valide jamais seul : avec une preuve officielle, l'équipe relit |
+
+Depuis la 0.8.9, une preuve dont la page redirige vers un autre site est refusée (on ne peut plus faire passer une page quelconque pour officielle).
 
 - [x] Chef d'orchestre, première étape : une tâche part, revient, est contrôlée (15/12/2026, voir `chef/README.md`). Validation par d'autres personnes, pièges et décisions de l'équipe : faits aussi. Reste : la fenêtre, les vidéos, un essai avec l'IA.
 

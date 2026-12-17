@@ -1,0 +1,10 @@
+[Unit]
+Description=Argoveil : sauvegarde chaque nuit à 3 h 30 (heure du serveur)
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

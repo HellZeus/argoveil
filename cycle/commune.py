@@ -9,6 +9,7 @@ import re
 import sys
 import time
 from pathlib import Path
+from urllib.parse import urlparse
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1] / "chef")]
 import categories as A  # noqa: E402
@@ -17,6 +18,10 @@ import connaissances as C  # noqa: E402
 ATTENTE_S = 600   # rien à faire chez le chef : on repasse dans 10 minutes
 TACHES = 5        # tâches de vérification par passage, puis la main revient aux sujets de la personne
 PAR_ENVOI = 100   # comme PROPOSES_PAR_ENVOI du chef
+LOTS_MAX = 20     # lots lus par passage : un chef fou ne nous fait pas écrire sans fin (20 × 500 faits, le reste au passage suivant)
+LOT_MAX = 500     # comme VALIDEE_PAR_ENVOI du chef
+OCTETS_MAX = 20_000_000  # écrits dans base/commune.jsonl par passage
+CHAMPS = {"theme": 60, "sujet": 120, "texte": 2000, "type": 20, "categorie": 60, "statut": 20, "preuve": 500, "note": 600, "date": 10}  # longueurs maximales
 CITATION = re.compile(r"Citation(?: de la page)? : « (.*?) »", re.S)
 PHRASE_PAGE = re.compile(r"Citation de la page : « (.*?) »", re.S)
 PAGE_ET_PHRASE = re.compile(r"\[(?:officielle|reconnue|autre)\] (https?://\S+) : [^«\[]*?Citation(?: de la page)? : « (.*?) »", re.S)
@@ -57,6 +62,17 @@ def invitation(donnees):
         return i if isinstance(i.get("adresse"), str) and isinstance(i.get("cle"), str) else None
     except (OSError, ValueError, AttributeError):
         return None
+
+
+def origine_ok(donnees, adresse):
+    """La clé ne part que vers l'adresse officielle ou la boucle locale, sauf choix explicite (commune_autre_adresse) pour un chef privé."""
+    try:
+        if json.loads((Path(donnees) / "reglages.json").read_text(encoding="utf-8")).get("commune_autre_adresse") is True:
+            return True
+    except (OSError, ValueError, AttributeError):
+        pass
+    hote, officiel = urlparse(adresse).hostname, urlparse(adresse_publique()).hostname
+    return hote in ("127.0.0.1", "::1", "localhost") or (hote is not None and hote == officiel)
 
 
 def V_client(adresse, cle):
@@ -141,28 +157,69 @@ def partager(donnees, propres, oui, non):
 
 
 def envoyer(client, donnees):
-    """Envoie la file par paquets ; ce qui n'est pas parti reste dans le fichier pour la fois suivante."""
+    """Envoie la file par paquets ; ce que le chef n'a pas tranché (quota du jour) reste dans le fichier pour la fois suivante."""
     fichier = Path(donnees) / "commune_a_envoyer.jsonl"
     file, n = C.lire(fichier), 0
     while file:
-        n += client.envoyer("/proposer", faits=file[:PAR_ENVOI])["ajoutes"]
-        file = file[PAR_ENVOI:]
-        if file:
-            C.ecrire_jsonl(fichier, file)
+        lot = file[:PAR_ENVOI]
+        rep = client.envoyer("/proposer", faits=lot)
+        ajoutes, res = rep["ajoutes"], rep.get("resultats")
+        if type(ajoutes) is not int or not 0 <= ajoutes <= len(lot):
+            raise OSError("réponse illisible")  # la file reste intacte tant que la réponse n'a pas de sens
+        if res is not None and (not isinstance(res, list) or len(res) != len(lot) or any(r not in ("ajoute", "doublon", "refuse", "quota") for r in res)):
+            raise OSError("réponse illisible")
+        n += ajoutes
+        garde = [f for f, r in zip(lot, res or ()) if r == "quota"]  # vieux chef sans « resultats » : tout le lot est retiré, comme avant
+        file = C.lire(fichier)[len(lot):]  # relue juste avant d'écrire : un partage ajouté pendant l'envoi n'est pas perdu
+        if garde or file:
+            C.ecrire_jsonl(fichier, garde + file)
         else:
-            fichier.unlink()
+            fichier.unlink(missing_ok=True)
+        if garde:
+            break  # quota atteint : inutile d'insister aujourd'hui
     return n
+
+
+def lien(u):
+    return u if isinstance(u, str) and re.match(r"https?://\S+$", u) and len(u) <= 500 else ""  # jamais javascript:, file: ni data:
+
+
+def propre(f):
+    """Le fait du chef réduit à la liste blanche de champs (le chef est une source non fiable) ; None s'il est inutilisable."""
+    sortie = {k: v[:m] for k, m in CHAMPS.items() if isinstance(v := f.get(k), str)}
+    if not sortie.get("texte", "").strip():
+        return None
+    if sortie.get("type") not in C.TYPES:
+        sortie.pop("type", None)
+    sortie["theme"] = sortie.get("theme") if re.fullmatch(r"[a-z0-9-]+", sortie.get("theme", "")) else "divers"
+    if sortie.get("statut") not in C.STATUTS:
+        sortie["statut"] = "non_verifie"
+    sortie["preuve"] = lien(sortie.get("preuve"))
+    source = f.get("source") if isinstance(f.get("source"), dict) else {}
+    sortie["source"] = {k: str(source[k])[:200] for k in ("video", "minutage") if isinstance(source.get(k), (str, int))}
+    if u := lien(source.get("url")):
+        sortie["source"]["url"] = u
+    return {**sortie, "n": f["n"]}
 
 
 def telecharger(client, donnees, chemin="/validee"):
     """Ajoute à base\\commune.jsonl les faits validés depuis la dernière fois (« /lecture » : sans invitation)."""
-    depuis, n = int(lire_etat(donnees).get("depuis", 0) or 0), 0
-    while lot := client.envoyer(chemin, depuis=depuis)["faits"]:
-        if any(type(f.get("n")) is not int or f["n"] <= depuis for f in lot):
+    depuis, n, octets = int(lire_etat(donnees).get("depuis", 0) or 0), 0, 0
+    for _ in range(LOTS_MAX):
+        lot = client.envoyer(chemin, depuis=depuis)["faits"]
+        if not lot:
+            break
+        if not isinstance(lot, list) or len(lot) > LOT_MAX or any(not isinstance(f, dict) or type(f.get("n")) is not int for f in lot):
+            raise OSError("réponse illisible")
+        suite = [f["n"] for f in lot]
+        if suite[0] <= depuis or any(b <= a for a, b in zip(suite, suite[1:])) or suite[-1] >= 2**63:
             raise OSError("réponse illisible")  # sinon la lecture pourrait tourner en rond
+        lignes = [json.dumps(p, ensure_ascii=False) + "\n" for f in lot if not f.get("ecarte") and (p := propre(f))]
+        if (octets := octets + sum(map(len, lignes))) > OCTETS_MAX:
+            raise OSError("réponse trop grosse")
         with open(Path(donnees) / "base" / "commune.jsonl", "a", encoding="utf-8", newline="\n") as s:
-            s.writelines(json.dumps(f, ensure_ascii=False) + "\n" for f in lot if not f.get("ecarte"))
-        depuis, n = lot[-1]["n"], n + sum(not f.get("ecarte") for f in lot)
+            s.writelines(lignes)
+        depuis, n = suite[-1], n + len(lignes)
         noter_etat(donnees, depuis=depuis)
     return n
 
@@ -177,18 +234,21 @@ def passage(aider=None):
             if (adresse := adresse_publique()) and lire_commune(d):
                 suivi.fait(f"{telecharger(V.Client(adresse, ''), d, '/lecture')} fait(s) validé(s) reçu(s)")
             noter_etat(d, prochain=time.time() + ATTENTE_S * 6, erreur="", dernier=time.time())  # lecture seule : une fois par heure suffit
-        except (OSError, ValueError) as e:
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:  # une réponse mal formée ne fait jamais planter le passage
             noter_etat(d, prochain=time.time() + ATTENTE_S, erreur=f"La base commune ne répond pas ({type(e).__name__}).")
         return suivi.fin()
-    client = V.Client(inv["adresse"], inv["cle"])
+    if not origine_ok(d, inv["adresse"]):
+        noter_etat(d, prochain=time.time() + ATTENTE_S, erreur="L'adresse de l'invitation n'est pas celle de la base commune officielle : rien n'est envoyé, la clé reste ici.")
+        return suivi.fin()
     try:
+        client = V.Client(inv["adresse"], inv["cle"])  # dans le try : une adresse refusée n'arrête pas le passage
         suivi.fait(f"{envoyer(client, d)} fait(s) partagé(s)")
         suivi.fait(f"{telecharger(client, d)} fait(s) validé(s) reçu(s)")
         aide = C.reglages().get("base", "les_deux") == "les_deux"
         r = (aider or V.faire)(TACHES) if aide else "rien"
         suivi.fait(f"aide à la vérification : {r}")
         noter_etat(d, prochain=time.time() + (ATTENTE_S if r in ("rien", "pause", None) else 0), erreur="", dernier=time.time())
-    except OSError as e:  # chef éteint ou réseau coupé : on réessaie plus tard, rien n'est perdu
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:  # chef éteint ou réseau coupé : on réessaie plus tard, rien n'est perdu
         noter_etat(d, prochain=time.time() + ATTENTE_S, erreur=f"Le serveur de la base commune ne répond pas ({type(e).__name__}).")
     return suivi.fin()
 
@@ -262,6 +322,72 @@ def test():
         passage(aider=lambda n: "rien")  # chef éteint : le fait reste en file, l'erreur est notée
         assert (d / "commune_a_envoyer.jsonl").exists() and lire_etat(d)["erreur"].startswith("Le serveur")
         chef.db.close()
+        # réponses mal formées d'un faux chef : rien d'écrit, jamais de plantage, et seule la liste blanche est gardée
+        class Faux:
+            def __init__(self, *lots):
+                self.lots = list(lots)
+
+            def envoyer(self, chemin, **x):
+                return self.lots.pop(0) if self.lots else {"faits": []}
+        (d / "base" / "commune.jsonl").write_text("", encoding="utf-8")
+        noter_etat(d, depuis=0)
+        bon = {"n": 1, "texte": "Fait.", "type": "outil", "statut": "verifie", "theme": "Mauvais Thème", "preuve": "javascript:alert(1)", "evil": "x", "note": "n" * 5000,
+               "source": {"url": "file:///c:/x", "video": "v"}}
+        assert telecharger(Faux({"faits": [bon, {"n": 2, "ecarte": True}, {"n": 3, "texte": "", "type": "outil"}]}), d) == 1
+        sortie = C.lire(d / "base" / "commune.jsonl")
+        assert sortie == [{"texte": "Fait.", "type": "outil", "statut": "verifie", "theme": "divers", "preuve": "", "note": "n" * 600, "source": {"video": "v"}, "n": 1}], sortie
+        assert lire_etat(d)["depuis"] == 3
+        for mauvais in ({"faits": "x"}, {"faits": [1]}, {"faits": [{"n": True}]}, {"faits": [{"n": 3}]}, {"faits": [{"n": 5}, {"n": 4}]}, {"faits": [{"n": 9, "texte": "a" * 4_000_000}] * 6}):
+            try:
+                telecharger(Faux(mauvais), d)
+            except OSError:
+                continue
+            raise AssertionError(mauvais)
+        assert len(C.lire(d / "base" / "commune.jsonl")) == 1 and lire_etat(d)["depuis"] == 3
+        (d / "commune_a_envoyer.jsonl").write_text('{"texte": "a"}\n', encoding="utf-8")
+        try:
+            envoyer(Faux({"ajoutes": 99}), d)
+        except OSError:
+            assert (d / "commune_a_envoyer.jsonl").exists()
+        else:
+            raise AssertionError("ajoutes absurde")
+        # file d'envoi : le quota du jour garde les faits, un partage ajouté pendant l'envoi reste, un vieux chef sans « resultats » vide le lot
+        f = d / "commune_a_envoyer.jsonl"
+        C.ecrire_jsonl(f, [{"texte": "a"}, {"texte": "b"}, {"texte": "c"}])
+
+        class Pendant(Faux):
+            def envoyer(self, chemin, **x):
+                with open(f, "a", encoding="utf-8", newline="\n") as s:
+                    s.write('{"texte": "d"}\n')
+                return super().envoyer(chemin, **x)
+        assert envoyer(Pendant({"ajoutes": 1, "resultats": ["ajoute", "quota", "quota"]}), d) == 1
+        assert [x["texte"] for x in C.lire(f)] == ["b", "c", "d"]
+        assert envoyer(Faux({"ajoutes": 1}), d) == 1 and not f.exists()
+        # invitation à une autre adresse que l'officielle : rien ne part, erreur claire ; boucle locale et choix explicite passent
+        assert origine_ok(d, "http://127.0.0.1:8772") and origine_ok(d, "http://localhost/") and not origine_ok(d, "https://pirate.example")
+        garde, adresse_publique = adresse_publique, lambda: "https://base.exemple.org"
+        try:
+            assert origine_ok(d, "https://base.exemple.org/x") and not origine_ok(d, "https://base.exemple.org.pirate.example")
+            (d / "reglages.json").write_text('{"commune_autre_adresse": true}', encoding="utf-8")
+            assert origine_ok(d, "https://pirate.example")
+        finally:
+            adresse_publique = garde
+            (d / "reglages.json").write_text('{"commune_lire": true}', encoding="utf-8")
+        C.ecrire_atomique(d / "chef.json", json.dumps({"adresse": "https://pirate.example", "cle": "secrete"}))
+        C.ecrire_atomique(f, '{"texte": "a"}\n')
+        noter_etat(d, prochain=0)
+        passage(aider=lambda n: 1 / 0)
+        assert f.exists() and lire_etat(d)["erreur"].startswith("L'adresse")
+        f.unlink()
+        (d / "chef.json").write_bytes(inv)
+        noter_etat(d, prochain=0)
+        import volontaire as V
+        vrai_envoyer, V.Client.envoyer = V.Client.envoyer, lambda self, chemin, **x: {} if chemin == "/validee" else {"ajoutes": 1}
+        try:
+            passage(aider=lambda n: "rien")  # réponse sans « faits » : KeyError attrapée
+            assert lire_etat(d)["erreur"].startswith("Le serveur")
+        finally:
+            V.Client.envoyer = vrai_envoyer
     adresse_publique = vraie
     print("test ok")
 

@@ -16,6 +16,7 @@ Pas d'IA ici, seulement SQLite et la bibliothèque standard.
   python chef.py <dossier> ranger <faits.jsonl>               donne leur catégorie aux faits qui n'en ont pas
   python chef.py <dossier> relancer                            remet en file les tâches abandonnées
   python chef.py <dossier> limite <nom> <n>                    accorde n envois par jour à ce volontaire (300 sinon)
+  python chef.py <dossier> role <nom> verifier|tout            « verifier » : sa clé ne sert qu'à vérifier (pas à proposer des faits) ; « tout » : sans restriction
   python chef.py test                                          contrôle rapide, sans réseau ni IA
 
 Vie d'une tâche : a_faire -> en_cours -> recu -> un avis de plus, puis a_faire (il en faut d'autres) ou une fin :
@@ -55,8 +56,12 @@ SANS_PREUVE = 2          # personnes qui ne trouvent rien, sans aucun avis pour 
 PART_PIEGES = 0.1        # une tâche sur dix est un piège, s'il y en a
 CONTROLES_MAX = 3        # relectures d'une page que le chef n'arrive pas à ouvrir
 ATTENTE_CONTROLE_S = 600
-CORPS_MAX, PAGE_MAX, PAGE_DUREE_S = 64_000, 3_000_000, 60
+CORPS_MAX, PAGE_MAX, PAGE_DUREE_S = 64_000, 3_000_000, 20  # durée TOTALE d'une page : connexion, redirections, en-têtes, corps
 PREUVES_MAX = 4
+CONNEXIONS_MAX = 64      # fils en même temps ; au-delà, 503 tout de suite
+ECHECS_PAR_MINUTE = 20   # clés fausses par adresse
+LECTURES_GLOBALES_PAR_MINUTE = 600  # /lecture, toutes adresses ensemble
+CHAMPS_PUBLICS = ("n", "id", "theme", "sujet", "texte", "type", "statut", "preuve", "note", "source", "date", "verifie_le", "version", "projet", "categorie")
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS volontaires(nom TEXT PRIMARY KEY, empreinte TEXT UNIQUE NOT NULL, actif INTEGER NOT NULL DEFAULT 1, vu REAL);
 CREATE TABLE IF NOT EXISTS taches(id INTEGER PRIMARY KEY, cle TEXT UNIQUE NOT NULL, fait TEXT NOT NULL, source TEXT NOT NULL,
@@ -83,6 +88,9 @@ PRIVE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+|\b(?:10|127|192\.168|172\.(?:1[6-9]
 
 
 # ---------- lecture d'une page donnée par un volontaire ----------
+_local = threading.local()  # sockets de la lecture en cours, pour pouvoir la couper à l'échéance
+
+
 def connexion_sure(adresse, timeout=20, source_address=None, **_):
     """Connexion seulement vers une adresse publique : sinon un volontaire ferait lire au chef une machine de la maison.
     Le contrôle porte sur l'adresse vraiment utilisée, à chaque redirection."""
@@ -97,6 +105,8 @@ def connexion_sure(adresse, timeout=20, source_address=None, **_):
         s.settimeout(timeout)
         try:
             s.connect(cible)
+            if (suivies := getattr(_local, "socks", None)) is not None:
+                suivies.append(s.dup())  # shutdown sur la copie coupe aussi la connexion TLS qui détache s
             return s
         except OSError:
             s.close()
@@ -125,17 +135,39 @@ class _OuvreHttps(urllib.request.HTTPSHandler):
         return self.do_open(_Https, req, context=ssl.create_default_context())
 
 
+class _Redir(urllib.request.HTTPRedirectHandler):
+    max_redirections = 3
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        # la source est classée d'après l'adresse donnée : une redirection vers un autre site ferait passer une page quelconque pour officielle
+        if C.site(newurl) != C.site(req.full_url):
+            raise urllib.error.HTTPError(req.full_url, code, "redirection vers un autre site refusée", headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def lire_page(url):
     """Texte d'une page web publique. Lève OSError ou ValueError si elle n'est pas lisible ici."""
     if not re.match(r"https?://", url, re.I):
         raise ValueError("lien refusé")
     ouvreur = urllib.request.OpenerDirector()  # monté à la main : ni fichier local, ni ftp, ni proxy
-    for h in (_OuvreHttp, _OuvreHttps, urllib.request.HTTPRedirectHandler, urllib.request.HTTPDefaultErrorHandler,
+    for h in (_OuvreHttp, _OuvreHttps, _Redir, urllib.request.HTTPDefaultErrorHandler,
               urllib.request.HTTPErrorProcessor):
         ouvreur.add_handler(h())
-    fin, brut = time.time() + PAGE_DUREE_S, b""
+    fin, brut, socks, expire = time.time() + PAGE_DUREE_S, b"", [], []
+    _local.socks = socks
+
+    def couper():  # échéance totale : un serveur qui goutte-à-goutte ne garde pas le contrôle
+        expire.append(1)
+        for x in list(socks):
+            try:
+                x.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+    minuteur = threading.Timer(PAGE_DUREE_S, couper)
+    minuteur.daemon = True
+    minuteur.start()
     try:
-        with ouvreur.open(urllib.request.Request(url, headers=qwen_doc.UA), timeout=20) as r:
+        with ouvreur.open(urllib.request.Request(url, headers=qwen_doc.UA), timeout=PAGE_DUREE_S) as r:
             while len(brut) < PAGE_MAX and (bloc := r.read1(65536)):
                 brut += bloc
                 if time.time() > fin:
@@ -143,6 +175,13 @@ def lire_page(url):
             codage = r.headers.get_content_charset() or "utf-8"
     except http.client.HTTPException as e:
         raise OSError(f"réponse illisible : {type(e).__name__}") from e
+    finally:
+        minuteur.cancel()
+        _local.socks = None
+        for x in socks:
+            x.close()
+    if expire:
+        raise OSError("page trop lente")
     if brut[:1024].lstrip().startswith(b"%PDF-"):  # shortcut: PDF pas relus par le chef, à ajouter quand des preuves en dépendront
         raise ValueError("PDF non relu par le chef")
     try:
@@ -205,13 +244,16 @@ def decider(avis, autres=3):
     sens = [a["sens"] for a in avis]
     if "contre" in sens:  # une personne de plus après le désaccord, puis l'équipe : jamais validé tout seul
         return "equipe" if len(sens) > sens.index("contre") + 1 else "a_faire"
-    pour = [a["confs"] for a in avis if a["sens"] == "pour"]
-    if len(pour) >= 2 and any(c[1] == "officielle" for confs in pour for c in confs):
+    pour = [a["confs"] for a in avis if a["sens"] == "pour" and a["confs"]]  # un « c'est juste » sans preuve (site) ne valide jamais
+    officielle = any(c[1] == "officielle" for confs in pour for c in confs)
+    if len(pour) >= 2 and officielle:
         return "valide"
     sources = pour if autres == 2 else pour[1:]
     if len(pour) >= autres and len({C.site(c[0]) for confs in sources for c in confs}) >= 2:
         return "valide"
-    if not pour and len(sens) >= SANS_PREUVE:
+    if officielle and any(a["sens"] == "pour" and not a["confs"] for a in avis):
+        return "equipe"  # preuve officielle + avis humain sans preuve : l'équipe relit avant de valider
+    if "pour" not in sens and len(sens) >= SANS_PREUVE:
         return "sans_preuve"
     return "equipe" if len(sens) >= AVIS_MAX else "a_faire"
 
@@ -223,6 +265,25 @@ def conclusion(fait, source, avis):
     if any(a["sens"] == "contre" for a in avis):
         sortie.update(statut="conflit", note=f"Contradiction signalée. {sortie['note']}"[:600])
     return {**sortie, "source": source}
+
+
+def source_propre(source):
+    """Source d'un fait proposé : seulement video, url, minutage ; chaînes de 300 caractères au plus, url http(s)."""
+    r = {k: v for k, v in (source if isinstance(source, dict) else {}).items() if k in ("video", "url", "minutage") and isinstance(v, str) and len(v) <= 300}
+    if "url" in r and not re.match(r"https?://[^\s]+$", r["url"], re.I):
+        del r["url"]
+    return r
+
+
+def publics(faits):
+    """Liste blanche de champs ; un fait avec une donnée privée garde son numéro « n » seul, sinon la lecture tournerait en rond."""
+    sortie = []
+    for f in faits:
+        p = {k: f[k] for k in CHAMPS_PUBLICS if k in f}
+        if "note" in p and PRIVE.search(json.dumps(p["note"], ensure_ascii=False)):
+            del p["note"]  # la note privée part, le fait reste
+        sortie.append({"n": f["n"], "ecarte": True} if C.prive(f) or PRIVE.search(json.dumps(p, ensure_ascii=False)) else p)
+    return sortie
 
 
 def empreinte(cle):
@@ -278,11 +339,15 @@ class Chef:
             db.execute("UPDATE taches SET etat='a_faire', volontaire=NULL, jeton=NULL WHERE etat='en_cours' AND volontaire=?", (nom,))
         return n
 
-    def qui(self, cle):
-        with self.ecrire() as db:
-            v = db.execute("SELECT nom FROM volontaires WHERE empreinte=? AND actif=1", (empreinte(cle),)).fetchone()
-            if v:
-                db.execute("UPDATE volontaires SET vu=? WHERE nom=?", (time.time(), v["nom"]))
+    def qui(self, cle, maintenant=None):
+        if not cle:
+            return None
+        t0 = maintenant or time.time()
+        with self.verrou:  # lecture seule : une clé fausse n'ouvre pas de transaction d'écriture
+            v = self.db.execute("SELECT nom, vu FROM volontaires WHERE empreinte=? AND actif=1", (empreinte(cle),)).fetchone()
+        if v and t0 - (v["vu"] or 0) >= 60:  # « vu » au plus une fois par minute
+            with self.ecrire() as db:
+                db.execute("UPDATE volontaires SET vu=? WHERE nom=?", (t0, v["nom"]))
         return v["nom"] if v else None
 
     # --- tâches ---
@@ -297,18 +362,26 @@ class Chef:
         return db.execute("INSERT OR IGNORE INTO taches(cle, fait, source) VALUES(?,?,?)",
                           (cle, json.dumps(fait, ensure_ascii=False), json.dumps(f.get("source") or {}, ensure_ascii=False)))
 
-    def proposer(self, nom, faits):
+    def proposer(self, nom, faits, resultats=None):
         """Faits envoyés par un volontaire (il les a vus et acceptés) : ajoutés à la file, jamais donnés à lui-même.
-        Rend le nombre ajouté ; un doublon ou un texte avec une donnée privée est sauté."""
+        Rend le nombre ajouté ; un doublon ou un texte avec une donnée privée est sauté.
+        « resultats » (liste) reçoit un mot par fait, dans l'ordre : ajoute, doublon, refuse (définitifs) ou quota (à renvoyer demain)."""
         jour = time.strftime("%Y-%m-%d")
         n = 0
+        res = resultats if resultats is not None else []
         with self.ecrire() as db:
             deja = db.execute("SELECT COUNT(*) FROM proposes WHERE auteur=? AND jour=?", (nom, jour)).fetchone()[0]
-            for f in faits[:max(0, self.limites().get(nom, PROPOSES_PAR_JOUR) - deja)]:
+            place = max(0, self.limites().get(nom, PROPOSES_PAR_JOUR) - deja)
+            for i, f in enumerate(faits):
+                if i >= place:
+                    res.append("quota")
+                    continue
                 if not isinstance(f, dict) or PRIVE.search(json.dumps(f, ensure_ascii=False)):
+                    res.append("refuse")
                     continue
                 ajout = self.ajouter_fait(db, {k: f.get(k) for k in ("theme", "sujet", "texte", "type", "categorie")}
-                                          | {"source": {k: v for k, v in (f.get("source") or {}).items() if k in ("video", "url", "minutage")}})
+                                          | {"source": source_propre(f.get("source"))})
+                res.append("refuse" if ajout is None else "doublon" if not ajout.rowcount else "ajoute")
                 if ajout is not None and ajout.rowcount:
                     db.execute("INSERT INTO proposes VALUES(?,?,?)", (ajout.lastrowid, nom, jour))
                     if r := reponse_auteur(f):  # contrôlée ensuite par la boucle du chef, comme une réponse reçue
@@ -321,6 +394,14 @@ class Chef:
         try:
             l = json.loads((self.dossier / "limites.json").read_text(encoding="utf-8"))
             return {k: v for k, v in l.items() if isinstance(k, str) and type(v) is int and v >= 0}
+        except (OSError, ValueError, AttributeError):
+            return {}
+
+    def roles(self):
+        """Volontaires dont la clé ne sert qu'à vérifier (roles.json, écrit par « role NOM verifier »)."""
+        try:
+            l = json.loads((self.dossier / "roles.json").read_text(encoding="utf-8"))
+            return {k: v for k, v in l.items() if isinstance(k, str) and v == "verifier"}
         except (OSError, ValueError, AttributeError):
             return {}
 
@@ -354,9 +435,7 @@ class Chef:
             db.execute("UPDATE taches SET etat='abandon' WHERE etat='a_faire' AND essais>=?", (ESSAIS_MAX,))
             t = db.execute("SELECT * FROM taches WHERE etat='en_cours' AND volontaire=?", (nom,)).fetchone()
             jeton = t["jeton"] if t else secrets.token_urlsafe(16)
-            if t and t["essais"] >= ESSAIS_MAX:  # une tâche qui fait planter à chaque fois ne revient pas sans fin
-                db.execute("UPDATE taches SET etat='abandon', volontaire=NULL, jeton=NULL WHERE id=?", (t["id"],))
-                t, jeton = None, secrets.token_urlsafe(16)
+            deja = t is not None  # redemandée par le même volontaire : ni essai de plus, ni échéance repoussée
             if not t:  # les faits déjà commencés d'abord ; le piège est donné à la place d'un vrai, jamais quand il n'y a rien à faire
                 choix = ("SELECT * FROM taches WHERE etat='a_faire' AND " + self.permis +
                          " ORDER BY id IN (SELECT tache FROM avis) DESC, essais, id LIMIT 1")
@@ -365,8 +444,9 @@ class Chef:
                     t = db.execute(choix.format("IN"), {"nom": nom}).fetchone() or t
             if not t:
                 return None
-            db.execute("UPDATE taches SET etat='en_cours', volontaire=?, jeton=?, echeance=?, essais=essais+1 WHERE id=?",
-                       (nom, jeton, t0 + DUREE_PRET_S, t["id"]))
+            if not deja:
+                db.execute("UPDATE taches SET etat='en_cours', volontaire=?, jeton=?, echeance=?, essais=essais+1 WHERE id=?",
+                           (nom, jeton, t0 + DUREE_PRET_S, t["id"]))
         return {"id": t["id"], "jeton": jeton, "genre": "verifier_fait", "fait": json.loads(t["fait"])}
 
     def recevoir(self, nom, id_, jeton, reponse):
@@ -394,7 +474,10 @@ class Chef:
             t = self.db.execute("SELECT * FROM taches WHERE etat='recu' AND controle_apres<=? ORDER BY id LIMIT 1", (t0,)).fetchone()
         if not t:
             return False
-        verdict, detail = controler(json.loads(t["fait"]), json.loads(t["reponse"]), page)  # hors verrou : le web est lent
+        try:
+            verdict, detail = controler(json.loads(t["fait"]), json.loads(t["reponse"]), page)  # hors verrou : le web est lent
+        except Exception as e:  # noqa: BLE001 — sinon cette tâche resterait en tête pour toujours ; après CONTROLES_MAX essais elle devient un avis « sans »
+            verdict, detail = "illisible", {"sens": "sans", "confs": [], "note": f"contrôle impossible : {type(e).__name__}"}
         with self.ecrire() as db:
             if not db.execute("SELECT 1 FROM taches WHERE id=? AND etat='recu' AND jeton IS ? AND controles=? "
                               "AND controle_apres=? AND volontaire IS ?", (t["id"], t["jeton"], t["controles"],
@@ -560,25 +643,66 @@ class Chef:
 
 # ---------- réseau ----------
 class Compteur:
-    """Demandes par adresse sur la dernière minute ; les adresses muettes sont oubliées."""
-    def __init__(self, maxi):
-        self.maxi, self.vus, self.verrou = maxi, {}, threading.Lock()
+    """Demandes par adresse sur la dernière minute ; au plus « adresses » adresses gardées (la plus ancienne part)."""
+    def __init__(self, maxi, adresses=10_000):
+        self.maxi, self.adresses, self.vus, self.verrou = maxi, adresses, {}, threading.Lock()
+
+    def plein(self, adresse, t=None):
+        t = time.time() if t is None else t
+        with self.verrou:
+            return sum(x > t - 60 for x in self.vus.get(adresse, ())) >= self.maxi
 
     def accepte(self, adresse, t=None):
         t = time.time() if t is None else t
         with self.verrou:
-            if len(self.vus) > 10_000:
-                self.vus = {a: q for a, q in self.vus.items() if q[-1] > t - 60}
-            q = [x for x in self.vus.get(adresse, []) if x > t - 60]
-            if len(q) >= self.maxi:
-                self.vus[adresse] = q
-                return False
-            self.vus[adresse] = q + [t]
-            return True
+            q = [x for x in self.vus.pop(adresse, []) if x > t - 60]  # pop puis remise : l'ordre du dictionnaire suit l'activité
+            if len(self.vus) >= self.adresses:
+                del self.vus[next(iter(self.vus))]
+            ok = len(q) < self.maxi
+            self.vus[adresse] = q + [t] if ok else q
+            return ok
+
+
+def cle_adresse(a):
+    """IPv6 comptée par préfixe /64 (une machine en a des milliards), IPv4 telle quelle."""
+    try:
+        ip = ipaddress.ip_address(a.split("%")[0])
+    except ValueError:
+        return a[:64]
+    ip = getattr(ip, "ipv4_mapped", None) or ip
+    return str(ipaddress.ip_network(f"{ip}/64", strict=False)) if ip.version == 6 else str(ip)
+
+
+class Serveur(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, *a, **k):
+        self.places = threading.BoundedSemaphore(CONNEXIONS_MAX)  # un fil par connexion, mais plafonné
+        super().__init__(*a, **k)
+
+    def process_request(self, demande, adresse):
+        if self.places.acquire(blocking=False):
+            try:
+                return super().process_request(demande, adresse)
+            except BaseException:
+                self.places.release()  # le fil n'a pas démarré : sans cela la place resterait prise
+                raise
+        try:
+            demande.settimeout(1)
+            demande.sendall(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+        except OSError:
+            pass
+        self.shutdown_request(demande)
+
+    def process_request_thread(self, demande, adresse):
+        try:
+            super().process_request_thread(demande, adresse)
+        finally:
+            self.places.release()
 
 
 def serveur(chef, ip="127.0.0.1", port=PORT):
-    lectures = Compteur(LECTURES_PAR_MINUTE)
+    lectures, lectures_toutes, echecs = Compteur(LECTURES_PAR_MINUTE), Compteur(LECTURES_GLOBALES_PAR_MINUTE), Compteur(ECHECS_PAR_MINUTE)
 
     class Porte(BaseHTTPRequestHandler):
         timeout = 30  # une connexion qui n'envoie rien est coupée
@@ -592,11 +716,12 @@ def serveur(chef, ip="127.0.0.1", port=PORT):
             self.wfile.write(corps)
 
         def do_POST(self):
+            adresse = self.client_address[0]
+            if adresse in ("127.0.0.1", "::1"):  # derrière Caddy : la vraie adresse est la dernière de X-Forwarded-For
+                adresse = self.headers.get("X-Forwarded-For", adresse).split(",")[-1].strip()
+            adresse = cle_adresse(adresse)
             if self.path == "/lecture":  # base validée, en lecture seule et sans clé : Argoveil la lit sans invitation
-                adresse = self.client_address[0]
-                if adresse in ("127.0.0.1", "::1"):  # derrière Caddy : la vraie adresse est la dernière de X-Forwarded-For
-                    adresse = self.headers.get("X-Forwarded-For", adresse).split(",")[-1].strip()
-                if not lectures.accepte(adresse):
+                if not (lectures.accepte(adresse) and lectures_toutes.accepte("*")):
                     return self.repondre(429, {"erreur": "trop de demandes, réessaie dans une minute"})
                 try:
                     taille = int(self.headers.get("Content-Length", ""))
@@ -606,10 +731,16 @@ def serveur(chef, ip="127.0.0.1", port=PORT):
                 except (ValueError, AttributeError, RecursionError):
                     return self.repondre(400, {"erreur": "envoi refusé"})
                 lot = chef.validee_depuis(depuis)  # le numéro du dernier fait suit même s'il est écarté, sinon la lecture tournerait en rond
-                return self.repondre(200, {"faits": [f if not PRIVE.search(json.dumps(f, ensure_ascii=False)) else {"n": f["n"], "ecarte": True} for f in lot]})
-            nom = chef.qui(self.headers.get("Authorization", "").removeprefix("Bearer "))
+                return self.repondre(200, {"faits": publics(lot)})
+            if echecs.plein(adresse):
+                return self.repondre(429, {"erreur": "trop d'essais, réessaie dans une minute"})
+            entete = self.headers.get("Authorization", "")
+            nom = chef.qui(entete[7:] if entete.startswith("Bearer ") else "")  # préfixe exact, sans espace ni casse en trop
             if not nom:
+                echecs.accepte(adresse)
                 return self.repondre(401, {"erreur": "clé refusée"})
+            if nom in chef.roles() and self.path not in ("/etat", "/tache", "/rendre", "/reponse", "/validee"):
+                return self.repondre(403, {"erreur": "cette clé sert seulement à vérifier"})
             try:
                 taille = int(self.headers.get("Content-Length", ""))
                 if not 0 <= taille <= CORPS_MAX:
@@ -623,12 +754,13 @@ def serveur(chef, ip="127.0.0.1", port=PORT):
                     faits = d["faits"]
                     if not isinstance(faits, list) or len(faits) > PROPOSES_PAR_ENVOI:
                         raise ValueError("liste de faits")
-                    return self.repondre(200, {"ajoutes": chef.proposer(nom, faits)})
+                    resultats = []
+                    return self.repondre(200, {"ajoutes": chef.proposer(nom, faits, resultats), "resultats": resultats})  # « ajoutes » pour les anciens PC
                 if self.path == "/validee":
                     depuis = d.get("depuis", 0)
                     if type(depuis) is not int or not 0 <= depuis < 2**63:
                         raise ValueError("depuis")
-                    return self.repondre(200, {"faits": chef.validee_depuis(depuis)})
+                    return self.repondre(200, {"faits": publics(chef.validee_depuis(depuis))})
                 if self.path not in ("/reponse", "/rendre"):
                     return self.repondre(404, {"erreur": "inconnu"})
                 id_, jeton = d["id"], d["jeton"]
@@ -643,7 +775,7 @@ def serveur(chef, ip="127.0.0.1", port=PORT):
         def log_message(self, *a):
             pass
 
-    return ThreadingHTTPServer((ip, port), Porte)
+    return Serveur((ip, port), Porte)
 
 
 def servir(chef, ip="127.0.0.1", port=PORT):
@@ -684,6 +816,10 @@ def test():
         a, b = c.donner("ana"), c.donner("bob")
         assert a["id"] != b["id"] and "source" not in a["fait"] and c.donner("zoe") is None  # jamais la même à deux personnes
         assert c.donner("ana") == a  # logiciel coupé puis relancé : même tâche, même jeton
+        avant = tuple(c.db.execute("SELECT essais, echeance FROM taches WHERE id=?", (a["id"],)).fetchone())
+        assert c.donner("ana", time.time() + 500) == a and tuple(c.db.execute("SELECT essais, echeance FROM taches WHERE id=?", (a["id"],)).fetchone()) == avant
+        n = c.db.total_changes  # clé fausse ou « vu » récent : aucune écriture
+        assert c.qui("fausse") is None and c.qui(cle) == "ana" and c.qui(cle) == "ana" and c.db.total_changes == n
         # réponse envoyée deux fois : comptée une fois
         assert c.recevoir("ana", a["id"], a["jeton"], bonne) == "recu" and c.recevoir("ana", a["id"], a["jeton"], bonne) == "deja_recu"
         assert c.recevoir("bob", a["id"], a["jeton"], bonne) == "trop_tard"  # le jeton d'un autre ne sert à rien
@@ -716,8 +852,34 @@ def test():
         assert c.a_valider()[-1]["statut"] == "non_verifie"
         # tâche qui fait planter à chaque fois : abandon visible, puis relance
         c.importer([{**f1, "texte": "Un autre réglage vaut 12."}])
-        assert all(c.donner("bob") for _ in range(ESSAIS_MAX)) and c.donner("bob") is None
+        for _ in range(ESSAIS_MAX):
+            u = c.donner("bob")
+            assert u and c.rendre("bob", u["id"], u["jeton"])
+        assert c.donner("bob") is None
         assert c.etat()["taches"]["abandon"] == 1 and c.relancer() == 1 and c.donner("bob")
+        s = serveur(c, "127.0.0.1", 0)  # port libre choisi par le système, adresse locale seulement
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+
+        def poster(entete):
+            h = http.client.HTTPConnection("127.0.0.1", s.server_address[1], timeout=10)
+            h.request("POST", "/etat", b"{}", {"Authorization": entete})
+            r = h.getresponse()
+            r.read()
+            h.close()
+            return r.status
+        assert poster("Bearer " + cle) == 200 and poster(cle) == 401 and poster("bearer " + cle) == 401 and poster("Bearer  " + cle) == 401
+        for _ in range(ECHECS_PAR_MINUTE):
+            poster("Bearer fausse")
+        assert poster("Bearer " + cle) == 429  # trop d'échecs depuis cette adresse
+        s.shutdown()
+        s.server_close()
+        k = Compteur(1, adresses=3)
+        assert cle_adresse("2001:db8:1:2:aaaa::1") == cle_adresse("2001:db8:1:2:bbbb::2") != cle_adresse("2001:db8:1:3::1") and cle_adresse("::ffff:1.2.3.4") == "1.2.3.4"
+        assert all(k.accepte(x, 0) for x in "abcd") and len(k.vus) == 3 and not k.accepte("d", 1) and k.plein("d", 1)
+        assert source_propre({"video": "v", "url": "javascript:x", "minutage": "x" * 301, "autre": "y"}) == {"video": "v"} and source_propre("x") == {}
+        assert source_propre({"url": "https://youtu.be/a"}) == {"url": "https://youtu.be/a"}
+        assert publics([{"n": 1, "texte": "ok", "note": "interne", "x": 1}, {"n": 2, "texte": "écris à moi" + "@exemple.fr"}]) == [{"n": 1, "texte": "ok", "note": "interne"}, {"n": 2, "ecarte": True}]  # la note porte la citation de la preuve
+        assert publics([{"n": 3, "texte": "ok", "note": "écris à moi" + "@exemple.fr"}]) == [{"n": 3, "texte": "ok"}]  # note privée retirée, fait gardé
         assert c.retirer("ana") == 1 and c.qui(cle) is None
         # chiffre absent de la page, conflit signalé
         assert controler({**f1, "texte": "Le port est 99."}, bonne, lire)[0] == "faux"
@@ -745,7 +907,40 @@ def test():
         c.db.close()
         d.cleanup()
     test_validation()
+    test_audit()
     print("test ok")
+
+
+def test_audit():
+    import tempfile
+    d = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+    c = Chef(d.name)
+    cles = {n: c.inviter(n) for n in ("ana", "bob")}
+    main([d.name, "role", "bob", "verifier"])
+    assert c.roles() == {"bob": "verifier"}
+    s = serveur(c, "127.0.0.1", 0)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+
+    def poster(nom, chemin):
+        h = http.client.HTTPConnection("127.0.0.1", s.server_address[1], timeout=10)
+        h.request("POST", chemin, b'{"faits": []}', {"Authorization": "Bearer " + cles[nom]})
+        r = h.getresponse()
+        r.read()
+        h.close()
+        return r.status
+    assert [poster("bob", p) for p in ("/etat", "/proposer", "/validee", "/inconnu")] == [200, 403, 200, 403]
+    assert poster("ana", "/proposer") == 200
+    main([d.name, "role", "bob", "tout"])
+    assert c.roles() == {} and poster("bob", "/proposer") == 200
+    s.shutdown()
+    s.server_close()
+    # prêt encore valide redemandé au nombre maximal d'essais : renvoyé tel quel
+    c.importer([{"theme": "x", "sujet": "S", "texte": "Un fait à vérifier.", "type": "chiffre"}])
+    t = c.donner("bob")
+    c.db.execute("UPDATE taches SET essais=?", (ESSAIS_MAX,))
+    assert c.donner("bob") == t
+    c.db.close()
+    d.cleanup()
 
 
 def test_validation():
@@ -842,7 +1037,9 @@ def test_partage():
     f = {"theme": "minecraft-serveur", "sujet": "Port", "texte": "Le port par défaut est 25565.", "type": "chiffre",
          "statut": "verifie", "note": "rien", "source": {"video": "v1", "url": "https://youtu.be/v1", "minutage": "00:01", "autre": "x"}}
     prives = [{**f, "texte": t} for t in ("Écris à moi" + "@exemple.fr.", "Le serveur est en 192." + "168.1.20.", "Dans C:" + "\\Users\\jean\\x.", "Clé ghp_" + "a" * 20)]  # coupés : faux exemples, pas pour la fouille
-    assert c.proposer("ana", [f, f, "pas un fait", *prives]) == 1 and c.proposer("ana", [f]) == 0
+    r = []
+    assert c.proposer("ana", [f, f, "pas un fait", *prives], r) == 1 and c.proposer("ana", [f]) == 0
+    assert r == ["ajoute", "doublon", "refuse"] + ["refuse"] * 4, r
     t = json.loads(c.db.execute("SELECT fait, source FROM taches").fetchone()["source"])
     assert t == {"video": "v1", "url": "https://youtu.be/v1", "minutage": "00:01"}
     assert c.donner("ana") is None and c.donner("bob")["fait"]["texte"] == f["texte"]  # jamais son propre fait
@@ -851,7 +1048,8 @@ def test_partage():
     assert k.accepte("a", 0) and k.accepte("a", 1) and not k.accepte("a", 2) and k.accepte("b", 2) and k.accepte("a", 61)
     (Path(d.name) / "limites.json").write_text('{"bob": 1, "x": "beaucoup"}', encoding="utf-8")
     assert c.limites() == {"bob": 1}
-    assert c.proposer("bob", [{**f, "texte": "Un"}, {**f, "texte": "Deux"}]) == 1 and c.proposer("bob", [{**f, "texte": "Trois"}]) == 0
+    r = []
+    assert c.proposer("bob", [{**f, "texte": "Un"}, {**f, "texte": "Deux"}], r) == 1 and r == ["ajoute", "quota"] and c.proposer("bob", [{**f, "texte": "Trois"}]) == 0
     c.db.execute("DELETE FROM taches WHERE id IN (SELECT tache FROM proposes WHERE auteur='bob')")
     c.db.execute("DELETE FROM proposes WHERE auteur='bob'")
     v = c.validee_depuis(0)
@@ -880,11 +1078,19 @@ def test_partage():
     assert c.preuves_auteur("bob", vieux) == 0 and c.preuves_auteur("ana", [{**vieux[0], "preuves": []}]) == 0
     assert c.preuves_auteur("ana", vieux) == 1 and c.controler_une(lambda url: "page sans la phrase")
     assert c.db.execute("SELECT count(*) FROM refus WHERE volontaire='ana'").fetchone()[0] == 1  # preuve fausse : refusée, le fait reste à faire
-    # avis à la main sur le site : fait 3 (preuve officielle de bob) + « juste » de lea = validé ; bob par son alias ne compte pas
+    # avis à la main sur le site : fait 3 (preuve officielle de bob) + « juste » de lea = l'équipe relit (plus de validation sans 2e preuve) ; bob par son alias ne compte pas
     votes = [{"nom": "moi", "id": "C3", "sens": "pour"}, {"nom": "lea", "id": "C3", "sens": "pour"}, {"nom": "lea", "id": "C3", "sens": "pour"},
              {"nom": "lea", "id": "C1", "sens": "piraté"}, {"nom": "lea", "id": "X1", "sens": "pour"}]
     assert c.votes_site(votes, {"moi": "bob"}) == 1 and c.votes_site(votes, {"moi": "bob"}) == 0
-    assert c.db.execute("SELECT etat FROM taches WHERE id=3").fetchone()[0] == "valide" and c.validee_depuis(2)[0]["preuve"]
+    assert c.db.execute("SELECT etat FROM taches WHERE id=3").fetchone()[0] == "equipe"
+    assert decider([{"sens": "pour", "confs": [["https://a.org", "officielle", ""]]}, {"sens": "pour", "confs": [["https://b.org", "autre", ""]]}]) == "valide"
+    assert decider([{"sens": "pour", "confs": []}, {"sens": "pour", "confs": []}, {"sens": "pour", "confs": []}]) == "a_faire"  # trois « juste » sans preuve
+    r = _Redir()
+    try:
+        r.redirect_request(urllib.request.Request("https://minecraft.wiki/a"), None, 302, "", {}, "https://pirate.example/b")
+        raise AssertionError("redirection vers un autre site acceptée")
+    except urllib.error.HTTPError:
+        pass
     c.db.close()
     d.cleanup()
 
@@ -939,6 +1145,11 @@ def main(args):
         l[reste[0]] = int(reste[1])
         C.ecrire_atomique(chef.dossier / "limites.json", json.dumps(l))
         print(f"{reste[0]} : {reste[1]} envoi(s) par jour")
+    elif ordre == "role" and len(reste) == 2 and reste[1] in ("verifier", "tout"):
+        r = chef.roles()
+        r.pop(reste[0], None) if reste[1] == "tout" else r.update({reste[0]: "verifier"})
+        C.ecrire_atomique(chef.dossier / "roles.json", json.dumps(r))
+        print(f"{reste[0]} : {reste[1]}")
     elif ordre == "relancer":
         print(f"{chef.relancer()} tâche(s) remise(s) en file")
     else:

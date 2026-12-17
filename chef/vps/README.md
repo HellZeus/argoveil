@@ -41,7 +41,15 @@ Les codes du site (`codes.json`, `secret.txt`) ne déménagent jamais : on en cr
 
 ## Limites
 - Lecture publique : 30 demandes par minute et par adresse internet (au-delà : 429, Argoveil réessaie plus tard).
-- Envois : 300 faits par jour et par invitation. Pour en accorder plus : `sudo -u argoveil python3 -I /opt/argoveil/code/chef/chef.py /var/lib/argoveil/chef limite NOM N`.
+- Envois : 300 faits par jour et par invitation. Pour en accorder plus : `sudo -u argoveil python3 -I /opt/argoveil/code/chef/chef.py /var/lib/argoveil/chef limite NOM N`. Les faits au-delà restent sur le PC et repartent le lendemain.
+- Connexions : 64 à la fois au plus ; 20 clés fausses par minute et par adresse, puis 429 pendant une minute ; lecture publique plafonnée à 600 demandes par minute pour tout le monde.
+- Rôle limité : `chef.py /var/lib/argoveil/chef role NOM verifier` (vérifier seulement, jamais proposer) ou `role NOM tout`.
+
+## Protections du serveur (17/12/2026)
+- Caddy : API d'administration sur un fichier (`admin unix//var/lib/caddy/admin.sock`), délais (en-têtes 10 s, corps 30 s), envois de 2 Mo au plus, en-têtes de 16 Ko au plus.
+- Le site public ne peut pas lire `/var/lib/argoveil` (`InaccessiblePaths`, fichier `argoveil-site.service.d/isolement.conf`).
+- SSH : clé seulement, sans root, sans X11 ; fail2ban.
+- Vérificateur automatique (facultatif) : voir `verificateur/README.md`.
 
 ## Mettre à jour
 `cd /opt/argoveil/code && sudo git fetch --depth 1 origin tag vX.Y.Z && sudo git checkout vX.Y.Z`, puis `sudo systemctl restart argoveil-chef argoveil-site-maj argoveil-site`.

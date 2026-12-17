@@ -2,6 +2,15 @@
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.8.9 (17 décembre 2026)
+
+- **Base commune plus sûre** (audit de sécurité fait avec Codex et Gemini) : le serveur limite les connexions, les clés fausses et les lectures en rafale ; une page de preuve lente ne peut plus bloquer les validations ; seuls les champs publics sortent, sans donnée privée.
+- **Ton PC mieux protégé** : Argoveil n'envoie ta clé qu'à l'adresse officielle de la base commune ; il refuse une réponse piégée (trop grosse, mal formée, liens douteux) ; les pages lues sur le web ne peuvent plus viser ton réseau local.
+- **Validation plus stricte** : il faut maintenant 2 preuves relues par le serveur, dont une officielle. Un « C'est juste » donné sur le site sans preuve ne valide plus jamais un fait tout seul (l'équipe relit) ; une preuve qui redirige vers un autre site est refusée.
+- **Sauvegardes** : `chef/vps/sauvegarder.sh` et `argoveil-sauvegarde.timer` copient la base chaque nuit (14 archives gardées).
+- **Rien ne se perd** : si la limite du jour est atteinte, tes faits à partager restent sur ton PC et repartent le lendemain.
+- **Vérificateur automatique pour serveur** (`chef/vps/verificateur`) : un petit modèle sur le processeur donne le 2e avis aux faits de la base commune, avec la recherche par le sens, dans des plafonds de processeur et de mémoire.
+
 ## 0.8.8 (17 décembre 2026)
 
 - **Mises à jour en un clic** : Argoveil regarde toutes les 6 heures s'il existe une nouvelle version, la télécharge et la contrôle tout seul, puis te prévient par une notification Windows. Un clic sur « Installer maintenant » (ou sur « Installer et redémarrer » dans Argoveil) l'installe sans fenêtre, et Argoveil se rouvre tout seul avec tes données. Plus besoin de le rouvrir depuis le menu Démarrer.

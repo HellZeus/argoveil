@@ -58,6 +58,7 @@ class Acces:
 
     def __init__(self, dossier):
         self.codes, self.secret, self.venues = dossier / "codes.json", dossier / "secret.txt", dossier / "venues.jsonl"
+        self.verrou_venues = threading.Lock()
         if not self.secret.exists():
             ecrire(self.secret, secrets.token_hex(32))
 
@@ -87,8 +88,10 @@ class Acces:
         if not nom:
             return None
         fin = int(time.time()) + DUREE
-        with self.venues.open("a", encoding="utf-8") as f:
-            f.write(json.dumps({"nom": nom, "date": time.strftime("%Y-%m-%d %H:%M")}, ensure_ascii=False) + "\n")
+        with self.verrou_venues:  # un seul écrivain à la fois, et le fichier ne grossit pas sans fin
+            vieilles = self.venues.read_text(encoding="utf-8").splitlines() if self.venues.exists() else []
+            vieilles.append(json.dumps({"nom": nom, "date": time.strftime("%Y-%m-%d %H:%M")}, ensure_ascii=False))
+            ecrire(self.venues, "\n".join(vieilles[-5000:]) + "\n")
         return f"{nom.encode().hex()}.{fin}.{self.signer(nom, fin, e)}"
 
     def empreinte_active(self, nom):
@@ -260,6 +263,24 @@ def fabrique(dossier, maison=False, profils=None):
             d.append(t)
             return len(d) > 60
 
+    echecs = {}  # adresse (ou préfixe /64 en IPv6) -> instants des codes faux
+
+    def essais_epuises(ip, noter=False):
+        """10 codes faux par minute et par adresse, sans bloquer de place ; mémoire bornée."""
+        with verrou:
+            t = time.time()
+            if len(echecs) > 5000:
+                for k in [k for k, d in echecs.items() if not d or d[-1] < t - 60]:
+                    del echecs[k]
+                if len(echecs) > 5000:
+                    echecs.clear()  # shortcut: tout oublier si 5000 adresses actives, rare
+            d = echecs.setdefault(ip, deque())
+            while d and d[0] < t - 60:
+                d.popleft()
+            if noter:
+                d.append(t)
+            return len(d) >= 10
+
     class Page(BaseHTTPRequestHandler):
         def parse_request(self):
             if not super().parse_request():
@@ -289,6 +310,17 @@ def fabrique(dossier, maison=False, profils=None):
             self.end_headers()
             if self.command != "HEAD":
                 self.wfile.write(corps)
+
+        def adresse(self):
+            """Derrière Caddy (connexion locale), la vraie adresse est le dernier X-Forwarded-For ; IPv6 compté par /64."""
+            a = self.client_address[0]
+            if a in ("127.0.0.1", "::1") and self.headers.get("X-Forwarded-For"):
+                a = self.headers.get("X-Forwarded-For").split(",")[-1].strip()
+            try:
+                ip = ipaddress.ip_address(a)
+            except ValueError:
+                return a[:64]
+            return str(ipaddress.ip_network(f"{ip}/64", strict=False)) if ip.version == 6 else str(ip)
 
         def json(self, x):
             self.envoyer(json.dumps(x, ensure_ascii=False).encode())
@@ -329,6 +361,8 @@ def fabrique(dossier, maison=False, profils=None):
             if u.path == "/":
                 return self.envoyer(site, "text/html; charset=utf-8")
             if u.path == "/mes_avis":
+                if trop(nom):
+                    return self.envoyer(b"{}", code=429)
                 try:
                     lignes = (dossier / VOTES).read_text(encoding="utf-8").splitlines()
                 except OSError:
@@ -388,10 +422,13 @@ def fabrique(dossier, maison=False, profils=None):
                 champs = parse_qs(corps)
             if self.path != "/entrer":
                 return self.envoyer(b"{}", code=404)
+            ip = self.adresse()
+            if essais_epuises(ip):
+                return self.envoyer("Trop d’essais. Réessaie dans une minute.".encode(), "text/plain; charset=utf-8", 429)
             jeton = acces.entrer(champs.get("code", [""])[0])
             if jeton:
                 return self.aller(self.cookie(jeton, DUREE))
-            time.sleep(.5)
+            essais_epuises(ip, noter=True)
             self.envoyer(porte.replace("%ERREUR%", '<p class="erreur" role="alert">Ce code ne marche pas. Vérifie-le, ou demande-en un nouveau.</p>').encode(), "text/html; charset=utf-8", 403)
 
         def avis(self, corps):
@@ -399,8 +436,10 @@ def fabrique(dossier, maison=False, profils=None):
             nom = self.nom()
             if not nom:
                 return self.envoyer(b"{}", code=401)
-            if self.headers.get_content_type() != "application/json" or trop(nom):
-                return self.envoyer(b"{}", code=429 if trop(nom) else 415)
+            if trop(nom):
+                return self.envoyer(b"{}", code=429)
+            if self.headers.get_content_type() != "application/json":
+                return self.envoyer(b"{}", code=415)
             try:
                 d = json.loads(corps)
                 i, sens = d["id"], d["sens"]
@@ -412,6 +451,19 @@ def fabrique(dossier, maison=False, profils=None):
             if not any(f.get("id") == i and f.get("statut") == "en_attente" for f in faits):
                 return self.envoyer(b"{}", code=404)
             with verrou:
+                try:
+                    anciens = (dossier / VOTES).read_text(encoding="utf-8").splitlines()
+                except OSError:
+                    anciens = []
+                for l in reversed(anciens):  # même avis que le dernier de cette personne sur ce fait : rien à réécrire
+                    try:
+                        v = json.loads(l)
+                    except ValueError:
+                        continue
+                    if v.get("nom") == nom and v.get("id") == i:
+                        if v.get("sens") == sens:
+                            return self.json({"ok": True})
+                        break
                 with open(dossier / VOTES, "a", encoding="utf-8", newline="\n") as s:
                     s.write(json.dumps({"nom": nom, "id": i, "sens": sens, "quand": int(time.time())}, ensure_ascii=False) + "\n")
             return self.json({"ok": True})
@@ -556,12 +608,20 @@ def test():
         assert aller("/avis", envoi({"id": "C1", "sens": "pour"}), cookie=c, **js)[0] == 200 and aller("/avis", envoi({"id": "C1", "sens": "pour"}), **js)[0] == 401
         assert [aller("/avis", envoi(x), cookie=c, **js)[0] for x in ({"id": "F1", "sens": "pour"}, {"id": "C1", "sens": "oui"}, {"id": "C9", "sens": "pour"})] == [400, 400, 404]
         assert json.loads(aller("/mes_avis", cookie=c)[1]) == ["C1"] and json.loads((d / VOTES).read_text(encoding="utf-8"))["sens"] == "pour"
+        # même avis renvoyé : une seule ligne ; avis changé : une seconde
+        assert aller("/avis", envoi({"id": "C1", "sens": "pour"}), cookie=c, **js)[0] == 200 and len((d / VOTES).read_text(encoding="utf-8").splitlines()) == 1
+        assert aller("/avis", envoi({"id": "C1", "sens": "contre"}), cookie=c, **js)[0] == 200 and len((d / VOTES).read_text(encoding="utf-8").splitlines()) == 2
         # cookie trafiqué, périmé, ou code retiré : dehors
         h_, fin, sg = c.removeprefix("entree=").split(".")
         assert aller("/ciel", cookie=f"entree={h_}.{int(fin) + 9}.{sg}")[0] == 401 and aller("/ciel", cookie="entree=é.1.2".encode().decode("latin-1"))[0] == 401
         vieux = int(time.time()) - 1
         assert a.qui(f"{h_}.{vieux}.{a.signer('Léa', vieux, a.empreinte(code))}") is None
         assert 429 in [aller("/ciel", cookie=c)[0] for _ in range(61)]
+        assert aller("/mes_avis", cookie=c)[0] == 429
+        # essais de code : 10 faux par minute et par adresse (dernier X-Forwarded-For, IPv6 par /64), les autres adresses passent
+        assert [aller("/entrer", b"code=x", **{"X-Forwarded-For": "1.1.1.1, 9.9.9.9"})[0] for _ in range(11)] == [403] * 10 + [429]
+        assert aller("/entrer", b"code=x", **{"X-Forwarded-For": "9.9.9.8"})[0] == 403
+        assert [aller("/entrer", b"code=x", **{"X-Forwarded-For": f"2001:db8:1:2::{i}"})[0] for i in range(1, 12)] == [403] * 10 + [429]
         a.retirer("Léa")
         assert aller("/ciel", cookie=c)[0] == 401
         s.shutdown()

@@ -1,0 +1,8 @@
+[Unit]
+Description=Argoveil : sauvegarde complète du serveur
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/argoveil-sauvegarder
+Nice=19
+IOSchedulingClass=idle

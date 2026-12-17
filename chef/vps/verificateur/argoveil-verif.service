@@ -1,0 +1,30 @@
+[Unit]
+Description=Argoveil : vérificateur automatique (petit modèle sur le processeur)
+After=network-online.target argoveil-chef.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=argoveil-verif
+Group=argoveil-verif
+WorkingDirectory=/var/lib/argoveil-verif
+Environment=CYCLE_DONNEES=/var/lib/argoveil-verif CYCLE_REGLAGES=/var/lib/argoveil-verif/reglages.json PYTHONDONTWRITEBYTECODE=1
+Environment=VERIF_FILS=1 VERIF_TACHES=200 VERIF_MINUTES=1380
+ExecStart=/usr/bin/python3 -I -X utf8 /opt/argoveil-verif/verif_vps.py
+TimeoutStartSec=86400
+# Plafonds : 1 cœur sur 4 au plus (usage raisonnable chez OVH), 4 Go de mémoire au plus, toujours après le chef et le site
+Nice=19
+CPUQuota=100%
+CPUWeight=10
+MemoryHigh=3500M
+MemoryMax=4G
+IOSchedulingClass=idle
+# Protections : ne peut écrire que dans son propre dossier
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/argoveil-verif
+
+[Install]
+WantedBy=multi-user.target
