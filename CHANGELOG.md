@@ -2,6 +2,16 @@
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.7.0 (17 décembre 2026)
+
+- **Nouveau** : la page « Demander ». Pose une question sur n’importe quel sujet. Argoveil lit plusieurs pages, les compare, te pose jusqu’à trois questions si c’est utile, puis te donne la solution qu’il choisit pour toi, les autres, et les sources.
+- **Nouveau** : quand une page explique tout, la réponse contient une fiche à suivre (ce qu’il te faut, puis les étapes).
+- **Nouveau** : pour les sujets où une erreur peut faire mal ou coûter cher, il cherche d’abord des sites officiels et te prévient quand il n’en trouve pas.
+- **Nouveau** : ton IA branchée peut lancer une demande, te poser les questions et te lire la réponse.
+- **Changé** : avant d’analyser une nouvelle vidéo, même demandée en premier, Argoveil finit tout le reste : vérifications, recherches poussées, projets GitHub à suivre, vieilles informations à revoir et étoiles à placer.
+- **Ajouté** : une page pour soutenir le projet. Les dons ne sont pas encore ouverts.
+- **Corrigé** : un modèle manquait dans la liste des licences.
+
 ## 0.6.0 (17 décembre 2026)
 
 - **Nouveau** : le ciel du savoir est rangé par grandes catégories (Jeux vidéo, Intelligence artificielle, Création 3D…). L'IA du PC range chaque information d'après ce qu'elle dit.

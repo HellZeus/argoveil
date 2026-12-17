@@ -52,6 +52,18 @@ Une vidéo peut se tromper, dater ou faire de la pub. Argoveil garde chaque info
 
 <br>
 
+## 💬 Pose-lui une question, sur n’importe quel sujet
+
+Cuisine, bricolage, logement, animaux… Dans **Demander**, tu écris ta question. Il lit plusieurs pages, les compare, puis te pose jusqu’à trois questions seulement si ta réponse change son choix.
+
+- **Une réponse, pas dix pages** : « Pour toi, je prends… », pourquoi, et la marche à suivre quand une page la donne en entier.
+- **Les autres solutions**, avec ce qui les rendrait meilleures pour toi.
+- **Les sources**, à ouvrir d’un clic. Pour la santé, l’électricité ou le droit, il cherche d’abord des sites officiels et le dit quand il n’en trouve pas.
+
+Il faut une à trois minutes. Il peut se tromper : pour une urgence, appelle les secours ou un professionnel.
+
+<br>
+
 ## 🌌 Ton savoir devient un ciel
 
 <img src="docs/images/constellation.png" alt="La base vue comme un ciel : la liste des sujets à gauche, une étoile par information, une couleur par sujet" width="900">
@@ -85,6 +97,8 @@ Tu copies un message, tu le colles dans ton IA, et c’est branché. Ensuite :
 1. Elle **cherche dans ta base** avant de répondre, et donne la source.
 2. Si la base ne sait pas, elle peut **demander à Argoveil d’apprendre**, si tu es d’accord. Il cherche des vidéos, vérifie, et range la réponse.
 
+3. Elle peut aussi lancer une recherche dans **Demander**, te poser les questions et te lire la réponse.
+
 Elle ne peut jamais modifier ta base. Tu vois ce qu’elle a cherché et demandé, et tu peux arrêter une demande.
 
 <br>
@@ -92,7 +106,7 @@ Elle ne peut jamais modifier ta base. Tu vois ce qu’elle a cherché et demand�
 ## 🔒 Tes données restent chez toi
 
 - Ta base, c’est tout ce qu’Argoveil a appris pour toi : les informations, leur source et leur preuve. Elle reste sur ton ordinateur, comme tes sujets et tes vidéos. Aucun compte, aucune clé.
-- Pour vérifier une information tirée d’une vidéo ou d’une page web, son texte part vers un moteur de recherche public (Keenable). Pour l’actualité, ce sont les mots que tu as écrits.
+- Pour vérifier une information tirée d’une vidéo ou d’une page web, son texte part vers un moteur de recherche public (Keenable). Pour l’actualité, ce sont les mots que tu as écrits. Dans **Demander**, ce sont des recherches tirées de ta question : n’y mets ni nom ni adresse. Ta question et tes réponses restent sur ton ordinateur, et tu peux les effacer.
 - Dans **Vidéos et documents**, tu peux ajouter des fichiers Word, Excel, PowerPoint, PDF ou texte de 10 Mo au plus chacun. L’IA du PC les lit. Leurs noms, leur texte et les informations tirées restent sur ton ordinateur. Dans **Savoir**, ces informations portent la mention **Tiré de ton document**.
 - Si tu branches une IA en ligne, elle reçoit ta question et les faits vérifiés trouvés par le connecteur. Les documents privés et leurs informations sont accessibles dans **Savoir**, sur ton PC.
 - La base commune n’est **pas encore ouverte** : rien ne part vers elle. Quand elle ouvrira, tu pourras partager des informations trouvées, et tu verras la liste avant l’envoi. Tes recherches et tes questions n’y iront pas.
@@ -125,12 +139,17 @@ Ce qui change à chaque version est écrit dans le [suivi des versions](CHANGELO
 - [x] Essai automatique pour choisir l’IA adaptée à ta machine
 - [x] Ciel du savoir et recherche, par les mots et par le sens
 - [x] Ton IA lit la base et peut demander une recherche
+- [x] Une question sur n’importe quel sujet, avec une réponse choisie pour toi
 - [x] Sujets en priorité ou en pause, actualité du jour
 - [x] Anciennes versions gardées avec leur date, vieilles informations vérifiées de nouveau
 - [x] Un seul programme d’installation, qui met aussi en place le moteur vidéo
 - [ ] Base commune : chaque information sera validée par d’autres personnes avant d’être partagée
 
 Pour aller plus loin : [feuille de route](docs/FEUILLE_DE_ROUTE.md) · [fonctionnement technique](docs/TECHNIQUE.md) · [le site en lecture seule](site/README.md)
+
+## 💛 Soutenir le projet
+
+Argoveil est gratuit et fait par une seule personne. Les dons ne sont pas encore ouverts. Ils serviront à **héberger la base commune**, à **signer le programme** pour que Windows ne s’inquiète plus, et à le faire avancer. Personne n’aura de fonction réservée. [À quoi servira l’argent, et comment aider sans payer](docs/SOUTENIR.md).
 
 <br>
 

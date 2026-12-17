@@ -195,7 +195,16 @@
   }
   @media (max-width:560px) { h1 { font-size:25px; } .carte { padding:16px; } nav button { padding:6px 11px; } }
   @media (prefers-reduced-motion:reduce) { *, *::before { animation:none !important; transition:none !important; } }
-  [data-page=skills] { overflow-wrap:anywhere; }
+  [data-page=demander], [data-page=skills] { overflow-wrap:anywhere; }
+  [data-page=demander] progress { width:100%; accent-color:var(--accent); }
+  #conseilListe ul { padding-inline-start:20px; }
+  #conseilListe li + li { margin-top:8px; }
+  #conseilListe button { max-width:100%; text-align:left; overflow-wrap:anywhere; }
+  #conseilListe button[aria-current] { border-color:var(--accent); }
+  label.conseilChoix { display:flex; align-items:center; gap:8px; min-height:44px; margin:0;
+    padding:6px 12px; border:1px solid var(--bord); border-radius:14px; cursor:pointer; }
+  .conseilChoix input { flex:none; accent-color:var(--accent); }
+  .conseilChoix:has(:checked) { border-color:var(--accent); background:var(--carte2); }
   [data-page=skills] [hidden] { display:none !important; }
   #skillsForm label { margin-top:0; }
   .skills-saisie, .skills-listes { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; }
@@ -234,6 +243,7 @@
   <section id="majBloc" class="carte hl cache" role="status" style="margin-bottom:16px"></section>
   <nav aria-label="Menu principal">
     <button aria-current="page" data-onglet="accueil">Accueil</button>
+    <button data-onglet="demander">Demander</button>
     <button data-onglet="savoir">Savoir</button>
     <button data-onglet="monia">Mon IA</button>
     <button data-onglet="videos">Vidéos et documents</button>
@@ -244,6 +254,10 @@
   <main>
     <div data-page="accueil">
       <h1>Bonjour. Que veux-tu faire ?</h1>
+      <form id="conseilAccueil" class="ligneR"><div class="large">
+        <label for="conseilQuestionAccueil">Que veux-tu savoir ou choisir ?</label>
+        <input id="conseilQuestionAccueil" type="text" maxlength="300" autocomplete="off">
+      </div><button>Demander</button></form>
       <div class="voyant" data-voyant role="status"></div>
       <form id="formA" class="ligneR" role="search"><div class="large"><label for="aQ">Chercher dans ma base</label>
         <input id="aQ" type="text" maxlength="300" autocomplete="off" placeholder="Par exemple : couper les silences"></div><button>Chercher</button></form>
@@ -256,6 +270,36 @@
       <section class="carte"><h2>Ma base</h2><div class="grille" id="base"></div></section>
       <section class="carte"><h2>Le travail, étape par étape</h2><div class="etapes" id="cycle"></div><details id="autres"><summary>Autres tâches</summary><div class="etapes" id="cycle2"></div></details></section>
       <details class="carte"><summary><h2>Journal</h2></summary><div class="lignes" id="journal"></div></details>
+    </div>
+    <div data-page="demander" class="cache">
+      <h1>Demander</h1>
+      <form id="conseilForm" class="carte">
+        <div class="ligneR"><div class="large">
+          <label for="conseilQuestion">Que veux-tu savoir ou choisir ?</label>
+          <input id="conseilQuestion" type="text" maxlength="300" autocomplete="off" required>
+        </div><button>Cherche pour moi</button></div>
+        <div id="conseilExemples" class="actions" role="group" aria-label="Exemples de questions">
+          <button type="button" class="second">Une recette de mousse au chocolat</button>
+          <button type="button" class="second">Quelle peinture prendre pour ma salle de bain ?</button>
+          <button type="button" class="second">J’ai des taches noires dans un coin de ma chambre, que faire ?</button>
+          <button type="button" class="second">Quel logiciel gratuit pour monter mes vidéos de vacances ?</button>
+        </div>
+      </form>
+      <div id="conseilMessage" role="status"></div>
+      <section id="conseilPause" class="carte hl cache">
+        <p role="status">Argoveil est en pause : ta question attend.</p>
+        <button id="conseilReprendre" type="button">Reprendre</button>
+      </section>
+      <article id="conseilActuel" class="carte cache" aria-labelledby="conseilTitre">
+        <h2 id="conseilTitre" tabindex="-1"></h2>
+        <p id="conseilNumero" class="detail"></p>
+        <div id="conseilDanger" aria-live="assertive"></div>
+        <p id="conseilEtape" role="status"></p>
+        <div id="conseilAvance"></div>
+        <div id="conseilContenu"></div>
+        <div id="conseilActions" class="actions"></div>
+      </article>
+      <section class="carte"><h2>Mes demandes</h2><div id="conseilListe"></div></section>
     </div>
     <div data-page="savoir" class="cache">
       <div class="savoir-intro">
@@ -428,6 +472,7 @@
 
 <script src="/savoir.js"></script>
 <script src="/skills.js"></script>
+<script src="/demander.js"></script>
 <script>
 const duree = s => { s = Math.round(s || 0); return s >= 3600 ? `${Math.floor(s/3600)} h ${String(Math.floor(s%3600/60)).padStart(2,'0')}`
   : s >= 60 ? `${Math.floor(s/60)} min ${String(s%60).padStart(2,'0')}` : `${s} s`; };
@@ -653,6 +698,7 @@ function ouvrir(o) {
   document.querySelectorAll('[data-page]').forEach(p => p.classList.toggle('cache', p.dataset.page !== o));
   scrollTo(0, 0);
   if (o === 'savoir') { chargerCiel(); chercher(); $('rQ').focus({preventScroll: true}); }
+  if (o === 'demander') { dessinerConseils(); $('conseilQuestion').focus({preventScroll: true}); }
   if (o === 'monia') ficheIA();
   if (o === 'skills') { $('titreSkills').focus({preventScroll: true}); ouvrirSkills(); }
   if (o === 'videos') actualiserDocuments();
@@ -664,6 +710,12 @@ function ouvrir(o) {
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => ouvrir(b.dataset.onglet));
 $('formA').onsubmit = e => { e.preventDefault(); $('rQ').value = $('aQ').value; $('rStatut').value = $('rTheme').value = $('rCategorie').value = ''; CIEL.sous = null; ouvrir('savoir'); };
+$('conseilAccueil').onsubmit = e => {
+  e.preventDefault();
+  $('conseilQuestion').value = $('conseilQuestionAccueil').value;
+  ouvrir('demander');
+  $('conseilForm').requestSubmit();
+};
 $('bPause').onclick = () => api('/pause', {}).then(dessiner);
 $('bReprendre').onclick = () => api('/reprendre', {}).then(dessiner);
 async function ajouter() { const n = $('liens').value; await api('/ajouter', {liens: n}); $('liens').value = '';
@@ -943,7 +995,7 @@ function dessinerIA() {
 }
 
 const ligneClaire = l => l.replace(/\[([a-z_]+)\]/, (_, c) => `[${c === 'hors_but' ? 'Hors de tes sujets' : Object.hasOwn(STATUTS, c) ? STATUTS[c] : c.replaceAll('_', ' ')}]`);
-const NOMS = {tri: 'Tri par Qwen', verif: 'Vérification par Qwen', pages: 'Pages web', documents: 'Lecture des documents', questions: 'Demandes de ton IA', veille: 'Actualité du jour', approfondir: 'Recherche poussée', recherche: 'Recherche de vidéos', depots: 'Suivi des projets GitHub', revoir: 'Revérification des vieux faits', ciel: 'Ciel du savoir'};
+const NOMS = {conseils: 'Je cherche ta réponse', tri: 'Tri par Qwen', verif: 'Vérification par Qwen', pages: 'Pages web', documents: 'Lecture des documents', questions: 'Demandes de ton IA', veille: 'Actualité du jour', approfondir: 'Recherche poussée', recherche: 'Recherche de vidéos', depots: 'Suivi des projets GitHub', revoir: 'Revérification des vieux faits', ciel: 'Ciel du savoir'};
 function dessinerQuestions() {
   poser('mesQuestions', E.questions.map(q => `<article class="fait"><h3>${esc(q.question)}</h3>
     <p>${q.reponse ? esc(q.reponse) : q.etat === 'ouverte' ? 'Recherche en cours.' : q.etat === 'finie' ? 'Pas trouvé.' : ''}${!q.reponse && q.manque ? ` Il manque : ${esc(q.manque)}` : ''}</p>
@@ -970,6 +1022,7 @@ function dessiner() {
   dessinerMaj();
   dessinerIA();
   dessinerQuestions();
+  dessinerConseils();
   dessinerCommune();
   dessinerMoteur('moteurBloc');
   const classe = e.etat === 'travail' ? 'travail' : e.etat === 'pause' ? 'pause' : 'attente';

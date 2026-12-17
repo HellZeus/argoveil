@@ -37,5 +37,8 @@ Adresses et empreintes exactes : `app/moteur_liste.json` et `app/catalogue.json`
 ## Qwen3-Embedding-0.6B (non livré)
 Modèle de recherche par le sens, téléchargé avec le moteur sur une grande carte, sinon si la personne clique dans Réglages, depuis https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF. Licence Apache-2.0.
 
+## bge-reranker-v2-m3 (non livré)
+Modèle qui classe les réponses les plus utiles en premier, téléchargé avec le modèle de sens. Modèle de [BAAI](https://huggingface.co/BAAI/bge-reranker-v2-m3), licence Apache-2.0 ; adresse et empreinte exactes du fichier : `app/catalogue.json`.
+
 ## pypdfium2 5.15.2 et PDFium
 `cycle/bibliotheques/` contient [pypdfium2](https://github.com/pypdfium2-team/pypdfium2) (BSD-3-Clause ou Apache-2.0) et PDFium, le moteur PDF de Chrome, non modifiés (Windows 64 bits). Textes des licences, dépendances comprises : `cycle/bibliotheques/pypdfium2_licences/`.

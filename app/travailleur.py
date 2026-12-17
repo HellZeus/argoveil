@@ -16,11 +16,13 @@ from pathlib import Path
 
 ICI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI))  # lancé avec -I : le dossier du script n'est pas dans le chemin
+import connexion as C  # noqa: E402
 import garde  # noqa: E402
 import moteur_video  # noqa: E402
 import sauvegardes  # noqa: E402
 from skills import TravailSkills  # noqa: E402
 RACINE = ICI.parent
+ETAPE_CONSEILS = ("conseils", "Je cherche ta réponse")
 LOT_MAX = 10            # vidéos analysées d'affilée avant de trier et vérifier
 ESSAIS_MAX = 3          # arrêts anormaux de suite d'une même étape avant de ne plus la relancer tout de suite
 ATTENTE_PANNE_S = 1800  # puis un nouvel essai toutes les 30 min
@@ -107,6 +109,8 @@ class Travailleur:
         self.echecs, self.panne_fin, self.debut_etape = {}, 0.0, 0.0  # arrêts anormaux de suite, par étape
         self.journal = []
         self.arret, self.verrou = threading.Event(), threading.Lock()
+        self.reveil = threading.Event()
+        self.panne_etape = ""
         self.acces = threading.Lock()  # requêtes de la fenêtre
         self.verrou_tour = threading.Lock()  # lancement ou arrêt d'une étape
         self.restes = None           # reste à faire par étape, au dernier comptage
@@ -215,28 +219,40 @@ class Travailleur:
         except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
             return {}
 
+    def boite_conseils(self):
+        return {p for p in (self.donnees / "conseils_a_ajouter").glob("*.json") if p.is_file()}
+
+    def conseils_a_faire(self):
+        return bool(self.boite_conseils()) or any(
+            q.get("etat") in ("recue", "cherche", "choisit") for q in C.fiches_conseils(self.donnees))
+
     def prochaine_etape(self, r):
         """(nom, commande) de la prochaine étape à lancer, ou None s'il n'y a rien à faire."""
-        if not r.get("yt2md"):
+        cle, nom = ETAPE_CONSEILS
+        reste = int(self.conseils_a_faire())
+        self.restes = {**(self.restes or {}), cle: reste}
+        if reste:
+            return nom, [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), cle]
+        if not r.get("yt2md") or (self.banc_requis and not (r.get("banc") or {}).get("fait")):
             return None
         if self.skills.en_attente():
             return "Explication d'un skill", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "skills"]
-        # Chaque étape du savoir finie en entier d'abord ; les vidéos seulement quand tout est vérifié.
+        # Tout le savoir déjà là est fini d'abord (vérifié, approfondi, revu, rangé dans le ciel) ;
+        # une nouvelle vidéo, même demandée en premier, seulement ensuite.
         restes = self.restes = self.a_faire_cycle(r)
         analyse = "Analyse des vidéos", [self.python_moteur(r), "-I", str(RACINE / "moteur" / "lot.py")]
-        for cle, nom in (("tri", "Tri par Qwen"), ("verif", "Vérification par Qwen"), ("ciel", "Ciel du savoir"), ("veille", "Actualité du jour"),
+        for cle, nom in (ETAPE_CONSEILS, ("tri", "Tri par Qwen"), ("verif", "Vérification par Qwen"), ("ciel", "Ciel du savoir"), ("veille", "Actualité du jour"),
                          ("documents", "Lecture des documents"), ("pages", "Pages web"), ("questions", "Demandes de ton IA"),
-                         ("video_question", ""), ("approfondir", "Recherche poussée"), ("recherche", "Recherche de vidéos"),
-                         ("depots", "Suivi des projets GitHub"), ("bouge", "Revérification des vieux faits")):
+                         ("approfondir", "Recherche poussée"), ("depots", "Suivi des projets GitHub"),
+                         ("bouge", "Revérification des vieux faits"), ("revoir", "Revérification des vieux faits"),
+                         ("video_question", ""), ("recherche", "Recherche de vidéos")):
             if cle == "video_question":  # la question de la personne passe avant le reste de la file
                 if (ids := self.premiers() or ([restes[cle]] if restes.get(cle) else [])) and self.preparer_lot(ids):
                     return analyse
             elif restes.get(cle):
-                return nom, [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "revoir" if cle == "bouge" else cle]
+                return nom, [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "revoir" if cle in ("bouge", "revoir") else cle]
         if any((self.file / "a_faire").glob("*.txt")) and self.preparer_lot():
             return analyse
-        if restes.get("revoir"):  # en dernier : seulement quand il n'y a rien de neuf
-            return "Revérification des vieux faits", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "revoir"]
         return None
 
     def noter_echec(self, code):
@@ -257,6 +273,7 @@ class Travailleur:
                 self.noter(f"vidéo en échec : {video} (le moteur s'est arrêté {ESSAIS_MAX} fois dessus)")
                 self.echecs.pop(self.etape)
                 return
+        self.panne_etape = self.etape
         self.panne_fin = time.time() + ATTENTE_PANNE_S
         self.noter(f"panne : {self.etape} s'est arrêtée {self.echecs[self.etape]} fois de suite (détail dans erreurs.log)")
 
@@ -293,7 +310,7 @@ class Travailleur:
             vider_groupe(self.proc)
             self.proc = None
             if vivante:
-                self.noter(f"pause ({pourquoi}) : {self.etape} arrêtée, elle reprendra où elle en était")
+                self.noter(f"arrêt ({pourquoi}) : {self.etape} arrêtée, elle reprendra où elle en était")
 
     # --- boucle --------------------------------------------------------------
     def tour(self):
@@ -301,11 +318,10 @@ class Travailleur:
         if not r["premier_lancement_fait"]:
             self.etat, self.raison = "attente du premier lancement", ""
             return
-        if self.banc_en_cours or (self.banc_requis and not (r["banc"] or {}).get("fait")):
+        if self.banc_en_cours:
             if self.proc:
                 self.arreter("banc d'essai")
-            self.etat = ("installation du moteur" if self.installation else "banc d'essai en cours") if self.banc_en_cours else \
-                "attente du banc d'essai" if r["yt2md"] else "moteur vidéo à installer"
+            self.etat = "installation du moteur" if self.installation else "banc d'essai en cours"
             self.raison = ""
             return
         raison = garde.raison_pause(r, self.pause_main)
@@ -313,8 +329,7 @@ class Travailleur:
             if self.proc:
                 self.arreter(raison)
             self.raison, self.libre_depuis, self.accord = raison, None, False
-            if self.restes is None and r["yt2md"]:  # ouvert pendant une pause : compter une fois pour l'affichage
-                self.restes = self.a_faire_cycle(r)
+            self.restes = {**(self.restes or {}), "conseils": int(self.conseils_a_faire())}
             self.panne_fin = 0.0  # après une pause, nouvel essai sans attendre
             self.etat = "pause"
             return
@@ -330,17 +345,28 @@ class Travailleur:
             self.noter("reprise")
             self.raison, self.accord = "", False
         if self.proc and self.proc.poll() is None:
-            self.etat = "travail"
-            return
+            if self.etape != ETAPE_CONSEILS[1] and any(
+                "demande" in a or "reponses" in a
+                for p in self.boite_conseils() if isinstance(a := lire_json(p), dict)
+            ):
+                self.arreter("nouvelle question ou réponse")
+            else:
+                self.etat = "travail"
+                return
         if self.proc:  # étape finie
             code = self.proc.returncode
             self.arreter("")
             self.noter(f"fin : {self.etape} (code {code})")
             self.ranger_videos()
             self.noter_echec(code)
-        if time.time() < self.panne_fin:
+        conseil_attend = self.conseils_a_faire()
+        if time.time() < self.panne_fin and (self.panne_etape == ETAPE_CONSEILS[1] or not conseil_attend):
             self.etape = ""
             self.etat = f"en panne, nouvel essai dans {int((self.panne_fin - time.time()) // 60) + 1} min (détail dans erreurs.log)"
+            return
+        if self.banc_requis and not (r["banc"] or {}).get("fait") and not conseil_attend:
+            self.etape = ""
+            self.etat = "attente du banc d'essai" if r["yt2md"] else "moteur vidéo à installer"
             return
         self.ranger_videos()
         suite = self.prochaine_etape(r)
@@ -352,13 +378,18 @@ class Travailleur:
 
     def boucle(self):
         while not self.arret.is_set():
+            self.reveil.clear()
+            boite = self.boite_conseils()
             try:
                 with self.verrou_tour:
                     if not sauvegardes.en_cours(self.donnees):
                         self.tour()
             except Exception as e:  # noqa: BLE001 — la boucle ne doit jamais s'arrêter seule
                 self.noter(f"erreur du travailleur : {type(e).__name__} {e}")
-            self.arret.wait(2)
+            # Le connecteur IA tourne dans un autre programme et écrit directement dans la boîte.
+            for _ in range(10):
+                if self.reveil.wait(0.2) or self.arret.is_set() or self.boite_conseils() - boite:
+                    break
         with self.verrou_tour:
             self.arreter("logiciel fermé")
 
@@ -388,18 +419,23 @@ def test():
         assert (t.dossier_travail(t.reglages()) / "ids_actifs.txt").read_text(encoding="utf-8").split() == ["bbbbbbbbbbb"]  # la question d'abord
         assert t.ajouter(["https://youtu.be/ccccccccccc", "https://youtu.be/abcdefghijk"], True) == 1 and t.premiers() == ["ccccccccccc", "abcdefghijk"]
         t.a_faire_cycle = lambda r: {"approfondir": 9}
-        assert t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos"  # demandées en premier : avant les recherches poussées
+        assert t.prochaine_etape({"yt2md": d})[0] == "Recherche poussée"  # le savoir déjà là d'abord, même avant une vidéo demandée
+        t.a_faire_cycle = lambda r: {"recherche": 3}
+        assert t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos"  # demandées en premier : avant la recherche de vidéos
         assert (t.dossier_travail(t.reglages()) / "ids_actifs.txt").read_text(encoding="utf-8").split() == ["ccccccccccc", "abcdefghijk"]
         (t.file / "a_faire" / "ccccccccccc.txt").unlink()
         (t.file / "en_premier.txt").unlink()
-        assert t.prochaine_etape({"yt2md": d})[0] == "Recherche poussée"
         t.a_faire_cycle = lambda r: {"documents": 1, "pages": 2}
         nom, cmd = t.prochaine_etape({"yt2md": d})
         assert nom == "Lecture des documents" and cmd[-1] == "documents"
         t.a_faire_cycle = lambda r: {"revoir": 2, "bouge": 1}
         assert t.prochaine_etape({"yt2md": d})[1][-1] == "revoir"  # un projet a bougé : avant les vidéos
         t.a_faire_cycle = lambda r: {"revoir": 2}
-        assert t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos"  # une vidéo attend : les vieux faits passent après
+        assert t.prochaine_etape({"yt2md": d})[1][-1] == "revoir"  # les vieux faits sont revus avant une nouvelle vidéo
+        t.a_faire_cycle = lambda r: {"depots": 4}
+        assert t.prochaine_etape({"yt2md": d})[0] == "Suivi des projets GitHub"
+        t.a_faire_cycle = lambda r: {}
+        assert t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos"
         t.a_faire_cycle = vrai_reste
         (t.file / "a_faire" / "bbbbbbbbbbb.txt").unlink()
         moteur = Path(d) / "yt2md"
@@ -425,6 +461,28 @@ def test():
         t.accord = True  # « Reprendre » cliqué : plus d'attente
         t.tour()
         assert not t.etat.startswith("reprise dans") and not t.raison and not t.accord, t.etat
+        from unittest.mock import Mock, patch
+        message = t.donnees / "conseils_a_ajouter" / "1.json"
+        ecrire_json(message, {"demande": "Quelle peinture choisir ?"})
+        assert t.prochaine_etape({"yt2md": ""})[1][-1] == "conseils"
+        with patch.object(t, "lancer") as lancer, patch.object(garde, "raison_pause", return_value="jeu lancé"):
+            t.tour()
+            assert t.etat == "pause"
+            lancer.assert_not_called()
+        t.raison = ""
+        with patch.object(t, "lancer") as lancer, patch(__name__ + ".vider_groupe") as vider:
+            t.proc, t.etape = Mock(**{"poll.return_value": None}), "Tri par Qwen"
+            t.tour()
+            vider.assert_called_once()
+            assert lancer.call_args.args[1][-1] == "conseils" and not t.echecs and not t.pause_main
+            vider.reset_mock()
+            lancer.reset_mock()
+            t.proc, t.etape = Mock(**{"poll.return_value": None}), ETAPE_CONSEILS[1]
+            t.tour()
+            vider.assert_not_called()
+            lancer.assert_not_called()
+        t.proc, t.etape = None, ""
+        message.unlink()
         t.banc_requis = True
         t.tour()
         assert t.etat == "moteur vidéo à installer", t.etat

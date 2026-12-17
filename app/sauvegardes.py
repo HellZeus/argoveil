@@ -33,7 +33,7 @@ MARQUE = "Argoveil-sauvegarde.txt"
 FORMAT = b"Argoveil sauvegarde 1\n"
 REGLAGES = "reglages.json"
 DOCUMENTS = "documents_prives"
-DOSSIERS = ("base", "analyses", "file", "questions_a_ajouter", DOCUMENTS)
+DOSSIERS = ("base", "analyses", "file", "questions_a_ajouter", "conseils_a_ajouter", DOCUMENTS)
 RACINES = (*DOSSIERS, "avancement", REGLAGES)
 FILE = ("a_faire", "fini", "erreurs")
 SQLITE = {  # fichier : (table, colonnes)
@@ -151,7 +151,7 @@ def admis(relatif):
         if relatif == "file/en_premier.txt":
             return True
         return len(morceaux) == 3 and morceaux[1] in FILE and morceaux[2].endswith(".txt") and video(morceaux[2][:-4])
-    if morceaux[0] == "questions_a_ajouter":
+    if morceaux[0] in ("questions_a_ajouter", "conseils_a_ajouter"):
         return len(morceaux) == 2 and bool(re.fullmatch(r"[0-9]+\.json", morceaux[1]))
     if morceaux[:2] == ["base", A.FICHIER]:
         return len(morceaux) == 2
@@ -298,7 +298,7 @@ def verifier_contenu(p, nom):
         d = objet(p)
         if not composant(d.get("video", p.stem)):
             raise Invalide("Un nom d’analyse est interdit.")
-    elif nom in ("base/faits.jsonl", "base/questions.jsonl", "base/recherche_ajoutees.jsonl"):
+    elif nom in ("base/faits.jsonl", "base/questions.jsonl", "base/conseils.jsonl", "base/recherche_ajoutees.jsonl"):
         with p.open(encoding="utf-8-sig") as f:
             while ligne := f.readline(2 * MIO + 1):
                 if len(ligne) > 2 * MIO:
@@ -320,6 +320,12 @@ def verifier_contenu(p, nom):
                     suite = d.get("prochaine")
                     valide = bool(re.fullmatch(r"Q[0-9]+", str(d.get("id", "")))) and (
                         suite is None or isinstance(suite, dict) and video(suite.get("id")) and lien_video(suite.get("url")))
+                elif nom == "base/conseils.jsonl":
+                    valide = (bool(re.fullmatch(r"D[0-9]+", str(d.get("id", ""))))
+                              and isinstance(d.get("demande"), str) and 0 < len(d["demande"]) <= 300
+                              and d.get("etat") in ("recue", "cherche", "attente", "choisit", "finie", "pas_trouve", "arretee")
+                              and all(isinstance(d.get(cle), list) for cle in ("questions", "reponses", "sources", "preuves"))
+                              and isinstance(d.get("avancement"), dict) and isinstance(d.get("travail", {}), dict))
                 else:
                     valide = video(d.get("id")) and lien_video(d.get("url"))
                 if not valide:

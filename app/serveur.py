@@ -442,6 +442,30 @@ def questions_publiques(d):
             + res[::-1])[:10]
 
 
+def conseils_publics(d):
+    try:
+        boite, fiches = C.lire_conseils(d)
+    except OSError:
+        return []
+    actions = C.actions_conseils(boite)
+    res = [{"id": "", "jeton": p.stem, "demande": a["demande"], "etat": "recue", "cree": int(p.stem) / 10**9}
+           for p, a in boite if "demande" in a and p.stem.isascii() and p.stem.isdecimal()]
+    for q in reversed(fiches):
+        action = actions.get(q.get("id"))
+        if action == "effacer":
+            continue
+        if action == "arreter" and q["etat"] in C.CONSEILS_OUVERTS:
+            q["etat"] = "arretee"
+        elif action == "reponses" and q["etat"] == "attente":
+            q["etat"] = "choisit"
+        q.pop("travail", None)  # pages lues, plusieurs centaines de Ko
+        q["sources"] = C.sources_conseil(q)
+        if q["etat"] != "finie":
+            q["preuves"], q["resultat"] = [], None
+        res.append(q)
+    return sorted(res, key=lambda q: q.get("cree", 0), reverse=True)[:20]
+
+
 def manque_sens(r):
     """Les modèles de la recherche (trouver par le sens, remettre en ordre) qui ne sont pas encore là."""
     modeles = Path(r["yt2md"] or ".") / "models" / "native-vision" / "models"
@@ -496,7 +520,8 @@ def etat(t):
                       "transcription": (video.get("transcription") or [])[-3:], "images": (video.get("images") or [])[-3:],
                       "vivante": video_vivante},
             "commune_ouverte": COMMUNE_OUVERTE, "banc": etat_banc(t), "ia": ia_publique(t, t.reglages()), "connexion": C.etat(d),
-            "questions": questions_publiques(d), "sens": etat_sens(t.reglages()), "maj": M.public(), "moteur": etat_moteur(t.reglages())}
+            "questions": questions_publiques(d), "conseils": conseils_publics(d), "sens": etat_sens(t.reglages()),
+            "maj": M.public(), "moteur": etat_moteur(t.reglages())}
 
 
 ajout_document = threading.Lock()
@@ -659,7 +684,7 @@ def fabrique(t):
                 return self.envoyer(json.dumps(etat(t), ensure_ascii=False).encode("utf-8"))
             if self.path in ("/logo.png", "/favicon.ico"):
                 return self.envoyer((ICI / "logo.png").read_bytes(), "image/png")
-            scripts = {"/savoir.js": "savoir.js", "/skills.js": "skills.js"}
+            scripts = {"/savoir.js": "savoir.js", "/skills.js": "skills.js", "/demander.js": "demander.js"}
             if self.path in scripts:
                 return self.envoyer((ICI / scripts[self.path]).read_bytes(), "text/javascript; charset=utf-8")
             self.envoyer((ICI / "page.html").read_bytes(), "text/html; charset=utf-8")
@@ -717,9 +742,13 @@ def fabrique(t):
                     self.send_response(403)
                     self.end_headers()
                     return
+            if self.path == "/conseil" and self.headers.get_content_type() != "application/json":
+                self.send_response(403)
+                self.end_headers()
+                return
             try:
                 n = int(self.headers.get("Content-Length") or 0)
-                if n < 0 or self.path == "/outils-donnees" and n > 4096:
+                if n < 0 or self.path == "/outils-donnees" and n > 4096 or self.path == "/conseil" and not 0 < n <= 8192:
                     raise ValueError
             except ValueError:
                 self.send_response(400)
@@ -735,6 +764,16 @@ def fabrique(t):
             return self.acces_donnees(lambda: self.agir(corps))
 
         def agir(self, corps):
+            if self.path == "/conseil":
+                try:
+                    with B.verrou(t.donnees):
+                        erreur = C.deposer_conseil(t.donnees, corps)
+                except (B.Occupe, B.Invalide) as e:
+                    erreur = str(e)
+                if erreur:
+                    return self.envoyer(json.dumps({"erreur": erreur}, ensure_ascii=False).encode("utf-8"))
+                t.reveil.set()
+                return self.envoyer(json.dumps(etat(t), ensure_ascii=False).encode("utf-8"))
             if self.path == "/outils-donnees":
                 return self.envoyer(json.dumps(outils_donnees(t, corps), ensure_ascii=False).encode("utf-8"))
             if self.path == "/reglages":
@@ -754,8 +793,10 @@ def fabrique(t):
                 t.ajouter(str(corps.get("liens", "")).split(), corps.get("premier") is True)
             elif self.path == "/pause":
                 t.pause_main = True
+                t.reveil.set()
             elif self.path == "/reprendre":
                 t.pause_main, t.accord = False, True
+                t.reveil.set()
             self.envoyer(json.dumps(etat(t), ensure_ascii=False).encode("utf-8"))
 
         def log_message(self, *a):
@@ -879,6 +920,28 @@ def test():
             assert json.load(reponse) == {"erreur": "adresse"}
         poster = lambda chemin, corps: json.loads(urllib.request.urlopen(urllib.request.Request(  # noqa: E731
             f"http://127.0.0.1:{PORT}{chemin}", json.dumps(corps).encode(), {"Content-Type": "application/json"})).read())
+        base_conseils = Path(d) / "base" / "conseils.jsonl"
+        conseil = {"id": "D001", "reponses": [], "preuves": [], "avancement": {}, "demande": "Comment trier mes photos ?", "etat": "attente", "cree": 1,
+                   "questions": [{"texte": "Sur quoi ?", "choix": ["PC"]}],
+                   "sources": [{"url": "https://exemple.invalid/a"}, {"url": "javascript:alert(1)"}]}
+        base_conseils.write_text(json.dumps(conseil), encoding="utf-8")
+        assert [s["url"] for s in lire("/etat")["conseils"][0]["sources"]] == ["https://exemple.invalid/a"]
+        assert poster("/conseil", {"id": "../D001", "reponses": ["PC"]})["erreur"]
+        assert poster("/conseil", {"id": "D001", "reponses": []})["erreur"]
+        assert poster("/conseil", {"demande": "x" * 301})["erreur"]
+        assert poster("/conseil", {"demande": "Une question", "effacer": "D001"})["erreur"]
+        assert poster("/conseil", {"id": "D001", "reponses": [""]})["conseils"][0]["etat"] == "choisit"
+        assert not poster("/conseil", {"demande": "Que faire avec des lentilles ?"}).get("erreur")
+        assert not poster("/conseil", {"demande": "Quelle peinture choisir ?"}).get("erreur")
+        assert "Trois" in poster("/conseil", {"demande": "Comment aérer la chambre ?"})["erreur"]
+        assert poster("/conseil", {"effacer": "D001"})["conseils"][-1]["id"] == ""
+        interdit = urllib.request.Request(f"http://127.0.0.1:{PORT}/conseil", b'{"demande":"Une question"}',
+                                           {"Content-Type": "application/json", "Origin": "https://exemple.invalid"})
+        try:
+            urllib.request.urlopen(interdit)
+            raise AssertionError("Une autre origine a déposé un conseil.")
+        except urllib.error.HTTPError as err:
+            assert err.code == 403
         assert poster("/question", {"question": "Quelle commande montre le coût ?", "theme": "x"})["questions"] == []  # seule l'IA demande
         poster("/reglages", {"buts": {"x": "but"}, "premier_lancement_fait": True})
 

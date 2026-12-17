@@ -7,6 +7,7 @@ import sys
 import time
 from itertools import zip_longest
 from pathlib import Path
+from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.append(str(Path(__file__).resolve().parent.parent / "cycle"))
@@ -106,6 +107,188 @@ def demander(donnees, question, sujet):
     return "Demande reçue. La réponse peut prendre plusieurs heures. La personne la suit, et peut l'arrêter, dans Argoveil, page « Mon IA »."
 
 
+CONSEILS_OUVERTS = ("recue", "cherche", "attente", "choisit")
+TAILLE_REPONSE = 160
+ID_CONSEIL = re.compile(r"D[0-9]{3,18}")
+CONSIGNE_CONSEIL = ("Pose les questions à la personne avec leurs choix. Ne réponds jamais à sa place. "
+                    "Ne donne pas de réponse provisoire. Cite les sources du résultat.")
+OUTILS_CONSEILS = [
+    {"name": "conseiller", "description": "Lance une recherche pour un conseil de la vie courante. " + CONSIGNE_CONSEIL,
+     "inputSchema": {"type": "object", "properties": {"demande": {"type": "string", "maxLength": 300}},
+                     "required": ["demande"], "additionalProperties": False}},
+    {"name": "conseil", "description": "Suit une demande : la dernière, ou celle du numéro donné. Une recherche dure une à trois minutes. Envoie les réponses dans l’ordre, avec une chaîne vide si la personne ne sait pas. "
+     + CONSIGNE_CONSEIL,
+     "inputSchema": {"type": "object", "properties": {"id": {"type": "string", "pattern": "^D[0-9]{3,18}$"},
+         "reponses": {"type": "array", "maxItems": 3, "items": {"type": "string", "maxLength": TAILLE_REPONSE}}},
+         "additionalProperties": False}}
+]
+
+
+def fiches_conseils(donnees):
+    return R.lignes_json(Path(donnees) / "base" / "conseils.jsonl")
+
+
+def lire_conseils(donnees):
+    boite = []
+    for p in sorted((Path(donnees) / "conseils_a_ajouter").glob("*.json")):
+        try:
+            a = json.loads(p.read_text(encoding="utf-8"))
+        except (FileNotFoundError, ValueError):
+            continue
+        if isinstance(a, dict):
+            boite.append((p, a))
+    # Le moteur enregistre la fiche avant de retirer le message de la boîte.
+    return boite, fiches_conseils(donnees)
+
+
+def actions_conseils(boite):
+    actions = {}
+    for _, a in boite:
+        for action, champ in (("reponses", "id"), ("arreter", "arreter"), ("effacer", "effacer")):
+            if isinstance(i := a.get(champ), str):
+                actions[i] = action
+    return actions
+
+
+def sources_conseil(q):
+    sources = []
+    for s in q.get("sources") or ():
+        url = s.get("url")
+        if not isinstance(url, str) or re.search(r"[\s\\\x00-\x1f\x7f]", url):
+            continue
+        try:
+            u = urlsplit(url)
+            if u.scheme in ("http", "https") and u.hostname:
+                sources.append(s)
+        except ValueError:
+            continue
+    return sources
+
+
+def deposer_conseil(donnees, a):
+    """Appelé sous le verrou des données. Une chaîne vide signifie « je ne sais pas »."""
+    if not isinstance(a, dict) or set(a) not in ({"demande"}, {"id", "reponses"}, {"arreter"}, {"effacer"}):
+        return "Envoie une seule demande, des réponses, un arrêt ou un effacement."
+    nouveau = "demande" in a
+    if nouveau:
+        texte = a["demande"]
+        if not isinstance(texte, str) or len(texte) > 300 or not texte.strip():
+            return "Écris une question de 1 à 300 caractères."
+        a = {"demande": texte.strip()}
+    else:
+        ident = a.get("id", a.get("arreter", a.get("effacer")))
+        if not isinstance(ident, str) or not ID_CONSEIL.fullmatch(ident):
+            return "Le numéro de la demande est invalide."
+        if "reponses" in a:
+            r = a["reponses"]
+            if not isinstance(r, list) or not 1 <= len(r) <= 3 or any(
+                not isinstance(x, str) or len(x) > TAILLE_REPONSE for x in r
+            ):
+                return f"Envoie une réponse de {TAILLE_REPONSE} caractères au plus par question."
+            a = {"id": ident, "reponses": [x.strip() for x in r]}
+    try:
+        brut = json.dumps(a, ensure_ascii=False).encode("utf-8")
+    except UnicodeError:
+        return "Ce texte contient un caractère illisible."
+    try:
+        boite, fiches = lire_conseils(donnees)
+        if nouveau:
+            ouvertes = sum("demande" in x for _, x in boite) + sum(q.get("etat") in CONSEILS_OUVERTS for q in fiches)
+            if ouvertes >= 3:
+                return "Trois demandes sont déjà ouvertes. Attends que l’une se termine ou arrête-la."
+        else:
+            q = next((q for q in fiches if q.get("id") == ident), None)
+            action = actions_conseils(boite).get(ident)
+            if q is None or action == "effacer":
+                return "Cette demande est introuvable."
+            if "arreter" in a and (q["etat"] not in CONSEILS_OUVERTS or action == "arreter"):
+                return "Cette demande est déjà arrêtée ou terminée."
+            if "reponses" in a:
+                if q["etat"] != "attente" or action:
+                    return "Cette demande n’attend plus de réponses."
+                if len(a["reponses"]) != len(q["questions"]):
+                    return "Envoie une réponse par question, même si tu ne sais pas."
+        dossier = Path(donnees) / "conseils_a_ajouter"
+        dossier.mkdir(parents=True, exist_ok=True)
+        fichier = dossier / f"{time.time_ns()}.json"
+        tmp = fichier.with_suffix(".tmp")
+        tmp.write_bytes(brut)
+        tmp.replace(fichier)
+    except OSError:
+        return "La demande n’a pas pu être enregistrée. Réessaie dans un instant."
+    return ""
+
+
+def conseil_texte(donnees, a):
+    if not isinstance(a, dict) or set(a) not in (set(), {"id"}, {"id", "reponses"}):
+        return "Donne le numéro de la demande et, si tu en as, les réponses de la personne."
+    if not a:
+        boite, fiches = lire_conseils(donnees)
+        if any("demande" in x for _, x in boite):
+            return "La demande est reçue, la recherche va commencer. Regarde de nouveau dans une minute."
+        if not fiches:
+            return "Aucune demande pour le moment."
+        a = {"id": fiches[-1]["id"]}
+    ident = a["id"]
+    if not isinstance(ident, str) or not ID_CONSEIL.fullmatch(ident):
+        return "Le numéro de la demande est invalide."
+    if "reponses" in a:
+        erreur = deposer_conseil(donnees, a)
+        if erreur:
+            return erreur
+    try:
+        boite, fiches = lire_conseils(donnees)
+    except OSError:
+        return "La demande est momentanément inaccessible."
+    q = next((q for q in fiches if q.get("id") == ident), None)
+    action = actions_conseils(boite).get(ident)
+    if q is None or action == "effacer":
+        return "Cette demande est introuvable. Son numéro apparaît dans la page Demander une fois la question enregistrée."
+    if action == "arreter" or q["etat"] == "arretee":
+        return f"{ident} — Recherche arrêtée."
+    lignes = [ident]
+    risque = q.get("risque")
+    if risque == "animal":
+        lignes.append("Si c'est urgent ou si un animal est en danger, n'attends pas : appelle un vétérinaire.")
+    elif risque in ("sante", "electricite", "gaz", "chimie", "feu"):
+        lignes.append("Si c'est urgent ou si quelqu'un est en danger, n'attends pas : appelle le 112 (Europe) ou un professionnel.")
+    if q["etat"] == "attente" and action != "reponses":
+        lignes.append("Pose toutes ces questions à la personne, avec leurs choix.")
+        for n, x in enumerate(q["questions"], 1):
+            lignes.append(f"{n}. {x['texte']}")
+            lignes.extend(f"   - {v}" for v in x["choix"])
+            lignes.append("   - Je ne sais pas, ou une réponse libre")
+    elif q["etat"] == "pas_trouve":
+        lignes.append(q.get("manque") or "Je n’ai pas trouvé de réponse.")
+    elif q["etat"] != "finie":
+        av = q.get("avancement") or {}
+        lignes.append("Réponses transmises." if action == "reponses" else av.get("texte") or "Recherche en cours.")
+        if av.get("total"):
+            lignes.append(f"{av.get('fait', 0)} sur {av['total']}")
+    else:
+        r = q["resultat"]
+        lignes.extend([r.get("danger"), f"Pour toi, je prends : {r['choix']['nom']}", r["choix"]["pourquoi"]])
+        lignes.extend(f"À vérifier : {v}" for v in r.get("a_verifier", []))
+        sources = {s["id"]: s for s in sources_conseil(q)}
+        if fiche := r.get("a_suivre"):
+            s = sources.get(fiche["source"], {})
+            lignes += ["La fiche à suivre", s.get("url"), "Ce qu’il faut : " + ", ".join(fiche["materiel"])]
+            lignes.extend(f"{n}. {v}" for n, v in enumerate(fiche["etapes"], 1))
+        for x in r.get("autres", [])[:2]:
+            lignes.append(f"Autre solution : {x['nom']}. {x['quand']} Défaut : {x['defaut']}")
+        if r.get("changerait"):
+            lignes.append("Ce qui changerait mon choix : " + r["changerait"])
+        if r.get("professionnel"):
+            lignes.append("Quand appeler un professionnel : " + r["professionnel"])
+        lignes.append("Confiance : " + r["confiance"])
+        lignes.append("Sources")
+        lignes.extend(f"- {s.get('titre') or s.get('site') or 'Source'} — {s['url']}" for s in sources.values())
+        for p in q.get("preuves", []):
+            if s := sources.get(p["source"]):
+                lignes.append(f"- {p['texte']} « {p['citation']} » — {s['url']}")
+    return "\n".join(x for x in lignes if x)
+
+
 def jour(date):
     m = re.fullmatch(r"(\d{4})-(\d\d)-(\d\d)", str(date or ""))
     return f"{m[3]}/{m[2]}/{m[1]}" if m else ""
@@ -167,7 +350,17 @@ def repondre(m, donnees, session):
     if methode == "ping":
         return {**rep, "result": {}}
     if methode == "tools/list":
-        return {**rep, "result": {"tools": [OUTIL] + ([outil_demande(s)] if (s := sujets(donnees)) else [])}}
+        return {**rep, "result": {"tools": [OUTIL, *OUTILS_CONSEILS] + ([outil_demande(s)] if (s := sujets(donnees)) else [])}}
+    if methode == "tools/call" and p.get("name") in ("conseiller", "conseil"):
+        a = p.get("arguments", {})
+        if p["name"] == "conseiller":
+            erreur = deposer_conseil(donnees, a) if isinstance(a, dict) and set(a) == {"demande"} else "Écris une question."
+            texte = ("Refusé : " + erreur if erreur else
+                     "Demande reçue. La recherche dure une à trois minutes. "
+                     "Utilise l’outil conseil, sans numéro, pour voir les questions à poser ou la réponse. La personne la voit aussi dans Argoveil, page « Demander ».")
+        else:
+            texte = conseil_texte(donnees, a)
+        return {**rep, "result": {"content": [{"type": "text", "text": texte}]}}
     if methode == "tools/call" and p.get("name") == "chercher":
         a = p.get("arguments") or {}
         texte = lire_base(donnees, str(a.get("question", ""))[:500], str(a.get("anglais", ""))[:500], session.get("ia", ""))
@@ -238,9 +431,32 @@ def test():
         assert e["nombre"] == 4 and e["reliee"]["ia"] == "essai" and e["lectures"][-1]["faits"] == 1
         assert fichier.read_bytes() == avant  # la base n'est jamais modifiée
         outils = lambda: [o["name"] for o in repondre({"id": 1, "method": "tools/list"}, d, {})["result"]["tools"]]  # noqa: E731
-        assert outils() == ["chercher"]  # pas de sujet : rien à demander
+        assert outils() == ["chercher", "conseiller", "conseil"]
+        def appel_conseil(nom, arguments):
+            m = {"id": 8, "method": "tools/call", "params": {"name": nom, "arguments": arguments}}
+            return repondre(m, d, {})["result"]["content"][0]["text"]
+
+        assert "Aucune demande" in appel_conseil("conseil", {})
+        assert "reçue" in appel_conseil("conseiller", {"demande": "Comment trier mes photos ?"})
+        assert "va commencer" in appel_conseil("conseil", {})
+        f = Path(d) / "base" / "conseils.jsonl"
+        q = {"id": "D001", "etat": "attente", "questions": [{"texte": "Quel appareil ?", "choix": ["PC", "Téléphone"]}],
+             "resultat": {"choix": {"nom": "Classement par date", "pourquoi": "Les dates sont dans les fichiers."},
+                          "confiance": "probable"},
+             "sources": [{"id": "S1", "titre": "Documentation", "url": "https://exemple.invalid/a"},
+                         {"id": "S2", "titre": "Autre", "url": "javascript:alert(1)"}]}
+        f.write_text(json.dumps(q), encoding="utf-8")
+        texte = appel_conseil("conseil", {"id": "D001"})
+        assert all(x in texte for x in ("Quel appareil ?", "Téléphone", "Je ne sais pas"))
+        assert "Classement par date" not in texte
+        assert "Réponses transmises" in appel_conseil("conseil", {"id": "D001", "reponses": [""]})
+        assert "n’attend plus" in appel_conseil("conseil", {"id": "D001", "reponses": ["PC"]})
+        q["etat"] = "finie"
+        f.write_text(json.dumps(q), encoding="utf-8")
+        texte = appel_conseil("conseil", {"id": "D001"})
+        assert "Classement par date" in texte and "https://exemple.invalid/a" in texte and "javascript:" not in texte
         (Path(d) / "reglages.json").write_text(json.dumps({"premier_lancement_fait": True, "buts": {"x": "but"}}), encoding="utf-8")
-        assert outils() == ["chercher", "demander_recherche"]
+        assert outils() == ["chercher", "conseiller", "conseil", "demander_recherche"]
         dit = lambda q, s="x": repondre({"id": 1, "method": "tools/call", "params": {"name": "demander_recherche", "arguments": {"question": q, "sujet": s}}}, d, {})["result"]["content"][0]["text"]  # noqa: E731
         assert "Refusé" in dit("court") and "Refusé" in dit("Une vraie question ?", "autre") and "reçue" in dit("Une vraie question ?")
         assert "Déjà" in dit("Une  vraie question ?") and "reçue" in dit("Une deuxième question ?") and "reçue" in dit("Une troisième question ?")

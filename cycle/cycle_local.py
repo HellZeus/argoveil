@@ -5,13 +5,14 @@
   python -I cycle_local.py pages    jusqu'à 15 notions qui manquent, lues sur des pages web par Qwen
   python -I cycle_local.py documents  lit un document privé sur cet ordinateur
   python -I cycle_local.py questions  juge la question en cours de la personne, ou lui choisit une vidéo
+  python -I cycle_local.py conseils  cherche des solutions pour une demande de conseil
   python -I cycle_local.py approfondir  jusqu'à 20 faits « Probable » cherchés plus loin sur le web
   python -I cycle_local.py veille     une fois par jour, pages récentes sur les mots suivis (réglage « veille ») ; sans Qwen
   python -I cycle_local.py recherche  met de nouvelles vidéos courtes dans file\a_faire (chaînes fiables, puis manques sans page) ; sans Qwen
   python -I cycle_local.py revoir     revérifie jusqu'à 10 faits « Vérifié » (90 jours passés, ou nouveau fait très proche) ; remplace ceux dont la valeur a changé
   python -I cycle_local.py depots     regarde jusqu'à 25 projets GitHub qui servent de preuve (nouvelle version, archivé, disparu) ; sans Qwen
   python -I cycle_local.py ciel       place les nouveaux faits dans le ciel du savoir et nomme ses sous-sujets
-  python -I cycle_local.py a_faire  affiche {"tri": n, "verif": n, "pages": n, "questions": n, "video_question": id, "veille": n, "approfondir": n, "recherche": n, "depots": n, "revoir": n, "bouge": n, "ciel": n} sans démarrer Qwen
+  python -I cycle_local.py a_faire  affiche {"tri": n, "verif": n, "pages": n, "questions": n, "conseils": n, "video_question": id, "veille": n, "approfondir": n, "recherche": n, "depots": n, "revoir": n, "bouge": n, "ciel": n} sans démarrer Qwen
   python -I cycle_local.py test     contrôle rapide, sans Qwen
 
 Variables d'environnement : CYCLE_DONNEES, CYCLE_REGLAGES, CYCLE_YT2MD, CYCLE_ANALYSES (voir REGLAGES_FORMAT.md).
@@ -26,6 +27,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ciel  # noqa: E402
 import connaissances as C  # noqa: E402
+import conseil  # noqa: E402
 import depots  # noqa: E402
 import documents  # noqa: E402
 import liens  # noqa: E402
@@ -50,7 +52,7 @@ def revoir():
 def a_faire():
     return {"tri": len(qwen_tri.a_trier()), "verif": qwen_verif.reste(), "pages": len(qwen_doc.a_lire()),
             "documents": len(documents.a_lire(C.donnees())),
-            "questions": questions.reste(), "video_question": questions.video_attendue(),
+            "questions": questions.reste(), "conseils": conseil.reste(), "video_question": questions.video_attendue(),
             "veille": len(veille.a_faire()), "approfondir": len(qwen_verif.a_approfondir()), "recherche": recherche.reste(), "depots": len(depots.a_suivre()), **revoir(), "ciel": ciel.reste()}
 
 
@@ -80,6 +82,8 @@ def lancer(etape):
         return qwen_doc.lire_paquet(qwen_tri.demarrer, PAQUET_PAGES) if reste["pages"] else C.Suivi("pages", 0).fin()
     if etape == "questions":
         return questions.passage()
+    if etape == "conseils":
+        return conseil.passage()
     if etape == "approfondir":
         return avec_qwen(lambda u: qwen_verif.approfondir_paquet(u, PAQUET_POUSSE)) if reste["approfondir"] else C.Suivi("approfondir", 0).fin()
     if etape == "revoir":
@@ -92,7 +96,7 @@ def lancer(etape):
         return depots.suivre_paquet()
     if etape == "recherche":
         return recherche.passage_recherche() if reste["recherche"] else C.Suivi("recherche", 0).fin()
-    raise SystemExit(f"étape inconnue : {etape} (tri, verif, veille, pages, questions, approfondir, recherche, depots, revoir, ciel, a_faire, test)")
+    raise SystemExit(f"étape inconnue : {etape} (tri, verif, veille, pages, questions, conseils, approfondir, recherche, depots, revoir, ciel, a_faire, test)")
 
 
 # ---------- test sans Qwen ----------

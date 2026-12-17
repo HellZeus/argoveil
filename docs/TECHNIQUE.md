@@ -187,3 +187,13 @@ Voir `installateur/README.md`.
 ## Mémoire des serveurs d'IA (17/12/2026, version 0.4.5)
 
 `llama-server` garde par défaut jusqu'à 8 Go d'anciens textes en mémoire vive, par serveur. `Travailleur.env` transmet `LLAMA_ARG_CACHE_RAM=0` à toutes les étapes. Annuler : retirer cette variable.
+
+## Demander (17/12/2026, version 0.7.0)
+
+- **Quoi** : `cycle/conseil.py` traite une question libre, sans lien avec les sujets enregistrés. Étapes : comprendre, chercher (trois recherches, plus des sites officiels si le sujet est à risque), relever des preuves page par page, regrouper en solutions, poser trois questions au plus, choisir, relire chaque phrase avec les preuves, écrire la fiche à partir d'une seule page.
+- **Garde-fous faits par le code, pas par l'IA** : chaque preuve doit exister mot pour mot dans la page ; les nombres d'une fiche doivent être dans la page ; sans source officielle, un sujet à risque devient « confiance faible » ; pour le droit et l'argent, le pays est demandé avant de chercher.
+- **Limites** : 20 appels à l'IA, 10 pages, trois demandes ouvertes. Une panne est retentée après 10 minutes, quatre fois au plus.
+- **Échanges** : la fenêtre (`POST /conseil`) et l'IA branchée (outils `conseiller` et `conseil`) déposent un fichier dans `conseils_a_ajouter/`. Les demandes sont dans `base/conseils.jsonl`. Une question passe avant tout autre travail et interrompt l'étape en cours, qui reprendra.
+- **Vie privée** : les recherches écrites à partir de la question, puis des réponses, partent vers Keenable.
+- **Tests** : `python -I cycle\test_conseil.py test`.
+- **Annuler** : retirer `ETAPE_CONSEILS` de `app/travailleur.py` et l'onglet de `app/page.html`.
