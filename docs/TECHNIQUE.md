@@ -271,3 +271,8 @@ Voir `installateur/README.md`.
 - `commune.preuve_et_phrase` lit dans la note la page et la phrase qui prouvent le fait (`[niveau] url : … Citation de la page : « … »`, sinon la dernière phrase entre « » ; une « Citation : « … » » seule en tête est ce qui est dit dans la vidéo, jamais envoyée comme preuve). Elles partent dans `preuves` avec le fait partagé.
 - Le chef (`reponse_auteur`) en fait une réponse de l'auteur, relue par `controler_une` comme celle d'un volontaire : bonne, elle devient son avis « pour » ; fausse, elle est refusée et le fait reste à faire. `chef.py DOSSIER preuves FICHIER NOM` fait de même pour les faits déjà partagés.
 - Essai réel sur 60 faits au hasard : 51 preuves acceptées, 9 refusées (pages changées depuis).
+
+## Avis à la main sur le site (17/12/2026, version 0.8.3)
+- Site : `POST /avis {id: "C…", sens: pour|contre}` (personne connectée, fait « en_attente » seulement, même limite de 60 par minute) ajoute une ligne à `donnees_site/votes.jsonl` ; `GET /mes_avis` rend les numéros déjà notés. `SITE_JS` ajoute les boutons aux cartes « En attente de validation » (`data-id` posé par `carteFait`).
+- Chef : `chef.py DOSSIER votes FICHIER [nom_site=volontaire]` ; chaque personne du site devient le volontaire `site-NOM` (clé jamais donnée), sauf l'alias de la personne qui a partagé les faits. Avis `pour` sans page (`confs` vide) : il ne valide qu'avec une preuve déjà relue (règles de `decider` inchangées). `site_commune.cmd` le lance avant l'export, avec l'alias en 4e argument.
+- `pour_site` montre, pour un fait en attente, la page déjà relue par le chef.

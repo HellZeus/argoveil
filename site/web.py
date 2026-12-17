@@ -202,7 +202,35 @@ def contenu_profil(p, message, but, minimum, raisons, limite):
         </form></section>"""
 
 
-SITE_JS = "document.querySelector('#rStatut option[value=perdu]').remove();\nchargerCiel(); chercher();\n"
+SITE_JS = r"""document.querySelector('#rStatut option[value=perdu]').remove();
+chargerCiel(); chercher();
+/* Base commune : chaque personne invitée peut dire si un fait en attente est juste, après avoir ouvert sa preuve. */
+let mesAvis = new Set();
+fetch('/mes_avis', {cache: 'no-store'}).then(r => r.ok ? r.json() : []).then(l => { mesAvis = new Set(l); boutonsAvis(); });
+function boutonsAvis() {
+  document.querySelectorAll('article.fait[data-id^="C"]:not([data-avis])').forEach(a => {
+    if (!a.querySelector('.badge.en_attente')) return;
+    a.dataset.avis = '1';
+    const b = document.createElement('div');
+    b.className = 'avisSite';
+    b.innerHTML = mesAvis.has(a.dataset.id) ? '<p class="detail">Ton avis est noté. Merci !</p>' :
+      '<p class="detail">Tu peux aider : ouvre la preuve, puis dis si le fait est juste.</p><div class="actions"><button data-sens="pour">C’est juste</button><button class="second" data-sens="contre">C’est faux</button></div><p class="detail" role="status"></p>';
+    a.append(b);
+  });
+}
+new MutationObserver(boutonsAvis).observe(document.body, {childList: true, subtree: true});
+document.addEventListener('click', async e => {
+  const b = e.target.closest('.avisSite [data-sens]');
+  if (!b) return;
+  const a = b.closest('article'), etat = a.querySelector('.avisSite [role=status]');
+  b.parentNode.querySelectorAll('button').forEach(x => { x.disabled = true; });
+  const r = await fetch('/avis', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({id: a.dataset.id, sens: b.dataset.sens})}).catch(() => null);
+  if (r && r.ok) { mesAvis.add(a.dataset.id); a.querySelector('.avisSite').innerHTML = '<p class="detail" role="status">Ton avis est noté. Merci ! Le fait change d’état dans l’heure.</p>'; }
+  else { etat.textContent = 'Ton avis n’est pas parti. Réessaie dans un moment.'; b.parentNode.querySelectorAll('button').forEach(x => { x.disabled = false; }); }
+});
+"""
+VOTES = "votes.jsonl"  # avis des personnes invitées, relus chaque heure par le chef (chef.py … votes)
+ID_COMMUNE = re.compile(r"C[0-9]{1,9}")
 
 
 def de_la_maison(adresse, hote):
@@ -300,6 +328,12 @@ def fabrique(dossier, maison=False, profils=None):
             q = {k: v[0][:300] for k, v in parse_qs(u.query).items()}
             if u.path == "/":
                 return self.envoyer(site, "text/html; charset=utf-8")
+            if u.path == "/mes_avis":
+                try:
+                    lignes = (dossier / VOTES).read_text(encoding="utf-8").splitlines()
+                except OSError:
+                    lignes = []
+                return self.json([v["id"] for v in map(json.loads, filter(None, lignes)) if v.get("nom") == nom])
             if u.path in ("/savoir.js", "/site.js"):
                 return self.envoyer(savoir_js if u.path == "/savoir.js" else SITE_JS.encode(), "text/javascript; charset=utf-8")
             if u.path not in ("/ciel", "/chercher", "/fait"):
@@ -348,6 +382,8 @@ def fabrique(dossier, maison=False, profils=None):
                     except ValueError as e:
                         return self.afficher_profil(nom, str(e), 400)
                     return self.aller()
+            elif self.path == "/avis":
+                return self.avis(corps)
             else:
                 champs = parse_qs(corps)
             if self.path != "/entrer":
@@ -357,6 +393,28 @@ def fabrique(dossier, maison=False, profils=None):
                 return self.aller(self.cookie(jeton, DUREE))
             time.sleep(.5)
             self.envoyer(porte.replace("%ERREUR%", '<p class="erreur" role="alert">Ce code ne marche pas. Vérifie-le, ou demande-en un nouveau.</p>').encode(), "text/html; charset=utf-8", 403)
+
+        def avis(self, corps):
+            """« C'est juste » ou « C'est faux » sur un fait en attente : noté dans votes.jsonl, compté par le chef."""
+            nom = self.nom()
+            if not nom:
+                return self.envoyer(b"{}", code=401)
+            if self.headers.get_content_type() != "application/json" or trop(nom):
+                return self.envoyer(b"{}", code=429 if trop(nom) else 415)
+            try:
+                d = json.loads(corps)
+                i, sens = d["id"], d["sens"]
+                if not (isinstance(i, str) and ID_COMMUNE.fullmatch(i) and sens in ("pour", "contre")):
+                    raise ValueError
+            except (ValueError, KeyError, TypeError):
+                return self.envoyer(b"{}", code=400)
+            faits, _ = base.lire()
+            if not any(f.get("id") == i and f.get("statut") == "en_attente" for f in faits):
+                return self.envoyer(b"{}", code=404)
+            with verrou:
+                with open(dossier / VOTES, "a", encoding="utf-8", newline="\n") as s:
+                    s.write(json.dumps({"nom": nom, "id": i, "sens": sens, "quand": int(time.time())}, ensure_ascii=False) + "\n")
+            return self.json({"ok": True})
 
         def log_message(self, *a):
             pass
@@ -492,6 +550,12 @@ def test():
         assert aller("/categories.json", cookie=c)[0] == 404
         assert "constellation" in aller("/", cookie=c)[1].lower() and "frame-ancestors 'none'" in aller("/", cookie=c)[2]["Content-Security-Policy"]
         assert "onclick=" not in aller("/", cookie=c)[1] and aller("/codes.json", cookie=c)[0] == 404
+        # avis à la main sur un fait en attente de la base commune
+        ecrire(d / "faits.jsonl", (d / "faits.jsonl").read_text(encoding="utf-8") + json.dumps({"id": "C1", "sujet": "x", "texte": "En attente.", "statut": "en_attente"}) + "\n")
+        js, envoi = {"Content-Type": "application/json"}, lambda x: json.dumps(x).encode()  # noqa: E731
+        assert aller("/avis", envoi({"id": "C1", "sens": "pour"}), cookie=c, **js)[0] == 200 and aller("/avis", envoi({"id": "C1", "sens": "pour"}), **js)[0] == 401
+        assert [aller("/avis", envoi(x), cookie=c, **js)[0] for x in ({"id": "F1", "sens": "pour"}, {"id": "C1", "sens": "oui"}, {"id": "C9", "sens": "pour"})] == [400, 400, 404]
+        assert json.loads(aller("/mes_avis", cookie=c)[1]) == ["C1"] and json.loads((d / VOTES).read_text(encoding="utf-8"))["sens"] == "pour"
         # cookie trafiqué, périmé, ou code retiré : dehors
         h_, fin, sg = c.removeprefix("entree=").split(".")
         assert aller("/ciel", cookie=f"entree={h_}.{int(fin) + 9}.{sg}")[0] == 401 and aller("/ciel", cookie="entree=é.1.2".encode().decode("latin-1"))[0] == 401

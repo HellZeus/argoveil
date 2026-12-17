@@ -12,6 +12,7 @@ Pas d'IA ici, seulement SQLite et la bibliothèque standard.
   python chef.py <dossier> exporter                            écrit validee.jsonl et a_valider.jsonl dans <dossier>
   python chef.py <dossier> site <fichier.jsonl>                faits pour le site : validés, puis en attente (sans preuve)
   python chef.py <dossier> preuves <faits.jsonl> <volontaire>   ses preuves pour ses faits déjà là : relues, elles comptent comme 1er avis
+  python chef.py <dossier> votes <votes.jsonl> [nom_site=volontaire]   compte les avis donnés à la main sur le site
   python chef.py <dossier> ranger <faits.jsonl>               donne leur catégorie aux faits qui n'en ont pas
   python chef.py <dossier> relancer                            remet en file les tâches abandonnées
   python chef.py test                                          contrôle rapide, sans réseau ni IA
@@ -452,6 +453,37 @@ class Chef:
                                 (nom, json.dumps(r, ensure_ascii=False), cle, nom, nom)).rowcount
         return n
 
+    def votes_site(self, votes, alias=None):
+        """Avis donnés à la main sur le site (« C'est juste » / « C'est faux »), relus depuis son votes.jsonl.
+        Chaque personne du site devient le volontaire « site-NOM », sauf alias (la personne qui a partagé ces faits) ;
+        jamais d'avis sur son propre fait ni sur un piège ; relire deux fois le même fichier ne compte rien en double.
+        Rend le nombre d'avis ajoutés."""
+        alias, n = alias or {}, 0
+        for v in votes:
+            try:
+                nom = alias.get(v["nom"]) or "site-" + re.sub(r"[^\w-]", "", str(v["nom"]))[:35]
+                tache, sens = int(v["id"][1:]), v["sens"]
+                if not v["id"].startswith("C") or sens not in ("pour", "contre") or nom == "site-":
+                    continue
+            except (KeyError, TypeError, ValueError):
+                continue
+            with self.verrou:
+                connu = self.db.execute("SELECT 1 FROM volontaires WHERE nom=?", (nom,)).fetchone()
+            if not connu:
+                self.inviter(nom)  # sa clé n'est jamais donnée : il ne passe que par le site
+            with self.ecrire() as db:
+                t = db.execute("SELECT * FROM taches WHERE id=? AND etat='a_faire' AND id NOT IN (SELECT tache FROM pieges) "
+                               "AND id NOT IN (SELECT tache FROM proposes WHERE auteur=?)", (tache, nom)).fetchone()
+                if not t or not db.execute("INSERT OR IGNORE INTO avis VALUES(?,?,?,?,?,?)", (tache, nom, sens, "[]",
+                                           "Vérifié à la main sur le site.", time.time())).rowcount:
+                    continue
+                n += 1
+                avis = self.avis(tache)
+                etat = self.decision(avis)
+                fin = conclusion(json.loads(t["fait"]), json.loads(t["source"]), avis) if etat == "valide" else None
+                db.execute("UPDATE taches SET etat=?, resultat=? WHERE id=?", (etat, json.dumps(fin, ensure_ascii=False) if fin else None, tache))
+        return n
+
     def ranger(self, faits):
         """Donne leur catégorie aux faits déjà là qui n'en ont pas (importés avant la 0.8.1). Rend le nombre rangé."""
         n = 0
@@ -467,13 +499,18 @@ class Chef:
         return n
 
     def pour_site(self):
-        """Faits pour le site en lecture seule : les validés, puis ceux qui attendent encore (statut « en_attente », sans preuve).
+        """Faits pour le site en lecture seule : les validés, puis ceux qui attendent encore (statut « en_attente »,
+        avec la page déjà relue par le chef s'il y en a une, pour que les personnes invitées puissent vérifier).
         Numéros « C… » : deux personnes peuvent avoir le même numéro F chez elles. Les pièges et les faits écartés ne sortent pas."""
         with self.verrou:
             lignes = self.db.execute("SELECT id, etat, fait, source, resultat FROM taches WHERE etat NOT IN ('refuse','abandon','sans_preuve') "
                                      "AND id NOT IN (SELECT tache FROM pieges) ORDER BY id").fetchall()
+            pages = {}
+            for a in self.db.execute("SELECT tache, confs FROM avis WHERE sens='pour' ORDER BY quand"):
+                for c in json.loads(a["confs"]):
+                    pages.setdefault(a["tache"], c[0])
         return [{**json.loads(t["resultat"]), "id": f"C{t['id']}"} if t["etat"] == "valide" else
-                {**json.loads(t["fait"]), "source": json.loads(t["source"]), "id": f"C{t['id']}", "statut": "en_attente", "preuve": ""}
+                {**json.loads(t["fait"]), "source": json.loads(t["source"]), "id": f"C{t['id']}", "statut": "en_attente", "preuve": pages.get(t["id"], "")}
                 for t in lignes]
 
     def a_valider(self):
@@ -771,7 +808,7 @@ def test_partage():
     assert c.ranger([{**f, "texte": "Un second fait, pas encore vérifié.", "categorie": "jeux-video"}]) == 1
     s = c.pour_site()
     assert s[1]["categorie"] == "jeux-video"
-    assert [(x["id"], x["statut"], x["texte"]) for x in s] == [("C1", "verifie", "ok"), ("C2", "en_attente", "Un second fait, pas encore vérifié.")] and s[1]["preuve"] == ""
+    assert [(x["id"], x["statut"], x["texte"]) for x in s] == [("C1", "verifie", "ok"), ("C2", "en_attente", "Un second fait, pas encore vérifié.")] and s[1]["preuve"] == ""  # aucune page relue
     assert c.importer([{**f, "texte": "Un fait importé de chez bob."}], auteur="bob") == 1
     permis = lambda nom: c.db.execute(f"SELECT 1 FROM taches WHERE id=3 AND {PERMIS.format('NOT IN')}", {"nom": nom}).fetchone()  # noqa: E731
     assert not permis("bob") and permis("ana")  # jamais son propre fait importé
@@ -785,11 +822,17 @@ def test_partage():
     assert c.proposer("bob", [g]) == 1 and c.etat()["taches"]["recu"] == 1
     assert c.controler_une(lambda url: phrase) and [(a["volontaire"], a["sens"]) for a in c.avis(3)] == [("bob", "pour")]
     assert c.etat()["taches"]["a_faire"] == 1  # il faut encore une autre personne
+    assert [x["preuve"] for x in c.pour_site() if x["id"] == "C3"] == ["https://minecraft.wiki/serveur"]  # page relue, montrée sur le site
     c.db.execute("UPDATE taches SET etat='a_faire' WHERE id=1")
     vieux = [{**f, "preuves": [{"url": "https://exemple.org/a", "citation": "rien"}]}]
     assert c.preuves_auteur("bob", vieux) == 0 and c.preuves_auteur("ana", [{**vieux[0], "preuves": []}]) == 0
     assert c.preuves_auteur("ana", vieux) == 1 and c.controler_une(lambda url: "page sans la phrase")
     assert c.db.execute("SELECT count(*) FROM refus WHERE volontaire='ana'").fetchone()[0] == 1  # preuve fausse : refusée, le fait reste à faire
+    # avis à la main sur le site : fait 3 (preuve officielle de bob) + « juste » de lea = validé ; bob par son alias ne compte pas
+    votes = [{"nom": "moi", "id": "C3", "sens": "pour"}, {"nom": "lea", "id": "C3", "sens": "pour"}, {"nom": "lea", "id": "C3", "sens": "pour"},
+             {"nom": "lea", "id": "C1", "sens": "piraté"}, {"nom": "lea", "id": "X1", "sens": "pour"}]
+    assert c.votes_site(votes, {"moi": "bob"}) == 1 and c.votes_site(votes, {"moi": "bob"}) == 0
+    assert c.db.execute("SELECT etat FROM taches WHERE id=3").fetchone()[0] == "valide" and c.validee_depuis(2)[0]["preuve"]
     c.db.close()
     d.cleanup()
 
@@ -833,6 +876,10 @@ def main(args):
         print(f"{reste[0]} : {sum(f['statut'] != 'en_attente' for f in faits)} validé(s), {sum(f['statut'] == 'en_attente' for f in faits)} en attente")
     elif ordre == "preuves" and len(reste) == 2:
         print(f"{chef.preuves_auteur(reste[1], C.lire(Path(reste[0])))} preuve(s) à contrôler ; la boucle du chef les relit")
+    elif ordre == "votes" and reste:
+        alias = dict(a.split("=", 1) for a in reste[1:] if "=" in a)
+        p = Path(reste[0])
+        print(f"{chef.votes_site(C.lire(p) if p.is_file() else [], alias)} avis du site ajouté(s)")
     elif ordre == "ranger" and reste:
         print(f"{chef.ranger(C.lire(Path(reste[0])))} fait(s) rangé(s) dans leur catégorie")
     elif ordre == "relancer":

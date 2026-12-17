@@ -2,6 +2,11 @@
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.8.3 (17 décembre 2026)
+
+- **Vérifier depuis le site, sans rien installer** : sur le site de la base commune, chaque fait en attente montre sa preuve et deux boutons, « C’est juste » et « C’est faux ». Une personne invitée lit la page, puis donne son avis. Il compte comme celui d’un volontaire, et le fait change d’état dans l’heure.
+- Ton avis sur tes propres faits ne compte pas, et un même avis n’est jamais compté deux fois.
+
 ## 0.8.2 (17 décembre 2026)
 
 - **Ta vérification compte** : un fait partagé part avec sa preuve (la page et la phrase qui le prouve). Le serveur de la base commune relit la page ; si la phrase y est, ta vérification compte comme 1er avis. Avec une source officielle, une seule autre personne suffit pour le valider.

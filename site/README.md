@@ -38,7 +38,8 @@ Un code par personne, montré une seule fois. Retirer un code ferme l'accès tou
 ## Ce qui protège
 - Sans code : la page d'entrée, et rien d'autre.
 - Les codes ne sont pas gardés, seulement leur empreinte. Connexion de 30 jours, signée.
-- Aucune écriture possible par les visiteurs, 60 recherches par minute et par personne, 64 connexions à la fois.
+- Les visiteurs ne changent rien à la base. Seule écriture : leur avis « C’est juste » / « C’est faux » sur un fait en attente de la base commune, noté dans `donnees_site/votes.jsonl` et compté chaque heure par le chef (`chef.py … votes`).
+- Pas d’autre écriture, 60 recherches par minute et par personne, 64 connexions à la fois.
 - Ne jamais copier `codes.json` ni `secret.txt` ailleurs.
 
 ## Limites
