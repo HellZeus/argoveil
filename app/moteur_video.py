@@ -193,6 +193,10 @@ sys.path.insert(0, sys.argv[1])
 import torch, torchaudio, torchvision, accelerate, librosa, onnxruntime, soundfile, silero_vad, yt_dlp
 from transformers import AutoProcessor, AutoModelForMultimodalLM, AutoModelForTokenClassification, BitsAndBytesConfig
 import runtime, native_vision, media
+import yt_dlp_ejs
+from yt_dlp.extractor.youtube.jsc._builtin.vendor._info import VERSION as EJS
+# solveur trop vieux pour yt-dlp = vidéos YouTube en échec au téléchargement (vu le 17/12 : 0.8.0 au lieu de 0.9.0)
+assert yt_dlp_ejs.version == EJS, f"yt-dlp-ejs {yt_dlp_ejs.version} au lieu de {EJS}"
 print(json.dumps({"carte": torch.cuda.is_available() and torch.cuda.get_device_name(0)}))
 """
 

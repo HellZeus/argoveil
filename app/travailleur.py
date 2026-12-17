@@ -186,12 +186,14 @@ class Travailleur:
     def ranger_videos(self):
         """Vidéos finies -> fini ; en échec (bilan du moteur) -> erreurs. Rien n'est supprimé."""
         analyses = self.donnees / "analyses"
-        echecs = (lire_json(analyses / "bilan_lot.json", {}) or {}).get("erreurs", {})
+        bilan = analyses / "bilan_lot.json"
+        echecs = (lire_json(bilan, {}) or {}).get("erreurs", {})
+        quand = bilan.stat().st_mtime if echecs else 0
         for f in (self.file / "a_faire").glob("*.txt"):
             if (analyses / f"{f.stem}.json").is_file() and (analyses / f"{f.stem}.md").is_file():
                 os.replace(f, self.file / "fini" / f.name)
                 self.noter(f"vidéo finie : {f.stem}")
-            elif f.stem in echecs and self.proc is None:
+            elif f.stem in echecs and self.proc is None and f.stat().st_mtime <= quand:  # remise dans la file après le bilan : on la refait
                 os.replace(f, self.file / "erreurs" / f.name)
                 self.noter(f"vidéo en échec : {f.stem} ({str(echecs[f.stem])[:120]})")
 
@@ -447,6 +449,17 @@ def test():
         t.tour()
         assert t.etat == "attente du premier lancement"
         ecrire_json(t.chemin_reglages, {"premier_lancement_fait": True})
+        # bilan d'échec plus vieux que la vidéo remise dans la file : elle reste à faire ; plus récent : elle part en échec
+        (t.donnees / "analyses").mkdir(exist_ok=True)
+        b, v = t.donnees / "analyses" / "bilan_lot.json", t.file / "a_faire" / "abcdefghijk.txt"
+        b.write_text('{"erreurs": {"abcdefghijk": "panne"}}', encoding="utf-8")
+        os.utime(b, (1000, 1000)), os.utime(v, (2000, 2000))
+        t.ranger_videos()
+        assert v.exists()
+        os.utime(b, (3000, 3000))
+        t.ranger_videos()
+        assert not v.exists() and (t.file / "erreurs" / "abcdefghijk.txt").exists()
+        os.replace(t.file / "erreurs" / "abcdefghijk.txt", v), b.unlink()
         t.pause_main = True
         t.tour()
         assert t.etat == "pause" and t.raison == "pause demandée"

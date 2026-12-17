@@ -31,7 +31,7 @@ SOFTWARE.
 Adresses et empreintes exactes : `app/moteur_liste.json` et `app/catalogue.json`. Chaque programme garde sa licence dans son dossier.
 - [Python](https://www.python.org) 3.12 (PSF), [Node.js](https://nodejs.org) 24 (MIT), [llama.cpp](https://github.com/ggml-org/llama.cpp) b11576 (MIT) avec les bibliothèques CUDA de NVIDIA (licence NVIDIA).
 - [FFmpeg](https://ffmpeg.org) 9.0.2, version de [gyan.dev](https://www.gyan.dev/ffmpeg/builds/) (GPL 3).
-- [PyTorch](https://pytorch.org) (BSD), [Transformers](https://github.com/huggingface/transformers) (Apache-2.0), [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense) et leurs dépendances.
+- [PyTorch](https://pytorch.org) (BSD), [Transformers](https://github.com/huggingface/transformers) (Apache-2.0), [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense), [yt-dlp-ejs](https://github.com/yt-dlp/ejs) (Unlicense, MIT, ISC) et leurs dépendances.
 - Modèles [Qwen](https://huggingface.co/Qwen) : Qwen3.5, Qwen3-ASR, Qwen3-ForcedAligner (Apache-2.0).
 
 ## Qwen3-Embedding-0.6B (non livré)

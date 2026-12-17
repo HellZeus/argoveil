@@ -57,7 +57,8 @@
 - **Comment** : 1. la phrase citée est toujours dans la page de preuve : reconfirmé sans jugement de l'IA ; 2. sinon Qwen relit la page de preuve, puis cherche sur le web ; 3. toujours rien : nouvel essai 7 jours plus tard, et au deuxième échec le fait perd « Vérifié ».
 - **Rien n'est effacé** : l'ancien statut, sa preuve et sa date restent dans le champ `avant`. « Savoir » montre « n'est plus confirmé » et un filtre « Plus confirmé ». Une panne de la recherche web ne compte pas comme un échec.
 - **Limite** : la phrase encore présente prouve que la page n'a pas changé, pas que la page est à jour.
-- **Réglage** : `REVOIR_JOURS` et `REESSAI_JOURS` dans `cycle\qwen_verif.py`. À la main : `python -I cycle\cycle_local.py revoir`.
+- **Faits datés (0.7.7)** : un fait qui contient un numéro de version (1.2.3) ou une année est revu après `DATE_JOURS` = 30 jours (expression `DATE`), car il périme plus vite.
+- **Réglage** : `REVOIR_JOURS`, `REESSAI_JOURS` et `DATE_JOURS` dans `cycle\qwen_verif.py`. À la main : `python -I cycle\cycle_local.py revoir`.
 - **Annuler** : remettre `app\chercher.py`, `page.html`, `travailleur.py`, `cycle\qwen_verif.py` et `cycle_local.py` d'avant.
 
 ## Anciennes versions d'un fait (16/12/2026)
@@ -232,3 +233,10 @@ Voir `installateur/README.md`.
 - `qwen_verif.a_approfondir` : les « Probable » jamais poussés, puis (`a_repousser`) les « En conflit » et les « Non vérifié » dont la note dit « Aucune page » ou « N'est plus « Vérifié » ». Un fait déjà poussé attend `REPOUSSER_JOURS` = 30 jours ; une ancienne marque sans année compte comme vieille.
 - Un « Non vérifié » n'a pas de preuve : aucune première source n'est comptée. Il peut devenir « Probable », « Vérifié » ou « En conflit » ; un « En conflit » ne change que pour « Vérifié » ou « En conflit ».
 - **Annuler** : revenir à la version 0.7.4.
+
+## Version 0.7.7 (17/12/2026)
+
+- **Recherche poussée en deux temps** : `requetes_poussees` prépare 2 recherches ; `pages_poussees(f, q, deja)` fait une recherche (4 sites du thème puis le web). La 2e recherche ne part que si la 1re n'a donné ni « Vérifié » ni « En conflit » ; 3 pages lues par recherche au plus, sans relire un site déjà lu. Un fait vite prouvé coûte 5 appels au web au lieu de 10.
+- **Solveur YouTube** : `yt-dlp-ejs` passe en 0.9.0, la version que demande yt-dlp 2026.12.06 (avec la 0.8.0, certaines vidéos échouaient au téléchargement). Le contrôle du moteur (`CONTROLE` dans `moteur_video.py`) vérifie maintenant que les deux versions vont ensemble.
+- **Vidéo remise dans la file** : `ranger_videos` ne la renvoie plus en échec à cause d'un bilan plus ancien qu'elle.
+- **Annuler** : revenir à la version 0.7.6.

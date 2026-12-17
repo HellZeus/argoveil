@@ -545,6 +545,12 @@ def test_conflit_et_video():
             pousse = C.lire(C.base() / "faits.jsonl")[0]
             assert pousse["date"] == "x" and pousse["verifie_le"] == qwen_verif.date.today().isoformat()  # nouvelle conclusion, nouvelle date
             assert pousse["statut"] == "verifie" and pousse["approfondi"] and not qwen_verif.a_approfondir(), pousse
+            # 2 recherches prévues : la 2e ne part pas, la 1re a déjà prouvé le fait
+            C.ecrire_jsonl(C.base() / "faits.jsonl", [{**fait, "id": "F00002", "source": {"video": "v"}, "statut": "probable", "preuve": "https://blog.fr/a", "note": "n", "date": "x"}])
+            vraies, qwen_verif.requetes_poussees = qwen_verif.requetes_poussees, lambda s, f: ["q1", "q2"]
+            appels.clear()
+            assert qwen_verif.approfondir_paquet("srv") == 1 and set(appels) == {"q1"}, appels
+            qwen_verif.requetes_poussees = vraies
             # « Non vérifié » faute de page et « En conflit » : repris ; un avis ou une erreur de lecture de la vidéo : jamais
             vieux = (qwen_verif.date.today() - qwen_verif.timedelta(days=31)).isoformat()
             C.ecrire_jsonl(C.base() / "faits.jsonl", [
@@ -698,6 +704,9 @@ def test_revoir(tmp):
     f = lambda **k: {**fait, **k}  # noqa: E731
     assert [x["id"] for x in qwen_verif.a_revoir([f(id="a", date=il_y_a(100)), f(id="b"), f(id="c", verifie_le=il_y_a(3)), f(id="d", statut="probable"),
             f(id="e", theme="roblox"), f(id="g", revoir_rate=il_y_a(6)), f(id="h", date=il_y_a(150), revoir_rate=il_y_a(7))])] == ["b", "h", "a"]
+    # fait daté (version ou année) : revu après 30 jours, pas 90 ; « 1.0 » seul n'est pas une version
+    assert [x["id"] for x in qwen_verif.a_revoir([f(id="v", texte="MythicMobs 5.5.1 est sorti", date=il_y_a(40)),
+            f(id="w", texte="température 1.0", date=il_y_a(40)), f(id="x", texte="en 2026", date=il_y_a(20))])] == ["v"]
     deux = f(preuve="https://github.com/a", note="[reconnue] https://github.com/a : Citation : « une phrase » ; [reconnue] https://spigotmc.org/b : Qwen : x Citation : « deux")
     assert qwen_verif.preuves_notees(deux) == [("https://github.com/a", "une phrase"), ("https://spigotmc.org/b", "")]  # note coupée : pas de citation
     pages, avis, web = {off: "Intro. " + phrase}, [], []

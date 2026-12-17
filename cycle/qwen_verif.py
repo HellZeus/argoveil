@@ -416,24 +416,27 @@ def a_approfondir(faits=None):
                   key=lambda f: (f["statut"] != "probable", C.rang(f["theme"])))
 
 
-def pages_poussees(serveur, f, deja):
-    """URL candidates : 2 recherches reformulées par Qwen, sur les sites officiels/reconnus du thème puis tout le web écrit."""
+def requetes_poussees(serveur, f):
+    """2 recherches reformulées par Qwen (ou le fait lui-même)."""
     try:
         requetes = [str(q)[:120] for q in json.loads(qwen_tri.brut(serveur, f"Fait : {f.get('sujet', '')} : {f['texte']}",
                                                                    REQUETES_CONSIGNE)).get("requetes", [])][:2]
     except ValueError:
         requetes = []
-    requetes = requetes or [f"{f.get('sujet', '')} {f['texte'][:150]}"]
+    return requetes or [f"{f.get('sujet', '')} {f['texte'][:150]}"]
+
+
+def pages_poussees(f, q, deja):
+    """URL candidates d'une recherche : sites officiels/reconnus du thème puis tout le web écrit."""
     sites = next((v for k, v in SITES_POUSSES.items() if f.get("theme", "").startswith(k)), ())
     urls, reussies = [], 0
-    for q in requetes:
-        for site in (*sites[:4], None):
-            try:
-                urls += [r["url"] for r in C.recherche_web(q, site=site, maxi=3, exclure=qwen_doc.VIDEO_SITES)
-                         if str(r.get("url", "")).startswith("http")]
-                reussies += 1
-            except (OSError, ValueError, KeyError, IndexError):
-                continue  # réseau : on essaie la recherche suivante
+    for site in (*sites[:4], None):
+        try:
+            urls += [r["url"] for r in C.recherche_web(q, site=site, maxi=3, exclure=qwen_doc.VIDEO_SITES)
+                     if str(r.get("url", "")).startswith("http")]
+            reussies += 1
+        except (OSError, ValueError, KeyError, IndexError):
+            continue  # réseau : on essaie la recherche suivante
     if not reussies:  # toutes les recherches en échec -> rien n'est conclu, le fait sera repris
         raise OSError("recherche web indisponible")
     vus, propres = set(deja), []
@@ -441,7 +444,7 @@ def pages_poussees(serveur, f, deja):
         if C.source(u, f) not in vus:
             vus.add(C.source(u, f))
             propres.append(u)
-    return propres, requetes
+    return propres
 
 
 def approfondir_paquet(serveur, maxi=20):
@@ -454,12 +457,21 @@ def approfondir_paquet(serveur, maxi=20):
     def un(f):
         # un fait sans preuve (« Non vérifié ») n'a pas de première source à compter
         confs = [(f["preuve"], C.niveau(f["preuve"], f), f.get("note", "")[:300])] if f.get("preuve") else []
-        try:
-            pages, requetes = pages_poussees(serveur, f, {C.source(f["preuve"], f)} if f.get("preuve") else set())
-        except OSError:  # recherche web en panne : le fait est repris demain
-            return {"approfondi_essai": date.today().isoformat()}
-        nouveau = chercher_preuves(serveur, {**f}, f, confs, pages=pages, maxi_pages=6)
-        marque = {"approfondi": f"{date.today().isoformat()} : {len(pages)} pages, recherches {requetes}"[:300]}
+        requetes, deja, nouveau, lues = requetes_poussees(serveur, f), {C.source(f["preuve"], f)} if f.get("preuve") else set(), None, 0
+        for n, q in enumerate(requetes):
+            # 2e recherche seulement si la 1re n'a rien tranché : moitié moins d'appels au web pour un fait vite prouvé
+            try:
+                pages = pages_poussees(f, q, deja)
+            except OSError:  # recherche web en panne : le fait est repris demain
+                if nouveau is None:
+                    return {"approfondi_essai": date.today().isoformat()}
+                break
+            nouveau = chercher_preuves(serveur, {**f}, f, confs, pages=pages, maxi_pages=3, sauf=frozenset(deja))
+            lues += min(len(pages), 3)
+            deja |= {C.source(u, f) for u in sorted(pages, key=lambda u: RANG[C.niveau(u, f)])[:3]}
+            if nouveau["statut"] in ("verifie", "conflit"):
+                break
+        marque = {"approfondi": f"{date.today().isoformat()} : {lues} pages, recherches {requetes[:n + 1]}"[:300]}
         return {**marque, **({**{k: nouveau[k] for k in ("statut", "preuve", "note")}, "verifie_le": date.today().isoformat()}
                             if nouveau["statut"] in ("verifie", "conflit") or f["statut"] == "non_verifie" and nouveau["statut"] == "probable"
                             else {})}  # sans conclusion, la date d'avant reste
@@ -476,7 +488,8 @@ def approfondir_paquet(serveur, maxi=20):
 
 
 # ---------- revérification des vieux faits « Vérifié » ----------
-REVOIR_JOURS, REESSAI_JOURS = 90, 7
+REVOIR_JOURS, REESSAI_JOURS, DATE_JOURS = 90, 7, 30
+DATE = re.compile(r"\b(?:v?\d+\.\d+\.\d+|20[12]\d)\b|\bversions? \d", re.I)  # numéro de version ou année : périme plus vite
 
 
 def compares(faits):
@@ -489,9 +502,9 @@ def a_revoir(faits=None):
     le dernier contrôle a plus de REVOIR_JOURS, les plus anciens d'abord."""
     faits = C.lire(C.base() / "faits.jsonl") if faits is None else faits
     vises, suivis = compares(faits), depots.connus()
-    vieux, repos = ((date.today() - timedelta(days=n)).isoformat() for n in (REVOIR_JOURS, REESSAI_JOURS))
+    vieux, repos, vieux_date = ((date.today() - timedelta(days=n)).isoformat() for n in (REVOIR_JOURS, REESSAI_JOURS, DATE_JOURS))
     age = lambda f: str(f.get("verifie_le") or f.get("date") or "")  # noqa: E731
-    return sorted((f for f in faits if f["statut"] == "verifie" and (f.get("id") in vises or ((age(f) <= vieux or depots.bouge(f, suivis)) and f.get("revoir_rate", "") <= repos))
+    return sorted((f for f in faits if f["statut"] == "verifie" and (f.get("id") in vises or ((age(f) <= (vieux_date if DATE.search(f["texte"]) else vieux) or depots.bouge(f, suivis)) and f.get("revoir_rate", "") <= repos))
                    and f.get("revoir_essai") != date.today().isoformat() and C.actif(f.get("theme", ""))), key=lambda f: (not depots.bouge(f, suivis), f.get("id") not in vises, age(f)))
 
 

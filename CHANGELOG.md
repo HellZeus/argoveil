@@ -2,6 +2,13 @@
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.7.7 (17 décembre 2026)
+
+- **Corrigé** : certaines vidéos YouTube échouaient au téléchargement, car le solveur de défis de YouTube était trop vieux pour yt-dlp. Il passe en 0.9.0, et le contrôle du moteur vérifie maintenant ce point.
+- **Corrigé** : une vidéo remise dans la file n'est plus renvoyée en échec à cause d'un ancien bilan.
+- **Plus rapide** : la recherche poussée ne lance sa 2e recherche que si la 1re n'a rien tranché. Moitié moins d'appels au web pour un fait vite prouvé.
+- **Amélioré** : les faits qui citent une version ou une année sont revus tous les 30 jours au lieu de 90.
+
 ## 0.7.6 (17 décembre 2026)
 
 - **Corrigé** : les commandes « pause » et « reprendre » envoyées par un outil marchaient, mais répondaient parfois par une coupure de connexion. Argoveil lit maintenant la demande en entier avant de répondre.
