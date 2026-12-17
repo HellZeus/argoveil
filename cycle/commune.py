@@ -199,6 +199,8 @@ def test():
     import threading
 
     import chef as K
+    global adresse_publique
+    vraie, adresse_publique = adresse_publique, lambda: ""  # l'essai ne contacte jamais la vraie base commune
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as racine:  # Windows garde parfois chef.sqlite un instant
         d = Path(racine) / "donnees"
         (d / "base").mkdir(parents=True)
@@ -233,7 +235,6 @@ def test():
         assert [f["id"] for f in faits(d, propres)] == ["C1"] and faits(d, [{"texte": "validé par d'autres"}]) == []
         assert lire_etat(d)["prochain"] <= time.time() and lire_etat(d)["depuis"] == 1
         # sans invitation : lecture seule à l'adresse publique, rien d'autre ne part ; « Seulement ma base » coupe tout
-        global adresse_publique
         garde, adresse_publique = adresse_publique, lambda: f"http://127.0.0.1:{serveur.server_address[1]}"
         try:
             inv = (d / "chef.json").read_bytes()
@@ -261,6 +262,7 @@ def test():
         passage(aider=lambda n: "rien")  # chef éteint : le fait reste en file, l'erreur est notée
         assert (d / "commune_a_envoyer.jsonl").exists() and lire_etat(d)["erreur"].startswith("Le serveur")
         chef.db.close()
+    adresse_publique = vraie
     print("test ok")
 
 

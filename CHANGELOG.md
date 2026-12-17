@@ -2,6 +2,10 @@
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.8.6 (17 décembre 2026)
+
+- **La base commune est en ligne** : Argoveil la reçoit tout seul, sans invitation, si tu gardes le choix « Ma base + la base commune ». Seuls les faits validés par plusieurs personnes arrivent.
+
 ## 0.8.5 (17 décembre 2026)
 
 - **Choix de la base** dans « Mes sujets » : « Ma base + la base commune » ou « Seulement ma base ». Ta recherche et ton IA suivent ce choix.
