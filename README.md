@@ -54,9 +54,11 @@ Une vidéo peut se tromper, dater ou faire de la pub. Argoveil garde chaque info
 
 ## 🌌 Ton savoir devient un ciel
 
-<img src="docs/images/constellation.png" alt="La base vue comme un ciel : chaque étoile est une information, chaque constellation un sujet" width="900">
+<img src="docs/images/constellation.png" alt="La base vue comme un ciel : la liste des sujets à gauche, une étoile par information, une couleur par sujet" width="900">
 
-*Chaque étoile est une information, chaque constellation un sujet. (Base d’exemple.)*
+*Chaque étoile est une information, chaque couleur un sujet. Un trait relie deux informations proches. (Base d’exemple.)*
+
+Passe la souris sur un sujet : sa partie du ciel s’éclaire. Clique dessus : le ciel s’approche et montre ses sous-sujets, trouvés et nommés par l’IA de ton PC. Une étoile choisie montre ses voisines, celles qui parlent de la même chose.
 
 Écris quelques mots : les étoiles qui en parlent s’allument. Clique sur l’une d’elles pour lire l’information, sa preuve, et ouvrir la vidéo au bon moment (YouTube).
 

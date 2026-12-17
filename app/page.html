@@ -48,7 +48,7 @@
   .erreur { overflow-wrap:anywhere; }
   .detail { color:var(--gris); font-size:14px; margin-top:4px; }
   .lignes { font-size:14px; color:#CDD3EE; margin-top:8px; }
-  .lignes div { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; margin-bottom:6px; overflow-wrap:anywhere; }
+  .lignes div { margin-bottom:6px; overflow-wrap:anywhere; }
   .grille { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; }
   .etapes { display:grid; grid-template-columns:repeat(5,1fr); gap:10px; }
   .etape { background:#ffffff0d; border:2px solid transparent; border-radius:14px; padding:10px 12px; }
@@ -102,8 +102,8 @@
   pre { margin:8px 0; padding:12px 16px; background:var(--fond); border:1px solid var(--bord); border-radius:14px; white-space:pre-wrap; overflow-wrap:anywhere; font:14px/1.5 Consolas,"Cascadia Mono",monospace; }
   /* Ciel du savoir */
   #appli:has(main > div:not(.cache) > .savoir-intro) { max-width:1432px; }
-  .savoir-intro p { margin:6px 0 0; max-width:72ch; color:#CDD3EE; }
-  .savoir-vue { display:grid; gap:16px; align-items:start; }
+  .savoir-intro p { margin:6px 0 0; color:#CDD3EE; }
+  .savoir-vue { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; align-items:start; }
   #ciel { position:relative; min-width:0; padding:0; overflow:hidden;
     background:radial-gradient(ellipse at 48% 46%,#1C254C 0%,#111832 59%,#0B1020 100%); }
   #toile { position:absolute; inset:0; display:block; width:100%; height:100%; touch-action:pan-y; cursor:grab; }
@@ -128,12 +128,21 @@
   #ciel .outils { display:flex; gap:6px; }
   #ciel .outils button { min-width:44px; padding:6px 12px; }
   #cLegende { display:flex; flex-wrap:wrap; gap:2px 14px; font-size:14px; color:#CDD3EE; }
-  #cLegende i { display:inline-block; width:8px; height:8px; margin-right:6px; border-radius:50%; background:#FFE9C4; }
-  #cLegende .autre { background:#A6B6F1; }
-  #cLegende .trouve { background:var(--accent); }
-  #cLegende .proche { background:#EAA969; }
+  #cLegende i { display:inline-block; width:10px; height:10px; margin-right:6px; border-radius:50%; background:#DFE5FF; vertical-align:middle; }
+  #cLegende .sur { box-shadow:0 0 8px #fff; } #cLegende .moyen { width:7px; height:7px; opacity:.8; } #cLegende .doute { width:5px; height:5px; opacity:.5; }
+  .savoir-liste { display:block; min-width:0; border-radius:var(--rayon); padding:10px; } .savoir-liste[hidden] { display:none; }
+  .savoir-liste ul { list-style:none; margin:0; padding:0; }
+  .savoir-liste button { display:grid; grid-template-columns:14px minmax(0,1fr) auto; gap:10px; align-items:center; width:100%; padding:6px 10px; border:0; border-radius:12px; text-align:left; font-size:15px; font-weight:400; line-height:1.25; }
+  .savoir-liste button:hover, .savoir-liste button:focus-visible { background:#ffffff14; } .savoir-liste button:focus-visible { outline-offset:-2px; }
+  .savoir-liste button[aria-pressed=true] { background:var(--carte2); box-shadow:inset 0 0 0 1.5px var(--c); font-weight:700; }
+  .savoir-liste i { width:12px; height:12px; border-radius:50%; background:var(--c); box-shadow:0 0 10px var(--c); }
+  .savoir-liste span { color:var(--gris); font-size:14px; font-weight:400; font-variant-numeric:tabular-nums; }
+  .savoir-liste .vide { opacity:.5; }
+  .savoir-liste ul ul { margin:2px 0 8px 16px; padding-left:6px; border-left:1.5px solid var(--bord); }
+  .savoir-liste ul ul button { min-height:36px; font-size:14px; grid-template-columns:minmax(0,1fr) auto; }
   #bulle { position:absolute; z-index:2; max-width:min(260px,calc(100% - 16px)); padding:8px 12px; border-radius:12px;
     background:#131A33; border:1px solid var(--accent); font-size:14px; line-height:1.35; overflow-wrap:anywhere; pointer-events:none; }
+  #bulle small { display:block; color:var(--gris); font-size:14px; }
   #etoile { min-width:0; }
   #etoile .etoile-entete { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:14px; }
   #etoile .etoile-entete h2 { margin:0; font-size:20px; text-transform:none; letter-spacing:0; color:var(--texte); overflow-wrap:anywhere; }
@@ -141,6 +150,12 @@
   #etoile:not([hidden]) + #rFaits { margin-top:16px; }
   #rFaits ol { list-style:none; margin:0; padding:0; }
   #rFaits li:first-child .fait, #etoile .fait { border-top:0; padding-top:0; }
+  #rFaits li:focus { outline:none; }
+  #rFaits li[data-id]:hover { background:#ffffff0d; }
+  #rSuite { width:100%; margin-top:12px; }
+  h3.voisines { font-size:14px; color:var(--accent2); margin:18px 0 8px; } ul.voisines { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+  ul.voisines button { width:100%; text-align:left; border-radius:14px; line-height:1.3; overflow-wrap:anywhere; } ul.voisines button:hover { background:#ffffff0d; }
+  ul.voisines small { display:block; color:var(--gris); font-size:14px; font-weight:400; }
   #rFaits .badge, #etoile .badge { display:inline-flex; align-items:center; gap:6px; }
   #rFaits .badge::before, #etoile .badge::before { content:none; }
   .badge svg { width:14px; height:14px; flex:none; }
@@ -150,14 +165,25 @@
   .fait .actions a.video { color:#CDD3EE; border-color:var(--bord); }
   .fait .actions a:hover { background:#ffffff0d; text-decoration:underline; }
   @media (min-width:581px) { #appli:has(nav) .ciel-espace { height:clamp(370px,calc(100vh - 468px),700px); } }
-  @media (min-width:960px) {
-    .savoir-vue.cote, .savoir-vue:has(#etoile:not([hidden])) { grid-template-columns:minmax(0,1fr) minmax(290px,32%); }
-    .savoir-vue.cote .savoir-cote, .savoir-vue:has(#etoile:not([hidden])) .savoir-cote { position:relative; align-self:stretch; min-height:100%; }
+  @media (min-width:860px) {
+    .savoir-vue:has(.savoir-liste:not([hidden])) { grid-template-columns:232px minmax(0,1fr); }
+    .savoir-liste { position:relative; align-self:stretch; }
+    #sujets { position:absolute; inset:10px; overflow-y:auto; }
+    .savoir-cote { grid-column:1 / -1; }
+  }
+  @media (min-width:1100px) {
+    .savoir-vue.cote:has(.savoir-liste), .savoir-vue:has(.savoir-liste):has(#etoile:not([hidden])) { grid-template-columns:232px minmax(0,1fr) minmax(290px,30%); }
+    .savoir-vue.cote .savoir-cote, .savoir-vue:has(#etoile:not([hidden])) .savoir-cote { grid-column:auto; position:relative; align-self:stretch; min-height:100%; }
     .savoir-vue.cote .savoir-defile, .savoir-vue:has(#etoile:not([hidden])) .savoir-defile { position:absolute; inset:0; overflow-y:auto; }
+  }
+  @media (max-width:859px) {
+    .savoir-liste { order:1; padding:6px; } .savoir-cote { order:2; }
+    .savoir-liste ul, .savoir-liste ul ul { display:flex; gap:6px; overflow-x:auto; padding:2px 2px 8px; margin:0; border:0; } .savoir-liste ul + ul { margin-top:6px; }
+    .savoir-liste li { flex:none; } .savoir-liste button, .savoir-liste ul button { display:flex; width:auto; min-height:44px; white-space:nowrap; border:1px solid var(--bord); border-radius:99px; padding:6px 14px; }
   }
   @media (max-width:580px) {
     .ciel-tete, .ciel-pied { padding-left:10px; padding-right:10px; }
-    .ciel-espace { height:max(480px,55vh); height:max(480px,55svh); }
+    .ciel-espace { height:max(340px,44vh); height:max(340px,44svh); }
     #formR .ciel-barre { gap:6px; }
     #formR .ciel-barre button, #cEffacer { padding-inline:10px; }
     #rQ { padding-inline:10px; }
@@ -206,9 +232,10 @@
     <div data-page="savoir" class="cache">
       <div class="savoir-intro">
         <h1>Le ciel du savoir</h1>
-        <p>Chaque étoile est un fait, avec sa source. Touche un sujet ou écris quelques mots. Tout ce ciel est rangé sur ton ordinateur.</p>
+        <p>Chaque étoile est un fait, avec sa source. Un trait relie deux faits proches. Choisis un sujet ou écris quelques mots. Tout reste sur ton ordinateur.</p>
       </div>
       <div class="savoir-vue">
+        <nav class="carte savoir-liste" aria-label="Sujets du ciel" hidden><div id="sujets"></div></nav>
         <section class="carte" id="ciel" aria-label="Constellation des connaissances">
           <div class="ciel-tete">
             <form id="formR" role="search">
@@ -230,11 +257,11 @@
             </div>
             <p id="rBilan" class="detail" role="status"></p>
           </div>
-          <p class="sr" id="cAide">Utilise les flèches pour te déplacer et les touches plus et moins pour zoomer. Choisis un sujet dans les filtres. Les faits et leurs liens sont aussi dans les résultats sous le ciel.</p>
+          <p class="sr" id="cAide">Utilise les flèches pour te déplacer et les touches plus et moins pour zoomer. La liste des sujets est juste avant le ciel. Choisir un sujet affiche ses faits.</p>
           <canvas id="toile" tabindex="0" role="img" aria-label="Carte des sujets" aria-describedby="cAide"></canvas>
           <div class="ciel-espace" aria-hidden="true"></div>
           <div class="ciel-pied">
-            <div class="legende" id="cLegende"></div>
+            <div class="legende" id="cLegende"><span><i class="sur"></i>Vérifié</span><span><i class="moyen"></i>Probable ou vu en vidéo</span><span><i class="doute"></i>Pas sûr</span></div>
             <div class="outils"><button type="button" class="second" id="cMoins" aria-label="Reculer">−</button><button type="button" class="second" id="cPlus" aria-label="Approcher">+</button><button type="button" class="second" id="cTout">Tout voir</button></div>
           </div>
           <div id="bulle" class="cache" aria-hidden="true"></div>
@@ -577,7 +604,8 @@ function dessinerIA() {
   poser('lectures', l);
 }
 
-const NOMS = {tri: 'Tri par Qwen', verif: 'Vérification par Qwen', pages: 'Pages web', questions: 'Demandes de ton IA', veille: 'Actualité du jour', approfondir: 'Recherche poussée', recherche: 'Recherche de vidéos', depots: 'Suivi des projets GitHub', revoir: 'Revérification des vieux faits'};
+const ligneClaire = l => l.replace(/\[([a-z_]+)\]/, (_, c) => `[${c === 'hors_but' ? 'Hors de tes sujets' : Object.hasOwn(STATUTS, c) ? STATUTS[c] : c.replaceAll('_', ' ')}]`);
+const NOMS = {tri: 'Tri par Qwen', verif: 'Vérification par Qwen', pages: 'Pages web', questions: 'Demandes de ton IA', veille: 'Actualité du jour', approfondir: 'Recherche poussée', recherche: 'Recherche de vidéos', depots: 'Suivi des projets GitHub', revoir: 'Revérification des vieux faits', ciel: 'Ciel du savoir'};
 function dessinerQuestions() {
   poser('mesQuestions', E.questions.map(q => `<article class="fait"><h3>${esc(q.question)}</h3>
     <p>${q.reponse ? esc(q.reponse) : q.etat === 'ouverte' ? 'Recherche en cours.' : q.etat === 'finie' ? 'Pas trouvé.' : ''}${!q.reponse && q.manque ? ` Il manque : ${esc(q.manque)}` : ''}</p>
@@ -621,7 +649,7 @@ function dessiner() {
     const cle = Object.keys(NOMS).find(k => NOMS[k] === e.etape), x = cle ? a[cle] || {} : {};
     if (cle) html = `<div class="detail">${x.fait ?? 0} / ${x.total ?? '?'} · écoulé ${duree(x.ecoule_s)}${x.en_cours ? ' · ' + esc(x.en_cours) : ''}</div>
       <div class="barre"><i style="width:${x.total ? 100 * x.fait / x.total : 0}%"></i></div>
-      <div class="lignes">${(x.derniers || []).slice(-3).reverse().map(l => `<div>${esc(l)}</div>`).join('')}</div>`;
+      <div class="lignes">${(x.derniers || []).slice(-3).reverse().map(l => `<div>${esc(ligneClaire(l))}</div>`).join('')}</div>`;
   }
   $('enCours').innerHTML = html;
   const f = e.file;

@@ -11,7 +11,7 @@ set FOUILLE_MOTS=chemin\mots_auteur.txt
 python -I -X utf8 site\web.py preparer chemin\faits.jsonl chemin\dossier_du_site
 ```
 Seuls les champs publics sortent (sujet, texte, statut, source, preuve, dates). Les notes de travail restent. Un fait qui contient un mot privé, un chemin, une adresse privée ou une clé est laissé de côté.
-Pour mettre la base à jour : refaire la commande, puis recopier `donnees_site/faits.jsonl`. Le site la relit tout seul.
+Pour mettre la base à jour : refaire la commande, puis recopier `donnees_site/faits.jsonl` et `donnees_site/ciel_places.json` (la place des étoiles). Le site les relit tout seul.
 
 ## Lancer
 - Windows : double-clic sur `site\LANCER_SITE.cmd`.

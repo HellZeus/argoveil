@@ -509,10 +509,10 @@ def fabrique(t):
                 q = {k: v[0][:300] for k, v in parse_qs(urlparse(self.path).query).items()}
                 faits, question = R.lire(t.donnees / "base" / "faits.jsonl"), q.get("q", "")
                 proches = C.sens.proches(t.donnees, t.reglages()["yt2md"], faits, [question])[0] if question.strip() else None
-                r = R.chercher(faits, question, q.get("statut", ""), q.get("theme", ""), proches=proches)
+                r = R.repondre(faits, q, R.places(t.donnees / "base"), proches)
                 return self.envoyer(json.dumps(r, ensure_ascii=False).encode("utf-8"))
             if self.path == "/ciel":
-                return self.envoyer(json.dumps(R.ciel(R.lire(t.donnees / "base" / "faits.jsonl")), ensure_ascii=False).encode("utf-8"))
+                return self.envoyer(json.dumps(R.ciel(R.lire(t.donnees / "base" / "faits.jsonl"), R.places(t.donnees / "base")), ensure_ascii=False).encode("utf-8"))
             if self.path.startswith("/fait?"):
                 faits, i = R.lire(t.donnees / "base" / "faits.jsonl"), parse_qs(urlparse(self.path).query).get("id", [""])[0]
                 return self.envoyer(json.dumps(R.chercher([f for f in faits if f.get("id") == i], ""), ensure_ascii=False).encode("utf-8"))

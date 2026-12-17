@@ -185,7 +185,7 @@ class Travailleur:
         # Chaque étape du savoir finie en entier d'abord ; les vidéos seulement quand tout est vérifié.
         restes = self.restes = self.a_faire_cycle(r)
         analyse = "Analyse des vidéos", [self.python_moteur(r), "-I", str(RACINE / "moteur" / "lot.py")]
-        for cle, nom in (("tri", "Tri par Qwen"), ("verif", "Vérification par Qwen"), ("veille", "Actualité du jour"), ("pages", "Pages web"), ("questions", "Demandes de ton IA"),
+        for cle, nom in (("tri", "Tri par Qwen"), ("verif", "Vérification par Qwen"), ("ciel", "Ciel du savoir"), ("veille", "Actualité du jour"), ("pages", "Pages web"), ("questions", "Demandes de ton IA"),
                          ("video_question", ""), ("approfondir", "Recherche poussée"), ("recherche", "Recherche de vidéos"),
                          ("depots", "Suivi des projets GitHub"), ("bouge", "Revérification des vieux faits")):
             if cle == "video_question":  # la question de la personne passe avant le reste de la file

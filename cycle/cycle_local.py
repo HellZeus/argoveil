@@ -9,7 +9,8 @@
   python -I cycle_local.py recherche  met de nouvelles vidéos courtes dans file\a_faire (chaînes fiables, puis manques sans page) ; sans Qwen
   python -I cycle_local.py revoir     revérifie jusqu'à 10 faits « Vérifié » (90 jours passés, ou nouveau fait très proche) ; remplace ceux dont la valeur a changé
   python -I cycle_local.py depots     regarde jusqu'à 25 projets GitHub qui servent de preuve (nouvelle version, archivé, disparu) ; sans Qwen
-  python -I cycle_local.py a_faire  affiche {"tri": n, "verif": n, "pages": n, "questions": n, "video_question": id, "veille": n, "approfondir": n, "recherche": n, "depots": n, "revoir": n, "bouge": n} sans démarrer Qwen
+  python -I cycle_local.py ciel       place les nouveaux faits dans le ciel du savoir et nomme ses sous-sujets
+  python -I cycle_local.py a_faire  affiche {"tri": n, "verif": n, "pages": n, "questions": n, "video_question": id, "veille": n, "approfondir": n, "recherche": n, "depots": n, "revoir": n, "bouge": n, "ciel": n} sans démarrer Qwen
   python -I cycle_local.py test     contrôle rapide, sans Qwen
 
 Variables d'environnement : CYCLE_DONNEES, CYCLE_REGLAGES, CYCLE_YT2MD, CYCLE_ANALYSES (voir REGLAGES_FORMAT.md).
@@ -22,6 +23,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ciel  # noqa: E402
 import connaissances as C  # noqa: E402
 import context7  # noqa: E402
 import depots  # noqa: E402
@@ -47,7 +49,7 @@ def revoir():
 def a_faire():
     return {"tri": len(qwen_tri.a_trier()), "verif": qwen_verif.reste(), "pages": len(qwen_doc.a_lire()),
             "questions": questions.reste(), "video_question": questions.video_attendue(),
-            "veille": len(veille.a_faire()), "approfondir": len(qwen_verif.a_approfondir()), "recherche": recherche.reste(), "depots": len(depots.a_suivre()), **revoir()}
+            "veille": len(veille.a_faire()), "approfondir": len(qwen_verif.a_approfondir()), "recherche": recherche.reste(), "depots": len(depots.a_suivre()), **revoir(), "ciel": ciel.reste()}
 
 
 def avec_qwen(fonction):
@@ -75,11 +77,13 @@ def lancer(etape):
         return avec_qwen(lambda u: qwen_verif.revoir_paquet(u, PAQUET_REVOIR)) if reste["revoir"] else C.Suivi("revoir", 0).fin()
     if etape == "veille":
         return veille.passage()
+    if etape == "ciel":
+        return ciel.passage()
     if etape == "depots":
         return depots.suivre_paquet()
     if etape == "recherche":
         return recherche.passage_recherche() if reste["recherche"] else C.Suivi("recherche", 0).fin()
-    raise SystemExit(f"étape inconnue : {etape} (tri, verif, veille, pages, questions, approfondir, recherche, depots, revoir, a_faire, test)")
+    raise SystemExit(f"étape inconnue : {etape} (tri, verif, veille, pages, questions, approfondir, recherche, depots, revoir, ciel, a_faire, test)")
 
 
 # ---------- test sans Qwen ----------
@@ -299,6 +303,7 @@ def test():
     qwen_doc.telecharger, qwen_doc.bon_sujet = vrai_telecharger, vrai_bon_sujet
     test_defauts(tmp)
     test_questions(tmp)
+    test_ciel()
     liens.test()
     lire_skill.test()
     print("test ok")
@@ -880,6 +885,32 @@ def test_questions(tmp):
         assert [f["id"] for f in questions.Moteurs().trouver(["commande pour voir le coût"])[0]] == ["F00001"]  # sans modèle de sens : par les mots
     finally:
         questions.chercher, questions.projets = garde
+
+
+def test_ciel():
+    """Après le reste : la base du test sert telle quelle."""
+    C.ecrire_jsonl(C.base() / "faits.jsonl", [{"id": f"F{i}", "theme": "minecraft-serveur", "sujet": "s", "texte": f"t{i}"} for i in range(3)])
+    garde, appels = (ciel.placer, sens.serveur, qwen_tri.demarrer, qwen_tri.brut), []
+
+    class Faux:
+        def kill(self): pass
+        def wait(self, timeout): pass
+
+    def placer():
+        C.ecrire_atomique(ciel.fichier(), json.dumps({"themes": [{"nom": "minecraft-serveur", "sous": [{"mots": m, "exemples": ["F0", "parti"]} for m in ("A", "B", "C")]}], "etoiles": {f"F{i}": [0, 0, 0, i] for i in range(3)}}))
+        return True
+    try:
+        sens.serveur, qwen_tri.demarrer = lambda: None, lambda: (Faux(), "")
+        qwen_tri.brut = lambda u, texte, *a: appels.append(texte) or ['{"nom": "sauvegardes."}', '{"nom": "Sauvegardes"}', "{coupé"][len(appels) - 1]
+        assert ciel.reste() == 3 and not ciel.placer()  # pas de moteur vidéo ici : panne notée, nouvel essai demain
+        assert ciel.reste() == 0
+        ciel.panne().write_text("2020-01-01", encoding="utf-8")
+        ciel.placer = placer
+        ciel.passage()
+        assert [s["nom"] for s in ciel.lire()["themes"][0]["sous"]] == ["Sauvegardes", "B", "C"]  # nom déjà pris ou illisible : les mots du groupe
+        assert ciel.reste() == 0 and not ciel.panne().exists()
+    finally:
+        ciel.placer, sens.serveur, qwen_tri.demarrer, qwen_tri.brut = garde
 
 
 def avancement_recherche():

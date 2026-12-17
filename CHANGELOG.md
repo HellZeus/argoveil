@@ -2,6 +2,14 @@
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.5.0 (17 décembre 2026)
+
+- **Nouveau** : le ciel du savoir est refait. La liste des sujets est à gauche ; passer la souris sur un sujet éclaire sa partie du ciel, cliquer l'approche et montre ses sous-sujets.
+- **Nouveau** : les étoiles sont rangées par sens. Un trait relie deux informations vraiment proches, et une étoile choisie montre ses voisines.
+- **Nouveau** : l'IA du PC trouve et nomme les sous-sujets. Les nouvelles informations prennent leur place toutes seules, sans déplacer les autres.
+- **Ajouté** : un bouton « Voir la suite » dans les résultats. Avant, seuls les 30 premiers étaient visibles.
+- **Corrigé** : sur l'Accueil, les lignes du travail en cours étaient coupées. Elles sont maintenant entières.
+
 ## 0.4.5 (17 décembre 2026)
 
 - **Corrigé** : Argoveil prenait de plus en plus de mémoire vive. Sur le PC d'essai, la mémoire occupée est passée de 29 à 19 Go pendant la vérification, et elle ne monte plus.

@@ -456,7 +456,7 @@ def approfondir_paquet(serveur, maxi=20):
         if f["statut"] == "verifie":
             f.pop("avant", None)  # un fait « plus confirmé » est retrouvé
         C.ecrire_jsonl(C.base() / "faits.jsonl", faits)
-        suivi.fait(f"[{f['statut']}]  {f['texte'][:90]}")
+        suivi.fait(f"[{f['statut']}]  {f['texte']}")
     C.generer()
     suivi.fin()
     return len(choix)
@@ -631,7 +631,7 @@ def revoir_paquet(serveur, maxi=10):
         if f.get("id") in vises and "revoir_essai" not in change:  # comparaison faite
             vises[f["id"]].pop("compare", None)
         C.ecrire_jsonl(C.base() / "faits.jsonl", faits)
-        suivi.fait(f"[{'à revoir dans 7 jours' if f.get('revoir_rate') else 'remplacé' if nouveau else f['statut']}]  {f['texte'][:90]}")
+        suivi.fait(f"[{'à revoir dans 7 jours' if f.get('revoir_rate') else 'remplacé' if nouveau else f['statut']}]  {f['texte']}")
     C.generer()
     suivi.fin()
     return len(choix)
@@ -739,7 +739,7 @@ def verifier_paquet(serveur):
         for (i, f, _), u in qwen_tri.en_parallele(un, travaux):  # écritures ici, une à la fois et dans l'ordre
             noter({"cle": f"{stem}#{i}", **u})
             titre = u["fait"]["statut"] if "fait" in u else "hors_but" if "hors_but" in u else u["ecarte"]["raison"]
-            suivi.fait(f"[{titre}]  {str(f.get('texte', ''))[:90]}")
+            suivi.fait(f"[{titre}]  {f.get('texte', '')}")
         cle = f"{stem}#fin"
         if cle in deja:
             continue

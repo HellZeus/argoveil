@@ -103,14 +103,14 @@ class Base:
     """La base en mémoire, relue seulement quand le fichier change."""
 
     def __init__(self, fichier):
-        self.fichier, self.vu, self.faits, self.verrou = fichier, None, [], threading.Lock()
+        self.fichier, self.vu, self.faits, self.places, self.verrou = fichier, None, [], {}, threading.Lock()
 
     def lire(self):
         with self.verrou:
-            vu = self.fichier.stat().st_mtime_ns if self.fichier.exists() else None
+            vu = [p.stat().st_mtime_ns if p.exists() else None for p in (self.fichier, self.fichier.with_name("ciel_places.json"))]
             if vu != self.vu:
-                self.faits, self.vu = R.lire(self.fichier), vu
-            return self.faits
+                self.faits, self.places, self.vu = R.lire(self.fichier), R.places(self.fichier.parent), vu
+            return self.faits, self.places
 
 
 def pages():
@@ -207,12 +207,12 @@ def fabrique(dossier, maison=False):
                 return self.envoyer(b"{}", code=404)
             if trop(nom):
                 return self.envoyer(b"{}", code=429)
-            faits = base.lire()
+            faits, places = base.lire()
             if u.path == "/ciel":
-                return self.json(R.ciel(faits))
+                return self.json(R.ciel(faits, places))
             if u.path == "/fait":
                 return self.json(R.chercher([f for f in faits if f.get("id") == q.get("id")], ""))
-            self.json(R.chercher(faits, q.get("q", ""), q.get("statut", ""), q.get("theme", "")))
+            self.json(R.repondre(faits, q, places))
 
         def do_POST(self):
             try:
@@ -261,6 +261,13 @@ def publics(faits, fouiller, mots):
     return [f for f in res if not fouiller(json.dumps(f, ensure_ascii=False).replace("\\\\", "\\"), mots)]
 
 
+def places_publiques(p, bons, fouiller, mots):
+    """Le ciel des faits montrés seulement ; un nom de sous-sujet douteux est remplacé."""
+    ids = {f["id"] for f in bons}
+    themes = [{**t, "sous": [{"mots": f"Groupe {i}" if fouiller(s.get("nom") or s["mots"], mots) else s.get("nom") or s["mots"]} for i, s in enumerate(t["sous"], 1)]} for t in p.get("themes", [])]
+    return {"themes": themes, "etoiles": {i: e for i, e in p.get("etoiles", {}).items() if i in ids}, "liens": [l for l in p.get("liens", []) if ids.issuperset(l)]}
+
+
 def preparer(faits, dossier):
     sys.path.insert(0, str(RACINE / "outils"))
     import fouille
@@ -276,6 +283,7 @@ def preparer(faits, dossier):
         (dossier / nom).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(RACINE / nom, dossier / nom)
     ecrire(dossier / "donnees_site" / "faits.jsonl", "".join(json.dumps(f, ensure_ascii=False) + "\n" for f in bons))
+    ecrire(dossier / "donnees_site" / "ciel_places.json", json.dumps(places_publiques(R.places(Path(faits).parent), bons, fouille.fouiller, mots), ensure_ascii=False))
     print(f"{len(bons)} faits prêts, {len(tous) - len(bons)} laissés de côté")
 
 
@@ -293,6 +301,10 @@ def test():
         bons = publics(faits, fouille.fouiller, ["jean"])
         assert [f["id"] for f in bons] == ["F1"] and "note" not in bons[0]
         ecrire(d / "faits.jsonl", "".join(json.dumps(f) + "\n" for f in bons))
+        p = {"themes": [{"nom": "video-montage", "x": 0, "y": 0, "r": 9, "c": 0, "sous": [{"mots": "Coupe", "exemples": ["F2"]}, {"mots": "x", "nom": "Truc de Jean"}]}], "etoiles": {"F1": [1, 2, 0, 0], "F2": [3, 4, 0, 0]}, "liens": [["F1", "F2"]]}
+        p = places_publiques(p, bons, fouille.fouiller, ["jean"])
+        assert p["themes"][0]["sous"] == [{"mots": "Coupe"}, {"mots": "Groupe 2"}] and list(p["etoiles"]) == ["F1"] and not p["liens"]
+        ecrire(d / "ciel_places.json", json.dumps(p))
         a = Acces(d)
         code = a.inviter("Léa")
         assert code not in (d / "codes.json").read_text(encoding="utf-8") and a.entrer("") is None and a.entrer("mauvais") is None
@@ -319,6 +331,7 @@ def test():
         assert st == 303 and all(x in h["Set-Cookie"] for x in ("HttpOnly", "Secure", "SameSite=Strict"))
         c = h["Set-Cookie"].split(";")[0]
         assert json.loads(aller("/chercher?q=silences", cookie=c)[1])["ids"] == ["F1"] and "secret de travail" not in aller("/fait?id=F1", cookie=c)[1]
+        assert json.loads(aller("/ciel", cookie=c)[1])["etoiles"][0][6:] == [1, 2, 0] and json.loads(aller("/chercher?theme=video-montage&sous=1", cookie=c)[1])["total"] == 0
         assert "constellation" in aller("/", cookie=c)[1].lower() and "frame-ancestors 'none'" in aller("/", cookie=c)[2]["Content-Security-Policy"]
         assert "onclick=" not in aller("/", cookie=c)[1] and aller("/codes.json", cookie=c)[0] == 404
         # cookie trafiqué, périmé, ou code retiré : dehors

@@ -7,6 +7,7 @@ import re
 import sqlite3
 import sys
 import unicodedata
+from collections import Counter
 from pathlib import Path
 
 VIDES = set("""a ai au aux avec ce ces cet cette comment combien dans de des du elle en es est et eu fait faire faut il ils je la le les leur lui
@@ -78,16 +79,17 @@ def avec_anciennes(faits):
     return faits
 
 
-def chercher(faits, question, statut="", theme="", maxi=30, proches=None):
+def chercher(faits, question, statut="", theme="", maxi=30, proches=None, parmi=None):
     """Renvoie {"total", "faits", "themes"}. Sans question : les derniers faits.
+    Un sujet seul : ses faits, les plus sûrs d'abord. parmi = identifiants permis.
     Chaque mot compte selon sa rareté dans la base ; un fait qui en a moins de la moitié est marqué « proche ».
     proches = {id: ressemblance} : les deux classements sont additionnés, un fait sans aucun des mots est marqué « par_sens »."""
     themes = sorted({f.get("theme", "divers") for f in faits})
     # une version remplacée ne sort que par le filtre « perdu » : sinon on ne montre que l'actuelle
-    faits = [f for f in faits if (f.get("avant") if statut == "perdu" else not f.get("remplace_par") and (not statut or f.get("statut") == statut)) and (not theme or f.get("theme") == theme)]
+    faits = [f for f in faits if (f.get("avant") if statut == "perdu" else not f.get("remplace_par") and (not statut or f.get("statut") == statut)) and (not theme or f.get("theme") == theme) and (parmi is None or f.get("id") in parmi)]
     m = mots(question)
     if not m:
-        trouves = [] if question.strip() else faits[::-1]
+        trouves = [] if question.strip() else sorted(faits[::-1], key=lambda f: ORDRE.get(f.get("statut"), 9)) if theme else faits[::-1]
     else:
         # shortcut: index refait à chaque question (environ 0,1 s pour 4 000 faits), à garder en mémoire au-delà de 50 000
         c = sqlite3.connect(":memory:")
@@ -121,13 +123,49 @@ def chercher(faits, question, statut="", theme="", maxi=30, proches=None):
     return {"total": len(trouves), "ids": [f.get("id") for f in trouves] if m else [], "partiels": [f.get("id") for f in trouves if f["proche"] or f["par_sens"]] if m else [], "faits": [{**{k: f.get(k) for k in cles}, "date": f.get("verifie_le") or f.get("date"), "perdu": bool(f.get("avant"))} for f in trouves[:maxi]], "themes": themes}
 
 
-def ciel(faits):
-    """Une étoile par fait actuel, sans son texte : [id, rang du thème, statut, sujet, vidéo, date]."""
-    faits = [f for f in faits if not f.get("remplace_par")]
-    themes = sorted({f.get("theme", "divers") for f in faits})
-    rang = {t: i for i, t in enumerate(themes)}
-    etoiles = [[f.get("id"), rang[f.get("theme", "divers")], f.get("statut"), str(f.get("sujet", ""))[:80], (f.get("source") or {}).get("video", ""), f.get("date")] for f in faits]
-    return {"themes": themes, "videos": len({e[4] for e in etoiles if e[4]}), "etoiles": etoiles}
+def places(base):
+    """Le ciel calculé par cycle\\ciel_places.py ; vide s'il n'existe pas encore."""
+    try:
+        return json.loads((Path(base) / "ciel_places.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def ciel(faits, p=None):
+    """Une étoile par fait actuel, sans son texte : [id, rang du sujet, statut, sujet, vidéo, date, x, y, sous-sujet ou -1], et les liens entre elles.
+    Un fait ou un sujet que « places » ne connaît pas encore est posé simplement, en spirale."""
+    p, faits = p or {}, [f for f in faits if not f.get("remplace_par")]
+    themes = [{"nom": t["nom"], "x": t["x"], "y": t["y"], "r": t["r"], "c": t["c"], "sous": [s.get("nom") or s["mots"] for s in t["sous"]]} for t in p.get("themes", [])]
+    rang = {t["nom"]: i for i, t in enumerate(themes)}
+    for nom, n in Counter(f.get("theme", "divers") for f in faits).most_common():
+        if nom in rang:
+            continue
+        a, d, r = 2.4 * len(themes), 0, 6.5 * math.sqrt(n) + 14
+        while any(math.hypot(d * math.cos(a) - t["x"], d * math.sin(a) - t["y"]) < r + t["r"] for t in themes):
+            d += 8
+        rang[nom] = len(themes)
+        themes.append({"nom": nom, "x": round(d * math.cos(a), 1), "y": round(d * math.sin(a), 1), "r": round(r, 1), "c": min(set(range(len(themes) + 1)) - {t["c"] for t in themes}), "sous": []})
+    places_, etoiles = p.get("etoiles", {}), []
+    poses = Counter(t for _, _, t, _ in places_.values())
+    for f in faits:
+        t = rang[f.get("theme", "divers")]
+        x, y, ou, s = places_.get(f.get("id"), (0, 0, None, -1))
+        if ou != t:
+            a, d, s = 2.4 * poses[t], 6.5 * math.sqrt(poses[t] + .5), -1
+            x, y = round(themes[t]["x"] + d * math.cos(a), 1), round(themes[t]["y"] + d * math.sin(a), 1)
+            poses[t] += 1
+        etoiles.append([f.get("id"), t, f.get("statut"), str(f.get("sujet", ""))[:80], (f.get("source") or {}).get("video", ""), f.get("date"), x, y, s])
+    n = {e[0]: i for i, e in enumerate(etoiles)}
+    return {"themes": themes, "videos": len({e[4] for e in etoiles if e[4]}), "etoiles": etoiles, "liens": [[n[a], n[b]] for a, b in p.get("liens", []) if a in n and b in n]}
+
+
+def repondre(faits, q, p=None, proches=None):
+    """Réponse à /chercher : mots, fiabilité, sujet, sous-sujet (son rang dans le ciel) et nombre de fiches voulues."""
+    theme, sous, parmi, maxi = q.get("theme", ""), q.get("sous", ""), None, q.get("maxi", "")
+    if theme and sous.isdecimal():
+        noms = [t["nom"] for t in (p or {}).get("themes", [])]
+        parmi = {i for i, (_, _, t, s) in (p or {}).get("etoiles", {}).items() if s == int(sous) and noms[t] == theme}
+    return chercher(faits, q.get("q", ""), q.get("statut", ""), theme, min(int(maxi), 5000) if maxi.isdecimal() else 30, proches, parmi)
 
 
 def test():
@@ -156,8 +194,14 @@ def test():
     assert chercher(b, "", maxi=1)["total"] == 3 and chercher([], "x") == {"total": 0, "ids": [], "partiels": [], "faits": [], "themes": []}
     assert chercher(b, "silence", maxi=1)["ids"] == ["F1", "F2"] and chercher(b, "silence xylophone")["partiels"] and chercher(b, "")["ids"] == []  # tous les résultats, pour la constellation
     c = ciel([{**b[0], "source": {"video": "v1"}, "date": "2026-01-02"}, b[2], {**b[1], "remplace_par": "F1"}])
-    assert c["themes"] == ["minecraft-serveur", "video-montage"] and c["videos"] == 1 and [e[0] for e in c["etoiles"]] == ["F1", "F3"]
-    assert c["etoiles"][0] == ["F1", 1, "probable", "Découpe des silences", "v1", "2026-01-02"]
+    assert {t["nom"] for t in c["themes"]} == {"minecraft-serveur", "video-montage"} and c["videos"] == 1 and [e[0] for e in c["etoiles"]] == ["F1", "F3"]
+    assert c["etoiles"][0][2:6] == ["probable", "Découpe des silences", "v1", "2026-01-02"] and math.dist(*[(t["x"], t["y"]) for t in c["themes"]]) >= sum(t["r"] for t in c["themes"])
+    p = {"themes": [{"nom": "video-montage", "x": 5, "y": 5, "r": 30, "c": 3, "sous": [{"mots": "Coupe", "nom": "Silences"}, {"mots": "Son"}]}], "etoiles": {"F1": [1, 2, 0, 1], "F3": [8, 8, 0, 0]}, "liens": [["F1", "F2"], ["F1", "parti"]]}
+    c = ciel(b, p)  # F2 n'a pas encore de place, F3 a changé de sujet
+    assert c["etoiles"][0][6:] == [1, 2, 1] and c["etoiles"][1][8] == c["etoiles"][2][8] == -1 and c["liens"] == [[0, 1]]
+    assert c["themes"][0]["sous"] == ["Silences", "Son"] and [t["c"] for t in c["themes"]] == [3, 0] and ciel([]) == {"themes": [], "videos": 0, "etoiles": [], "liens": []}
+    assert repondre(b, {"theme": "video-montage", "sous": "1"}, p)["total"] == 1 and repondre(b, {"maxi": "1"})["total"] == 3 and len(repondre(b, {"maxi": "1"})["faits"]) == 1
+    assert ids("", theme="video-montage") == ["F1", "F2"]  # les plus sûrs d'abord
     with tempfile.TemporaryDirectory() as d:
         p = Path(d, "faits.jsonl")
         assert lire(p) == []
