@@ -496,6 +496,7 @@ const duree = s => { s = Math.round(s || 0); return s >= 3600 ? `${Math.floor(s/
 let E = null;
 async function api(chemin, corps) {
   const r = await fetch(chemin, corps ? {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(corps)} : {cache:'no-store'});
+  if (r.status === 403) throw new Error('jeton');  // fenêtre ouverte avant une mise à jour : elle n'a pas le jeton de l'instance
   E = await r.json(); return E;
 }
 
@@ -508,7 +509,7 @@ const ECRANS = [
     <li><b>Il range tout dans ta base</b>, que tu peux consulter et réutiliser.</li></ol>`],
   ['Ce qu’il utilise', `<ul><li><b>Ta carte graphique</b>, seulement quand tu ne t'en sers pas (voir l'écran suivant).</li>
     <li><b>Internet</b>, pour télécharger les vidéos et lire des pages web.</li>
-    <li><b>De la place sur le disque</b> : entre 20 et 25 Go pour le moteur et ses IA, plus les vidéos en cours.</li>
+    <li><b>De la place sur le disque</b> : entre 17 et 24 Go pour le moteur et ses IA, selon ta carte, plus les vidéos en cours.</li>
     <li><b>Une IA qui tourne sur ton ordinateur</b> (Qwen) : rien n'est envoyé à une IA en ligne.</li></ul>`],
   ['Il s’efface quand tu joues', `<p>Dès que tu lances un jeu, qu'un programme passe en plein écran ou prend la carte graphique, <b>tout s'arrête en quelques secondes</b>.</p>
     <p>Rien n'est perdu : chaque étape garde où elle en était (vidéo téléchargée, phrases écrites, images décrites, faits vérifiés) et <b>reprend au même endroit</b>, jamais depuis le début.</p>
@@ -1118,7 +1119,7 @@ async function maj() {
   if (majEnCours || sauvegardeEnCours) return;
   majEnCours = true;
   try {
-    try { await api('/etat'); } catch { $('etat').textContent = 'logiciel arrêté'; return; }
+    try { await api('/etat'); } catch (e) { $('etat').textContent = e.message === 'jeton' ? 'Ferme cette fenêtre et rouvre Argoveil' : 'logiciel arrêté'; return; }
     if (!E.reglages.premier_lancement_fait) { if ($('tuto').classList.contains('cache')) montrerTuto(0); return; }
     $('appli').classList.remove('cache'); if (!$('tuto').classList.contains('cache') && ecran === -1) return;
     dessiner();

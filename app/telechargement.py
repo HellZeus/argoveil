@@ -20,10 +20,12 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 MARGE_OCTETS = 200 * 2**20  # place gardée libre en plus du téléchargement
 BLOC = 1024 * 1024
 DELAI_RESEAU = 30
+ADRESSE_MORTE = "Un fichier n'est plus disponible en ligne. Mets Argoveil à jour, ou réessaie plus tard."
 DELAIS_REPRISE = (5, 15, 45, 135, 405)
 
 
@@ -49,6 +51,51 @@ def _verifier_url(url):
     p = urllib.parse.urlparse(url)
     if p.scheme != "https" and not (p.scheme == "http" and p.hostname in ("127.0.0.1", "localhost")):
         raise ErreurTelechargement("Adresse refusée (il faut une adresse https) : " + url)
+
+
+class _Redirections(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        _verifier_url(newurl)
+        suite = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if suite is not None:
+            suite.method = req.get_method()
+        return suite
+
+
+def _adresse_morte(url):
+    ouvrir = urllib.request.build_opener(_Redirections()).open
+    entetes = {"User-Agent": "CycleConnaissances"}
+    for methode in ("HEAD", "GET"):
+        if methode == "GET":
+            entetes["Range"] = "bytes=0-0"
+        req = urllib.request.Request(url, headers=entetes, method=methode)
+        try:
+            with ouvrir(req, timeout=4):
+                return False
+        except urllib.error.HTTPError as e:
+            e.close()
+            if methode == "HEAD" and e.code in (403, 405, 501):
+                continue
+            return e.code in (404, 410)
+        except (OSError, http.client.HTTPException):
+            return False  # la connexion peut revenir au moment du téléchargement
+
+
+def verifier_adresses(lots):
+    """Vérifie tous les fichiers à recevoir, avant le premier téléchargement."""
+    urls = set()
+    for entree, dossier in lots:
+        for f in entree["fichiers"]:
+            cible = os.path.join(dossier, entree["id"], f["nom"])
+            part = cible + ".part"
+            if _fichier_bon(cible, f) or (os.path.isfile(part) and os.path.getsize(part) == f["taille"]):
+                continue
+            _verifier_url(f["url"])
+            urls.add(f["url"])
+    if urls:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            if any(pool.map(_adresse_morte, urls)):
+                raise ErreurTelechargement(ADRESSE_MORTE)
 
 
 def _un_fichier(f, destination, avance_octets):
@@ -85,6 +132,8 @@ def _un_fichier(f, destination, avance_octets):
                         avance_octets(len(bloc))
         except urllib.error.HTTPError as e:
             e.close()
+            if e.code in (404, 410):
+                raise ErreurTelechargement(ADRESSE_MORTE) from None
             probleme = f"Le serveur a refusé le téléchargement de {nom} (erreur {e.code})."
             if not 500 <= e.code < 600:
                 raise ErreurTelechargement(probleme) from None
@@ -109,7 +158,7 @@ def _un_fichier(f, destination, avance_octets):
     os.replace(part, destination)
 
 
-def telecharger(entree, dossier, avance=lambda fait_octets, total_octets: None):
+def telecharger(entree, dossier, avance=lambda fait_octets, total_octets: None, *, verifier=True):
     """Renvoie le dossier du modèle. Lève ErreurTelechargement avec un message clair."""
     cible = os.path.join(dossier, entree["id"])
     os.makedirs(cible, exist_ok=True)
@@ -124,8 +173,10 @@ def telecharger(entree, dossier, avance=lambda fait_octets, total_octets: None):
         restant += f["taille"] - (os.path.getsize(d + ".part") if os.path.exists(d + ".part") else 0)
     libre = shutil.disk_usage(cible).free
     if restant + MARGE_OCTETS > libre:
-        raise ErreurTelechargement("Pas assez de place sur ce disque : il faut encore %.1f Go et il en reste %.1f Go. Choisissez un autre disque ou libérez de la place."
+        raise ErreurTelechargement("Pas assez de place sur ce disque : il faut encore %.1f Go et il en reste %.1f Go. Choisis un autre disque ou libère de la place."
                                    % ((restant + MARGE_OCTETS) / 2**30, libre / 2**30))
+    if verifier:
+        verifier_adresses([(entree, dossier)])
     fait = [0]
     for f in fichiers:
         d = os.path.join(cible, f["nom"])
@@ -156,7 +207,14 @@ def _serveur(donnees, coupure):
         def log_message(self, *a):
             pass
 
+        def do_HEAD(self):
+            self.send_response(405 if self.path == "/absent" else 200)
+            self.end_headers()
+
         def do_GET(self):
+            if self.path == "/absent":
+                self.send_error(404 if self.headers.get("Range") == "bytes=0-0" else 400)
+                return
             debut = 0
             r = self.headers.get("Range")
             if r:
@@ -193,6 +251,12 @@ def _test():
     try:
         entree = {"id": "essai", "fichiers": [{"url": url, "nom": "m.gguf", "taille": len(donnees), "sha256": sha}]}
         final = os.path.join(dossier, "essai", "m.gguf")
+        absent = {**entree["fichiers"][0], "nom": "absent.gguf", "url": url.rsplit("/", 1)[0] + "/absent"}
+        try:
+            telecharger({**entree, "fichiers": entree["fichiers"] + [absent]}, dossier)
+            raise AssertionError("l'adresse absente est passée")
+        except ErreurTelechargement as e:
+            assert str(e) == ADRESSE_MORTE and not os.listdir(os.path.dirname(final))
         # 1. coupure à 1,5 Mo puis reprise automatique
         coupure["octets"] = BLOC + BLOC // 2
         suivi = []

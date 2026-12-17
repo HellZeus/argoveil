@@ -120,7 +120,7 @@ Elle ne peut jamais modifier ta base. Tu vois ce qu’elle a cherché et demand�
 | Système | Windows 11 |
 | Carte graphique | NVIDIA, 6 Go de mémoire au moins, 8 Go ou plus conseillés |
 | Place libre | environ 25 Go |
-| Internet | 10 à 17 Go à télécharger, une seule fois |
+| Internet | 11 à 18 Go à télécharger selon ta carte, une seule fois |
 
 1. Télécharge le programme d'installation dans la [page des versions](../../releases/latest) et ouvre-le.
 2. Windows peut afficher un avertissement, car le programme n'est pas signé : **Informations complémentaires**, puis **Exécuter quand même**.

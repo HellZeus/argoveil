@@ -2,6 +2,17 @@
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.7.4 (17 décembre 2026)
+
+- **Sécurité** : seule la fenêtre d'Argoveil ouverte par ton compte Windows peut lire ta base. Si un autre compte du même PC lance Argoveil, il a sa propre copie, sur un autre port, et ne voit pas la tienne.
+- **Corrigé** : avec deux cartes NVIDIA, Argoveil utilise partout la carte qu'il a choisie.
+- **Corrigé** : si le dossier du moteur sur C: est refusé, Argoveil prend un dossier de ton profil à la place.
+- **Corrigé** : avant le grand téléchargement, Argoveil vérifie que tous les fichiers sont encore en ligne, au lieu de le découvrir après des gigaoctets.
+- **Corrigé** : « Retester ma machine » refait vraiment toutes les mesures.
+- **Corrigé** : la pause pendant un jeu lit la carte graphique d'une façon qui marche dans toutes les langues de Windows.
+- **Changé** : les tailles annoncées sont les vraies : 11 à 18 Go à télécharger, 17 à 24 Go de place selon ta carte.
+- **À savoir** : après cette mise à jour, ferme puis rouvre la fenêtre d'Argoveil.
+
 ## 0.7.3 (17 décembre 2026)
 
 - **Nouveau** : si un fichier du moteur vidéo disparaît (souvent l'antivirus), Argoveil le voit et propose un bouton « Réparer ».

@@ -130,7 +130,7 @@ def trouver_fichiers(entree, dossier_modeles):
     return modele, projecteur
 
 
-def demarrer(binaire, modele, projecteur=None):
+def demarrer(binaire, modele, projecteur=None, env_gpu=None):
     """Même lancement que qwen_tri.demarrer, avec les fichiers donnés. Renvoie (processus, url)."""
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -139,7 +139,10 @@ def demarrer(binaire, modele, projecteur=None):
            "-c", "16384", "-np", "1", "--reasoning", "off", "--jinja", "-lv", "0"]
     if projecteur:
         cmd += ["--mmproj", str(projecteur)]
-    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=SANS_FENETRE)
+    if env_gpu:
+        cmd += ["-dev", "CUDA0"]
+    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=SANS_FENETRE,
+                            env={**os.environ, **env_gpu} if env_gpu else None)
     url = f"http://127.0.0.1:{port}"
     debut = time.time()
     try:
@@ -339,7 +342,7 @@ def essai_reel(url, reel, note=lambda t: None):
 def essayer_modele(entree, ctx):
     """Mesure UN modèle (le vrai serveur). ctx : dossier_modeles, faits, page, images (+ reel, note). Renvoie les chiffres du contrat."""
     modele, projecteur = trouver_fichiers(entree, ctx["dossier_modeles"])
-    proc, url = demarrer(trouver_serveur(ctx["dossier_modeles"]), modele, projecteur)
+    proc, url = demarrer(trouver_serveur(ctx["dossier_modeles"]), modele, projecteur, ctx.get("env_gpu"))
     try:
         faits, page = ctx["faits"], ctx["page"]
         debut, bons, cites = time.perf_counter(), 0, 0
@@ -421,7 +424,8 @@ def essayer_son(entree, ctx):
     if not aligneur or not aligneur.is_dir():
         raise FileNotFoundError("aligneur de son absent (rôle son_alignement du catalogue)")
     r = subprocess.run([str(py), "-I", "-c", SCRIPT_SON, yt, str(dossier), str(aligneur), ctx["wav"]], capture_output=True,
-                       text=True, encoding="utf-8", errors="replace", timeout=900, creationflags=SANS_FENETRE)
+                       text=True, encoding="utf-8", errors="replace", timeout=900, creationflags=SANS_FENETRE,
+                       env={**os.environ, **ctx.get("env_gpu", {})})
     if r.returncode:
         raise RuntimeError("transcription impossible : " + r.stderr.strip()[-200:])
     d = json.loads(r.stdout.strip().splitlines()[-1])
@@ -441,13 +445,16 @@ def choisir_son(modeles):
 
 
 # ---------- encodage ----------
-def mesurer_encodage(video, ffmpeg):
+def mesurer_encodage(video, ffmpeg, env_gpu=None):
     """Temps pour ré-encoder la vidéo d'épreuve (1920x1080) par la carte graphique et par le processeur."""
     def temps(codec):
-        cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", video, "-vf", "scale=1920:1080", "-an", "-c:v", codec,
-               "-f", "null", "-"]
+        cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", video, "-vf", "scale=1920:1080", "-an", "-c:v", codec]
+        if env_gpu and codec == "h264_nvenc":
+            cmd += ["-gpu", "0"]
+        cmd += ["-f", "null", "-"]
         t = time.perf_counter()
-        r = subprocess.run(cmd, capture_output=True, timeout=600, creationflags=SANS_FENETRE)
+        r = subprocess.run(cmd, capture_output=True, timeout=600, creationflags=SANS_FENETRE,
+                           env={**os.environ, **env_gpu} if env_gpu else None)
         return round(time.perf_counter() - t, 2) if r.returncode == 0 else None
     nv, cpu = temps("h264_nvenc"), temps("libx264")
     choix = "h264_nvenc" if nv is not None and (cpu is None or nv < cpu) else "libx264"
@@ -580,24 +587,25 @@ def fichier_resultats(dossier_essai):
 
 
 def lancer(dossier_modeles, dossier_essai, avance=lambda texte, fait, total: None, essayer_modele=None,
-           candidats=None, mesurer_enc=None, sortie=None, essayer_son=None, candidats_son=None, preparer_reel=preparer_reelle):
+           candidats=None, mesurer_enc=None, sortie=None, essayer_son=None, candidats_son=None, preparer_reel=preparer_reelle,
+           recommencer=False, mesure=None):
     """Voir BANC_FORMAT.md. essayer_modele(entree, ctx), mesurer_enc(video, ffmpeg) et preparer_reel(dossier, ffmpeg)
     (None : pas d'épreuve réelle) peuvent être remplacés (tests).
     candidats : entrées du catalogue (par défaut machine.candidats). sortie : chemin de resultats.json.
     candidats_son : modèles de son (par défaut ceux du catalogue) ; essayer_son(entree, ctx) remplaçable."""
     essayer_modele = essayer_modele or globals()["essayer_modele"]
     essayer_son = essayer_son or globals()["essayer_son"]
-    mesurer_enc = mesurer_enc or mesurer_encodage
     sortie = Path(sortie) if sortie else fichier_resultats(dossier_essai)
     dossier_essai = Path(dossier_essai)
     dossier_essai.mkdir(parents=True, exist_ok=True)
     res = {"date": "", "machine": {}, "modeles": [], "methodes": {}, "choix": {}}
-    if sortie.is_file():
+    if not recommencer and sortie.is_file():
         try:
             res.update(json.loads(sortie.read_text(encoding="utf-8")))
         except ValueError:
             pass  # fichier illisible : on repart de zéro
-    res["machine"] = _mesurer()
+    res["machine"] = _mesurer() if mesure is None else mesure
+    env_gpu = machine.env_gpu(res["machine"]) if machine is not None else {}
     liste = candidats if candidats is not None else _candidats(res["machine"])
     faits_deja = {m["id"] for m in res["modeles"] if not m.get("erreur")}
     a_faire = [e for e in liste if e["id"] not in faits_deja]
@@ -620,10 +628,11 @@ def lancer(dossier_modeles, dossier_essai, avance=lambda texte, fait, total: Non
         images = fabriquer_video.extraire_images(v["video"], dossier_video, ffmpeg, v["segments"])
         if "encodage" not in res["methodes"]:
             avance("Encodage : carte graphique contre processeur", 1, total)
-            res["methodes"]["encodage"] = mesurer_enc(v["video"], ffmpeg)
+            res["methodes"]["encodage"] = (mesurer_enc(v["video"], ffmpeg) if mesurer_enc
+                                            else mesurer_encodage(v["video"], ffmpeg, env_gpu))
             ecrire()
         faits, page = charger_faits()
-        ctx = {"dossier_modeles": str(dossier_modeles), "faits": faits, "page": page, "images": images}
+        ctx = {"dossier_modeles": str(dossier_modeles), "faits": faits, "page": page, "images": images, "env_gpu": env_gpu}
         if a_faire and preparer_reel:
             avance("Épreuve réelle : vidéos publiques et pages web", 2, total)
             try:
@@ -656,7 +665,7 @@ def lancer(dossier_modeles, dossier_essai, avance=lambda texte, fait, total: Non
             wav = dossier_video / "voix16k.wav"
             fabriquer_video._ffmpeg(ffmpeg, ["-i", v["video"], "-vn", "-ar", "16000", "-ac", "1", str(wav)])
             sctx = {"dossier_modeles": str(dossier_modeles), "wav": str(wav), "texte_dit": fabriquer_video.VOIX,
-                    "duree_audio": fabriquer_video.DUREE, "voix": v["voix"]}
+                    "duree_audio": fabriquer_video.DUREE, "voix": v["voix"], "env_gpu": env_gpu}
         for i, entree in enumerate(sons_a_faire, 3 + len(a_faire)):
             avance(f"Essai du son : {entree.get('nom', entree['id'])}", i, total)
             res["son"]["modeles"] = [m for m in res["son"]["modeles"] if m["id"] != entree["id"]]
@@ -810,6 +819,10 @@ def _tests():
                     candidats_son=[{"id": "s1"}, {"id": "s2"}], preparer_reel=None,
                     essayer_son=lambda e, c: {"mots_justes": 0.8, "vitesse_x": 5.0} if e["id"] == "s1" else {"mots_justes": 0.79, "vitesse_x": 9.0})
         assert r3["son"]["choix"] == "s2" and r3["choix"]["son"] == "s2"  # à égalité de précision et de taille : le plus rapide
+        appels.clear()
+        frais = lancer(tmp, essai, essayer_modele=faux, candidats=cat, mesurer_enc=lambda *a: {"choix": "libx264", "cpu_s": 2.0},
+                       sortie=sortie, candidats_son=[], preparer_reel=None, recommencer=True)
+        assert appels == ["a", "b", "c"] and frais["methodes"]["encodage"]["cpu_s"] == 2.0
     print("Tests du banc : tous passés.")
 
 

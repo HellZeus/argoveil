@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import zipfile
 from pathlib import Path
@@ -48,7 +49,7 @@ def signature():
 def controle_gpu(mesure):
     """Renvoie la carte choisie, le message et le blocage éventuel."""
     cartes = mesure.get("gpu", [])
-    carte = max(cartes, key=lambda g: g["vram_go"], default=None)
+    carte = max(cartes, key=lambda g: g.get("vram_mio", g["vram_go"] * 1024), default=None)
     if carte is None:
         if mesure.get("etat_gpu") == "absente":
             return None, ("Ta carte graphique ne convient pas : il faut une carte NVIDIA de 6 Go au moins. "
@@ -210,21 +211,28 @@ def lire_dossier(texte, proteges=()):
     return d, None
 
 
+def dossier_repli():
+    return Path(os.environ.get("LOCALAPPDATA", "C:\\")) / "Argoveil_moteur"
+
+
 def verifier_avant(dossier, modeles, systeme=None):
     """Raison en clair pour laquelle on ne peut pas installer ici, ou None."""
     dossier = Path(dossier)
-    if dossier.exists() and any(dossier.iterdir()) and (lire(dossier / ETAPES, {}) or {}).get("dossier") != "moteur Argoveil":
-        return f"Le dossier {dossier} existe déjà et contient autre chose. Renomme-le, ou choisis un autre disque."
-    if len(str(dossier)) > 60:
-        return "Choisis un dossier au nom plus court : Windows limite la longueur des chemins."
-    if not str(dossier).isascii():
-        return "Choisis un dossier sans accent : un des programmes ne les accepte pas."
-    systeme = Path(systeme or os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
-    if not all((systeme / n).is_file() for n in ("msvcp140.dll", "vcruntime140_1.dll")):
-        return ("Il manque un composant de Microsoft (Visual C++). Installe-le depuis https://aka.ms/vs/17/release/vc_redist.x64.exe "
-                "puis reviens ici.")
     try:
+        if dossier.exists() and any(dossier.iterdir()) and (lire(dossier / ETAPES, {}) or {}).get("dossier") != "moteur Argoveil":
+            return f"Le dossier {dossier} existe déjà et contient autre chose. Renomme-le, ou choisis un autre disque."
+        if len(str(dossier)) > 60:
+            return "Choisis un dossier au nom plus court : Windows limite la longueur des chemins."
+        if not str(dossier).isascii():
+            return "Choisis un dossier sans accent : un des programmes ne les accepte pas."
+        systeme = Path(systeme or os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
+        if not all((systeme / n).is_file() for n in ("msvcp140.dll", "vcruntime140_1.dll")):
+            return ("Il manque un composant de Microsoft (Visual C++). Installe-le depuis https://aka.ms/vs/17/release/vc_redist.x64.exe "
+                    "(Windows peut demander le mot de passe d'un administrateur du PC), puis reviens ici.")
         dossier.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryFile(dir=dossier) as essai:
+            essai.write(b"1")
+            essai.flush()
     except OSError:
         return f"{REFUS} {dossier}. Choisis un autre dossier ci-dessous."
     deja, libre, voulu = taille_go(dossier), shutil.disk_usage(dossier).free / 2**30, place_go(modeles)
@@ -260,7 +268,8 @@ def fichiers_manquants(code, modele_gguf=""):
     return [p for p in dict.fromkeys(fichiers) if not p.is_file()]
 
 
-def installer(dossier, modeles, telecharger, dire=lambda texte, fait, total: None, arret=lambda: False, controle=True):
+def installer(dossier, modeles, telecharger, dire=lambda texte, fait, total: None, arret=lambda: False, controle=True,
+              verifier_adresses=None):
     """Installe ou répare. dire(texte, octets_faits, octets_en_tout). Renvoie les réglages à enregistrer."""
     dossier = Path(dossier)
     code, tel = dossier / "code", dossier / "telechargements"
@@ -290,6 +299,11 @@ def installer(dossier, modeles, telecharger, dire=lambda texte, fait, total: Non
     if faire_bib:
         lots.append(("Bibliothèques", {"id": "bibliotheques", "fichiers": li["bibliotheques"]}, tel))
     lots += [(f"IA : {m['nom']}", m, nv / "models") for m in modeles.values()]
+    if verifier_adresses:
+        if arret():
+            raise Arret
+        dire("Vérification des adresses de téléchargement…", 0, 0)
+        verifier_adresses((entree, ou) for _, entree, ou in lots)
     total, avant = sum(octets(e) for _, e, _ in lots), 0
 
     def suivre(texte, base):
@@ -345,7 +359,7 @@ def installer(dossier, modeles, telecharger, dire=lambda texte, fait, total: Non
 
 
 def test():
-    import tempfile
+    from unittest.mock import patch
     cat = lire(ICI / "catalogue.json")
     ch = lambda v: {k: m["id"] for k, m in (choisir(v, cat) or {}).items()}  # noqa: E731
     assert ch(4) == {} and ch(11)["vue"] == "qwen3.5-9b-q4km" and "sens" in ch(11)
@@ -358,7 +372,14 @@ def test():
     with tempfile.TemporaryDirectory() as d:
         d = Path(d).resolve()
         assert "accent" in verifier_avant(Path("D:/vidéo"), choisir(6, cat)) and "court" in verifier_avant("D:/" + "a" * 80, choisir(6, cat))
-        assert "Visual C++" in verifier_avant("C:/x", choisir(6, cat), systeme=d)
+        systeme = d / "System32"
+        systeme.mkdir()
+        for nom in ("msvcp140.dll", "vcruntime140_1.dll"):
+            (systeme / nom).touch()
+        # chemin court inventé (rien n'est créé : mkdir est remplacé) pour ne pas buter sur la limite de longueur
+        with patch("tempfile.TemporaryFile", side_effect=PermissionError), patch.object(Path, "mkdir"):
+            assert verifier_avant(Path("D:/essai_refus"), choisir(6, cat), systeme=d).startswith(REFUS)
+        assert "Visual C++" in verifier_avant("C:/x", choisir(6, cat), systeme=d / "absent")
         assert lire_dossier("d:/Outils/Moteur/")[0] == Path("D:/Outils/Moteur") and lire_dossier(str(d / "x" / "y"), [d / "x"])[0] is None
         for mauvais in ("", "D:", "D:\\", "Moteur", "\\\\serveur\\x", "D:\\a\\..\\b", "D:\\a:b", str(d)):
             assert lire_dossier(mauvais, [d / "donnees"])[0] is None, mauvais

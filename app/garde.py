@@ -78,8 +78,10 @@ def gpu_autres(seuil=40):
     _gpu[0] = time.time()
     try:
         sortie = subprocess.run(["powershell", "-NoProfile", "-Command",
-                                 "(Get-Counter '\\GPU Engine(*engtype_3D)\\Utilization Percentage').CounterSamples | "
-                                 "Where-Object CookedValue -gt 1 | ForEach-Object { \"$($_.InstanceName)|$($_.CookedValue)\" }"],
+                                 # classe WMI : même nom dans toutes les langues de Windows, contrairement aux compteurs
+                                 "Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine | "
+                                 "Where-Object { $_.Name -like '*engtype_3D' -and $_.UtilizationPercentage -gt 1 } | "
+                                 "ForEach-Object { \"$($_.Name)|$($_.UtilizationPercentage)\" }"],
                                 capture_output=True, text=True, errors="replace", timeout=20, creationflags=SANS_FENETRE).stdout
     except (OSError, subprocess.TimeoutExpired):
         return _gpu[1]

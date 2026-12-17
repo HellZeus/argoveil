@@ -78,10 +78,18 @@ def mesurer_machine():
             choisi = S.get("dossier_moteur")
             ici = choisi if choisi and Path(choisi).drive[:1].upper() == d["lettre"] else f"{d['lettre']}:\\Argoveil_moteur"
             d["deja_go"] = V.taille_go(ici)
-        cartes = [g["vram_go"] for g in m.get("gpu", [])]
-        if len(cartes) > 1:  # les programmes doivent prendre la carte pour laquelle l'IA est choisie
-            os.environ.update(CUDA_DEVICE_ORDER="PCI_BUS_ID", CUDA_VISIBLE_DEVICES=str(cartes.index(max(cartes))))
-        S["machine"] = m
+        with S["verrou"]:
+            cartes = m.get("gpu", [])
+            if len(cartes) > 1:
+                S.setdefault("cuda_initial", os.environ.get("CUDA_VISIBLE_DEVICES"))
+                os.environ.update(MODS["machine"].env_gpu(m))
+            elif cartes and "cuda_initial" in S:
+                initial = S.pop("cuda_initial")
+                if initial is None:
+                    os.environ.pop("CUDA_VISIBLE_DEVICES", None)
+                else:
+                    os.environ["CUDA_VISIBLE_DEVICES"] = initial
+            S["machine"] = m
     except Exception as e:  # noqa: BLE001
         S["machine"] = {"erreur": f"{type(e).__name__}", "disques": []}
     return S["machine"]
@@ -192,7 +200,9 @@ def maj_banc(**kw):
 
 
 def dossiers(t, r):
-    modeles = Path(r["dossier_modeles"] or f"{r['disque']}:\\CycleConnaissances\\modeles")
+    moteur = Path(r["yt2md"]) / "models" / "native-vision" / "models"
+    defaut = moteur if r["yt2md"] and moteur.is_dir() else f"{r['disque']}:\\CycleConnaissances\\modeles"
+    modeles = Path(r["dossier_modeles"] or defaut)
     return modeles, Path(f"{r['disque']}:\\CycleConnaissances\\essai")
 
 
@@ -208,7 +218,13 @@ def fil_banc(t):
     try:
         r = t.reglages()
         modeles, essai = dossiers(t, r)
-        res = MODS["banc"].lancer(str(modeles), str(essai), avance=lambda texte, fait=0, total=0: maj_banc(texte=texte, fait=fait, total=total))
+        os.environ["CYCLE_YT2MD"] = r["yt2md"]
+        os.environ.pop("CYCLE_FFMPEG", None)
+        ffmpeg = Path(r["yt2md"]).parent / "ffmpeg" / "bin" / "ffmpeg.exe"
+        if r["yt2md"] and ffmpeg.is_file():
+            os.environ["CYCLE_FFMPEG"] = str(ffmpeg)
+        res = MODS["banc"].lancer(str(modeles), str(essai), recommencer=True, mesure=mesurer_machine(),
+                                 avance=lambda texte, fait=0, total=0: maj_banc(texte=texte, fait=fait, total=total))
         maj_banc(texte="Choix du modèle", fait=1, total=1)
         noter_choix(t, res, choisir(t, r, res))
         maj_banc(etat="fini", texte="Banc d'essai terminé", fait=1, total=1)
@@ -234,7 +250,7 @@ def fil_telechargement(t):
         maj_banc(etat="fini", texte="Modèle téléchargé", fait=1, total=1)
         t.noter("modèle choisi téléchargé")
     except Exception as e:  # noqa: BLE001
-        maj_banc(etat="erreur", texte=f"Le téléchargement s'est arrêté : {type(e).__name__} {e}")
+        maj_banc(etat="erreur", texte=str(e) or type(e).__name__)
     finally:
         t.banc_en_cours = False
 
@@ -274,16 +290,22 @@ def etat_moteur(r):
             "carte": carte, "message_gpu": message if mesure is not None else "", "bloque_gpu": bloque,
             "ia": mo["vue"]["nom"] if mo else "", "place_go": V.place_go(mo) if mo else 0,
             "telechargement_go": V.telechargement_go(mo) if mo else 0, "dossier": str(Path(r["yt2md"]).parent) if r["yt2md"] else S.get("dossier_moteur") or "",
-            "repli": str(Path(os.environ.get("LOCALAPPDATA", "C:\\")) / "Argoveil_moteur")}
+            "repli": str(V.dossier_repli())}
 
 
-def fil_moteur(t, dossier, modeles):
+def fil_moteur(t, dossier, modeles, note=""):
     m = S["moteur"]
     t.banc_en_cours = t.installation = True
     fin = {}
     try:
-        res = V.installer(dossier, modeles, MODS["telechargement"].telecharger, arret=lambda: m["arret"],
-                          dire=lambda texte, fait, total: m.update(texte=texte, fait=fait, total=total))
+        tel = MODS["telechargement"]
+
+        def telecharger(entree, ou, avance):
+            return tel.telecharger(entree, ou, avance, verifier=False)
+
+        res = V.installer(dossier, modeles, telecharger, arret=lambda: m["arret"],
+                          verifier_adresses=tel.verifier_adresses,
+                          dire=lambda texte, fait, total: m.update(texte=note + texte, fait=fait, total=total))
         modele, r = res.pop("modele"), t.reglages()
         banc = r["banc"] if (r["banc"] or {}).get("fait") else {"fait": True, "date": f"{datetime.now():%Y-%m-%d %H:%M}", "choix": {
             "modele": modele, "par": "regles", "pourquoi": "Choisi selon la mémoire de ta carte graphique."}}
@@ -320,7 +342,8 @@ def action_moteur(t, corps):
     if bloque:
         return message
     modeles = modeles_moteur(r, mesure)
-    if V.gere(r["yt2md"]):
+    gere = V.gere(r["yt2md"])
+    if gere:
         dossier = Path(r["yt2md"]).parent
     elif str(corps.get("dossier") or "").strip():
         dossier, raison = V.lire_dossier(corps["dossier"], [ICI.parent, t.donnees])
@@ -331,7 +354,12 @@ def action_moteur(t, corps):
         if lettre not in [d["lettre"] for d in S["machine"]["disques"]]:
             return "Choisis d'abord un disque."
         dossier = Path(f"{lettre}:\\Argoveil_moteur")
+    note = ""
     raison = V.verifier_avant(dossier, modeles)
+    if not gere and dossier == Path(r"C:\Argoveil_moteur") and raison and raison.startswith(V.REFUS):
+        dossier = V.dossier_repli()
+        note = "Tu n'as pas accès au dossier sur C:. Le moteur sera installé dans ton dossier personnel. "
+        raison = V.verifier_avant(dossier, modeles)
     if raison:
         return raison
     with S["verrou"]:  # deux clics rapprochés : une seule installation
@@ -341,9 +369,9 @@ def action_moteur(t, corps):
             (t.donnees / "moteur_video.txt").write_text(str(dossier), encoding="utf-8")  # lu par « Reprendre » et par la désinstallation
         except OSError as e:
             return f"Je ne peux pas noter le dossier choisi : {e}"
-        m.update(etat="en_cours", texte="Démarrage…", fait=0, total=0, arret=False)
+        m.update(etat="en_cours", texte=note + "Démarrage…", fait=0, total=0, arret=False)
     S["dossier_moteur"] = str(dossier)
-    threading.Thread(target=fil_moteur, args=(t, dossier, modeles), daemon=True).start()
+    threading.Thread(target=fil_moteur, args=(t, dossier, modeles, note), daemon=True).start()
     return None
 
 
@@ -504,13 +532,18 @@ def fil_sens(t):
     dire = lambda texte, pc=None: S.update(sens={"texte": texte, "pourcent": pc})  # noqa: E731
     try:
         dire("Téléchargement…", 0)
-        for e in manque_sens(t.reglages()):
-            MODS["telechargement"].telecharger(e, str(Path(t.reglages()["yt2md"]) / "models" / "native-vision" / "models"),
-                                               avance=lambda f, tot, e=e: dire(f"Téléchargement de {e['nom']}…", int(100 * f / (tot or 1))))
+        r = t.reglages()
+        entrees = manque_sens(r)
+        modeles = Path(r["yt2md"]) / "models" / "native-vision" / "models"
+        tel = MODS["telechargement"]
+        tel.verifier_adresses((e, modeles) for e in entrees)
+        for e in entrees:
+            tel.telecharger(e, modeles, verifier=False,
+                            avance=lambda f, tot, e=e: dire(f"Téléchargement de {e['nom']}…", int(100 * f / (tot or 1))))
         dire("")
         t.noter("modèles de la recherche téléchargés")
     except Exception as err:  # noqa: BLE001
-        dire(f"Le téléchargement s'est arrêté : {err}")
+        dire(str(err) or type(err).__name__)
 
 
 def telecharger_sens(t):
@@ -826,9 +859,42 @@ def fabrique(t):
     return Page
 
 
-def deja_lance():
-    with socket.socket() as s:
-        return s.connect_ex(("127.0.0.1", PORT)) == 0
+def donnees_lancement():
+    args = [a for a in sys.argv[1:] if a != "--discret"]
+    racine = ICI.parent
+    if racine.parent.name.lower() == "versions-argoveil":
+        racine = racine.parent.parent
+    return Path(args[0]) if args else racine / "donnees"
+
+
+def deja_lance(donnees=None):
+    import hmac
+    import secrets
+    from http.client import HTTPConnection, HTTPException
+
+    fichier = Path(donnees if donnees is not None else donnees_lancement()) / "instance.json"
+    try:
+        infos = json.loads(fichier.read_bytes())
+        port = infos["port"]
+        jeton = _dpapi(bytes.fromhex(infos["secret"]), False)
+        if not 1 <= port <= 65535 or not re.fullmatch(rb"[0-9a-f]{64}", jeton):
+            return None
+        defi = secrets.token_hex(16)
+        connexion = HTTPConnection("127.0.0.1", port, timeout=0.5)
+        try:
+            # L'autre serveur doit connaître le secret sans qu'on le lui envoie.
+            connexion.request("GET", f"/instance/{defi}")
+            rep = connexion.getresponse()
+            if rep.status == 200 and hmac.compare_digest(rep.read(33), hmac.digest(jeton, defi.encode(), "sha256")):
+                return port, jeton
+        finally:
+            connexion.close()
+    except (OSError, ValueError, TypeError, KeyError, HTTPException):
+        return None
+
+
+def titre_fenetre(port):
+    return "Argoveil" if port == 8771 else f"Argoveil ({port})"
 
 
 def montrer_fenetre(titre="Argoveil"):
@@ -843,23 +909,154 @@ def montrer_fenetre(titre="Argoveil"):
     return bool(h)
 
 
-def ouvrir():
-    if montrer_fenetre():
-        return
-    url = f"http://127.0.0.1:{PORT}"
+def ouvrir(instance=None):
+    if instance is None:
+        instance = deja_lance()
+        if instance is None or montrer_fenetre(titre_fenetre(instance[0])):
+            return
+    port, jeton = instance
+    url = f"http://127.0.0.1:{port}/#{jeton.decode()}"
     if EDGE.exists():
         subprocess.Popen([str(EDGE), f"--app={url}", "--window-size=1200,900"], creationflags=SANS_FENETRE)
     else:
         os.startfile(url)
 
 
+def page_privee(t, jeton):
+    import hmac
+
+    # Les appels de la page, y compris ceux des scripts, gardent leurs propres en-têtes.
+    script = b"""<script>
+(() => {
+  const cle = 'argoveil';
+  const fragment = location.hash.slice(1);
+  if (/^[0-9a-f]{64}$/.test(fragment)) {
+    sessionStorage.setItem(cle, fragment);
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+  const jeton = sessionStorage.getItem(cle);
+  const envoyer = window.fetch.bind(window);
+  window.fetch = (url, options) => {
+    if (!jeton || new URL(url, location.href).origin !== location.origin) return envoyer(url, options);
+    const headers = new Headers(options?.headers);
+    headers.set('X-Argoveil', jeton);
+    return envoyer(url, {...options, headers, mode:'same-origin'});
+  };
+})();
+</script>"""
+
+    class Page(fabrique(t)):
+        def acces_local(self):
+            if not self.maison():
+                return False
+            if self.headers.get("Origin") in (None, f"http://127.0.0.1:{PORT}"):
+                return True
+            return self.refuser()
+
+        def refuser(self):
+            self.send_response(403)
+            self.end_headers()
+            return False
+
+        def jeton_valide(self):
+            return hmac.compare_digest(self.headers.get("X-Argoveil", "").encode("latin-1"), jeton)
+
+        def do_GET(self):
+            if not self.acces_local():
+                return
+            defi = re.fullmatch(r"/instance/([0-9a-f]{32})", self.path)
+            if defi:
+                return self.envoyer(hmac.digest(jeton, defi[1].encode(), "sha256"), "application/octet-stream")
+            if self.path == "/":
+                page = (ICI / "page.html").read_bytes()
+                titre = f"<title>{titre_fenetre(PORT)}</title>".encode()
+                page = page.replace(b"<title>Argoveil</title>", titre + script, 1)
+                return self.envoyer(page, "text/html; charset=utf-8")
+            if self.path in ("/logo.png", "/favicon.ico", "/savoir.js", "/skills.js", "/demander.js") or self.jeton_valide():
+                return super().do_GET()
+            self.refuser()
+
+        def do_POST(self):
+            if not self.acces_local():
+                return
+            if self.jeton_valide():
+                return super().do_POST()
+            if (PORT == 8771 and self.headers.get("Origin") == "http://127.0.0.1:8771"
+                    and self.path in ("/pause", "/reprendre")):
+                def commande():
+                    t.pause_main = self.path == "/pause"
+                    if not t.pause_main:
+                        t.accord = True
+                    t.reveil.set()
+                    self.envoyer(b'{"ok":true}')
+
+                self.close_connection = True
+                return self.acces_donnees(commande)
+            self.refuser()
+
+    return Page
+
+
+class ServeurLocal(ThreadingHTTPServer):
+    allow_reuse_address = False
+
+    def server_bind(self):
+        self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 def demarrer(donnees, fenetre=True):
+    import hashlib
+
     donnees = Path(donnees).resolve()
+    identifiant = hashlib.sha256(os.path.normcase(str(donnees)).encode()).hexdigest()
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
+    k.CreateMutexW.restype = ctypes.c_void_p
+    k.CloseHandle.argtypes = [ctypes.c_void_p]
+    verrou = k.CreateMutexW(None, False, f"Global\\Argoveil-{identifiant}")
+    erreur = ctypes.get_last_error()
+    if not verrou:
+        raise ctypes.WinError(erreur)
+    try:
+        if erreur != 183:  # premier lancement pour ce dossier
+            return demarrer_seul(donnees, fenetre)
+        if fenetre:
+            for _ in range(30):
+                if instance := deja_lance(donnees):
+                    if not montrer_fenetre(titre_fenetre(instance[0])):
+                        ouvrir(instance)
+                    break
+                time.sleep(0.2)
+    finally:
+        k.CloseHandle(verrou)
+
+
+def demarrer_seul(donnees, fenetre):
+    import secrets
+    global PORT
+
     if B.en_cours(donnees):
         with B.verrou(donnees):
             B.retablir(donnees)
     t = T.Travailleur(donnees)
-    serveur = ThreadingHTTPServer(("127.0.0.1", PORT), fabrique(t))
+    jeton = secrets.token_hex(32).encode()
+    page = page_privee(t, jeton)
+    try:
+        serveur = ServeurLocal(("127.0.0.1", PORT), page)
+    except OSError as e:
+        if e.winerror not in (10013, 10048):
+            raise
+        serveur = ServeurLocal(("127.0.0.1", 0), page)
+    PORT = serveur.server_port
+    try:
+        fichier = donnees / "instance.json"
+        tmp = fichier.with_suffix(".tmp")
+        B.ecrire(tmp, json.dumps({"port": PORT, "secret": _dpapi(jeton, True).hex()}).encode())
+        tmp.replace(fichier)
+    except OSError:
+        serveur.server_close()
+        raise
     os.environ["CYCLE_DONNEES"] = str(t.donnees)  # banc.lancer() y écrit banc\resultats.json
     charger_modules()
     t.banc_requis = "banc" in MODS
@@ -874,8 +1071,6 @@ def demarrer(donnees, fenetre=True):
         os.environ.update({k: v for k, v in t.env(r).items() if k in ("PATH", "CYCLE_YT2MD", "CYCLE_FFMPEG")})
     choisi = t.donnees / "moteur_video.txt"
     S["dossier_moteur"] = choisi.read_text(encoding="utf-8").strip() if choisi.is_file() else ""
-    if "machine" in MODS:
-        threading.Thread(target=mesurer_machine, daemon=True).start()
     res = T.lire_json(t.donnees / "banc" / "resultats.json")
     if res:
         S["banc"].update(etat="fini", texte="Dernier banc d'essai", resultats=presenter(res))
@@ -884,14 +1079,20 @@ def demarrer(donnees, fenetre=True):
         with t.acces:
             return not B.en_cours(t.donnees) and t.reglages()["maj"]
 
-    threading.Thread(target=t.boucle, daemon=True).start()
+    def travailler():
+        if "machine" in MODS:
+            mesurer_machine()
+        t.boucle()
+
+    threading.Thread(target=travailler, daemon=True).start()
     threading.Thread(target=M.veiller, args=(avis_maj,), daemon=True).start()
     if fenetre:
-        threading.Timer(1, ouvrir).start()
+        threading.Timer(1, ouvrir, args=((PORT, jeton),)).start()
     try:
         serveur.serve_forever()
     finally:
         t.arret.set()
+        serveur.server_close()
 
 
 def test():
@@ -899,11 +1100,33 @@ def test():
     assert not montrer_fenetre("aucune fenêtre ne porte ce titre")
     import urllib.request
     global PORT
-    PORT = 8779
-    with tempfile.TemporaryDirectory() as d:
+    with tempfile.TemporaryDirectory() as d, socket.socket() as prise:
+        prise.bind(("127.0.0.1", 0))
+        prise.listen()
+        PORT = port_pris = prise.getsockname()[1]
         th = threading.Thread(target=demarrer, args=(d, False), daemon=True)
         th.start()
-        time.sleep(1.5)
+        for _ in range(50):
+            instance = deja_lance(d)
+            if instance:
+                break
+            time.sleep(0.1)
+        assert instance and instance[0] == PORT != port_pris
+        adresse_essai = f"http://127.0.0.1:{PORT}"
+        try:
+            urllib.request.urlopen(adresse_essai + "/etat").close()
+            raise AssertionError("Une requête sans jeton a pu lire l’état.")
+        except urllib.error.HTTPError as err:
+            assert err.code == 403
+        jeton = instance[1].decode()
+
+        class AccesEssai(urllib.request.BaseHandler):
+            def http_request(self, req):
+                if req.full_url.startswith(adresse_essai + "/"):
+                    req.add_unredirected_header("X-Argoveil", jeton)
+                return req
+
+        urllib.request.install_opener(urllib.request.build_opener(AccesEssai()))
         e = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/etat").read())
         assert e["etat"] in ("démarrage", "attente du premier lancement"), e["etat"]
         req = urllib.request.Request(f"http://127.0.0.1:{PORT}/ajouter", json.dumps({"liens": "https://youtu.be/abcdefghijk"}).encode(),
@@ -1092,13 +1315,15 @@ def test_moteur(d):
     def lancer(cmd, absent=None):
         if "Win32_VideoController" in cmd[-1]:
             return ids
-        return calcul if cmd[1] == "--query-gpu=compute_cap" else info
+        if cmd[1] == "--query-gpu=index,compute_cap":
+            return f"0, {calcul}" if calcul else None
+        return f"0, {info}, GPU-essai" if info else info
 
     def mesurer():
         gpu, etat_gpu = machine._gpu(lancer)
         return {"gpu": gpu, "etat_gpu": etat_gpu, "disques": [{"lettre": lettre, "libre_go": 900, "total_go": 999}]}
 
-    MODS.update(telechargement=types.SimpleNamespace(telecharger=None),
+    MODS.update(telechargement=types.SimpleNamespace(telecharger=None, verifier_adresses=lambda lots: None),
                 machine=types.SimpleNamespace(mesurer=mesurer))
     for info, calcul, ids, texte in (
         (False, None, r"PCI\VEN_1002&DEV_1234", "Ta carte graphique ne convient pas"),
@@ -1120,7 +1345,7 @@ def test_moteur(d):
     assert "disque" in e["erreur"] and not e["moteur"]["message_gpu"]
     assert "séparé" in poster({"action": "installer", "dossier": str(d / "dedans")})["erreur"] and not (d / "moteur_video.txt").exists()
     vrai, avant, moteur = V.installer, V.verifier_avant, d / "moteur" / "code"
-    def faux(dossier, modeles, telecharger, dire, arret):
+    def faux(dossier, modeles, telecharger, dire, arret, verifier_adresses):
         dire("Téléchargement", 1, 2)
         while not (moteur / V.MARQUE).exists():
             if arret():
@@ -1162,7 +1387,8 @@ def test_banc(d):
            "modeles": [{"id": "a", "vitesse_faits_min": 30, "vitesse_images_min": 12, "precision": 0.9, "citations_exactes": 0.8, "refuse": False, "raison": ""},
                        {"id": "b", "vitesse_faits_min": 90, "vitesse_images_min": 40, "precision": 0.4, "citations_exactes": 0.1, "refuse": True, "raison": "précision 0,4 sous 0,7"}],
            "choix": {}}
-    def lancer(dm, de, avance=lambda *a: None, essayer_modele=None):
+    def lancer(dm, de, avance=lambda *a: None, essayer_modele=None, recommencer=False, mesure=None):
+        assert recommencer and mesure["ram_go"] == 16 and os.environ["CYCLE_YT2MD"] == ""
         avance("Essai du modèle a", 1, 2)
         time.sleep(0.4)
         avance("Fin", 2, 2)

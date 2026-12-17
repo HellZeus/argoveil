@@ -219,3 +219,10 @@ Voir `installateur/README.md`.
 - **Désinstallation** : chemin du moteur lu en UTF-8 ; un moteur sans marque est proposé à l'effacement seulement s'il a le fichier `etapes.json` d'Argoveil ; les restes (3 au plus) sont montrés.
 - **YouTube** : `recherche._yt` passe le Node fourni (`--js-runtimes`) et lève une erreur si yt-dlp échoue ; une panne est notée dans `recherche_panne.txt` et la recherche attend une heure ; une chaîne inconnue est revue après 30 jours.
 - **Annuler** : revenir à la version 0.7.2.
+
+## Comptes Windows et matériel (17/12/2026, version 0.7.4)
+
+- **Instance et jeton** : `serveur.demarrer` prend un verrou Windows par dossier de données, puis écoute sur 8771 (ou un port libre si 8771 est pris) et écrit `instance.json` (port et secret protégé par DPAPI) dans les données. La fenêtre reçoit le jeton dans l'adresse (`#…`), le garde pour la session et l'envoie dans l'en-tête `X-Argoveil`. Sans jeton : 403, sauf `/pause` et `/reprendre` avec l'origine `http://127.0.0.1:8771`. Une autre instance se reconnaît par un défi signé (`/instance/<défi>`).
+- **Matériel** : l'index `nvidia-smi` de la carte choisie sert partout ; le dossier `C:\Argoveil_moteur` est essayé en écriture avant d'être pris ; les adresses du catalogue sont vérifiées avant le premier octet ; « Retester » refait toutes les mesures.
+- **Garde** : lecture de la carte par la classe WMI `Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine`, indépendante de la langue.
+- **Annuler** : revenir à la version 0.7.3.

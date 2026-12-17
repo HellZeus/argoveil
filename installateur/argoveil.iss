@@ -187,7 +187,7 @@ begin
   // sans la marque ni le fichier d'étapes d'Argoveil, ce dossier n'est pas à nous : on n'y touche pas
   if not FileExists(Dossier + '\code\argoveil_moteur.json') and not FileExists(Dossier + '\etapes.json') then exit;
   if FileExists(Dossier + '\code\argoveil_moteur.json') then
-    Message := 'Effacer aussi le moteur vidéo et ses IA (environ 20 Go) ?'
+    Message := 'Effacer aussi le moteur vidéo et ses IA (17 à 24 Go) ?'
   else
     Message := 'L''installation du moteur vidéo semble incomplète. Effacer aussi les fichiers du moteur ?';
   if SuppressibleMsgBox(Message + #13#10 + Dossier + #13#10 + 'Ta base n''est pas touchée.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) <> IDYES then exit;

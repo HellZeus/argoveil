@@ -32,7 +32,7 @@ def _lancer(cmd, delai=8, absent=None):
 
 def _gpu(lancer=_lancer):
     fmt = "--format=csv,noheader,nounits"
-    txt = lancer(["nvidia-smi", "--query-gpu=name,memory.total,driver_version", fmt], absent=False)
+    txt = lancer(["nvidia-smi", "--query-gpu=index,name,memory.total,driver_version,uuid", fmt], absent=False)
     if txt is None or txt is False or txt.strip() == "No devices were found":
         ids = lancer(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
                       "$ErrorActionPreference = 'Stop'; "
@@ -46,19 +46,34 @@ def _gpu(lancer=_lancer):
     for ligne in (txt or "").splitlines():
         p = [x.strip() for x in ligne.split(",")]
         try:
-            vram = int(p[1])
-            if vram < 0:
+            index, vram = int(p[0]), int(p[2])
+            if index < 0 or vram < 0 or not p[4].startswith("GPU-"):
                 return [], "inconnue"
-            cartes.append({"nom": p[0], "vram_go": round(vram / 1024, 1), "pilote": p[2]})
+            cartes.append({"index": index, "nom": p[1], "vram_go": round(vram / 1024, 1),
+                           "vram_mio": vram, "pilote": p[3], "uuid": p[4]})
         except (IndexError, ValueError):
-            return [], "inconnue"  # garde le même ordre de cartes pour les deux requêtes
+            return [], "inconnue"
     if not cartes:
         return [], "inconnue"
-    caps = (lancer(["nvidia-smi", "--query-gpu=compute_cap", fmt]) or "").splitlines()
-    if len(caps) == len(cartes):
-        for carte, cap in zip(cartes, caps):
-            carte["calcul"] = cap.strip()
+    caps = {}
+    for ligne in (lancer(["nvidia-smi", "--query-gpu=index,compute_cap", fmt]) or "").splitlines():
+        p = [x.strip() for x in ligne.split(",")]
+        if len(p) == 2:
+            caps[p[0]] = p[1]
+    for carte in cartes:
+        cap = caps.get(str(carte["index"]))
+        if cap:
+            carte["calcul"] = cap
     return cartes, ""
+
+
+def env_gpu(mesure):
+    cartes = mesure.get("gpu", [])
+    if len(cartes) < 2:
+        return {}
+    carte = max(cartes, key=lambda g: g.get("vram_mio", g["vram_go"] * 1024))
+    # CUDA donne le numéro 0 à la carte visible. Son UUID évite de confondre les index CUDA et nvidia-smi.
+    return {"CUDA_VISIBLE_DEVICES": carte["uuid"]}
 
 
 def _ram_go():
@@ -162,17 +177,19 @@ def _test():
         def lancer(cmd, absent=None):
             if "Win32_VideoController" in cmd[-1]:
                 return windows
-            return calcul if cmd[1] == "--query-gpu=compute_cap" else info
+            return calcul if cmd[1] == "--query-gpu=index,compute_cap" else info
         return _gpu(lancer)
 
     assert gpu(False, windows=r"PCI\VEN_1002&DEV_1234") == ([], "absente")
     assert gpu(False, windows=r"PCI\VEN_10DE&DEV_1234") == ([], "sans_pilote")
     assert gpu(False, windows="") == ([], "absente")
     assert gpu(False) == gpu(None) == gpu("sortie illisible") == ([], "inconnue")
-    info = "NVIDIA GeForce, 6144, 570.12"
-    assert gpu(info, "6.1") == ([{"nom": "NVIDIA GeForce", "vram_go": 6.0,
-                                  "pilote": "570.12", "calcul": "6.1"}], "")
+    info = "7, NVIDIA GeForce, 6144, 570.12, GPU-a"
+    assert gpu(info, "7, 6.1") == ([{"index": 7, "nom": "NVIDIA GeForce", "vram_go": 6.0, "vram_mio": 6144,
+                                    "pilote": "570.12", "uuid": "GPU-a", "calcul": "6.1"}], "")
     assert "calcul" not in gpu(info)[0][0]
+    cartes, _ = gpu(info + "\n3, NVIDIA GeForce, 6150, 570.12, GPU-b", "3, 7.5\n7, 6.1")
+    assert cartes[1]["calcul"] == "7.5" and env_gpu({"gpu": cartes}) == {"CUDA_VISIBLE_DEVICES": "GPU-b"}
     m = mesurer()
     print(json.dumps(m, indent=1, ensure_ascii=False))
     assert m["cpu"]["coeurs"] > 0 and m["ram_go"] and m["disques"]
