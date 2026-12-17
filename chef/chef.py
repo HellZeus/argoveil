@@ -11,6 +11,7 @@ Pas d'IA ici, seulement SQLite et la bibliothèque standard.
   python chef.py <dossier> trancher <numéro> valide|refuse     décision de l'équipe
   python chef.py <dossier> exporter                            écrit validee.jsonl et a_valider.jsonl dans <dossier>
   python chef.py <dossier> site <fichier.jsonl>                faits pour le site : validés, puis en attente (sans preuve)
+  python chef.py <dossier> preuves <faits.jsonl> <volontaire>   ses preuves pour ses faits déjà là : relues, elles comptent comme 1er avis
   python chef.py <dossier> ranger <faits.jsonl>               donne leur catégorie aux faits qui n'en ont pas
   python chef.py <dossier> relancer                            remet en file les tâches abandonnées
   python chef.py test                                          contrôle rapide, sans réseau ni IA
@@ -168,6 +169,16 @@ def lire_reponse(d):
     return {"preuves": propres, "conflit": d.get("conflit") is True, "note": str(d.get("note") or "")[:600]}
 
 
+def reponse_auteur(f):
+    """La preuve que la personne a trouvée chez elle, mise en forme de réponse ; None si elle n'en a pas.
+    Le chef la relit comme celle d'un volontaire : bonne, elle compte comme 1er avis."""
+    try:
+        r = lire_reponse({"preuves": list(f.get("preuves") or [])[:PREUVES_MAX]})
+    except (ValueError, TypeError, AttributeError):
+        return None
+    return r if r["preuves"] else None
+
+
 def controler(fait, reponse, page=lire_page):
     """(verdict, détail). verdict : « ok » ou « illisible » (détail = l'avis : sens, preuves relues, note), « faux » (preuve inventée)."""
     confs, illisibles = [], []
@@ -297,6 +308,8 @@ class Chef:
                                           | {"source": {k: v for k, v in (f.get("source") or {}).items() if k in ("video", "url", "minutage")}})
                 if ajout is not None and ajout.rowcount:
                     db.execute("INSERT INTO proposes VALUES(?,?,?)", (ajout.lastrowid, nom, jour))
+                    if r := reponse_auteur(f):  # contrôlée ensuite par la boucle du chef, comme une réponse reçue
+                        db.execute("UPDATE taches SET etat='recu', volontaire=?, reponse=? WHERE id=?", (nom, json.dumps(r, ensure_ascii=False), ajout.lastrowid))
                     n += 1
         return n
 
@@ -425,6 +438,19 @@ class Chef:
     def validee(self):
         with self.verrou:
             return [json.loads(t["resultat"]) for t in self.db.execute("SELECT resultat FROM taches WHERE etat='valide' ORDER BY id")]
+
+    def preuves_auteur(self, nom, faits):
+        """Preuves de la personne pour ses faits déjà dans la file (partagés avant la 0.8.2). Rend le nombre mis à contrôler."""
+        n = 0
+        with self.ecrire() as db:
+            for f in faits:
+                if not (r := reponse_auteur(f)):
+                    continue
+                cle = hashlib.sha256("\n".join(qwen_verif.mot_pour_mot(f)).encode()).hexdigest()
+                n += db.execute("UPDATE taches SET etat='recu', volontaire=?, reponse=?, controles=0, controle_apres=0 WHERE cle=? AND etat='a_faire' "
+                                "AND id IN (SELECT tache FROM proposes WHERE auteur=?) AND id NOT IN (SELECT tache FROM avis WHERE volontaire=?)",
+                                (nom, json.dumps(r, ensure_ascii=False), cle, nom, nom)).rowcount
+        return n
 
     def ranger(self, faits):
         """Donne leur catégorie aux faits déjà là qui n'en ont pas (importés avant la 0.8.1). Rend le nombre rangé."""
@@ -750,8 +776,20 @@ def test_partage():
     permis = lambda nom: c.db.execute(f"SELECT 1 FROM taches WHERE id=3 AND {PERMIS.format('NOT IN')}", {"nom": nom}).fetchone()  # noqa: E731
     assert not permis("bob") and permis("ana")  # jamais son propre fait importé
     c.db.execute("DELETE FROM taches WHERE id=3")
+    c.db.execute("DELETE FROM proposes WHERE tache=3")
     c.db.execute("INSERT INTO pieges VALUES(2)")
     assert len(c.pour_site()) == 1  # un piège ne sort jamais
+    # la preuve de la personne qui partage : relue, elle devient son avis « pour »
+    phrase = "Le port par défaut du serveur est 25565."
+    g = {**f, "texte": "Le port du serveur est 25565.", "preuves": [{"url": "https://minecraft.wiki/serveur", "citation": phrase}]}
+    assert c.proposer("bob", [g]) == 1 and c.etat()["taches"]["recu"] == 1
+    assert c.controler_une(lambda url: phrase) and [(a["volontaire"], a["sens"]) for a in c.avis(3)] == [("bob", "pour")]
+    assert c.etat()["taches"]["a_faire"] == 1  # il faut encore une autre personne
+    c.db.execute("UPDATE taches SET etat='a_faire' WHERE id=1")
+    vieux = [{**f, "preuves": [{"url": "https://exemple.org/a", "citation": "rien"}]}]
+    assert c.preuves_auteur("bob", vieux) == 0 and c.preuves_auteur("ana", [{**vieux[0], "preuves": []}]) == 0
+    assert c.preuves_auteur("ana", vieux) == 1 and c.controler_une(lambda url: "page sans la phrase")
+    assert c.db.execute("SELECT count(*) FROM refus WHERE volontaire='ana'").fetchone()[0] == 1  # preuve fausse : refusée, le fait reste à faire
     c.db.close()
     d.cleanup()
 
@@ -793,6 +831,8 @@ def main(args):
         C.ecrire_jsonl(Path(reste[0]), faits)
         C.ecrire_atomique(Path(reste[0]).parent / A.FICHIER, json.dumps({f["id"]: f["categorie"] for f in faits if f.get("categorie") in A.NOMS}))
         print(f"{reste[0]} : {sum(f['statut'] != 'en_attente' for f in faits)} validé(s), {sum(f['statut'] == 'en_attente' for f in faits)} en attente")
+    elif ordre == "preuves" and len(reste) == 2:
+        print(f"{chef.preuves_auteur(reste[1], C.lire(Path(reste[0])))} preuve(s) à contrôler ; la boucle du chef les relit")
     elif ordre == "ranger" and reste:
         print(f"{chef.ranger(C.lire(Path(reste[0])))} fait(s) rangé(s) dans leur catégorie")
     elif ordre == "relancer":

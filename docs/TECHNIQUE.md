@@ -266,3 +266,8 @@ Voir `installateur/README.md`.
 ## Site de la base commune (17/12/2026, version 0.8.1)
 - `chef.py DOSSIER site FICHIER` écrit les faits pour le site (validés, puis en attente avec `statut` = `en_attente` et sans preuve ; numéros `C…` ; ni pièges ni faits écartés) et `categories.json` à côté. `chef/site_commune.cmd` enchaîne cette commande et `site/web.py preparer` ; une tâche planifiée la lance chaque heure, le site relit ses fichiers tout seul.
 - La catégorie voyage avec le fait partagé (`categorie`, gardée par le chef après le calcul du doublon). `chef.py DOSSIER ranger FICHIER` donne leur catégorie aux faits importés avant. `categories.IDENTIFIANT` accepte les numéros `C…`, et `appliquer` prend la catégorie du fait quand la base de la personne n'en a pas.
+
+## Preuve de la personne qui partage (17/12/2026, version 0.8.2)
+- `commune.preuve_et_phrase` lit dans la note la page et la phrase qui prouvent le fait (`[niveau] url : … Citation de la page : « … »`, sinon la dernière phrase entre « » ; une « Citation : « … » » seule en tête est ce qui est dit dans la vidéo, jamais envoyée comme preuve). Elles partent dans `preuves` avec le fait partagé.
+- Le chef (`reponse_auteur`) en fait une réponse de l'auteur, relue par `controler_une` comme celle d'un volontaire : bonne, elle devient son avis « pour » ; fausse, elle est refusée et le fait reste à faire. `chef.py DOSSIER preuves FICHIER NOM` fait de même pour les faits déjà partagés.
+- Essai réel sur 60 faits au hasard : 51 preuves acceptées, 9 refusées (pages changées depuis).

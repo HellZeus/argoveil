@@ -25,7 +25,7 @@ Deux bases : **validée** (pour tout le monde) et **à valider** (à part, bien 
 
 | Cas | Pour valider |
 |---|---|
-| Source officielle et phrase retrouvée | 1 autre personne |
+| Source officielle et phrase retrouvée | 1 autre personne (depuis la 0.8.2, la preuve de la personne qui partage, relue par le serveur, compte comme 1er avis) |
 | Autre source | 2 autres personnes, avec 2 sources différentes |
 | Avis contraires | 1 personne de plus, puis l'équipe |
 

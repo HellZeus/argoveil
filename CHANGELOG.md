@@ -2,6 +2,11 @@
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.8.2 (17 décembre 2026)
+
+- **Ta vérification compte** : un fait partagé part avec sa preuve (la page et la phrase qui le prouve). Le serveur de la base commune relit la page ; si la phrase y est, ta vérification compte comme 1er avis. Avec une source officielle, une seule autre personne suffit pour le valider.
+- Une preuve que le serveur ne retrouve pas (page changée) n'est pas comptée : le fait attend alors deux autres personnes, comme avant.
+
 ## 0.8.1 (17 décembre 2026)
 
 - **Le site de la base commune** montre ses étoiles : les faits validés, et à part ceux qui attendent encore la vérification d'une autre personne, marqués « En attente de validation ».

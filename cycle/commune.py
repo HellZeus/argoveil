@@ -15,7 +15,21 @@ import connaissances as C  # noqa: E402
 ATTENTE_S = 600   # rien à faire chez le chef : on repasse dans 10 minutes
 TACHES = 5        # tâches de vérification par passage, puis la main revient aux sujets de la personne
 PAR_ENVOI = 100   # comme PROPOSES_PAR_ENVOI du chef
-CITATION = re.compile(r"Citation : « (.*?) »", re.S)
+CITATION = re.compile(r"Citation(?: de la page)? : « (.*?) »", re.S)
+PHRASE_PAGE = re.compile(r"Citation de la page : « (.*?) »", re.S)
+PAGE_ET_PHRASE = re.compile(r"\[(?:officielle|reconnue|autre)\] (https?://\S+) : [^«\[]*?Citation(?: de la page)? : « (.*?) »", re.S)
+
+
+def preuve_et_phrase(f):
+    """(page, phrase qui prouve le fait), lues dans la note ; la page citée dans la note passe avant le lien « preuve »."""
+    note = f.get("note") or ""
+    if m := PAGE_ET_PHRASE.search(note):
+        return m[1], m[2]
+    if m := PHRASE_PAGE.search(note):
+        return f.get("preuve") or "", m[1]
+    # « Citation : « … » » seule = ce qui est dit dans la vidéo ; la phrase de la page, s'il y en a une, vient après
+    phrases = re.findall(r"« (.*?) »", note, re.S)[1 if note.lstrip().startswith("Citation : «") else 0:]
+    return f.get("preuve") or "", phrases[-1] if phrases else ""
 
 
 def invitation(donnees):
@@ -81,8 +95,8 @@ def vus(donnees):
 def a_partager(donnees, propres):
     """Faits vérifiés de la personne pas encore montrés : ce qui partirait, avec sa source et la phrase qui le prouve."""
     deja = vus(donnees)
-    return [{"id": f["id"], "sujet": f.get("sujet", ""), "texte": f["texte"], "theme": f.get("theme", ""), "preuve": f.get("preuve", ""),
-             "citation": (m[1] if (m := CITATION.search(f.get("note") or "")) else ""), "video": (f.get("source") or {}).get("url", "")}
+    return [{"id": f["id"], "sujet": f.get("sujet", ""), "texte": f["texte"], "theme": f.get("theme", ""), "preuve": (p := preuve_et_phrase(f))[0],
+             "citation": p[1], "video": (f.get("source") or {}).get("url", "")}
             for f in propres if f.get("statut") == "verifie" and f.get("id") and f["id"] not in deja and not C.prive(f)]
 
 
@@ -96,7 +110,10 @@ def partager(donnees, propres, oui, non):
         with open(Path(donnees) / "commune_a_envoyer.jsonl", "a", encoding="utf-8", newline="\n") as s:
             for i in oui:
                 f = originaux[i]  # le fait complet (type, source), pas l'aperçu montré à la personne
-                s.write(json.dumps({k: f.get(k) for k in ("theme", "sujet", "texte", "type", "source", "categorie")}, ensure_ascii=False) + "\n")
+                m = a_montrer[i]  # sa preuve et sa phrase : relues par le serveur, elles comptent comme 1er avis
+                preuves = [{"url": m["preuve"], "citation": m["citation"]}] if m["preuve"].startswith("http") and m["citation"] else []
+                s.write(json.dumps({**{k: f.get(k) for k in ("theme", "sujet", "texte", "type", "source", "categorie")}, "preuves": preuves},
+                                   ensure_ascii=False) + "\n")
     with open(Path(donnees) / "commune_vus.txt", "a", encoding="utf-8", newline="\n") as s:
         s.writelines([f"+{i}\n" for i in oui] + [f"-{i}\n" for i in non])
     return len(oui)
@@ -170,11 +187,15 @@ def test():
         assert [x["id"] for x in a_partager(d, propres)] == ["F1", "F2"] and a_partager(d, propres)[0]["citation"] == "port par défaut 25565"
         (d / "base" / A.FICHIER).write_text('{"F1": "jeux-video"}', encoding="utf-8")
         assert partager(d, propres, ["F1", "F1", "F9"], ["F2"]) == 1 and a_partager(d, propres) == []
-        assert C.lire(d / "commune_a_envoyer.jsonl")[0]["categorie"] == "jeux-video"
+        assert preuve_et_phrase({"preuve": "https://a.org", "note": "[officielle] https://b.org/x : Citation de la page : « phrase b »"}) == ("https://b.org/x", "phrase b")
+        assert preuve_et_phrase({"preuve": "https://a.org", "note": "Citation : « dit en vidéo » La page dit : « phrase a »."}) == ("https://a.org", "phrase a")
+        assert preuve_et_phrase({"preuve": "https://a.org", "note": "Citation : « dit en vidéo »"}) == ("https://a.org", "")
+        envoi = C.lire(d / "commune_a_envoyer.jsonl")[0]
+        assert envoi["categorie"] == "jeux-video" and envoi["preuves"] == [{"url": "https://minecraft.wiki/x", "citation": "port par défaut 25565"}]
         C.ecrire_atomique(d / "chef.json", json.dumps({"adresse": f"http://127.0.0.1:{serveur.server_address[1]}", "cle": chef.inviter("pc")}))
         assert a_faire(d, {})
         passage(aider=lambda n: "rien")
-        assert not (d / "commune_a_envoyer.jsonl").exists() and chef.etat()["taches"]["a_faire"] == 1 and not a_faire(d, {})
+        assert not (d / "commune_a_envoyer.jsonl").exists() and chef.etat()["taches"]["recu"] == 1 and not a_faire(d, {})  # preuve à relire
         assert chef.donner("pc") is None  # son propre fait ne lui revient pas
         chef.db.execute("UPDATE taches SET etat='valide', resultat=?", (json.dumps({**f1, "id": "X", "texte": "Validé par d'autres."}),))
         noter_etat(d, prochain=0)
