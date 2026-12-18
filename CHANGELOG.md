@@ -2,6 +2,11 @@
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.7 — 18/12/2026
+
+- **Confidentialité, wikis** : une ancienne version d'une page n'est plus jamais utilisée comme source. La phrase doit être sur la page actuelle.
+- **Confidentialité, base commune** : une ancienne preuve dont la citation contient un lien qui n'est pas sous sa forme publique est retirée du serveur.
+
 ## 0.9.6 — 18/12/2026
 
 - **Sujet facultatif** : au premier lancement, on peut démarrer sans écrire de sujet, par exemple pour seulement aider la base commune.
