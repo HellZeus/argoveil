@@ -4,6 +4,12 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.11 — 18/12/2026
+
+- **Base commune, faits bloqués** : un fait dont la phrase est bien sur la page n'est plus refusé pour une apostrophe ou un tiret écrit autrement. La phrase part maintenant telle que la page l'écrit. Les vérifications en profitent aussi.
+- **Nouvel essai chaque semaine** : un fait gardé sur le PC parce que sa page n'a pas pu être confirmée est retenté une fois par semaine, avec tous les contrôles de confidentialité.
+- **Faits gardés** : la raison est conservée pour les 5 000 derniers (200 avant).
+
 ## 0.9.10 — 18/12/2026
 
 - **Vérification qui ne se bloque plus** : la réponse de l'IA a maintenant une longueur limitée. Sur un PC sans carte graphique, une seule page pouvait prendre plus de 10 minutes et arrêter toute la vérification.

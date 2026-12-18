@@ -4,6 +4,12 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.11 — 18/12/2026
+
+- **Shared base, blocked facts**: a fact whose sentence really is on the page is no longer refused because an apostrophe or a dash is written differently. The sentence is now sent exactly as the page writes it. Reviews benefit too.
+- **Weekly retry**: a fact kept on the PC because its page could not be confirmed is tried again once a week, with all privacy checks.
+- **Kept facts**: the reason is stored for the last 5,000 (200 before).
+
 ## 0.9.10 — 18/12/2026
 
 - **Reviews no longer get stuck**: the AI's answer now has a limited length. On a PC without a graphics card, a single page could take more than 10 minutes and stop the whole review.
