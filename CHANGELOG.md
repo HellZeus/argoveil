@@ -6,6 +6,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 
 ## 0.9.19 — 18/12/2026
 
+- **Quota ChatGPT : mets 0 pour enlever la limite.** Un nombre négatif ou au-dessus de 95 ne peut plus être tapé.
 - **Mise à jour bloquée, « DeleteFile a échoué ; code 5 »** : si un programme d'Argoveil était encore ouvert, l'installation s'arrêtait au milieu et Argoveil ne s'ouvrait plus. L'installateur ferme maintenant lui-même tous les programmes d'Argoveil avant de remplacer les fichiers. Il ne touche à aucun autre programme.
 
 ## 0.9.18 — 18/12/2026

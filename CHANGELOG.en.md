@@ -6,6 +6,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 
 ## 0.9.19 — 18/12/2026
 
+- **ChatGPT quota: enter 0 to remove the limit.** A negative number, or one above 95, can no longer be typed.
 - **Update stuck, “DeleteFile failed; code 5”**: if an Argoveil program was still open, the installation stopped halfway and Argoveil no longer opened. The installer now closes every Argoveil program itself before replacing the files. It touches no other program.
 
 ## 0.9.18 — 18/12/2026

@@ -617,7 +617,7 @@ const TEXTES = {fr: {
   "an.quotaFond": "Travail de fond et base commune",
   "an.quotaVideos": "Tes vidéos",
   "an.quotaDemandes": "et tes demandes",
-  "an.quotaAide": "De 5 à 95. Plus le nombre est haut, plus il en reste pour toi. La limite de 5 heures et celle de la semaine comptent toutes les deux. Il repart tout seul quand ton quota revient.",
+  "an.quotaAide": "De 0 à 95. 0 = sans limite : ChatGPT peut utiliser tout ton quota. Plus le nombre est haut, plus il en reste pour toi. La limite de 5 heures et celle de la semaine comptent toutes les deux. Il repart tout seul quand ton quota revient.",
   "an.attente": "Tes vidéos et tes demandes attendent Astra : {raison}. Nouvel essai à {h}.",
   "an.attenteFond": "Le travail de fond attend Astra : {raison}. Nouvel essai à {h}.",
   "an.par": "Analysée par {ia}",
@@ -1346,7 +1346,7 @@ en: {
   "an.quotaFond": "Background work and shared base",
   "an.quotaVideos": "Your videos",
   "an.quotaDemandes": "and requests",
-  "an.quotaAide": "From 5 to 95. The higher the number, the more is left for you. Both the 5-hour and the weekly limits count. It starts again on its own when your quota comes back.",
+  "an.quotaAide": "From 0 to 95. 0 = no limit: ChatGPT can use all of your quota. The higher the number, the more is left for you. Both the 5-hour and the weekly limits count. It starts again on its own when your quota comes back.",
   "an.attente": "Your videos and requests are waiting for Astra: {raison}. Next try at {h}.",
   "an.attenteFond": "The background work is waiting for Astra: {raison}. Next try at {h}.",
   "an.par": "Analyzed by {ia}",
@@ -2150,12 +2150,13 @@ function formAnalyse(r, off = '') {  // off : raison (ce PC ne peut pas analyser
     ${opt('astra', t('an.astra'), t('an.astraP'))}
     ${opt('astra_seul', t('an.astraSeul'), t('an.astraSeulP'))}</div>
     <fieldset class="quotaSeul"><legend>${t('an.quotaTitre')}</legend><div class="ligneS">
-      <label for="qFond" class="seulementSeul">${t('an.quotaFond')}<input id="qFond" type="number" value="${r.quota_fond}"></label>
-      <label for="qVideos">${t('an.quotaVideos')}<span class="seulementSeul"> ${t('an.quotaDemandes')}</span><input id="qVideos" type="number" value="${r.quota_videos}"></label></div>
+      <label for="qFond" class="seulementSeul">${t('an.quotaFond')}<input id="qFond" type="number" min="0" max="95" onkeydown="if('-+eE.,'.includes(event.key))event.preventDefault()" oninput="if(this.value!==''&&(this.value<0||this.value>95))this.value=this.value<0?0:95" value="${r.quota_fond}"></label>
+      <label for="qVideos">${t('an.quotaVideos')}<span class="seulementSeul"> ${t('an.quotaDemandes')}</span><input id="qVideos" type="number" min="0" max="95" onkeydown="if('-+eE.,'.includes(event.key))event.preventDefault()" oninput="if(this.value!==''&&(this.value<0||this.value>95))this.value=this.value<0?0:95" value="${r.quota_videos}"></label></div>
       <p class="detail">${t('an.quotaAide')}</p></fieldset>`;
 }
 // « Astra + Qwen » : une seule limite, Qwen fait le travail de fond ; le logiciel contrôle les bornes et répond clairement (un champ caché ne bloque jamais le bouton)
-const lireQuota = () => ({...(coche1('analyse') === 'astra_seul' && {quota_fond: Math.round(+$('qFond').value)}), ...((coche1('analyse') || '').startsWith('astra') && {quota_videos: Math.round(+$('qVideos').value)})});
+const pourcent = id => $(id).value === '' ? null : Math.round(+$(id).value);  // case vide : refusée, jamais prise pour 0 (sans limite)
+const lireQuota = () => ({...(coche1('analyse') === 'astra_seul' && {quota_fond: pourcent('qFond')}), ...((coche1('analyse') || '').startsWith('astra') && {quota_videos: pourcent('qVideos')})});
 function formBase(r) {
   return `<div class="choix">
     <label><input type="radio" name="communeChoix" value="chez_moi" ${r.commune_choix === 'chez_moi' ? 'checked' : ''}> <b>${t('b.chezMoi')}</b>

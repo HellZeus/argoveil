@@ -103,9 +103,9 @@ def quota(codex, delai=40):
 
 
 def part_gardee(reglages, cle, defaut):
-    """% du quota gardés, choisis par la personne (« quota_fond », « quota_videos ») ; valeur absente ou abîmée = défaut."""
+    """% du quota gardés, choisis par la personne (0 = sans limite) (« quota_fond », « quota_videos ») ; valeur absente ou abîmée = défaut."""
     v = (reglages or {}).get(cle)
-    return v if type(v) is int and 5 <= v <= 95 else defaut
+    return v if type(v) is int and 0 <= v <= 95 else defaut
 
 
 def verifier_pret(codex=None, lire=quota, part=GARDE):
@@ -236,7 +236,13 @@ def test():
                 assert attendu in str(e) and e.cause == cause, (e, e.cause)
         # « astra_seul » : la part gardée, un quota illisible font attendre, avec l'heure du retour de la limite la plus longue
         verifier_pret("codex.exe", lambda c: [(GARDE + 1, 5), (90, 9)])
-        assert [part_gardee({"quota_fond": v}, "quota_fond", 50) for v in (30, 5, 95, 4, 96, "30", True, None)] == [30, 5, 95, 50, 50, 50, 50, 50]
+        assert [part_gardee({"quota_fond": v}, "quota_fond", 50) for v in (30, 0, 95, -1, 96, "30", True, None)] == [30, 0, 95, 50, 50, 50, 50, 50]
+        verifier_pret("codex.exe", lambda c: [(1, 5), (1, 9)], part=0)  # 0 = sans limite : il travaille jusqu'au bout du quota
+        try:
+            verifier_pret("codex.exe", lambda c: [(0, 5)], part=0)
+            raise AssertionError("quota vide accepté")
+        except Erreur as e:
+            assert e.cause == "attendre"
         verifier_pret("codex.exe", lambda c: [(11, 5)], part=10)
         for limites, attendu, retour in (([(60, 5), (GARDE, 9)], f"reste {GARDE} %", 9), ([(3, 5), (10, 9)], "reste 3 %", 9), ([], "illisible", 0)):
             try:
