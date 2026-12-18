@@ -30,6 +30,10 @@ def main(python, iscc, sortie):
                 (Path(tmp) / nom).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(p, Path(tmp) / nom)
         shutil.copytree(python, Path(tmp) / "python", ignore=shutil.ignore_patterns("__pycache__"))
+        # 18/12 : un mauvais dossier Python a donné deux installateurs dont le raccourci ne lançait rien
+        if not (Path(tmp) / "python" / "pythonw.exe").is_file():
+            raise SystemExit(f"Arrêt : pythonw.exe n'est pas directement dans {python} (le raccourci ne lancerait rien).")
+        subprocess.run([str(Path(tmp) / "python" / "python.exe"), "-B", "-X", "utf8", "-c", "import sys; sys.path.insert(0, 'app'); import serveur"], cwd=tmp, check=True)
         subprocess.run([iscc, "/Qp", f"/DVersion={version}", f"/DSource={tmp}", f"/DSortie={Path(sortie).resolve()}", str(ICI / "argoveil.iss")], check=True)
     print(Path(sortie).resolve() / f"Argoveil-{version}.exe")
 
