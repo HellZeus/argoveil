@@ -76,6 +76,8 @@ def lancer(etape):
         return avec_qwen(lambda u: qwen_doc.lire_document(u, *choix[0])) if choix else C.Suivi("documents", 0).fin()
     reste = a_faire()
     if etape == "tri":
+        if reste["tri"] and qwen_tri.sans_qwen(PAQUET_TRI):  # paquet tout Astra : ses faits sont déjà relevés
+            return qwen_tri.trier_paquet(None, PAQUET_TRI)
         return avec_qwen(lambda u: qwen_tri.trier_paquet(u, PAQUET_TRI)) if reste["tri"] else C.Suivi("tri", 0).fin()
     if etape == "verif":
         return avec_qwen(qwen_verif.verifier_paquet) if reste["verif"] else C.Suivi("verif", 0).fin()

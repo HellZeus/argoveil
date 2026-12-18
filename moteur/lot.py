@@ -12,6 +12,7 @@ from time import perf_counter, sleep
 import traceback
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # lancé avec -I : le dossier du script n'est pas dans le chemin
+import astra
 import base_lot as base
 import file
 import runtime
@@ -33,6 +34,8 @@ VITESSE = {"Transcription": [0.0, 0.0], "Images": [0.0, 0.0], "Découpage des im
            "Changements d'écran": [0.0, 0.0]}
 ERREURS = {}
 PAR_TOUR = 3
+REGLAGES = base._json(os.environ.get("CYCLE_REGLAGES", ""))
+ASTRA = []  # message d'échec d'Astra : une fois noté, le reste du lot passe par Qwen (pas de boucle d'essais)
 
 
 def mmss(ms):
@@ -314,6 +317,24 @@ def rapport(identifier, audio, workers):
     fenetre(identifier, "Images", audio["duree_ms"], transcript, images, fait=groupes, total=groupes, debut=debut)
 
 
+def par_astra(identifier, audio):
+    """Astra (Codex) regarde la vidéo et rend ses faits au format du tri : ils vont dans <id>.json, que le tri reprend sans Qwen.
+    <id>.md garde seulement la transcription habituelle (et la description) : la vérification « dans la vidéo » s'appuie sur
+    cette source indépendante d'Astra, jamais sur ses propres faits."""
+    url = base.source_video(identifier)
+    faits, notions = astra.analyser(base.get_short(identifier), LOT, REGLAGES.get("buts") or {})
+    lines = [f"# Analyse vidéo {identifier}", "", f"[Vidéo]({url})", "", "## Transcription", ""]
+    lines.extend(f"- {mmss(item['startMs'])} {item['text']}" for item in audio["transcription"])
+    description = LOT / f"{identifier}.description"
+    if description.is_file():
+        lines.extend(lignes_description(description.read_text(encoding="utf-8", errors="replace")))
+    json_save(SORTIES / f"{identifier}.json", {"id": identifier, "url": url, "moteur": "astra", "faits": faits, "notions": notions})
+    (SORTIES / f"{identifier}.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    base.supprimer_partage(identifier)
+    with suppress(OSError):
+        liberer(identifier)
+
+
 def main():
     if not TOTAL or len(set(IDS)) != TOTAL:
         raise ValueError("Liste vide ou avec doublons")
@@ -384,6 +405,18 @@ def main():
                 asr.unload()
     photo_debut = perf_counter()
     a_decrire = [i for i in tour if (interm / f"{i}.json").is_file() and i not in erreurs]
+    # Astra remplace la lecture des images (la transcription reste celle de ce PC) ; un échec : cette vidéo et la suite du lot par Qwen
+    for identifier in list(a_decrire) if REGLAGES.get("analyse") == "astra" else ():
+        if ASTRA:
+            break
+        statut("Astra", identifier)
+        try:
+            par_astra(identifier, json.loads((interm / f"{identifier}.json").read_text(encoding="utf-8")))
+            a_decrire.remove(identifier)
+            termines += 1
+        except Exception as exc:  # absent, pas connecté, sans quota, réponse illisible…
+            ASTRA.append(f"Astra : {exc if isinstance(exc, astra.Erreur) else 'échec (détail dans calcul.log)'}. Les vidéos de ce lot sont analysées avec Qwen.")
+            traceback.print_exc(file=base.log)
     if a_decrire:
         statut("Chargement images", a_decrire[0])
         worker = NativeVision(base.CONFIG, locks["vision"]["native"])
@@ -419,7 +452,7 @@ def main():
         finally:
             worker.close()
             pool.shutdown()
-    json_save(SORTIES / "bilan_lot.json", {"total": TOTAL, "analyses_completes": termines, "erreurs": erreurs})
+    json_save(SORTIES / "bilan_lot.json", {"total": TOTAL, "analyses_completes": termines, "erreurs": erreurs, **({"astra": ASTRA[0]} if ASTRA else {})})
     # « termine » seulement à la sortie du processus (voir finir) : sinon la fenêtre se fermerait entre deux tours.
     statut("Terminé" if termines == TOTAL else "Fini avec erreurs")
 
@@ -521,7 +554,57 @@ def test_decrire():
     print("test relecture des groupes pleins : ok")
 
 
+def test_astra():
+    """Réglage « astra » : transcription de ce PC, faits d'Astra dans <id>.json sans lecture des images par Qwen ; <id>.md = transcription
+    seule (un fait inventé par Astra n'y est pas) ; échec = message clair, la vidéo passe par Qwen, Astra n'est plus essayé dans ce lot."""
+    import tempfile
+    global LOT, SORTIES, IDS, TOTAL, LocalRuntime, NativeVision, regrouper, retranscrire, rapport, model_locks
+    garde = LOT, SORTIES, IDS, TOTAL, LocalRuntime, NativeVision, regrouper, retranscrire, rapport, model_locks, base.get_short, base.source_video, astra.analyser
+    vus = []
+
+    class FauxQwen:
+        def __init__(self, *a):
+            pass
+        load = unload = start = close = lambda self, *a: None
+
+    def faux_rapport(identifier, audio, worker):
+        vus.append(identifier)
+        json_save(SORTIES / f"{identifier}.json", {})
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            LOT = SORTIES = Path(tmp)
+            REGLAGES.update(analyse="astra", buts={"srv": "serveur"})
+            model_locks = lambda config: {"vision": {"native": None}}  # noqa: E731
+            base.get_short, base.source_video = (lambda i: LOT / f"{i}.mp4"), (lambda i: f"https://x/{i}")
+            LocalRuntime = NativeVision = FauxQwen
+            regrouper = lambda i: (LOT / "a.wav", [], [], 9000)  # noqa: E731
+            retranscrire = lambda engine, i, audio, end: ([{"startMs": 4000, "endMs": 6000, "text": "Installez Java 21."}], [])  # noqa: E731
+            rapport = faux_rapport
+            astra.analyser = lambda video, travail, buts: ([{"theme": "srv", "texte": "Inventé : Paper tourne sans Java.", "minutage": "01:04", "astra": "dit"}], [])
+            IDS, TOTAL = ["v"], 1
+            main()
+            d, md = json.loads((LOT / "v.json").read_text(encoding="utf-8")), (LOT / "v.md").read_text(encoding="utf-8")
+            assert d["moteur"] == "astra" and d["faits"][0]["astra"] == "dit" and "00:04 Installez Java 21." in md and "Inventé" not in md, md
+            assert not vus and "astra" not in json.loads((LOT / "bilan_lot.json").read_text(encoding="utf-8"))
+            appels = []
+
+            def absent(*a):
+                appels.append(1)
+                raise astra.Erreur("Codex introuvable sur ce PC")
+            astra.analyser, IDS, TOTAL = absent, ["w", "x"], 2
+            main()
+            bilan = json.loads((LOT / "bilan_lot.json").read_text(encoding="utf-8"))
+            assert appels == [1] and vus == ["w", "x"] and "Codex introuvable" in bilan["astra"] and not bilan["erreurs"], (appels, vus, bilan)
+    finally:
+        LOT, SORTIES, IDS, TOTAL, LocalRuntime, NativeVision, regrouper, retranscrire, rapport, model_locks, base.get_short, base.source_video, astra.analyser = garde
+        REGLAGES.pop("analyse", None)
+        ERREURS.clear()
+        ASTRA.clear()
+    print("test Astra : ok")
+
+
 if __name__ == "__main__" and sys.argv[1:] == ["test"]:
+    test_astra()
     test_liberer()
     test_decrire()
     second_lecteur.test()

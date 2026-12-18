@@ -960,7 +960,8 @@ def fabrique(t):
             if self.path == "/outils-donnees":
                 return self.envoyer(json.dumps(outils_donnees(t, corps), ensure_ascii=False).encode("utf-8"))
             if self.path == "/reglages":
-                if corps.get("commune_choix", "commune") not in ("commune", "chez_moi") or corps.get("profil", "potato") not in ("potato", "complet"):
+                if corps.get("commune_choix", "commune") not in ("commune", "chez_moi") or corps.get("profil", "potato") not in ("potato", "complet") \
+                        or corps.get("analyse", "qwen") not in ("qwen", "astra") or corps.get("reprise", "auto") not in ("auto", "demander"):
                     return self.envoyer(json.dumps({**etat(t), "erreur": "Choix inconnu."}, ensure_ascii=False).encode("utf-8"))
                 avant = t.reglages()["commune_choix"]
                 t.regler(**{k: v for k, v in corps.items() if k in T.DEFAUT})
@@ -1337,6 +1338,13 @@ def test():
                                                                                        {"Content-Type": "application/json"})).read())
         assert envoi({"commune_choix": "pirate"})["erreur"] and envoi({"profil": "gpu"})["erreur"] and lire("/commune")["choix"] == ""
         assert envoi({"commune_choix": "chez_moi"})["reglages"]["commune_choix"] == "chez_moi" and "a_partager" not in lire("/commune")
+        # étape « Comment veux-tu utiliser Argoveil ? » : un seul envoi, relu ensuite ; valeur inconnue refusée sans rien changer
+        assert envoi({"analyse": "gpt"})["erreur"] and envoi({"reprise": "jamais"})["erreur"]
+        usage = {"profil": "potato", "commune_choix": "chez_moi", "analyse": "astra", "reprise": "demander"}
+        avant = lire("/etat")["reglages"]
+        assert envoi(usage)["reglages"].items() >= usage.items() and lire("/etat")["reglages"].items() >= usage.items()
+        assert lire("/commune")["choix"] == "chez_moi" and "a_partager" not in lire("/commune")  # case non cochée : rien à partager
+        T.Travailleur(d).regler(**{k: avant[k] for k in usage})  # la suite du test repart des réglages d'avant
         assert lire("/commune/partages") == {"envoyes": [], "en_file": [], "gardes": []}  # « Voir ce qui a été partagé » : lecture seule, rien d'envoyé
         assert set(lire("/etat")["pc"]) >= {"mesure"}
         assert lire("/skills", **{"X-Argoveil-Skills": "1"}) == {"essayes": [], "fiches": [], "fiche": None}

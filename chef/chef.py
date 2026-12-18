@@ -5007,6 +5007,10 @@ def lire_votes(p):
         fd = os.open(p, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
     except OSError:
         return []
+    if not stat.S_ISREG(os.fstat(fd).st_mode):  # avant fdopen : sous Linux un dossier s'ouvre, puis fdopen lève IsADirectoryError
+        os.close(fd)
+        print("fichier des avis du site refusé (pas un fichier ordinaire)", file=sys.stderr)
+        return []
     with os.fdopen(fd, "rb") as f:
         if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
             print("fichier des avis du site refusé (pas un fichier ordinaire)", file=sys.stderr)

@@ -82,8 +82,18 @@
 - **Pas encore essayé** : tri, vérification et questions avec la vraie IA sur la carte graphique dans cette version.
 - **Annuler** : remettre la copie d'avant (dossiers `app`, `cycle`, `moteur`, `outils`, `docs` et notices), puis supprimer `cycle\sens.py`, `questions.py`, `liens.py`, `lire_skill.py`, `moteur\second_lecteur.py` et `moteur\lecteur_windows.ps1`.
 
+## Moteur d'analyse Astra (version 0.9.1)
+- Réglage `analyse` (`qwen` par défaut, ou `astra`), choisi au premier lancement (étape « Comment veux-tu utiliser Argoveil ? ») et dans Réglages ; le serveur refuse toute autre valeur.
+- Étape « Comment veux-tu utiliser Argoveil ? » (`page.html`, `montrerUsage`/`choisirUsage`, après « Ton PC » qui ne fait plus que mesurer) : aucun réglage nouveau. Case « Analyser mes vidéos » → `profil` `complet`/`potato` (grisée avec `pc.raison` si `pc.capable` est faux, de même que le moteur) ; case « Aider la base commune » → `commune_choix` `commune`, sinon `chez_moi` (jamais cochée d'office) ; `analyse` ; `reprise` (`auto`/`demander`, désormais contrôlé par le serveur). Un seul POST `/reglages`. Les sujets (`buts`) restent à la dernière étape (« Tes sujets »).
+- `moteur/astra.py` : trouve `codex.exe` à chaque appel (`(Get-AppxPackage -Name 'OpenAI.Codex').InstallLocation` + `\app\resources\codex.exe`, sinon `codex` du PATH), met la vidéo déjà téléchargée par le lot (`base_lot.get_short`) seule dans un dossier vide (`video.mp4`), lance `codex exec … -m gpt-6.3-astra -s read-only --ephemeral --ignore-user-config -C <dossier> -o reponse.md --json -` avec la consigne sur l'entrée, et lit le JSON `{"faits", "notions"}` au format du tri. Le dossier est effacé après.
+- `moteur/lot.py` : avec `analyse = astra`, la vidéo est téléchargée et transcrite sur le PC comme d'habitude, puis Astra remplace la lecture des images : `analyses\<id>.json` (`"moteur": "astra"`, faits et notions, chaque fait marqué `astra` = `dit`, `montre` ou `les_deux`) et `<id>.md` avec **seulement la transcription et la description** (source indépendante d'Astra, lue par `qwen_verif.dans_la_video`). Au premier échec (`astra.Erreur` : Codex absent, pas connecté, sans quota, réponse illisible), le message va dans `bilan_lot.json` (`astra`), puis dans le journal par `travailleur.py`, et le reste du lot passe par Qwen.
+- `cycle/qwen_tri.py` (`releves_astra`, `sans_qwen`) : une analyse d'Astra donne ses faits et notions tels quels ; un paquet tout Astra est trié sans démarrer Qwen (`cycle_local.py tri`).
+- `cycle/qwen_verif.py` : un fait `astra = montre` ne passe jamais par « dans la vidéo » (la transcription ne peut pas le confirmer) ni par le raccourci « Montré en vidéo » : il part à la recherche web, avec `source.astra` et son minutage (rien de cela ne part vers la base commune).
+- Un vrai essai (consomme le quota, dossier temporaire, aucune donnée d'Argoveil) : `python -X utf8 moteur\astra.py essai CHEMIN\video.mp4 ["but"]`.
+- Annuler : remettre `"analyse": "qwen"` dans Réglages ; supprimer `moteur/astra.py` et les lignes marquées Astra de `lot.py`, `qwen_tri.py`, `travailleur.py`, `serveur.py`, `page.html`.
+
 ## Tests
-`python -I app\garde.py test`, `python -I app\travailleur.py test`, `python -I app\serveur.py test`, `python -I app\chercher.py test`, `python -I app\connexion.py test`, `python -I cycle\cycle_local.py test`, `python -I app\banc.py test`.
+`python -I app\garde.py test`, `python -I app\travailleur.py test`, `python -I app\serveur.py test`, `python -I app\chercher.py test`, `python -I app\connexion.py test`, `python -I cycle\cycle_local.py test`, `python -I app\banc.py test`, `python -X utf8 moteur\astra.py test` (codex.exe simulé), `python -I cycle\qwen_tri.py test`, `python -I cycle\qwen_verif.py test`.
 
 ## Confidentialité
 - Aucune donnée de l'auteur dans le paquet. Fouille avant chaque version : le script de fouille ne doit trouver aucun chemin, adresse ou nom de l’auteur.

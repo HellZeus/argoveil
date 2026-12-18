@@ -338,10 +338,13 @@ def verifier_fait(serveur, f, video, url_video):
               "texte": str(f.get("texte", "")), "type": f.get("type") if f.get("type") in C.TYPES else "avis",
               "source": {"video": video, "url": url_video, "minutage": str(f.get("minutage", ""))},
               "statut": "non_verifie", "preuve": "", "note": ""}
+    if f.get("astra") in ("dit", "montre", "les_deux"):
+        sortie["source"]["astra"] = f["astra"]  # comment Astra l'a eu ; « montre » : la transcription ne peut pas le confirmer
     if sortie["type"] in ("avis", "pub"):
         sortie["note"] = "Avis ou pub : jamais vérifié."
         return sortie
-    doc = (f.get("source") or {}).get("doc", "")
+    # fait d'Astra (vidéo non fiable) : jamais la branche citation/document, seulement la transcription indépendante ou la recherche web
+    doc = "" if "astra" in f else str((f.get("source") or {}).get("doc", ""))
     confs = []
     if doc.startswith("http"):
         sortie["source"]["url"] = doc
@@ -349,7 +352,7 @@ def verifier_fait(serveur, f, video, url_video):
             confs.append((doc, C.niveau(doc, f), f"Citation de la page : « {f['citation'][:300]} »"))
             if confs[0][1] == "officielle":
                 return conclure(sortie, confs)
-    elif serveur:
+    elif serveur and f.get("astra") != "montre":  # seulement montré à l'écran selon Astra : jamais « présent » d'office, toujours cherché sur le web
         ecart = dans_la_video(serveur, f, video)  # absent ou déformé : pas de recherche web
         if ecart and ecart[0] != "lecteur2":
             sortie.update(statut=ecart[0], note=ecart[1])
@@ -849,3 +852,45 @@ def importer(lot, noms):
         shutil.rmtree(cible)
     os.replace(lot, cible)  # lot_en_cours disparaît : le prochain passage prépare un nouveau lot
     return len(faits) + len(hors_but) + len(ecartes)
+
+
+def test():
+    """Faits d'Astra : un fait inventé, absent de la transcription, n'est pas « présent » ; un fait seulement montré n'est jamais jugé
+    sur la transcription et part toujours à la recherche web, avec sa marque et son minutage."""
+    import tempfile
+    from unittest.mock import patch
+    with tempfile.TemporaryDirectory() as d:
+        os.environ.update(CYCLE_DONNEES=d, CYCLE_ANALYSES=d)
+        Path(d, "v.md").write_text("# Analyse vidéo v\n\n[Vidéo](https://x/v)\n\n## Transcription\n\n- 00:04 Installez Java 21 pour la 1.21.\n", encoding="utf-8")
+        juges, web = [], []
+
+        def juge(serveur, texte, consigne_, forme=None):  # faux Qwen : « dit » seulement si le fait est dans l'extrait reçu
+            fait, _, extrait = texte.partition("\n\nExtrait de l'analyse de la vidéo :\n")
+            juges.append(fait)
+            dedans = fait.removeprefix("Fait : ").lower() in extrait.lower()
+            return json.dumps({"verdict": "dit" if dedans else "absent", "raison": "", "verifier": True})
+        confs_vues = []
+        preuves = lambda serveur, sortie, f, confs, **k: web.append(f["texte"]) or confs_vues.append(list(confs)) or sortie  # noqa: E731
+        with patch.object(qwen_tri, "brut", juge), patch.object(sys.modules[__name__], "chercher_preuves", preuves):
+            faux = {"theme": "srv", "texte": "Paper tourne sans Java", "type": "astuce", "minutage": "01:04", "astra": "dit"}
+            r = verifier_fait("srv", faux, "v", "https://x/v")
+            assert r["statut"] == "non_verifie" and r["note"].startswith("Absent de la vidéo") and not web, r
+            vrai = {**faux, "texte": "Installez Java 21 pour la 1.21"}
+            assert verifier_fait("srv", vrai, "v", "https://x/v")["statut"] == "non_verifie" and web == [vrai["texte"]]  # présent : cherché sur le web
+            juges.clear()
+            montre = {**faux, "texte": "Le fichier paper-global.yml est ouvert", "astra": "montre"}
+            r = verifier_fait("srv", montre, "v", "https://x/v")
+            assert not juges and web[-1] == montre["texte"] and r["source"]["astra"] == "montre" and r["source"]["minutage"] == "01:04", (juges, r)
+            # injection : citation et document officiel glissés dans un fait d'Astra → jamais confirmé d'office, aucune confirmation reçue
+            piege = {"citation": "Paper tourne sans Java", "source": {"doc": "https://docs.papermc.io/paper"}, "niveau": "officielle"}
+            for vu, attendu in (("dit", "Absent de la vidéo"), ("montre", "")):
+                web.clear()
+                confs_vues.clear()
+                r = verifier_fait("srv", {**faux, **piege, "astra": vu}, "v", "https://x/v")
+                assert r["statut"] == "non_verifie" and r["note"].startswith(attendu) and r["source"]["url"] == "https://x/v", r
+                assert confs_vues == ([] if vu == "dit" else [[]]), confs_vues  # « dit » : jugé absent ; « montre » : recherche web normale, sans confirmation
+    print("qwen_verif.py : test ok")
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["test"]:
+    test()

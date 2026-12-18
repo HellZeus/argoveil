@@ -82,7 +82,7 @@
   .erreur { color:var(--rouge); } .ok { color:var(--vert); }
   .raison { color:var(--orange); font-size:14px; margin:-4px 0 8px 4px; }
   .disque { display:flex; gap:10px; align-items:center; margin-bottom:8px; }
-  .disque.grise label { color:var(--gris); cursor:not-allowed; }
+  .disque.grise label, .choix label.grise { color:var(--gris); cursor:not-allowed; }
   .ligneR { display:flex; gap:10px; flex-wrap:wrap; align-items:end; }
   .ligneR > div { flex:1; min-width:150px; } .ligneR > .large { flex:4; min-width:min(100%,260px); } .ligneR label { margin-top:0; }
   #formA { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 10px; align-items:center; }
@@ -613,7 +613,7 @@ const ECRANS = [
     <p>La page <b>Mon IA</b> te permet de brancher une autre IA à ta base, pour qu'elle la lise avant de te répondre.</p>`],
 ];
 let positionAide = 0;
-const NB = ECRANS.length, TOTAL = NB + 4;  // puis : ton PC (version), ta base, le moteur, tes choix
+const NB = ECRANS.length, TOTAL = NB + 4;  // puis : ton PC (mesure), comment l'utiliser, le moteur, tes sujets
 let tick = null, msgBanc = '';
 const arretBanc = () => { clearInterval(tick); tick = null; };
 const pas = (n, titre) => `<div class="pas">Étape ${n + 1} sur ${E.reglages.premier_lancement_fait ? TOTAL - 1 : TOTAL}</div><h2>${titre}</h2>`;
@@ -629,7 +629,7 @@ function montrerTuto(n) {
       <div class="boutons"><button class="second" ${n ? '' : 'disabled'} onclick="montrerTuto(${n - 1})">Retour</button>
       <button onclick="montrerTuto(${n + 1})">Suivant</button></div>`;
   } else if (n === NB) montrerPC();
-  else if (n === NB + 1) montrerBase();
+  else if (n === NB + 1) montrerUsage();
   else if (n === NB + 2) montrerMoteur();
   else montrerChoix();
   if (aide) $('tuto').insertAdjacentHTML('afterbegin', `<button class="second" onclick="fermerTuto()">Fermer l'aide</button>`);
@@ -654,6 +654,13 @@ function formVersion(p, r) {
       'Tu cherches dans ta base, par les mots et par le sens. Ton PC peut vérifier des faits au processeur, lentement. Pas d’analyse de vidéos. Télécharge 1,3 Go, plus 2,5 Go pour vérifier si tu choisis la base commune. Demande peu à la machine.')}</div>
     ${capable ? '' : `<p class="detail">Seulement la version légère : ${esc(p.raison)} Tu ne pourras pas analyser tes propres vidéos ; le reste marche.</p>`}`;
 }
+function formAnalyse(r, off = '') {  // off : raison (ce PC ne peut pas analyser de vidéos) ; les choix sont alors grisés
+  const opt = (v, titre, texte) => `<label${off ? ' class="grise"' : ''}><input type="radio" name="analyse" value="${v}" ${(r.analyse || 'qwen') === v ? 'checked' : ''} ${off ? 'disabled' : ''}> <b>${titre}</b><small>${texte}</small></label>`;
+  return `<label>Moteur d'analyse des vidéos (version complète)</label>${off ? `<p class="detail">Pas possible sur ce PC : ${esc(off)}</p>` : ''}<div class="choix">${opt('qwen', 'Qwen sur ce PC',
+      'Gratuit, illimité. Rien ne sort de ton PC.')}
+    ${opt('astra', 'GPT-6.3 Astra par Codex',
+      'Utilise ton application Codex et ton abonnement ChatGPT. Voit l’image et le son. Environ 4 % de ton quota de 5 h par vidéo de 7 min. La vidéo est envoyée à OpenAI. Si Codex manque, n’est pas connecté ou n’a plus de quota, la vidéo est analysée avec Qwen.')}</div>`;
+}
 function formBase(r) {
   return `<div class="choix">
     <label><input type="radio" name="communeChoix" value="chez_moi" ${r.commune_choix === 'chez_moi' ? 'checked' : ''}> <b>Garder chez moi</b>
@@ -668,31 +675,41 @@ function dessinerPC() {
   z.dataset.fait = '1';  // une seule fois : la personne choisit sans que la liste bouge
   z.innerHTML = (p.mesure ? `<ul><li>Processeur : ${esc(p.processeur)} (${p.coeurs} cœurs)</li><li>Mémoire : ${p.memoire_go ?? '?'} Go</li>
       <li>Carte graphique : ${esc(p.carte || 'aucune carte NVIDIA utilisable')}</li><li>Disques : ${p.disques.map(d => `${esc(d.lettre)}: ${Math.round(d.libre_go)} Go libres`).join(', ')}</li></ul>`
-      : '<p>Je n’ai pas pu tout mesurer. Choisis ; la version légère marche partout.</p>') + formVersion(p, E.reglages);
+      : '<p>Je n’ai pas pu tout mesurer. La version légère marche partout.</p>') + '<p>Suivant : je te propose ce qui marche sur ce PC.</p>';
 }
 function montrerPC() {
   $('formReglages').innerHTML = '';  // mêmes noms de champs : un seul formulaire à la fois
   $('tuto').innerHTML = pas(NB, 'Ton PC') + `<p>Pour te proposer la bonne version, Argoveil regarde <b>ta carte graphique, ta mémoire, ton processeur et la place sur tes disques</b>. Rien ne part sur internet.</p>
     <div id="tPC" aria-live="polite"></div><p id="tPCErreur" class="erreur" role="alert"></p>
-    <div class="boutons"><button class="second" onclick="montrerTuto(${NB - 1})">Retour</button><button onclick="choisirVersion()">Suivant</button></div>`;
+    <div class="boutons"><button class="second" onclick="montrerTuto(${NB - 1})">Retour</button><button onclick="passerPC()">Suivant</button></div>`;
   dessinerPC();
   tick = setInterval(async () => { try { await api('/etat'); } catch { return; } dessinerPC(); }, 1000);
 }
-async function choisirVersion() {
-  const v = coche1('version');
-  if (!v) { $('tPCErreur').textContent = 'Attends la fin de la mesure, puis choisis une version.'; return; }
-  try { await api('/reglages', {profil: v}); } catch { $('tPCErreur').textContent = MSG_RESEAU; return; }
+function passerPC() {
+  if (!E.pc.mesure && !E.pc.erreur) { $('tPCErreur').textContent = 'Attends la fin de la mesure.'; return; }
   montrerTuto(NB + 1);
 }
-function montrerBase() {
-  $('formReglages').innerHTML = '';
-  $('tuto').innerHTML = pas(NB + 1, 'Ta base, ou la base commune ?') + formBase(E.reglages) + `<p class="detail">Tu pourras changer d’avis dans Réglages.</p><p id="tBaseErreur" class="erreur" role="alert"></p>
-    <div class="boutons"><button class="second" onclick="montrerTuto(${NB})">Retour</button><button onclick="choisirBase()">Suivant</button></div>`;
+/* Comment veux-tu utiliser Argoveil ? Regroupe des réglages qui existent déjà (profil, commune_choix, analyse, reprise) ; tout se change dans Réglages. */
+function montrerUsage() {
+  $('formReglages').innerHTML = '';  // mêmes noms de champs : un seul formulaire à la fois
+  const p = E.pc, r = E.reglages, raison = !p.mesure || p.capable ? '' : (p.raison || 'carte graphique trop faible.');
+  const videos = !raison && (r.profil || 'complet') === 'complet';  // proposition par défaut : ce que la mesure permet
+  const caseU = (id, coche, titre, texte, off = '') => `<label${off ? ' class="grise"' : ''}><input type="checkbox" id="${id}" ${coche ? 'checked' : ''} ${off ? 'disabled' : ''}> <b>${titre}</b><small>${texte}${off ? ` Pas possible sur ce PC : ${esc(off)}` : ''}</small></label>`;
+  $('tuto').innerHTML = pas(NB + 1, 'Comment veux-tu utiliser Argoveil ?') + `<label>Ce que tu veux (plusieurs cases possibles)</label><div class="choix">
+    <label><input type="checkbox" checked disabled> <b>Chercher des réponses dans ma base</b><small>Toujours là, par les mots et par le sens. Léger : marche sur tous les PC.</small></label>
+    ${caseU('uVideos', videos, 'Analyser mes vidéos pour moi', 'Ton PC regarde les vidéos de tes sujets, en tire des faits et les vérifie sur le web (version complète : 11 à 18 Go, carte graphique NVIDIA). Pas cochée : version légère, 1,3 Go.', raison)}
+    ${caseU('uCommune', r.commune_choix === 'commune', 'Aider la base commune', 'Tu lis les faits vérifiés par tout le monde. En échange, tes faits vérifiés à source publique sont partagés (jamais tes documents ni tes données privées) et ton PC aide à vérifier ceux des autres. Pas cochée : rien ne part et la base commune n’est pas lue.')}</div>
+    <h2 style="margin-top:22px">Comment</h2>${formAnalyse(r, raison)}
+    <p class="detail">Argoveil travaille seulement quand sa fenêtre est ouverte (tu peux la réduire), et se met en pause tout seul quand tu joues.</p>${formReprise(r, true)}
+    <p class="detail">Tout se change ensuite dans Réglages.</p><p id="tUsageErreur" class="erreur" role="alert"></p>
+    <div class="boutons"><button class="second" onclick="montrerTuto(${NB})">Retour</button><button onclick="choisirUsage()">Suivant</button></div>`;
 }
-async function choisirBase() {
-  const c = coche1('communeChoix');
-  if (!c) { $('tBaseErreur').textContent = 'Choisis l’une des deux.'; return; }
-  try { await api('/reglages', {commune_choix: c}); } catch { $('tBaseErreur').textContent = MSG_RESEAU; return; }
+async function choisirUsage() {
+  // partage seulement si la case « Aider la base commune » est cochée ; sinon « chez_moi »
+  const corps = {profil: $('uVideos').checked ? 'complet' : 'potato', commune_choix: $('uCommune').checked ? 'commune' : 'chez_moi',
+    analyse: coche1('analyse') || 'qwen', reprise: coche1('reprise') || 'auto'};
+  try { const x = await api('/reglages', corps); if (x.erreur) { $('tUsageErreur').textContent = x.erreur; return; } }
+  catch { $('tUsageErreur').textContent = MSG_RESEAU; return; }
   montrerTuto(NB + 2);
 }
 
@@ -885,7 +902,7 @@ function formReprise(r, simple = false) {
       <label><input type="radio" name="reprise" value="demander" ${coche(r, 'reprise','demander')}> Me demander d'abord<small>un bouton « Reprendre » apparaît</small></label></div>`;
 }
 function formReglages(r) {
-  return `<h2>Version</h2>${formVersion(E.pc, r)}
+  return `<h2>Version</h2>${formVersion(E.pc, r)}${formAnalyse(r)}
     <h2 style="margin-top:22px">Ta base, ou la base commune ?</h2>${formBase(r)}
     <h2 style="margin-top:22px">Quand travailler</h2><p class="detail">Argoveil travaille seulement quand sa fenêtre est ouverte. Tu peux la réduire.</p>${formReprise(r)}
     <label for="delai">Délai avant de reprendre (minutes)</label><input id="delai" type="number" min="0" max="120" value="${r.delai_reprise_min}">
@@ -916,13 +933,13 @@ function lireButs() {
   return {buts, pauses, priorites, veille};
 }
 function lireReglages() {
-  return {profil: coche1('version'), commune_choix: coche1('communeChoix'), reprise: coche1('reprise'), delai_reprise_min: +$('delai').value || 0,
+  return {profil: coche1('version'), analyse: coche1('analyse'), commune_choix: coche1('communeChoix'), reprise: coche1('reprise'), delai_reprise_min: +$('delai').value || 0,
     heures: {debut: $('hDebut').value || '00:00', fin: $('hFin').value || '23:59'},
     pause_programmes: $('progs').value.split('\n').map(x => x.trim()).filter(Boolean), ...($('yt2md').value !== $('yt2md').defaultValue ? {yt2md: $('yt2md').value.trim()} : {}), maj: $('rMaj').checked};
 }
 function montrerChoix() {
   $('formButs').innerHTML = '';  // mêmes noms de champs : un seul formulaire à la fois
-  $('tuto').innerHTML = `${pas(NB + 3, 'Tes choix')}${formButs(E.reglages, true)}${formReprise(E.reglages, true)}
+  $('tuto').innerHTML = `${pas(NB + 3, 'Tes sujets')}${formButs(E.reglages, true)}
     <p id="choixErreur" class="erreur" role="alert"></p>
     <div class="boutons"><button class="second" onclick="montrerTuto(${NB + 2})">Retour</button><button onclick="finirTuto(this)">Démarrer</button></div>`;
 }
@@ -937,7 +954,7 @@ async function finirTuto(bouton) {
   info.textContent = '';
   bouton.disabled = true;
   try {
-    const retour = await api('/reglages', {...c, reprise: coche1('reprise'), premier_lancement_fait: true});
+    const retour = await api('/reglages', {...c, premier_lancement_fait: true});
     if (retour.erreur) info.textContent = retour.erreur;
     else fermerTuto();
   } catch {

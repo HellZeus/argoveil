@@ -2,6 +2,13 @@
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.1 — 18/12/2026
+
+- **Premier lancement : « Comment veux-tu utiliser Argoveil ? »** Juste après la mesure de ton PC, une seule étape regroupe tes choix, en phrases simples : ce que tu veux (chercher dans ta base, toujours là ; analyser tes vidéos ; aider la base commune), le moteur d'analyse et quand Argoveil reprend après tes jeux. Ce que ton PC ne peut pas faire est grisé avec la raison, et la proposition suit la mesure. Rien n'est partagé si la case « Aider la base commune » n'est pas cochée. Tout se change ensuite dans Réglages. Tes sujets restent à la dernière étape.
+- **Choix du moteur d'analyse des vidéos** au premier lancement et dans Réglages : **Qwen sur ce PC** (par défaut : gratuit, illimité, rien ne sort du PC) ou **GPT-6.3 Astra par Codex** (ton application Codex et ton abonnement ChatGPT ; voit l'image et le son ; environ 4 % du quota de 5 h par vidéo de 7 min ; la vidéo est envoyée à OpenAI). Astra rend ses faits au même format que le tri de Qwen : la vérification, la base et la base commune ne changent pas. Si Codex manque, n'est pas connecté, n'a plus de quota ou répond mal : un message clair dans le journal, et les vidéos du lot sont analysées avec Qwen (un seul essai, pas de boucle). La transcription reste faite sur ton PC, comme avec Qwen : la vérification « le fait est-il dans la vidéo ? » s'appuie sur elle, jamais sur les faits d'Astra ; un fait qu'Astra a seulement vu à l'écran garde cette marque et son minutage, et part toujours à la recherche web. Un tri dont toutes les vidéos viennent d'Astra ne démarre pas Qwen.
+- **Correction : test du serveur de la base commune sous Linux.** Si un dossier se trouve à la place du fichier des avis du site, il est refusé proprement (rien n'est lu), au lieu d'une erreur.
+- **Sécurité : analyse par Astra.** Une vidéo piégée ne peut plus glisser de faux champs (citation, source…) dans les faits d'Astra : seules les informations attendues sont gardées, et un fait d'Astra n'est validé que par la transcription ou la recherche web. Codex et PowerShell sont cherchés seulement à leurs vrais emplacements (jamais un faux programme posé dans un dossier). Un lot tout Astra ne réveille plus Qwen à cause d'une description de vidéo.
+
 ## 0.9.0 — 18/12/2026
 
 ### Nouveautés

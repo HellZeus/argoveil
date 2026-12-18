@@ -36,6 +36,7 @@ DEFAUT = {"premier_lancement_fait": False, "base": "les_deux", "commune_lire": T
           "commune_choix": "",  # « commune » (accès en échange du partage et de l'aide) ou « chez_moi » ; vide = pas encore répondu = chez moi
           "pause_programmes": [], "heures": {"debut": "00:00", "fin": "23:59"}, "yt2md": "", "profil": "",  # profil : « potato » (sans carte graphique) ou « complet » ; vide = mesuré une fois puis gardé
           "modele_gguf": "Qwen3.5-9B-Q4_K_M.gguf",
+          "analyse": "qwen",  # moteur d'analyse des vidéos : « qwen » (sur ce PC) ou « astra » (Codex de la personne, la vidéo part chez OpenAI)
           # phase 2 (banc d'essai) : jamais de clé ici, elle va dans le coffre de Windows
           "maj": True,  # avis de mise à jour : une demande par jour à GitHub, sans donnée de la personne
           "ia_reliee": "aucune", "ia_url": "", "ia_modele": "", "disque": "", "dossier_modeles": "", "banc": {"fait": False}}
@@ -404,6 +405,8 @@ class Travailleur:
             code = self.proc.returncode
             self.arreter("")
             self.noter(f"fin : {self.etape} (code {code})")
+            if self.etape == "Analyse des vidéos" and (astra := (lire_json(self.donnees / "analyses" / "bilan_lot.json", {}) or {}).get("astra")):
+                self.noter(astra)  # Astra en échec : message clair, ses vidéos ont été analysées avec Qwen
             self.ranger_videos()
             self.noter_echec(code)
         conseil_attend = self.conseils_a_faire()
