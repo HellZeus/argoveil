@@ -2,6 +2,7 @@
 Réglage « analyse » = « astra » (reglages.json). Astra regarde l'image et le son et rend les faits au format du tri
 (mêmes champs que cycle\\qwen_tri.py) : la suite (tri, vérification, base, commune) ne change pas.
 La vidéo part chez OpenAI. Un seul essai par vidéo : en cas d'échec, message clair et la vidéo passe par Qwen.
+Réglage « astra_seul » : jamais Qwen, la vidéo attend ; le quota est lu avant chaque vidéo et GARDE % restent à la personne.
   python -X utf8 astra.py test   (codex.exe simulé, le vrai n'est jamais lancé)
   python -X utf8 astra.py essai CHEMIN\\video.mp4 ["but"]   UN vrai essai (consomme le quota), dossier temporaire"""
 import json
@@ -9,9 +10,11 @@ import os
 import re
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 
 MODELE = "gpt-6.3-astra"
+GARDE = 20  # % du quota ChatGPT (5 heures et semaine) laissés à la personne en « astra_seul »
 SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 CONSIGNE = """Réponds en français. Dans ce dossier il y a video.mp4.
 Regarde la vidéo elle-même (image ET son), pas seulement ce qui est dit.
@@ -35,7 +38,13 @@ CLES_NOTION = {"notion": 200, "pourquoi": 300}
 
 
 class Erreur(Exception):
-    """Message clair pour la personne ; la vidéo passe alors par Qwen."""
+    """Message clair pour la personne ; la vidéo passe alors par Qwen (« astra ») ou attend (« astra_seul »).
+    cause : « attendre » (Codex absent, pas connecté, quota : aucune vidéo ne passerait), « codex » (panne inconnue), « video » (cette vidéo seulement).
+    retour : quand le quota revient (secondes), 0 si inconnu."""
+
+    def __init__(self, texte, cause="video", retour=0):
+        super().__init__(texte)
+        self.cause, self.retour = cause, retour
 
 
 def trouver_codex():
@@ -60,6 +69,52 @@ def trouver_codex():
     return None
 
 
+def quota(codex, delai=40):
+    """[(% restant, retour en secondes)] des limites ChatGPT, lu par Codex sans rien consommer ; [] si illisible."""
+    try:
+        p = subprocess.Popen([codex, "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                             text=True, encoding="utf-8", errors="replace", creationflags=SANS_FENETRE)
+    except OSError:
+        return []
+    fin = threading.Timer(delai, p.kill)
+    fin.start()
+    try:
+        def dire(**m):
+            p.stdin.write(json.dumps(m) + "\n")
+            p.stdin.flush()
+        dire(id=1, method="initialize", params={"clientInfo": {"name": "argoveil", "version": "1"}})
+        for ligne in p.stdout:
+            m = json.loads(ligne)
+            if m.get("id") == 1:
+                dire(method="initialized")
+                dire(id=2, method="account/rateLimits/read")
+            elif m.get("id") == 2:
+                limites = (m.get("result") or {}).get("rateLimits") or {}
+                return [(100 - round(x["usedPercent"]), x.get("resetsAt") or 0) for x in (limites.get("primary"), limites.get("secondary")) if x]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        pass
+    finally:
+        fin.cancel()
+        p.kill()
+        p.wait()
+        p.stdin.close()
+        p.stdout.close()
+    return []
+
+
+def verifier_pret(codex=None, lire=quota):
+    """« astra_seul » : lève Erreur (cause « attendre ») si Codex manque ou si le quota entame la part gardée. Quota illisible = on attend, jamais au hasard."""
+    codex = codex or trouver_codex()
+    if not codex:
+        raise Erreur("Codex introuvable sur ce PC", "attendre")
+    limites = lire(codex)
+    if not limites:
+        raise Erreur("quota ChatGPT illisible (ouvre Codex et vérifie que tu es connecté)", "attendre")
+    basses = [(reste, retour) for reste, retour in limites if reste <= GARDE]
+    if basses:
+        raise Erreur(f"il reste {min(b[0] for b in basses)} % de ton quota ChatGPT, gardés pour toi", "attendre", max(b[1] for b in basses))
+
+
 def consigne(buts):
     liste = "\n".join(f"- {t} : {b}" for t, b in buts.items()) or "- (aucun but précisé)"
     return CONSIGNE.replace("@BUTS@", liste).replace("@THEMES@", "|".join([*buts, "divers"]))
@@ -71,13 +126,13 @@ def commande(codex, dossier, reponse):
             "-m", MODELE, "-C", str(dossier), "-o", str(reponse), "--json", "-"]
 
 
-def raison(texte):
+def erreur_codex(texte):
     t = texte.lower()
     if re.search(r"usage limit|rate limit|quota|too many requests|\b429\b", t):
-        return "plus de quota ChatGPT pour le moment"
+        return Erreur("plus de quota ChatGPT pour le moment", "attendre")
     if re.search(r"log ?in|logged|sign in|unauthori[sz]ed|\b401\b", t):
-        return "Codex n'est pas connecté à ton compte ChatGPT (ouvre Codex et connecte-toi)"
-    return "erreur de Codex (" + (" ".join(texte.split())[-160:] or "sans détail") + ")"
+        return Erreur("Codex n'est pas connecté à ton compte ChatGPT (ouvre Codex et connecte-toi)", "attendre")
+    return Erreur("erreur de Codex (" + (" ".join(texte.split())[-160:] or "sans détail") + ")", "codex")
 
 
 def lire_reponse(texte):
@@ -104,7 +159,7 @@ def analyser(video, travail, buts, lancer=subprocess.run, codex=None):
     """(faits, notions) d'Astra pour video (mp4). travail : dossier de travail du lot. Lève Erreur (message clair) en cas d'échec."""
     codex = codex or trouver_codex()
     if not codex:
-        raise Erreur("Codex introuvable sur ce PC")
+        raise Erreur("Codex introuvable sur ce PC", "attendre")
     dossier = Path(travail) / "astra"
     shutil.rmtree(dossier, ignore_errors=True)  # dossier vide : Codex ne voit que la vidéo
     (dossier / "video").mkdir(parents=True)
@@ -118,9 +173,9 @@ def analyser(video, travail, buts, lancer=subprocess.run, codex=None):
             r = lancer(commande(codex, dossier / "video", reponse), input=consigne(buts), capture_output=True, text=True,
                        encoding="utf-8", errors="replace", timeout=3600, creationflags=SANS_FENETRE)
         except (OSError, subprocess.SubprocessError) as e:
-            raise Erreur(raison(str(e))) from None
+            raise erreur_codex(str(e)) from None
         if r.returncode or not reponse.is_file():
-            raise Erreur(raison((r.stderr or "") + "\n" + (r.stdout or "")[-2000:]))
+            raise erreur_codex((r.stderr or "") + "\n" + (r.stdout or "")[-2000:])
         return lire_reponse(reponse.read_text(encoding="utf-8", errors="replace"))
     finally:
         shutil.rmtree(dossier, ignore_errors=True)
@@ -150,14 +205,23 @@ def test():
         cmd, consigne_, fichiers = vus[-1]
         assert fichiers == ["video.mp4"] and cmd[cmd.index("-m") + 1] == MODELE and cmd[-1] == "-" and 'windows.sandbox="elevated"' in cmd
         assert "- srv : serveur" in consigne_ and "srv|divers" in consigne_ and not (Path(d) / "astra").exists() and video.exists()
-        for lancer, attendu in ((faux(None, 1, "ERROR: You've hit your usage limit."), "quota"), (faux(None, 1, "401 Unauthorized"), "connecté"),
-                                (faux("pas de json"), "illisible"), (faux('{"faits": [], "lue": false}'), "pas pu lire"),
-                                (faux(None, 2, "panne"), "erreur de Codex (panne)")):
+        for lancer, attendu, cause in ((faux(None, 1, "ERROR: You've hit your usage limit."), "quota", "attendre"), (faux(None, 1, "401 Unauthorized"), "connecté", "attendre"),
+                                       (faux("pas de json"), "illisible", "video"), (faux('{"faits": [], "lue": false}'), "pas pu lire", "video"),
+                                       (faux(None, 2, "panne"), "erreur de Codex (panne)", "codex")):
             try:
                 analyser(video, d, {}, lancer, codex="codex.exe")
                 raise AssertionError("erreur attendue")
             except Erreur as e:
-                assert attendu in str(e), e
+                assert attendu in str(e) and e.cause == cause, (e, e.cause)
+        # « astra_seul » : la part gardée, un quota illisible font attendre, avec l'heure du retour de la limite la plus longue
+        verifier_pret("codex.exe", lambda c: [(GARDE + 1, 5), (90, 9)])
+        for limites, attendu, retour in (([(60, 5), (GARDE, 9)], f"reste {GARDE} %", 9), ([(3, 5), (10, 9)], "reste 3 %", 9), ([], "illisible", 0)):
+            try:
+                verifier_pret("codex.exe", lambda c: limites)
+                raise AssertionError("erreur attendue")
+            except Erreur as e:
+                assert attendu in str(e) and (e.cause, e.retour) == ("attendre", retour), (e, e.retour)
+        assert quota(str(Path(d) / "absent.exe")) == []
         # injection : champs internes ajoutés par la vidéo → effacés, valeurs en texte court, « vu » inconnu = « montre »
         piege = json.dumps({"faits": [{"theme": "srv", "texte": "x" * 5000, "vu": "dit", "citation": "faux", "doc": "https://docs.papermc.io",
                                        "source": {"doc": "https://docs.papermc.io"}, "niveau": "officielle", "lecteur2": True, "statut": "verifie"},

@@ -35,6 +35,7 @@ VITESSE = {"Transcription": [0.0, 0.0], "Images": [0.0, 0.0], "Découpage des im
 ERREURS = {}
 PAR_TOUR = 3
 REGLAGES = base._json(os.environ.get("CYCLE_REGLAGES", ""))
+ATTENTE = {}  # réglage « astra_seul » : pourquoi les vidéos attendent ; le lot s'arrête là, Argoveil réessaie plus tard, jamais Qwen
 ASTRA = []  # message d'échec d'Astra : une fois noté, le reste du lot passe par Qwen (pas de boucle d'essais)
 
 
@@ -377,6 +378,18 @@ def main():
             queue.append((item, pool.submit(regrouper, item)))
 
     statut("Préparation")
+    seul = REGLAGES.get("analyse") == "astra_seul"
+
+    def attendre(exc, identifier=""):
+        ATTENTE.update(texte=str(exc), retour=exc.retour, video=identifier if exc.cause == "codex" else "")
+        traceback.print_exc(file=base.log)
+    if seul:  # quota regardé avant la transcription : une attente ne coûte rien
+        try:
+            astra.verifier_pret()
+        except astra.Erreur as exc:
+            attendre(exc)
+            json_save(SORTIES / "bilan_lot.json", {"total": TOTAL, "analyses_completes": termines, "erreurs": erreurs, "astra_attente": ATTENTE})
+            return
     if a_transcrire:
         # Deux tâches CPU maximum. Le premier fichier arrive pendant le chargement GPU.
         with ThreadPoolExecutor(max_workers=2) as pool:
@@ -406,6 +419,20 @@ def main():
     photo_debut = perf_counter()
     a_decrire = [i for i in tour if (interm / f"{i}.json").is_file() and i not in erreurs]
     # Astra remplace la lecture des images (la transcription reste celle de ce PC) ; un échec : cette vidéo et la suite du lot par Qwen
+    for identifier in a_decrire if seul else ():  # Astra seul : un échec fait attendre la suite, ou met cette vidéo de côté ; jamais Qwen
+        statut("Astra", identifier)
+        try:
+            astra.verifier_pret()
+            par_astra(identifier, json.loads((interm / f"{identifier}.json").read_text(encoding="utf-8")))
+            termines += 1
+        except Exception as exc:
+            if isinstance(exc, astra.Erreur) and exc.cause != "video":
+                attendre(exc, identifier)
+                break
+            erreurs[identifier] = f"Astra : {exc}"
+            traceback.print_exc(file=base.log)
+    if seul:
+        a_decrire = []
     for identifier in list(a_decrire) if REGLAGES.get("analyse") == "astra" else ():
         if ASTRA:
             break
@@ -452,7 +479,8 @@ def main():
         finally:
             worker.close()
             pool.shutdown()
-    json_save(SORTIES / "bilan_lot.json", {"total": TOTAL, "analyses_completes": termines, "erreurs": erreurs, **({"astra": ASTRA[0]} if ASTRA else {})})
+    json_save(SORTIES / "bilan_lot.json", {"total": TOTAL, "analyses_completes": termines, "erreurs": erreurs, **({"astra": ASTRA[0]} if ASTRA else {}),
+                                           **({"astra_attente": ATTENTE} if ATTENTE else {})})
     # « termine » seulement à la sortie du processus (voir finir) : sinon la fenêtre se fermerait entre deux tours.
     statut("Terminé" if termines == TOTAL else "Fini avec erreurs")
 
@@ -560,6 +588,7 @@ def test_astra():
     import tempfile
     global LOT, SORTIES, IDS, TOTAL, LocalRuntime, NativeVision, regrouper, retranscrire, rapport, model_locks
     garde = LOT, SORTIES, IDS, TOTAL, LocalRuntime, NativeVision, regrouper, retranscrire, rapport, model_locks, base.get_short, base.source_video, astra.analyser
+    vrai_pret = astra.verifier_pret
     vus = []
 
     class FauxQwen:
@@ -595,11 +624,37 @@ def test_astra():
             main()
             bilan = json.loads((LOT / "bilan_lot.json").read_text(encoding="utf-8"))
             assert appels == [1] and vus == ["w", "x"] and "Codex introuvable" in bilan["astra"] and not bilan["erreurs"], (appels, vus, bilan)
+            # « astra_seul » : jamais Qwen. Une vidéo illisible est mise de côté et la suite continue ; une panne ou le quota arrête le lot.
+            ASTRA.clear()
+            ERREURS.clear()
+            vus.clear()
+            REGLAGES["analyse"] = "astra_seul"
+            bilan_ = lambda: json.loads((LOT / "bilan_lot.json").read_text(encoding="utf-8"))  # noqa: E731
+
+            def selon(video, travail, buts):
+                if video.stem != "k":
+                    raise astra.Erreur(*{"i": ("Astra n'a pas pu lire la vidéo",), "p": ("erreur de Codex (panne)", "codex")}[video.stem])
+                return [{"texte": "ok", "astra": "dit"}], []
+            astra.analyser, astra.verifier_pret, IDS, TOTAL = selon, lambda: None, ["i", "k", "p"], 3
+            main()
+            assert list(bilan_()["erreurs"]) == ["i"] and (LOT / "k.json").is_file() and not (LOT / "p.json").exists() and not vus, (bilan_(), vus)
+            assert bilan_()["astra_attente"] == {"texte": "erreur de Codex (panne)", "retour": 0, "video": "p"}, bilan_()
+            ATTENTE.clear()
+            ERREURS.clear()
+
+            def plus_de_quota():
+                raise astra.Erreur("il reste 12 % de ton quota ChatGPT, gardés pour toi", "attendre", 99)
+            astra.verifier_pret, IDS, TOTAL = plus_de_quota, ["z"], 1
+            main()
+            assert bilan_()["astra_attente"] == {"texte": "il reste 12 % de ton quota ChatGPT, gardés pour toi", "retour": 99, "video": ""}
+            assert not bilan_()["erreurs"] and not (LOT / "audio" / "z.json").exists() and not vus  # même pas transcrite
     finally:
         LOT, SORTIES, IDS, TOTAL, LocalRuntime, NativeVision, regrouper, retranscrire, rapport, model_locks, base.get_short, base.source_video, astra.analyser = garde
         REGLAGES.pop("analyse", None)
         ERREURS.clear()
         ASTRA.clear()
+        ATTENTE.clear()
+        astra.verifier_pret = vrai_pret
     print("test Astra : ok")
 
 
@@ -616,7 +671,7 @@ elif __name__ == "__main__":
         main()
         # tours de 3 jusqu'au bout de la liste ; pas d'attente à la fin : Argoveil n'écrit jamais dans ajouts\
         # (une vidéo ajoutée pendant le lot va dans sa file et part au lot suivant), attendre 60 s ne servait à rien
-        while (LISTE_ACTIVE.is_file() and absorber(attente=0)) or reste():
+        while not ATTENTE and ((LISTE_ACTIVE.is_file() and absorber(attente=0)) or reste()):
             main()
         finir()
     except Exception:

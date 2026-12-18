@@ -603,6 +603,10 @@ const TEXTES = {fr: {
   "aide.title": "Revoir l'explication",
   "an.astra": "GPT-6.3 Astra par Codex",
   "an.astraP": "Utilise ton application Codex et ton abonnement ChatGPT. Voit l’image et le son. Environ 4 % de ton quota de 5 h par vidéo de 7 min. La vidéo est envoyée à OpenAI. Si Codex manque, n’est pas connecté ou n’a plus de quota, la vidéo est analysée avec Qwen.",
+  "an.astraSeul": "GPT-6.3 Astra seul",
+  "an.astraSeulP": "Comme au-dessus, mais jamais Qwen pour regarder une vidéo. Si Codex manque, n’est pas connecté ou s’il reste 20 % de ton quota, les vidéos attendent et repartent toutes seules. Ce qui est dit est écrit sur ton PC, et les faits sont vérifiés par Qwen.",
+  "an.attente": "Les vidéos attendent Astra : {raison}. Nouvel essai à {h}.",
+  "an.par": "Analysée par {ia}",
   "an.qwen": "Qwen sur ce PC",
   "an.qwenP": "Gratuit, illimité. Rien ne sort de ton PC.",
   "an.titre": "Moteur d'analyse des vidéos (version complète)",
@@ -1314,6 +1318,10 @@ en: {
   "aide.title": "See the explanation again",
   "an.astra": "GPT-6.3 Astra through Codex",
   "an.astraP": "Uses your Codex app and your ChatGPT subscription. Sees the picture and hears the sound. About 4% of your 5-hour quota per 7-minute video. The video is sent to OpenAI. If Codex is missing, not signed in or out of quota, the video is analyzed with Qwen.",
+  "an.astraSeul": "GPT-6.3 Astra only",
+  "an.astraSeulP": "Same as above, but Qwen never watches a video. If Codex is missing, not signed in, or 20% of your quota is left, videos wait and start again on their own. Speech is transcribed on your PC, and facts are checked by Qwen.",
+  "an.attente": "Videos are waiting for Astra: {raison}. Next try at {h}.",
+  "an.par": "Analyzed by {ia}",
   "an.qwen": "Qwen on this PC",
   "an.qwenP": "Free, unlimited. Nothing leaves your PC.",
   "an.titre": "Video analysis engine (full version)",
@@ -2104,7 +2112,8 @@ function formVersion(p, r) {
 function formAnalyse(r, off = '') {  // off : raison (ce PC ne peut pas analyser de vidéos) ; les choix sont alors grisés
   const opt = (v, titre, texte) => `<label${off ? ' class="grise"' : ''}><input type="radio" name="analyse" value="${v}" ${(r.analyse || 'qwen') === v ? 'checked' : ''} ${off ? 'disabled' : ''}> <b>${titre}</b><small>${texte}</small></label>`;
   return `<label>${t('an.titre')}</label>${off ? `<p class="detail">${t('pasPossible', {raison: esc(off)})}</p>` : ''}<div class="choix">${opt('qwen', t('an.qwen'), t('an.qwenP'))}
-    ${opt('astra', t('an.astra'), t('an.astraP'))}</div>`;
+    ${opt('astra', t('an.astra'), t('an.astraP'))}
+    ${opt('astra_seul', t('an.astraSeul'), t('an.astraSeulP'))}</div>`;
 }
 function formBase(r) {
   return `<div class="choix">
@@ -2510,17 +2519,18 @@ async function ajouter() {
   }
 }
 
+const attenteAstra = e => e.astra ? t('an.attente', {raison: e.astra.texte, h: new Date(e.astra.reprise * 1000).toLocaleTimeString(LANGUE, {hour: '2-digit', minute: '2-digit'})}) : '';
 function dessinerVideos(e) {
   if (!e.videos) return;
   const actif = e.video.vivante && e.etat === 'travail' && e.etape.startsWith('Analyse') ? e.video.id : '';
   const noms = {a_faire: t('v.attente'), fini: t('v.terminee'), erreurs: t('v.echec')};
   const idFocus = document.activeElement?.closest('#suiviVideos [data-video]')?.dataset.video;
-  poser('suiviVideos', e.videos.length ? '<ul>' + e.videos.map(v => `
+  poser('suiviVideos', (e.astra ? `<p class="detail" role="status">${esc(attenteAstra(e))}</p>` : '') + (e.videos.length ? '<ul>' + e.videos.map(v => `
     <li class="fait" data-video="${esc(v.id)}">${lien(v.url, v.url)}
-      <p class="detail">${v.etat === 'a_faire' && v.id === actif ? t('v.enCours') : noms[v.etat]}</p>
+      <p class="detail">${v.etat === 'a_faire' && v.id === actif ? t('v.enCours') : noms[v.etat]}${v.etat === 'fini' ? ' · ' + t('an.par', {ia: v.astra ? 'Astra' : 'Qwen'}) : ''}</p>
       ${v.etat === 'fini' ? `<a href="#faitsVideo" data-faits-video>${t('v.voirFaits')}</a>` : ''}
       ${v.etat === 'erreurs' ? `<button type="button" class="second" data-reessayer-video>${t('reessayer')}</button>` : ''}
-    </li>`).join('') + '</ul>' : `<p class="detail">${t('v.aucune')}</p>`);
+    </li>`).join('') + '</ul>' : `<p class="detail">${t('v.aucune')}</p>`));
   if (idFocus && !$('suiviVideos').contains(document.activeElement)) {
     const ligne = $('suiviVideos').querySelector(`[data-video="${CSS.escape(idFocus)}"]`);
     (ligne?.querySelector('a') || $('titreSuiviVideos')).focus({preventScroll: true});
@@ -3003,7 +3013,7 @@ function dessiner() {
     ...['tri', 'verif', 'pages', 'documents', 'questions'].map(k => e.restes[k] ? t('reste.' + k, {n: fr(e.restes[k])}) : '')
   ].filter(Boolean);
   const resume = [travail.charAt(0).toUpperCase() + travail.slice(1), e.raison && nomIALocale(e.raison),
-    reste.length && t('et.enAttente', {x: reste.join(', ')})].filter(Boolean).join(' · ');
+    attenteAstra(e), reste.length && t('et.enAttente', {x: reste.join(', ')})].filter(Boolean).join(' · ');
   if ($('maintenant').textContent !== resume) $('maintenant').textContent = resume;
   dessinerVideos(e);
   let html = '';

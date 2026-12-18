@@ -45,7 +45,7 @@ DEFAUT = {"langue": langue_windows(), "premier_lancement_fait": False, "base": "
           "commune_choix": "",  # « commune » (accès en échange du partage et de l'aide) ou « chez_moi » ; vide = pas encore répondu = chez moi
           "pause_programmes": [], "heures": {"debut": "00:00", "fin": "23:59"}, "yt2md": "", "profil": "",  # profil : « potato » (sans carte graphique) ou « complet » ; vide = mesuré une fois puis gardé
           "modele_gguf": "Qwen3.5-9B-Q4_K_M.gguf",
-          "analyse": "qwen",  # moteur d'analyse des vidéos : « qwen » (sur ce PC) ou « astra » (Codex de la personne, la vidéo part chez OpenAI)
+          "analyse": "qwen",  # moteur d'analyse des vidéos : « qwen » (sur ce PC), « astra » (Codex de la personne, la vidéo part chez OpenAI ; Qwen en secours) ou « astra_seul » (sans secours : la vidéo attend)
           # phase 2 (banc d'essai) : jamais de clé ici, elle va dans le coffre de Windows
           "maj": True,  # avis de mise à jour : une demande par jour à GitHub, sans donnée de la personne
           "ia_reliee": "aucune", "ia_url": "", "ia_modele": "", "disque": "", "dossier_modeles": "", "banc": {"fait": False}}
@@ -123,6 +123,7 @@ class Travailleur:
         self.accord = False          # la personne a cliqué « Reprendre » (mode « demander »)
         self.raison, self.libre_depuis, self.etat = "", None, "démarrage"
         self.echecs, self.panne_fin, self.debut_etape = {}, 0.0, 0.0  # arrêts anormaux de suite, par étape
+        self.astra, self.echecs_astra = None, {}  # « Astra seul » : attente en cours, pannes de suite par vidéo
         self.journal = []
         self.arret, self.verrou = threading.Event(), threading.Lock()
         self.reveil = threading.Event()
@@ -294,6 +295,7 @@ class Travailleur:
         # Tout le savoir déjà là est fini d'abord (vérifié, approfondi, revu, rangé dans le ciel) ;
         # une nouvelle vidéo, même demandée en premier, seulement ensuite.
         restes = self.restes = self.a_faire_cycle(r)
+        video_permise = not self.attente_astra(r)  # « Astra seul » sans quota : les vidéos attendent, le reste continue
         analyse = "Analyse des vidéos", [self.python_moteur(r), "-I", str(RACINE / "moteur" / "lot.py")]
         for cle, nom in (ETAPE_CONSEILS, ("tri", "Tri par Qwen"), ("verif", "Vérification par Qwen"), ("ciel", "Ciel du savoir"), ("veille", "Actualité du jour"),
                          ("documents", "Lecture des documents"), ("pages", "Pages web"), ("questions", "Demandes de ton IA"),
@@ -301,16 +303,40 @@ class Travailleur:
                          ("bouge", "Revérification des vieux faits"), ("revoir", "Revérification des vieux faits"),
                          ("video_question", ""), ("recherche", "Recherche de vidéos")):
             if cle == "video_question":  # la question de la personne passe avant le reste de la file
-                if (ids := self.premiers() or ([restes[cle]] if restes.get(cle) else [])) and self.preparer_lot(ids):
+                if video_permise and (ids := self.premiers() or ([restes[cle]] if restes.get(cle) else [])) and self.preparer_lot(ids):
                     return analyse
             elif restes.get(cle):
                 return nom, [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "revoir" if cle in ("bouge", "revoir") else cle]
-        if any((self.file / "a_faire").glob("*.txt")) and self.preparer_lot():
+        if video_permise and any((self.file / "a_faire").glob("*.txt")) and self.preparer_lot():
             return analyse
         # plus rien d'autre à faire : la base commune passe sans attendre ses 30 min
         if commune.a_faire(self.donnees, r):
             return "Base commune", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "commune"]
         return None
+
+    def attente_astra(self, r):
+        """{texte, reprise} tant que « Astra seul » attend (quota, Codex absent…), sinon None."""
+        a = self.astra
+        return a if a and r["analyse"] == "astra_seul" and time.time() < a["reprise"] else None
+
+    def noter_astra(self, bilan):
+        """Suite d'un lot « Astra seul » arrêté : nouvel essai au retour du quota, une heure au plus. Une panne inconnue sur la même vidéo :
+        elle passe en fin de file, puis dans « erreurs » après ESSAIS_MAX fois, pour ne pas vider le quota dessus."""
+        a = bilan.get("astra_attente")
+        if not a:
+            self.astra = None
+            return
+        maintenant = time.time()
+        self.astra = {"texte": str(a["texte"]), "reprise": min(max(a.get("retour") or maintenant + ATTENTE_PANNE_S, maintenant + 60), maintenant + 3600)}
+        self.noter(f"Astra seul, vidéos en attente : {self.astra['texte']}")
+        fiche = self.file / "a_faire" / f"{a.get('video')}.txt"
+        if a.get("video") and fiche.exists():
+            n = self.echecs_astra[fiche.stem] = self.echecs_astra.get(fiche.stem, 0) + 1
+            if n < ESSAIS_MAX:
+                return os.utime(fiche)
+            self.echecs_astra.pop(fiche.stem)
+            os.replace(fiche, self.file / "erreurs" / fiche.name)
+            self.noter(f"vidéo en échec : {fiche.stem} (Astra a échoué {ESSAIS_MAX} fois dessus)")
 
     def noter_echec(self, code):
         """Étape arrêtée sur une erreur. Après ESSAIS_MAX fois de suite : la vidéo en cours va dans « erreurs » ;
@@ -392,7 +418,7 @@ class Travailleur:
                 self.arreter(raison)
             self.raison, self.libre_depuis, self.accord = raison, None, False
             self.restes = {**(self.restes or {}), "conseils": int(self.conseils_a_faire())}
-            self.panne_fin = 0.0  # après une pause, nouvel essai sans attendre
+            self.panne_fin, self.astra = 0.0, None  # après une pause, nouvel essai sans attendre
             self.etat = "pause"
             return
         if self.raison:  # la pause vient de finir : on attend le délai, ou l'accord de la personne
@@ -419,8 +445,11 @@ class Travailleur:
             code = self.proc.returncode
             self.arreter("")
             self.noter(f"fin : {self.etape} (code {code})")
-            if self.etape == "Analyse des vidéos" and (astra := (lire_json(self.donnees / "analyses" / "bilan_lot.json", {}) or {}).get("astra")):
-                self.noter(astra)  # Astra en échec : message clair, ses vidéos ont été analysées avec Qwen
+            if self.etape == "Analyse des vidéos":
+                bilan = lire_json(self.donnees / "analyses" / "bilan_lot.json", {}) or {}
+                if bilan.get("astra"):
+                    self.noter(bilan["astra"])  # Astra en échec : message clair, ses vidéos ont été analysées avec Qwen
+                self.noter_astra(bilan)
             self.ranger_videos()
             self.noter_echec(code)
         conseil_attend = self.conseils_a_faire()
@@ -458,7 +487,7 @@ class Travailleur:
             self.arreter("logiciel fermé")
 
     def etat_public(self):
-        return {"etat": self.etat, "etape": self.etape, "raison": self.raison, "pause_main": self.pause_main, "restes": self.restes or {},
+        return {"etat": self.etat, "etape": self.etape, "raison": self.raison, "pause_main": self.pause_main, "restes": self.restes or {}, "astra": self.attente_astra(self.reglages()),
                 "file": {d: sum(1 for _ in (self.file / d).glob("*.txt")) for d in ("a_faire", "fini", "erreurs")},
                 "journal": self.journal[-15:]}
 
@@ -512,6 +541,20 @@ def test():
         assert t.prochaine_etape({"yt2md": d})[0] == "Suivi des projets GitHub"
         t.a_faire_cycle = lambda r: {}
         assert t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos"
+        # « Astra seul » sans quota : les vidéos attendent, le reste continue ; une heure au plus ; un autre réglage ne change rien
+        seul = {"yt2md": d, "analyse": "astra_seul", "profil": "complet"}
+        t.noter_astra({"astra_attente": {"texte": "il reste 3 %", "retour": time.time() + 90_000, "video": ""}})
+        assert 3500 < t.astra["reprise"] - time.time() <= 3600 and t.attente_astra(seul)["texte"] == "il reste 3 %"
+        assert (t.prochaine_etape(seul) or ("",))[0] != "Analyse des vidéos" and t.prochaine_etape({**seul, "analyse": "qwen"})[0] == "Analyse des vidéos"
+        t.astra["reprise"] = 0
+        assert t.prochaine_etape(seul)[0] == "Analyse des vidéos"
+        # même vidéo en panne : gardée en file deux fois, mise de côté la troisième
+        for n in range(1, ESSAIS_MAX + 1):
+            t.noter_astra({"astra_attente": {"texte": "panne", "retour": 0, "video": "bbbbbbbbbbb"}})
+            assert (t.file / "a_faire" / "bbbbbbbbbbb.txt").exists() == (n < ESSAIS_MAX), n
+        os.replace(t.file / "erreurs" / "bbbbbbbbbbb.txt", t.file / "a_faire" / "bbbbbbbbbbb.txt")
+        t.noter_astra({})
+        assert t.astra is None and not t.echecs_astra
         t.a_faire_cycle = vrai_reste
         (t.file / "a_faire" / "bbbbbbbbbbb.txt").unlink()
         moteur = Path(d) / "yt2md"

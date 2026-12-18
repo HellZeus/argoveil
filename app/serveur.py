@@ -171,6 +171,18 @@ TRADUCTIONS = {
         "Not enough space on this disk: {} GB more are needed and {} GB are left. Choose another disk or free up some space.",
     "La mise à jour n'a pas pu être téléchargée : {}.":
         "The update couldn't be downloaded: {}.",
+    "il reste {} % de ton quota ChatGPT, gardés pour toi":
+        "{} % of your ChatGPT quota is left, kept for you",
+    "plus de quota ChatGPT pour le moment":
+        "no ChatGPT quota left for now",
+    "quota ChatGPT illisible (ouvre Codex et vérifie que tu es connecté)":
+        "ChatGPT quota can't be read (open Codex and check that you're signed in)",
+    "Codex introuvable sur ce PC":
+        "Codex not found on this PC",
+    "Codex n'est pas connecté à ton compte ChatGPT (ouvre Codex et connecte-toi)":
+        "Codex isn't signed in to your ChatGPT account (open Codex and sign in)",
+    "erreur de Codex ({})":
+        "Codex error ({})",
     "pause demandée":
         "pause requested",
     "en dehors des heures choisies":
@@ -824,6 +836,18 @@ def telecharger_sens(t):
     return None
 
 
+def faite_par_astra(fichier, vus={}):  # noqa: B006 — mémoire voulue : une analyse finie ne change pas, elle n'est lue qu'une fois
+    """« moteur » est écrit en tête du fichier (moteur\\lot.py, par_astra)."""
+    try:
+        date = fichier.stat().st_mtime
+        if vus.get(fichier, (0,))[0] != date:
+            with open(fichier, encoding="utf-8", errors="replace") as f:
+                vus[fichier] = date, bool(re.search(r'"moteur":\s*"astra"', f.read(600)))
+        return vus[fichier][1]
+    except OSError:
+        return False
+
+
 def suivi_videos(t):
     videos = {}
     for dossier in ("fini", "a_faire", "erreurs"):
@@ -836,6 +860,8 @@ def suivi_videos(t):
                 continue
             if url.startswith(("http://", "https://")):
                 videos[p.stem] = {"id": p.stem, "url": url, "etat": dossier}
+                if dossier == "fini":
+                    videos[p.stem]["astra"] = faite_par_astra(t.donnees / "analyses" / f"{p.stem}.json")
     return sorted(videos.values(), key=lambda v: {"a_faire": 0, "erreurs": 1, "fini": 2}[v["etat"]])
 
 
@@ -1149,7 +1175,7 @@ def fabrique(t):
                 return self.envoyer(json.dumps(outils_donnees(t, corps), ensure_ascii=False).encode("utf-8"))
             if self.path == "/reglages":
                 if corps.get("commune_choix", "commune") not in ("commune", "chez_moi") or corps.get("profil", "potato") not in ("potato", "complet") \
-                        or corps.get("analyse", "qwen") not in ("qwen", "astra") or corps.get("reprise", "auto") not in ("auto", "demander") \
+                        or corps.get("analyse", "qwen") not in ("qwen", "astra", "astra_seul") or corps.get("reprise", "auto") not in ("auto", "demander") \
                         or corps.get("langue", "fr") not in ("fr", "en"):
                     return self.envoyer(json.dumps({**etat(t), "erreur": "Choix inconnu."}, ensure_ascii=False).encode("utf-8"))
                 avant = t.reglages()["commune_choix"]
