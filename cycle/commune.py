@@ -65,8 +65,10 @@ PARAMS_GARDES = ("title", "page", "id", "v", "t", "lang")  # tout autre paramèt
 CLES_SOURCE_PRIVEES = ("document_prive", "prive", "private", "non_repertoriee", "unlisted", "local", "fichier", "chemin")
 CLES_VISIBILITE = ("availability", "visibilite", "confidentialite", "privacy_status")  # toute valeur renseignée autre que « public » écarte le fait
 JOURNAL_MAX = 200  # derniers faits envoyés gardés pour « Voir ce qui a été partagé »
-GARDES_MAX = 200   # faits gardés chez la personne, montrés avec leur raison
+GARDES_MAX = 5000   # faits gardés chez la personne, montrés avec leur raison
 ATTENTE_S = 600   # rien à faire chez le chef : on repasse dans 10 minutes
+REPRISE_S = 7 * 86_400  # les faits gardés faute de page confirmée sont retentés une fois par semaine
+RAISONS_REPRISES = ("pas lisible depuis internet", "source pas publique")
 TACHES = 5        # tâches de vérification par passage, puis la main revient aux sujets de la personne
 PAR_ENVOI = 100   # comme PROPOSES_PAR_ENVOI du chef
 LOTS_MAX = 20     # lots lus par passage : un chef fou ne nous fait pas écrire sans fin (20 × 500 faits, le reste au passage suivant)
@@ -591,6 +593,37 @@ def controle_envoi(f, mots, dispo):
     return "ok", ""
 
 
+def phrase_de_la_page(f):
+    """La phrase recopiée telle que la page vient d'être lue (controle_envoi) : le serveur cherche son empreinte exacte, une apostrophe courbe suffisait à tout bloquer."""
+    import qwen_doc
+    p = f["preuves"][0]
+    exact = nettoyer_texte(qwen_doc.EXACTS.get((p["url"], p["citation"]), p["citation"]))
+    return {**f, "texte": exact, "preuves": [{**p, "citation": exact}]}
+
+
+def reprendre_gardes(donnees, propres):
+    """Une fois par semaine, les faits sortis de la file parce qu'une page n'a pas pu être confirmée y retournent : une page en panne un jour ne bloque plus un fait
+    pour toujours. Tous les contrôles d'envoi sont refaits. Rend le nombre remis en file."""
+    if time.time() - float(lire_etat(donnees).get("reprise", 0) or 0) < REPRISE_S:
+        return 0
+    gardes_file, fichier = Path(donnees) / "commune_gardes_file.jsonl", Path(donnees) / "commune_a_envoyer.jsonl"
+    ids = {g.get("id") for g in C.lire(gardes_file) if g.get("raison") in RAISONS_REPRISES}
+    deja, repris = vus(donnees), {}
+    for f in propres if ids else []:
+        if f.get("statut") == "verifie" and f.get("id") in deja:
+            page, phrase = preuve_et_phrase(f)
+            if (q := a_envoyer(f, {"preuve": page, "citation": phrase})) and q["id"] in ids:
+                repris[q["id"]] = q
+    with verrou_file(donnees):
+        en_file = C.lire(fichier)
+        la = {f.get("id") or ident(f) for f in en_file}
+        if repris:
+            C.ecrire_jsonl(fichier, en_file + [q for i, q in repris.items() if i not in la])
+            C.ecrire_jsonl(gardes_file, [g for g in C.lire(gardes_file) if g.get("id") not in repris])
+    noter_etat(donnees, reprise=time.time())
+    return len(repris)
+
+
 def noter_gardes_file(donnees, gardes):
     """Faits sortis de la file avant l'envoi et gardés chez la personne, avec la raison (ajoutés, les plus récents d'abord montrés)."""
     fichier = Path(donnees) / "commune_gardes_file.jsonl"
@@ -680,6 +713,7 @@ def envoyer(client, donnees, dispo=None):
                 elif (c := controle_envoi(f, mots, dispo))[0] == "garder":
                     gardes.append((f, c[1]))
                 elif c[0] == "ok":
+                    f = phrase_de_la_page(f)
                     if lot and octets(lot + [f]) > OCTETS_ENVOI:
                         break  # le paquet est plein : la suite part au tour suivant
                     lot.append(f)
@@ -894,6 +928,7 @@ def passage(aider=None):
         partir, gardes = triage(d, propres, dispo)
         noter_gardes(d, gardes)  # chez la personne, avec la raison ; revus au passage suivant
         partager(d, propres, [f["id"] for f in partir], [], dispo)  # le choix « Base commune » vaut accord : seuls les faits à source prouvée publique et sans donnée privée partent
+        reprendre_gardes(d, propres)
         if time.time() >= float(lire_etat(d).get("prochain_envoi", 0) or 0):
             try:
                 n_envoyes = envoyer(client, d, dispo)
@@ -1689,6 +1724,33 @@ def test():
         assert "citation" not in json.dumps(recu_pages) and "phrase publique" not in json.dumps(recu_pages)
         assert (TXT("P2"), "pas lisible depuis internet") in [(g["texte"], g["raison"]) for g in partages(d)["gardes"]] and TXT("P6") not in [g["texte"] for g in partages(d)["gardes"]]
         assert not (d / "commune_publiques.json").exists()  # plus de cache d'accord
+        # la phrase part telle que la page l'écrit (apostrophe courbe), l'empreinte suit
+        import qwen_doc
+        file_avant = C.lire(f)
+        droite, courbe = TXT("P9") + " the repository root's folder", TXT("P9") + " the repository root’s folder"
+        exact_ = pg("P9", "https://exemple.org/a")
+        exact_ = {**exact_, "texte": droite, "preuves": [{**exact_["preuves"][0], "citation": droite}]}
+        qwen_doc.EXACTS["https://exemple.org/a", droite] = courbe
+        C.ecrire_jsonl(f, [exact_])
+        partis2.clear()
+        recu_pages.clear()
+        assert envoyer(DeuxTemps(), d, pub_) == 1 and partis2 == [courbe] and recu_pages[0]["pages"][0]["empreinte"] == C.empreinte_passage(courbe)
+        qwen_doc.EXACTS.clear()
+        # un fait gardé faute de page confirmée retourne en file une fois par semaine ; une donnée privée, jamais
+        local = {"id": "R1", "statut": "verifie", "texte": "T.", "source": {"url": "https://exemple.org/a"}, "preuve": "https://exemple.org/a", "note": f"Citation de la page : « {TXT('R1')} »"}
+        page_r, phrase_r = preuve_et_phrase(local)
+        q_ = a_envoyer(local, {"preuve": page_r, "citation": phrase_r})
+        garde_avant = C.lire(d / "commune_gardes_file.jsonl")
+        with open(d / "commune_vus.txt", "a", encoding="utf-8") as s_v:
+            s_v.write("+R1\n")
+        for raison_, attendu_ in (("donnée privée", 0), ("pas lisible depuis internet", 1)):
+            f.unlink(missing_ok=True)
+            C.ecrire_jsonl(d / "commune_gardes_file.jsonl", [{"id": q_["id"], "sujet": "", "texte": q_["texte"], "raison": raison_}])
+            noter_etat(d, reprise=0)
+            assert reprendre_gardes(d, [local]) == attendu_ and len(C.lire(f)) == attendu_ and len(C.lire(d / "commune_gardes_file.jsonl")) == 1 - attendu_, raison_
+        assert reprendre_gardes(d, [local]) == 0  # une fois par semaine
+        C.ecrire_jsonl(d / "commune_gardes_file.jsonl", garde_avant)
+        C.ecrire_jsonl(f, file_avant) if file_avant else f.unlink(missing_ok=True)
         # aucun cache : le même paquet redemande chaque fois (« a » accepté une fois, refusé la fois suivante)
         C.ecrire_jsonl(f, [pg("P4", "https://exemple.org/a")])
         recu_pages.clear()

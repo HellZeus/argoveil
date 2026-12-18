@@ -266,7 +266,16 @@ def lue_sans_session(url, delai=15, passage=""):
         return ""
     if C.site(arrivee) != C.site(url) or not C.destination_ok(url, arrivee, delai) or CONNEXION.search(urllib.parse.urlparse(arrivee).path) or re.search(rb"type\s*=\s*[\"']?password", debut.lower()):
         return "connexion"
-    return "public" if passage and citation_ok(passage, html_en_texte(decoder(debut, charset))) else "sans_passage"  # sans phrase à retrouver, une page ne prouve rien
+    texte = html_en_texte(decoder(debut, charset)) if passage else ""
+    if not citation_ok(passage, texte):
+        return "sans_passage"  # sans phrase à retrouver, une page ne prouve rien
+    if len(EXACTS) > 5000:
+        EXACTS.clear()
+    EXACTS[url, passage] = passage_exact(passage, texte)
+    return "public"
+
+
+EXACTS = {}  # (page, phrase) -> la phrase telle qu'écrite dans la page, à la dernière lecture réussie
 
 
 PDF_PERMIS = True  # faux pendant une tâche venue de la base commune (volontaire.verifier) : un PDF trouvé sur le web n'est jamais ouvert par le lecteur natif
@@ -382,9 +391,29 @@ def bon_sujet(serveur, m, url, texte):
 
 
 def norm(s):
-    s = s.replace("|", " ").lower().translate(str.maketrans({"’": "'", "‘": "'", "ʼ": "'", "`": "'", "“": '"', "”": '"', "«": '"', "»": '"',
+    return re.sub(r"\s+", " ", signes(s)).strip()
+
+
+def signes(s):
+    return s.replace("|", " ").lower().translate(str.maketrans({"’": "'", "‘": "'", "ʼ": "'", "`": "'", "“": '"', "”": '"', "«": '"', "»": '"',
                                            "–": "-", "—": "-", "−": "-", "‑": "-", " ": " "}))
-    return re.sub(r"\s+", " ", s).strip()
+
+
+def passage_exact(citation, texte_page):
+    """La citation recopiée telle que la page l'écrit (apostrophes, tirets, majuscules) : norm() tolère ces différences, l'empreinte lue par le serveur
+    de la base commune non. Rend la citation inchangée si elle n'est pas dans la page."""
+    c = norm(str(citation or ""))
+    lettres, places = [], []
+    for i, signe in enumerate(texte_page):
+        for x in signes(signe):
+            if x.isspace():
+                if lettres and lettres[-1] == " ":
+                    continue
+                x = " "
+            lettres.append(x)
+            places.append(i)
+    k = "".join(lettres).find(c) if c else -1
+    return " ".join(texte_page[places[k]:places[k + len(c) - 1] + 1].split()) if k >= 0 else citation
 
 
 def citation_ok(citation, texte_page):
@@ -617,6 +646,8 @@ def test():
             globals()["ouvrir"] = faux_ouvrir(corps)
             assert lue_sans_session("https://exemple.org/p", passage=phrase) == attendu, corps
         globals()["ouvrir"] = faux_ouvrir(b"<p>Bienvenue.</p>")
+        page_ = "Avant. The  repository root’s\n`.claude/skills/` folder — İ | fin."
+        assert passage_exact("the repository root's '.claude/skills/' folder - ", page_) == "The repository root’s `.claude/skills/` folder —" and passage_exact("pas dans cette page du tout", page_) == "pas dans cette page du tout"
         assert lue_sans_session("https://exemple.org/p") == "sans_passage" and lue_sans_session("https://exemple.org/p", passage="trop court") == "sans_passage"  # sans phrase à retrouver, une page ne prouve rien
         def panne(req, timeout=30):
             raise OSError("injoignable")

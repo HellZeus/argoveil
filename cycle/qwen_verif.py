@@ -152,11 +152,11 @@ def juger(reponse, extrait, fait=""):
         absents = sorted(qwen_tri.chiffres(fait) - qwen_tri.chiffres(extrait) | qwen_tri.pourcents(fait) - qwen_tri.pourcents(extrait))
         if manquants or absents:
             return "non_verifie", "", f"Partiel : élément absent de la page : {(manquants + absents)[:3]}"[:200]
-        return "verifie", citation, str(d.get("raison", ""))[:200]
+        return "verifie", qwen_doc.passage_exact(citation, extrait), str(d.get("raison", ""))[:200]
     # Qwen dit parfois « contredit » à tort -> jamais « faux » d'office ;
     # une contradiction ne devient « conflit » que face à une source fiable (voir conclure)
     if verdict == "contredit" and qwen_doc.citation_ok(citation, extrait):
-        return "contredit", citation, str(d.get("raison", ""))[:180]
+        return "contredit", qwen_doc.passage_exact(citation, extrait), str(d.get("raison", ""))[:180]
     return "non_verifie", "", str(d.get("raison", ""))[:200]
 
 
