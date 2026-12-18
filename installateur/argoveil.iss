@@ -7,6 +7,7 @@ AppPublisher=Argoveil
 DefaultDirName={localappdata}\Programs\Argoveil
 DisableProgramGroupPage=yes
 DisableDirPage=no
+DisableWelcomePage=no
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -28,9 +29,11 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
 
 [Messages]
-fr.WelcomeLabel2=Argoveil regarde des tutoriels pour toi, vérifie ce qu'ils disent et range le tout dans ta base.%n%nAu premier lancement, Argoveil te proposera d'installer le moteur vidéo : 11 à 18 Go à télécharger (17 à 24 Go une fois installé) ; garde au moins 25 Go libres.%n%nL'analyse des vidéos demande une carte graphique NVIDIA avec au moins 6 Go de mémoire. Sans elle, Argoveil propose la version légère. Tu ne connais pas ta carte graphique ? Continue : Argoveil la regarde au premier lancement, sans rien envoyer sur internet.%n%nArgoveil travaille seulement quand sa fenêtre est ouverte.
+fr.WelcomeLabel1=Bienvenue dans Argoveil
+fr.WelcomeLabel2=Argoveil regarde des tutoriels pour toi, vérifie ce qu'ils disent et range le tout dans ta base.%n%nAu premier lancement, Argoveil te proposera d'installer le moteur vidéo : 11 à 18 Go à télécharger. Garde au moins 25 Go libres.%n%nL'analyse des vidéos demande une carte graphique NVIDIA avec au moins 6 Go de mémoire. Sans elle, Argoveil propose la version légère. Il regarde ta carte au premier lancement, sans rien envoyer sur internet.%n%nArgoveil travaille seulement quand sa fenêtre est ouverte.
 fr.FinishedLabel=Argoveil est installé. Ta base reste sur ton PC : une mise à jour ou une désinstallation n'y touche pas. Tu peux la sauvegarder à tout moment dans l'onglet « Réglages ».
-en.WelcomeLabel2=Argoveil watches tutorials for you, checks what they say and stores it all in your own base.%n%nOn first launch, Argoveil will offer to install the video engine: 11 to 18 GB to download (17 to 24 GB once installed); keep at least 25 GB free.%n%nVideo analysis needs an NVIDIA graphics card with at least 6 GB of memory. Without one, Argoveil offers the light version. Not sure which graphics card you have? Carry on: Argoveil checks it on first launch, without sending anything over the internet.%n%nArgoveil only works while its window is open.
+en.WelcomeLabel1=Welcome to Argoveil
+en.WelcomeLabel2=Argoveil watches tutorials for you, checks what they say and stores it all in your own base.%n%nOn first launch, Argoveil will offer to install the video engine: 11 to 18 GB to download. Keep at least 25 GB free.%n%nVideo analysis needs an NVIDIA graphics card with at least 6 GB of memory. Without one, Argoveil offers the light version. It checks your card on first launch, without sending anything over the internet.%n%nArgoveil only works while its window is open.
 en.FinishedLabel=Argoveil is installed. Your base stays on your PC: updating or uninstalling does not touch it. You can back it up at any time in the "Settings" tab.
 
 [CustomMessages]

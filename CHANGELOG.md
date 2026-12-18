@@ -2,6 +2,10 @@
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.5 — 18/12/2026
+
+- **Page d'accueil de l'installateur** : elle annonce avant d'installer la place à prévoir et la carte graphique utile pour l'analyse des vidéos.
+
 ## 0.9.4 — 18/12/2026
 
 - **Installateur en français ou en anglais** : la langue est demandée au début de l'installation. La désinstallation aussi est traduite.
