@@ -4673,9 +4673,9 @@ def test_audit2():
         try:
             os.environ.pop("ARGOVEIL_PROXY_SECRET", None)
             assert secret_proxy_depuis_env() is None
-            fs.write_text(secret + "\n", encoding="utf-8")
+            fs.write_text("x" * 40 + "\n", encoding="utf-8")
             os.environ["ARGOVEIL_PROXY_SECRET"] = str(fs)
-            assert secret_proxy_depuis_env() == secret.encode()
+            assert secret_proxy_depuis_env() == b"x" * 40
             fs.write_text("court", encoding="utf-8")
             try:
                 secret_proxy_depuis_env()

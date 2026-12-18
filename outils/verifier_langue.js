@@ -7,7 +7,7 @@ const APP = path.join(__dirname, '..', 'app');
 const page = fs.readFileSync(path.join(APP, 'page.html'), 'utf8');
 const fichiers = ['savoir.js', 'skills.js', 'demander.js'];
 const scripts = fichiers.map(f => [f, fs.readFileSync(path.join(APP, f), 'utf8')]);
-const inline = [...page.matchAll(/<script(?: id="(\w+)")?>([\s\S]*?)<\/script>/g)];
+const inline = [...page.matchAll(/<script(?: id="(\w+)")?>([\s\S]*?)<\/script[^>]*>/gi)];
 inline.forEach(([, id], i) => scripts.push([`page.html script ${id || i}`, inline[i][2]]));
 for (const [nom, code] of scripts) new vm.Script(code, {filename: nom});  // lève une erreur de syntaxe
 
