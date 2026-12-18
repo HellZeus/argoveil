@@ -50,6 +50,12 @@ CONSIGNE = """Tu vérifies UN fait pour une base de connaissances. On te donne l
 "citation" = UNE phrase de l'extrait recopiée MOT POUR MOT (au moins 20 caractères) ; "" si "absent". N'invente rien.
 Réponds en JSON seulement :
 {"elements": [{"element": "...", "present": true}], "verdict": "confirme|partiel|contredit|absent", "citation": "...", "raison": "courte, en français"}"""
+# Qwen répétait parfois ses éléments sans fin : sur le processeur la réponse dépassait 10 minutes et tout s'arrêtait. La longueur est imposée par le moteur.
+JUGEMENT = {"type": "json_object", "schema": {"type": "object", "required": ["elements", "verdict", "citation", "raison"], "properties": {
+    "elements": {"type": "array", "maxItems": 15, "items": {"type": "object", "required": ["element", "present"], "properties": {
+        "element": {"type": "string", "maxLength": 120}, "present": {"type": "boolean"}}}},
+    "verdict": {"enum": ["confirme", "partiel", "contredit", "absent"]},
+    "citation": {"type": "string", "maxLength": 400}, "raison": {"type": "string", "maxLength": 250}}}}
 DANS_VIDEO_CONSIGNE = """On te donne un fait et un extrait de l'analyse de la vidéo d'où il vient (transcription, images, texte à l'écran, description écrite par l'auteur).
 Dis si la vidéo DIT ou MONTRE bien ce fait : "dit" ; si le fait DÉFORME la vidéo (elle dit autre chose,
 un autre chiffre, un autre nom) : "deforme" ; si l'extrait n'en parle pas du tout : "absent".
@@ -315,7 +321,12 @@ def chercher_preuves(serveur, sortie, f, confs, pages=None, maxi_pages=3, sauf=f
         url = lue
         if url != pages[i] and C.source(url, f) in sauf | {C.source(c[0], f) for c in confs}:
             continue  # renvoie vers un site déjà compté ou écarté
-        statut, citation, raison = juger(qwen_tri.brut(serveur, f"Fait : {sortie['texte']}\n\nExtrait de {url} :\n{extrait}", CONSIGNE), extrait, sortie["texte"])
+        try:
+            reponse = qwen_tri.brut(serveur, f"Fait : {sortie['texte']}\n\nExtrait de {url} :\n{extrait}", CONSIGNE, JUGEMENT)
+        except TimeoutError:  # trop lent sur cette page : la suivante ; un moteur arrêté (autre erreur) remonte toujours
+            raisons.append(f"{url} : lecture trop longue")
+            continue
+        statut, citation, raison = juger(reponse, extrait, sortie["texte"])
         if statut == "verifie":
             confs.append((url, C.niveau(url, f), f"Qwen : {raison} Citation : « {citation[:300]} »"))
             # on s'arrête dès « Vérifié », sauf si la page suivante est de niveau égal ou supérieur (elle pourrait contredire)

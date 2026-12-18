@@ -912,6 +912,24 @@ def test_defauts(tmp):
         qwen_tri.brut, C.recherche_web = confirme, lambda q, **k: [{"url": off}]
         r = qwen_verif.chercher_preuves("s", {**f, "statut": "non_verifie", "preuve": "", "note": ""}, f, [])
         assert r["statut"] != "verifie" and r["preuve"] == Reponse.url and qwen_doc.arrivee(off) == Reponse.url, r
+        # page trop lente pour le modèle : la page suivante est lue ; moteur arrêté : l'erreur remonte (jamais « rien trouvé » à la place)
+        def lent(s_, t_, c, forme=None):
+            assert forme is qwen_verif.JUGEMENT
+            if "/lente" in t_:
+                raise TimeoutError("timed out")
+            return confirme(s_, t_, c)
+        qwen_tri.brut, qwen_doc.telecharger = lent, lambda u, *a, **k: phrase
+        r = qwen_verif.chercher_preuves("s", {**f, "statut": "non_verifie", "preuve": "", "note": ""}, f, confs_ := [], pages=["https://docs.papermc.io/lente", "https://minecraft.wiki/w/prix"])
+        assert len(confs_) == 1 and "minecraft.wiki" in confs_[0][0], (r, confs_)
+        def arrete(*a, **k):
+            raise ConnectionRefusedError("moteur arrêté")
+        qwen_tri.brut = arrete
+        try:
+            qwen_verif.chercher_preuves("s", {**f, "statut": "non_verifie", "preuve": "", "note": ""}, f, [], pages=["https://minecraft.wiki/w/prix"])
+            raise AssertionError("moteur arrêté passé sous silence")
+        except ConnectionRefusedError:
+            pass
+        qwen_tri.brut, qwen_doc.telecharger = confirme, avant[3]
         qwen_doc.ARRIVEES.clear()
         # 179 % n'est pas 179 $, même quand la phrase citée est dans la page
         assert not qwen_doc.chiffres_ok({"texte": "Baisse de 179 %"}, "a coûté 179 $") and qwen_doc.chiffres_ok({"texte": "Baisse de 179 %"}, "down 179 percent")

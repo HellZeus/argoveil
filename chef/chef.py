@@ -85,7 +85,7 @@ PROPOSITIONS_PETIT_GROUPE = 5       # file pleine : un groupe réseau ABSENT de 
 PROPOSITION_VIE_SATUREE_JOURS = 7   # file au-dessus de 5 000 : une proposition de membre non publiée expire après 7 jours (au lieu de 60)
 CHAMPS_ACCEPTES = ("id", "texte", "type", "source", "preuves")  # tout ce que le PC envoie pour un fait (liste de cycle/commune.py CHAMPS_ENVOYES) ; source = {"url"}, preuves = [{"url", "citation"}]. Le reste est du contexte local : refusé
 CHAMPS_MAX = {"texte": 4000, "type": 40}  # tailles des champs d'un fait proposé, contrôlées AVANT le verrou et AVANT le filtre privé
-PROPOSES_NEUVE_PAR_JOUR = 30        # envois par jour d'une clé inscrite depuis moins de AGE_NEUVE_S (période d'essai de 7 jours, comme pour les vérifications)
+PROPOSES_NEUVE_PAR_JOUR = 100       # envois par jour d'une clé inscrite depuis moins de AGE_NEUVE_S (période d'essai de 7 jours, comme pour les vérifications)
 SOURCES_PAR_APPEL, SOURCE_NON_S, SOURCE_BUDGET_S = 20, 120, 12  # /source_publique : adresses par appel, mémoire d'un refus sûr (jamais d'accord gardé), temps total de lecture par appel
 LECTEURS_SOURCE = 4     # places de lecture à part pour /source_publique (ni celles de la confiance, ni celles des relectures de membres)
 LECTEURS_SOURCE_CONFIANCE = 2  # places de lecture de /source_publique réservées aux clés de confiance (invitations) : les membres ne les prennent jamais
@@ -142,7 +142,8 @@ PREFIXE_MEMBRE = "m-"
 INSCRIPTIONS_PAR_ADRESSE = 3     # par jour, par adresse (IPv4, ou /64 en IPv6)
 INSCRIPTIONS_PAR_JOUR = 200      # pour tout le monde ; au-delà, seuls les grands réseaux encore peu vus ce jour-là entrent
 INSCRIPTIONS_RESERVE = 3         # plafond de tous atteint : un grand réseau (/16 en IPv4, /32 en IPv6) entre encore tant qu'il a moins de 3 inscriptions ce jour-là
-TACHES_PAR_JOUR_NEUVE = 10       # tâches rendues par jour par une clé inscrite depuis moins de AGE_NEUVE_S
+TACHES_PAR_JOUR_NEUVE = 200      # vérifications par jour d'une clé inscrite depuis moins de AGE_NEUVE_S (10 jusqu'au 18/12/2026 : trop peu pour un PC qui aide toute la journée)
+RENDUS_PAR_JOUR = 30             # tâches rendues sans réponse par jour, pour toute clé inscrite
 AGE_NEUVE_S = 7 * 86400
 INACTIVITE_S = 30 * 86400
 PREAVIS_S = 7 * 86400
@@ -710,15 +711,17 @@ class Chef:
     decision = staticmethod(decider)
 
     def peut_verifier(self, db, nom, maintenant):
-        """Clé inscrite : TACHES_PAR_JOUR_NEUVE tâches rendues sans réponse par 24 h ; depuis peu inscrite, ce plafond vaut pour
-        tout (avis, preuves refusées et tâches rendues), le temps de faire ses preuves."""
+        """Clé inscrite : RENDUS_PAR_JOUR tâches rendues sans réponse par 24 h ; depuis peu inscrite, en plus, TACHES_PAR_JOUR_NEUVE
+        pour tout (avis, preuves refusées et tâches rendues), le temps de faire ses preuves."""
         i = db.execute("SELECT quand FROM inscrits WHERE nom=?", (nom,)).fetchone()
         if not i:
             return True
         compte = {"n": nom, "h": maintenant - 86400}
         rendus = db.execute("SELECT COUNT(*) FROM rendus WHERE volontaire=:n AND quand>:h", compte).fetchone()[0]
+        if rendus >= RENDUS_PAR_JOUR:
+            return False
         if maintenant - i["quand"] >= AGE_NEUVE_S:
-            return rendus < TACHES_PAR_JOUR_NEUVE
+            return True
         faites = db.execute("SELECT (SELECT COUNT(*) FROM avis WHERE volontaire=:n AND quand>:h) + (SELECT COUNT(*) FROM refus WHERE volontaire=:n AND quand>:h)",
                             compte).fetchone()[0]
         return faites + rendus < TACHES_PAR_JOUR_NEUVE
@@ -3402,12 +3405,12 @@ def test_audit8():
             assert not c.controler_une(tout, file="membres")
         finally:
             globals().update(reglages)
-        # 3 : période d'essai de 7 jours aussi pour /proposer (30 par jour), réserve des petits groupes sous saturation (plafond dur)
+        # 3 : période d'essai de 7 jours aussi pour /proposer (PROPOSES_NEUVE_PAR_JOUR), réserve des petits groupes sous saturation (plafond dur)
         c.db.execute("UPDATE taches SET etat='refuse'")
         globals()["PREUVES_ATTENTE_MEMBRE"] = globals()["PREUVES_ATTENTE_GROUPE"] = 10_000
         neuve = c.qui(c.inscrire("192.0.2.77"))
         r = []
-        assert c.proposer(neuve, [fait(100 + i, **_YT) for i in range(32)], r) == PROPOSES_NEUVE_PAR_JOUR and r.count("quota") == 2
+        assert c.proposer(neuve, [fait(1000 + i, **_YT) for i in range(PROPOSES_NEUVE_PAR_JOUR + 2)], r) == PROPOSES_NEUVE_PAR_JOUR and r.count("quota") == 2
         c.db.execute("UPDATE inscrits SET quand=? WHERE nom=?", (time.time() - AGE_NEUVE_S - 5, neuve))
         r = []
         assert c.proposer(neuve, [fait(200 + i, **_YT) for i in range(5)], r) == 5  # plus de période d'essai : la limite normale (300 par jour)
@@ -4969,7 +4972,8 @@ def test_inscription():
         assert c.qui(cles[1][1]["cle"]) is None and c.qui(cle) == noms[0]
         # tâches rendues : comptées dans le plafond, pour une clé neuve comme pour une ancienne
         with c.ecrire() as db:
-            db.executemany("INSERT INTO rendus VALUES(?,?)", [(noms[2], t)] * TACHES_PAR_JOUR_NEUVE)
+            db.executemany("INSERT INTO rendus VALUES(?,?)", [(noms[2], t)] * RENDUS_PAR_JOUR)
+            assert not c.peut_verifier(db, noms[2], t)  # clé neuve
             db.execute("UPDATE inscrits SET quand=? WHERE nom=?", (t - AGE_NEUVE_S - 1, noms[2]))
             assert not c.peut_verifier(db, noms[2], t) and c.peut_verifier(db, noms[2], t + 86400) and c.peut_verifier(db, "serveur", t)
             db.execute("DELETE FROM rendus")
