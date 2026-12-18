@@ -1256,6 +1256,30 @@ def montrer_fenetre(titre="Argoveil"):
     return bool(h)
 
 
+def fenetres(titre):
+    """Toutes les fenêtres « application » qui portent exactement ce titre."""
+    u = ctypes.WinDLL("user32")
+    u.FindWindowExW.argtypes, u.FindWindowExW.restype = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p], ctypes.c_void_p
+    trouvees, h = [], None
+    while (h := u.FindWindowExW(None, h, "Chrome_WidgetWin_1", titre)) and h not in trouvees:
+        trouvees.append(h)
+    return trouvees
+
+
+def remplacer_fenetre(instance):
+    """Au démarrage : ouvre la fenêtre, puis ferme celles d'avant (leur jeton ne vaut plus rien). Dans cet ordre, Edge ne s'arrête pas entre les deux."""
+    anciennes = fenetres(titre_fenetre(instance[0]))
+    ouvrir(instance)
+    u = ctypes.WinDLL("user32")
+    u.PostMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p]
+    for _ in range(40 if anciennes else 0):  # 10 s au plus pour que la nouvelle soit là
+        if set(fenetres(titre_fenetre(instance[0]))) - set(anciennes):
+            break
+        time.sleep(0.25)
+    for h in anciennes:
+        u.PostMessageW(h, 0x0010, None, None)  # WM_CLOSE : comme un clic sur la croix
+
+
 def ouvrir(instance=None):
     if instance is None:
         instance = deja_lance()
@@ -1453,7 +1477,7 @@ def demarrer_seul(donnees, fenetre):
     threading.Thread(target=travailler, daemon=True).start()
     threading.Thread(target=M.veiller, args=(avis_maj, t.donnees / "mises_a_jour", PORT), daemon=True).start()
     if fenetre:
-        threading.Timer(1, ouvrir, args=((PORT, jeton),)).start()
+        threading.Timer(1, remplacer_fenetre, args=((PORT, jeton),)).start()
     try:
         serveur.serve_forever()
     finally:

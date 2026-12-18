@@ -5,6 +5,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 ## 0.9.4 — 18/12/2026
 
 - **Installateur en français ou en anglais** : la langue est demandée au début de l'installation. La désinstallation aussi est traduite.
+- **Une seule fenêtre** : après une mise à jour ou une relance, l'ancienne fenêtre d'Argoveil se ferme toute seule.
 
 ## 0.9.3 — 18/12/2026
 
