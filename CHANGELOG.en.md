@@ -4,6 +4,10 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.19 — 18/12/2026
+
+- **Update stuck, “DeleteFile failed; code 5”**: if an Argoveil program was still open, the installation stopped halfway and Argoveil no longer opened. The installer now closes every Argoveil program itself before replacing the files. It touches no other program.
+
 ## 0.9.18 — 18/12/2026
 
 - **Your settings apply as soon as you click**: before, a choice such as “Astra + Qwen” lit up on screen but was only saved with the button at the very bottom, then waited for the current videos to finish. Sharing with the shared base still needs “Save”.

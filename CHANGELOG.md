@@ -4,6 +4,10 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.19 — 18/12/2026
+
+- **Mise à jour bloquée, « DeleteFile a échoué ; code 5 »** : si un programme d'Argoveil était encore ouvert, l'installation s'arrêtait au milieu et Argoveil ne s'ouvrait plus. L'installateur ferme maintenant lui-même tous les programmes d'Argoveil avant de remplacer les fichiers. Il ne touche à aucun autre programme.
+
 ## 0.9.18 — 18/12/2026
 
 - **Tes réglages s'appliquent dès le clic** : avant, un choix comme « Astra + Qwen » s'allumait à l'écran mais n'était enregistré qu'avec le bouton tout en bas, puis attendait la fin des vidéos en cours. Le partage avec la base commune demande toujours « Enregistrer ».

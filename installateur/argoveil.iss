@@ -63,7 +63,7 @@ Name: "bureau"; Description: "{cm:IconeBureau}"
 
 [InstallDelete]
 ; restes d'une copie coupée
-Type: files; Name: "{app}\is-*.tmp"
+Type: files; Name: "{app}\is-*.tmp"; BeforeInstall: FermerArgoveil
 ; avant la 0.9.0 : lancement caché au démarrage de Windows ; Argoveil ne travaille plus que fenêtre ouverte
 Type: files; Name: "{userstartup}\Argoveil.lnk"
 Type: filesandordirs; Name: "{app}\docs"
@@ -103,6 +103,46 @@ const
 
 // la fonction CopyFile d'Inno Setup refuse de copier l'installateur en cours : celle de Windows l'accepte
 function CopierFichier(Source, Cible: String; SaufSiExiste: BOOL): BOOL; external 'CopyFileW@kernel32.dll stdcall';
+
+// Windows ne ferme que les programmes ouverts quand il dresse sa liste, et seulement si la personne est d'accord. Un programme d'Argoveil lancé
+// juste après, ou gardé par une IA reliée, bloquait l'effacement de python\*.dll (« code 5 »). Ici : tout Python de CE dossier, jamais un autre.
+procedure FermerArgoveil;
+var
+  Wmi, Liste, Un: Variant;
+  Dossier: String;
+  I, Tour, Calme: Integer;
+  Trouve: Boolean;
+begin
+  Dossier := Lowercase(ExpandConstant('{app}\python\'));
+  if not DirExists(Dossier) then exit;  // première installation
+  Calme := 0;
+  try
+    Wmi := CreateOleObject('WbemScripting.SWbemLocator');
+    Wmi := Wmi.ConnectServer('.', 'root\cimv2');
+    for Tour := 1 to 40 do  // 20 s d'attente au plus ; fini quand deux regards de suite ne trouvent rien
+    begin
+      Trouve := False;
+      Liste := Wmi.ExecQuery('SELECT * FROM Win32_Process WHERE Name = "python.exe" OR Name = "pythonw.exe"');
+      for I := 0 to Liste.Count - 1 do
+      try
+        Un := Liste.ItemIndex(I);
+        if not VarIsNull(Un.ExecutablePath) then
+          if Pos(Dossier, Lowercase(Un.ExecutablePath)) = 1 then
+          begin
+            Trouve := True;
+            Log('Argoveil encore ouvert, fermé : ' + IntToStr(Un.ProcessId));
+            Un.Terminate();
+          end;
+      except  // déjà fini entre la liste et ici
+      end;
+      if Trouve then Calme := 0 else Calme := Calme + 1;
+      if Calme >= 2 then exit;
+      Sleep(500);
+    end;
+  except
+    Log('Fermeture d''Argoveil : ' + GetExceptionMessage);  // Inno Setup demandera « Recommencer », comme avant
+  end;
+end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
