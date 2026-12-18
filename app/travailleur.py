@@ -370,9 +370,39 @@ class Travailleur:
                 self.noter(f"arrêt ({pourquoi}) : {self.etape} arrêtée, elle reprendra où elle en était")
 
     # --- boucle --------------------------------------------------------------
+    def commune_d_abord(self, r):
+        """Une nouvelle installation lit la base commune dès que la personne l'a choisie (quelques secondes), sans attendre la fin de
+        l'explication, les gros téléchargements du moteur ni le banc d'essai. Vrai si ce tour s'en est occupé."""
+        if r["commune_choix"] != "commune" or self.banc_en_cours and not self.installation or not self.fenetre_ouverte():
+            return False
+        pret = r["yt2md"] and (self.profil(r) == "potato" or not self.banc_requis or (r["banc"] or {}).get("fait"))
+        if pret and r["premier_lancement_fait"] and not self.installation or garde.raison_pause(r, self.pause_main):
+            return False  # la marche normale
+        if self.proc:
+            if self.etape != "Base commune":
+                return False
+            if self.proc.poll() is None:
+                self.etat = "travail"
+                return True
+            code = self.proc.returncode
+            self.arreter("")
+            self.noter(f"fin : {self.etape} (code {code})")
+            self.noter_echec(code)
+            self.etape = ""
+        if time.time() < self.panne_fin or not commune.a_faire(self.donnees, r):
+            return False
+        self.commune_a = time.time()
+        self.lancer("Base commune", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "commune"], r)
+        self.etat = "travail"
+        return True
+
     def tour(self):
         r = self.reglages()
+        if self.commune_d_abord(r):
+            return
         if not r["premier_lancement_fait"]:
+            if self.proc:
+                self.arreter("premier lancement")
             self.etat, self.raison = "attente du premier lancement", ""
             return
         if not self.fenetre_ouverte():  # aucune fenêtre ouverte, ou pas encore de premier signal depuis le démarrage : l'étape et son modèle sont arrêtés, rien n'est perdu
@@ -632,6 +662,25 @@ def test():
         assert planter("abcdefghijk") == ESSAIS_MAX and t.etat == "rien à faire", t.etat
         assert (t.file / "erreurs" / "abcdefghijk.txt").exists()
         garde.raison_pause = vrai
+        # Nouvelle installation : la base commune d'abord, avant la fin de l'explication, pendant l'installation du moteur et avant le banc d'essai
+        garde_vraie = garde.raison_pause, t.lancer, commune.a_faire, t.reglages, t.banc_requis
+        lances, choix = [], {**t.reglages(), "commune_choix": "commune", "profil": "complet", "yt2md": "", "banc": {"fait": False}, "premier_lancement_fait": False}
+        garde.raison_pause, commune.a_faire, t.banc_requis = (lambda *a: ""), (lambda *a: True), True
+        t.lancer, t.reglages = (lambda nom, cmd, r: lances.append(nom)), (lambda: choix)
+        t.tour()
+        choix["premier_lancement_fait"] = t.banc_en_cours = t.installation = True
+        t.tour()
+        assert lances == ["Base commune"] * 2 and t.etat == "travail", (lances, t.etat)
+        t.installation = False  # le banc mesure la machine : rien d'autre ne tourne
+        t.tour()
+        assert len(lances) == 2 and t.etat == "banc d'essai en cours"
+        t.banc_en_cours = False
+        choix["commune_choix"] = "chez_moi"  # pas choisie : jamais
+        t.tour()
+        choix["commune_choix"], commune.a_faire = "commune", lambda *a: False
+        t.tour()
+        assert len(lances) == 2 and t.etat == "moteur vidéo à installer", (lances, t.etat)
+        garde.raison_pause, t.lancer, commune.a_faire, t.reglages, t.banc_requis = garde_vraie
         # L'étape peut se terminer avant son sous-programme. Celui-ci doit aussi s'arrêter.
         script = Path(d) / "groupe.py"
         script.write_text("import subprocess, sys\n"

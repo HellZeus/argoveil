@@ -124,7 +124,11 @@ def faire(nombre):
     if not commune.origine_ok(C.donnees(), invitation["adresse"]):  # même contrôle que l'étape « Base commune » : la clé ne part que vers l'adresse officielle
         print("l'adresse de l'invitation n'est pas celle de la base commune officielle : rien n'est envoyé")
         return "rien"
-    leger = C.reglages().get("profil") == "potato"  # version légère : Qwen3-4B au processeur, tâches de texte seulement
+    r = C.reglages()
+    leger = r.get("profil") == "potato"  # version légère : Qwen3-4B au processeur, tâches de texte seulement
+    if not leger and not (r.get("yt2md") and (r.get("banc") or {}).get("fait")):
+        print("moteur pas encore installé")  # nouvelle installation : elle lit déjà la base, elle aidera ensuite
+        return "rien"
     client = Client(invitation["adresse"], invitation["cle"], "potato" if leger else "complet")
     if leger and not machine.peut_verifier_cpu():
         print("pas assez de mémoire libre pour vérifier")
