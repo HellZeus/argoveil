@@ -2,6 +2,11 @@
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## À venir
+
+- **Sujet facultatif** : au premier lancement, on peut démarrer sans écrire de sujet, par exemple pour seulement aider la base commune.
+- **Base commune** : l'envoi ne ralentit plus quand il avance.
+
 ## 0.9.5 — 18/12/2026
 
 - **Page d'accueil de l'installateur** : elle annonce avant d'installer la place à prévoir et la carte graphique utile pour l'analyse des vidéos.

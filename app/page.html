@@ -1208,7 +1208,7 @@ const TEXTES = {fr: {
   "su.exActualite": "recette végétarienne, cuisine rapide",
   "su.exBut": "Cuisiner vite et bon sans viande",
   "su.exSujet": "cuisine",
-  "su.intro": "Ce que tu veux apprendre, avec tes mots. Argoveil cherche, trie et vérifie seulement pour ces sujets.",
+  "su.intro": "Ce que tu veux apprendre, avec tes mots. Argoveil cherche, trie et vérifie seulement pour ces sujets. C'est facultatif : sans sujet, ton PC aide quand même la base commune si tu l'as choisie.",
   "su.normal": "Normal",
   "su.nouveau": "Nouveau sujet",
   "su.ordre": "Ordre",
@@ -1228,9 +1228,9 @@ const TEXTES = {fr: {
   "sv.restaurer": "Restauration en cours…",
   "sv.sauver": "Création de la sauvegarde…",
   "texteChoisi": "Texte choisi : fais Ctrl + C",
-  "tu.auMoinsUn": "Écris au moins un sujet.",
+  "tu.sansNom": "Donne un nom à ce sujet, ou efface ce que tu as écrit.",
   "tu.demarrer": "Démarrer",
-  "tu.sujets": "Tes sujets",
+  "tu.sujets": "Tes sujets (facultatif)",
   "tuto.1.html": "<p>Il apprend à ta place, pendant que sa fenêtre est ouverte (tu peux la réduire).</p><ol>\n    <li><b>Il regarde des vidéos</b> de tutoriels sur les sujets que tu choisis : il écrit ce qui est dit et décrit ce qu'on voit.</li>\n    <li><b>Il en tire des faits</b> : commandes, réglages, astuces, chiffres.</li>\n    <li><b>Il vérifie chaque fait sur le web</b> : « Vérifié » s'il trouve une source officielle (ou deux sources reconnues), « Probable » s'il n'en trouve qu'une, « Montré en vidéo » pour ce qui se montre (construction, décor).</li>\n    <li><b>Il range tout dans ta base</b>, que tu peux consulter et réutiliser.</li></ol>",
   "tuto.1.titre": "Ce que fait ce logiciel",
   "tuto.2.html": "<ul><li><b>Ta carte graphique</b> (version complète) ou <b>ton processeur</b> (version légère), seulement quand tu ne t'en sers pas, et seulement quand la fenêtre d’Argoveil est ouverte.</li>\n    <li><b>Internet</b>, pour télécharger les vidéos et lire des pages web.</li>\n    <li><b>De la place sur le disque</b> : version complète, 11 à 18 Go à télécharger (garde au moins 25 Go libres) ; version légère, 1,3 à 3,8 Go.</li>\n    <li><b>Ton IA locale</b> tourne sur ton ordinateur. Elle n’a pas besoin d’être connectée à Internet pour analyser tes vidéos.</li></ul>",
@@ -1917,7 +1917,7 @@ en: {
   "su.exActualite": "vegetarian recipe, quick cooking",
   "su.exBut": "Cook quick, tasty meals without meat",
   "su.exSujet": "cooking",
-  "su.intro": "What you want to learn, in your own words. Argoveil searches, sorts and checks only for these topics.",
+  "su.intro": "What you want to learn, in your own words. Argoveil searches, sorts and checks only for these topics. This is optional: without a topic, your PC still helps the shared base if you chose it.",
   "su.normal": "Normal",
   "su.nouveau": "New topic",
   "su.ordre": "Order",
@@ -1937,9 +1937,9 @@ en: {
   "sv.restaurer": "Restoring…",
   "sv.sauver": "Creating the backup…",
   "texteChoisi": "Text selected: press Ctrl + C",
-  "tu.auMoinsUn": "Write at least one topic.",
+  "tu.sansNom": "Give this topic a name, or clear what you wrote.",
   "tu.demarrer": "Start",
-  "tu.sujets": "Your topics",
+  "tu.sujets": "Your topics (optional)",
   "tuto.1.html": "<p>It learns for you while its window is open (you can minimize it).</p><ol>\n    <li><b>It watches tutorial videos</b> on the topics you choose: it writes down what is said and describes what is shown.</li>\n    <li><b>It pulls facts from them</b>: commands, settings, tips, numbers.</li>\n    <li><b>It checks each fact on the web</b>: “Verified” if it finds an official source (or two well-known sources), “Probable” if it finds only one, “Shown in a video” for things you show (building, decoration).</li>\n    <li><b>It files everything in your base</b>, which you can browse and reuse.</li></ol>",
   "tuto.1.titre": "What this software does",
   "tuto.2.html": "<ul><li><b>Your graphics card</b> (full version) or <b>your processor</b> (light version), only when you aren't using it, and only while the Argoveil window is open.</li>\n    <li><b>The internet</b>, to download videos and read web pages.</li>\n    <li><b>Disk space</b>: full version, 11 to 18 GB to download (keep at least 25 GB free); light version, 1.3 to 3.8 GB.</li>\n    <li><b>Your local AI</b> runs on your computer. It doesn't need to be online to analyze your videos.</li></ul>",
@@ -2385,10 +2385,11 @@ function montrerChoix() {
 }
 async function finirTuto(bouton) {
   const c = lireButs(), info = $('choixErreur');
-  if (!Object.keys(c.buts).length) {
-    info.textContent = t('tu.auMoinsUn');
-    if (!$('mesSujets').querySelector('.sNom')) $('ajouterSujet').click();
-    $('mesSujets').querySelector('.sNom').focus();
+  // aucun sujet : permis (juste aider la base commune) ; un but écrit sans nom de sujet serait perdu sans le dire
+  const oublie = [...document.querySelectorAll('#mesSujets .sujet')].find(l => l.querySelector('.sBut').value.trim() && !cleSujet(l.querySelector('.sNom').value));
+  if (oublie) {
+    info.textContent = t('tu.sansNom');
+    oublie.querySelector('.sNom').focus();
     return;
   }
   info.textContent = '';
