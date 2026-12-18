@@ -120,7 +120,7 @@ A Windows or antivirus screen scares you? See the [installation help](docs/AIDE_
 
 **Uninstall:** uninstall Argoveil from Windows; it asks whether it should also delete the video engine.
 
-**Updates:** Argoveil looks for a new version by itself and offers to install it in one click. See the [changelog](CHANGELOG.md) (in French).
+**Updates:** Argoveil looks for a new version by itself and offers to install it in one click. See the [changelog](CHANGELOG.en.md).
 
 ## 🗺️ Where we are
 

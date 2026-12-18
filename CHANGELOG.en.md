@@ -1,0 +1,271 @@
+# Changelog
+
+[Français](CHANGELOG.md) | English
+
+The most recent version is at the top. The installer is on the [releases](../../releases) page.
+
+## 0.9.8 — 18/12/2026
+
+- **Joining the shared base**: abuse coming from a few networks can no longer lock out new participants for the day.
+
+## 0.9.7 — 18/12/2026
+
+- **Privacy, wikis**: an old revision of a page is never used as a source anymore. The sentence must be on the current page.
+- **Privacy, shared base**: an old piece of evidence whose quote contains a link that is not in its public form is removed from the server.
+
+## 0.9.6 — 18/12/2026
+
+- **Topic is optional**: on first launch, you can start without writing a topic, for example to only help the shared base.
+- **Shared base**: sending no longer slows down while it is making progress.
+
+## 0.9.5 — 18/12/2026
+
+- **Installer welcome page**: before installing, it tells you how much space to plan for and which graphics card is useful for video analysis.
+
+## 0.9.4 — 18/12/2026
+
+- **Installer in French or English**: the language is asked at the start of the installation. The uninstaller is translated too.
+- **Only one window**: after an update or a restart, the old Argoveil window closes by itself.
+
+## 0.9.3 — 18/12/2026
+
+- **Knowledge sky**: the coloured glows added in 0.9.2 are gone. When groups overlapped, they hid the stars. Stars are bigger when there are fewer of them.
+- **Website**: it shows its texts and its title again.
+
+## 0.9.2 — 18/12/2026
+
+- **Language**: on first start, choose Français or English (can be changed in Settings); README and help pages are also in English. A few rare messages and the facts in the base stay in French.
+- **Clearer knowledge sky**: the stars are no longer all linked together. Each group has a glow; point at or choose a star to see only the facts close to it. As you zoom in, group names appear, like on a map. A group without a name takes the title of its most connected star.
+- **Shared base**: on a PC with a lot of pending work, its turn never came. It now gets its turn, at most every 30 minutes.
+- **Installer**: building it stops if the bundled Python does not start. The first 0.9.0 and 0.9.1 installers had this defect (shortcut doing nothing): install the new version over it, your base is not touched.
+
+## 0.9.1 — 18/12/2026
+
+- **First launch: “How do you want to use Argoveil?”** Right after your PC is measured, a single step gathers your choices, in simple sentences: what you want (search your base, always available; analyse your videos; help the shared base), the analysis engine and when Argoveil resumes after your games. What your PC cannot do is greyed out with the reason, and the suggestion follows the measurement. Nothing is shared if the “Help the shared base” box is not ticked. Everything can be changed later in Settings. Your topics stay in the last step.
+- **Choice of video analysis engine** on first launch and in Settings: **Qwen on this PC** (default: free, unlimited, nothing leaves the PC) or **GPT-6.3 Astra through Codex** (your Codex app and your ChatGPT subscription; sees the picture and hears the sound; about 4% of the 5-hour quota for a 7-minute video; the video is sent to OpenAI). Astra returns its facts in the same format as Qwen's sorting: verification, the base and the shared base do not change. If Codex is missing, not signed in, out of quota or answers badly: a clear message in the log, and the videos in the batch are analysed with Qwen (a single try, no loop). Transcription is still done on your PC, as with Qwen: the check “is the fact in the video?” relies on it, never on Astra's facts; a fact that Astra only saw on screen keeps that mark and its timestamp, and always goes to web research. A sorting run whose videos all come from Astra does not start Qwen.
+- **Fix: shared base server test on Linux.** If a folder is found in place of the website votes file, it is refused cleanly (nothing is read) instead of causing an error.
+- **Security: analysis by Astra.** A booby-trapped video can no longer slip fake fields (quote, source…) into Astra's facts: only the expected information is kept, and a fact from Astra is only validated by the transcription or by web research. Codex and PowerShell are only looked for in their real locations (never a fake program dropped in a folder). An all-Astra batch no longer wakes Qwen because of a video description.
+
+## 0.9.0 — 18/12/2026
+
+### What's new
+- **Guided first launch**: Argoveil looks at your PC (graphics card, memory, processor, disk space), without sending anything over the internet, and suggests the **Full** version (video analysis, plus everything the light one does) or the **Light** version (search and verification, without videos). A PC that is too weak only gets the light one, with the reason. Then you choose **Keep it at home** or **Shared base**. Both choices can be changed in Settings.
+- **Light version** for a PC without a graphics card: it reads and searches the shared base (by words and by meaning, on the processor) and can help verify facts (slow, about 10 minutes per fact, from 4 GB of free memory). The verification AI (Qwen3-4B, 2.5 GB) is downloaded when you choose the shared base.
+- **A shared base that grows with you**: with “Shared base”, Argoveil registers by itself, shares your verified facts and helps verify. With “Keep it at home”, nothing leaves and the shared base is not read. Tasks are distributed according to the machine (text or video).
+- **See what has been shared** (read only): the latest facts sent, and those that will leave on the next run, with the reason for those that stay with you.
+- **Simpler screen**: a small “Working” / “Paused” button at the top right, and a single search bar that looks in your base and in the shared base, showing where each fact comes from.
+- **Argoveil only works while its window is open** (you can minimise it). Window closed for 90 s: pause, and the model is released. No more hidden start with Windows.
+- **Fewer losses**: sending to the shared base neither loses nor duplicates any fact; if the server is restored, your PC starts again cleanly from zero; synchronisation no longer misses any validated fact.
+
+### Security and privacy
+- **Nothing private leaves.** A fact is only shared if its source is a **public** page or video, read again without signing in, with the exact sentence that supports the fact. What stays with you: unlisted or private videos, documents, sharing links, local links or links with a token, and any fact containing an email, phone number, private address, personal path, token or account name. Only known public sites are accepted (official sites, YouTube, wikis, GitHub/GitLab repositories on a branch or a tag). Links are cleaned.
+- **Modified invitation refused**: the address must be the one in `app\version.json`.
+- **No PDF** for shared base tasks. Your personal base does not change.
+- **Local AI engine protected** by a random key, with a memory cap; if it cannot be locked down, it does not start.
+- **Shared base server, no more reading without a key** (this also applies to PCs on 0.8.x: they no longer receive the shared base without a key, but their updates through GitHub keep working).
+- **One person = one vote**: several keys from the same network count as one; a fact is only validated with two pieces of evidence from two different sites and the opinion of a trusted verifier. Votes given on the website no longer decide anything.
+- **A false fact no longer gets through**: the server itself reads every source and every piece of evidence again, finds the exact quote, and refuses videos as the only evidence, unpublished project pages and non-canonical addresses. Caps per key, per network and overall against flooding, 30-day limit, expiry of proposals that are not processed.
+- **Hardened server**: the coordinator and the website run under two separate accounts (a compromised website can read neither the base nor the keys), locked-down services, Caddy administration turned off, SSH restricted to your address, fail2ban.
+
+### For those who host the shared server
+- **Caddy 2.8 or later is required**: the installer replaces Ubuntu's Caddy (2.6.2) with the one from Caddy's official repository (signed key). It only overwrites the active configuration if `caddy validate` succeeds.
+- **Migrations are automatic** the first time the coordinator starts (key roles, publication numbers, addresses, old proposals read again, generation identifier). A key without a known role gets `verifier`: give `tout` to the owner's invitation (`chef.py … role NOM tout`).
+- **Make a backup first** and follow `chef/vps/README.md`, section “Migration d'un serveur déjà installé (0.8.9 → 0.9.0)” (in French, rollback included). After restoring any backup: `chef.py DOSSIER generation nouvelle`.
+- Technical details of each check: `docs/TECHNIQUE.md` (in French).
+
+## 0.8.9 (17 December 2026)
+
+- **Safer shared base** (security audit done with Codex and Gemini): the server limits connections, wrong keys and bursts of reads; a slow evidence page can no longer block validations; only public fields go out, without private data.
+- **Your PC is better protected**: Argoveil only sends your key to the official address of the shared base; it refuses a booby-trapped response (too big, malformed, dubious links); pages read on the web can no longer target your local network.
+- **Stricter validation**: it now takes 2 pieces of evidence read again by the server, one of them official. A “It's right” given on the website without evidence never validates a fact on its own anymore (the team reads it again); evidence that redirects to another site is refused.
+- **Backups**: `chef/vps/sauvegarder.sh` and `argoveil-sauvegarde.timer` copy the base every night (14 archives kept).
+- **Nothing gets lost**: if the daily limit is reached, your facts to share stay on your PC and leave the next day.
+- **Automatic verifier for servers** (`chef/vps/verificateur`): a small model on the processor gives the 2nd opinion on facts in the shared base, with search by meaning, within processor and memory caps.
+
+## 0.8.8 (17 December 2026)
+
+- **One-click updates**: every 6 hours, Argoveil checks whether a new version exists, downloads and checks it by itself, then tells you with a Windows notification. One click on “Install now” (or on “Install and restart” in Argoveil) installs it without a window, and Argoveil reopens by itself with your data. No need to reopen it from the Start menu anymore.
+
+## 0.8.7 (17 December 2026)
+
+- **Base server better protected**: public reading is limited to 30 requests per minute per internet address. An invitation allows 300 facts sent per day, unless the person running the server grants more (`chef.py DOSSIER limite NOM N`).
+
+## 0.8.6 (17 December 2026)
+
+- **The shared base is online**: Argoveil receives it by itself, without an invitation, if you keep the choice “My base + the shared base”. Only facts validated by several people arrive.
+
+## 0.8.5 (17 December 2026)
+
+- **Choice of base** in “My topics”: “My base + the shared base” or “Only my base”. Your search and your AI follow this choice.
+- **Shared base without an invitation**: Argoveil receives the validated facts of the shared base as soon as it is online, read only. Nothing of yours leaves, only the number of the last fact received. With “Only my base”, Argoveil does not contact it.
+- Base server: public reading at `/lecture`, without a key; a fact containing private data never goes out.
+
+## 0.8.4 (17 December 2026)
+
+- **Shared base on a rented server**: one-command installation for Ubuntu 24.04 (`chef/vps/`). The star website and the base server move to https, with an automatic certificate; the rest of the server is closed. Nothing changes in the software itself.
+
+## 0.8.3 (17 December 2026)
+
+- **Verify from the website, with nothing to install**: on the shared base website, each pending fact shows its evidence and two buttons, “It's right” and “It's wrong”. An invited person reads the page, then gives their opinion. It counts like a volunteer's, and the fact changes state within the hour.
+- Your opinion on your own facts does not count, and the same opinion is never counted twice.
+
+## 0.8.2 (17 December 2026)
+
+- **Your verification counts**: a shared fact leaves with its evidence (the page and the sentence that proves it). The shared base server reads the page again; if the sentence is there, your verification counts as the 1st opinion. With an official source, a single other person is enough to validate it.
+- Evidence the server cannot find again (the page changed) is not counted: the fact then waits for two other people, as before.
+
+## 0.8.1 (17 December 2026)
+
+- **The shared base website** shows its stars: validated facts, and separately those still waiting for someone else's verification, marked “Waiting for validation”.
+- **Categories**: a shared fact keeps the category chosen on your side. Facts from the shared base go into the right categories of the sky, in your Argoveil and on the website.
+
+## 0.8.0 (17 December 2026)
+
+- **New: the shared base opens, by invitation.** In **My topics**, paste the invitation file you received to join it.
+- **You choose what leaves**: the list of your verified facts is shown with their evidence and the sentence that proves them. You tick, you share. Only the fact, its video and its source leave; nothing from your documents, your topics or your settings. What you do not tick is not suggested again.
+- **Other people verify again** each shared fact before it enters the shared base. Nobody verifies their own facts.
+- **Facts validated by others** arrive in **Knowledge** and in your connected AI, marked “shared base”.
+- **“I help the shared base”**: when your topics and your videos are done, your computer verifies a few facts for everyone. It stops as soon as you play.
+- You can leave the shared base whenever you want; the facts already received stay.
+
+## 0.7.9 (17 December 2026)
+
+- **Licence**: Argoveil is under the GPL-3.0 licence (`LICENSE` file).
+- **Updates**: the repository becomes public; Argoveil can now offer you new versions itself (nothing is installed without your click).
+
+## 0.7.8 (17 December 2026)
+
+- **Faster**: choosing the next step takes 1.4 s instead of 5 s (settings are no longer read 15,000 times). The video engine no longer waits 60 s for nothing at the end of a batch.
+- **Fewer web requests**: a page already read is not downloaded again during a re-verification, an identical search made less than 10 minutes ago is reused, and when the search engine says “too many requests”, everyone waits only once.
+- **Clearer**: the “Help” button can be closed; the first launch only shows your topics; “Qwen” becomes “your local AI”; connecting another AI is described as optional; the two areas of the Home page are explained.
+- **Messages**: adding a video, saving or a stopped Argoveil now clearly say what to do; download sizes are the same everywhere; better labels for screen readers.
+
+## 0.7.7 (17 December 2026)
+
+- **Fixed**: some YouTube videos failed to download, because the YouTube challenge solver was too old for yt-dlp. It moves to 0.9.0, and the engine check now covers this point.
+- **Fixed**: a video put back in the queue is no longer marked as failed because of an old report.
+- **Faster**: deep research only runs its 2nd search if the 1st settled nothing. Half as many web requests for a fact that is quickly proven.
+- **Improved**: facts that mention a version or a year are reviewed every 30 days instead of 90.
+
+## 0.7.6 (17 December 2026)
+
+- **Fixed**: the “pause” and “resume” commands sent by a tool worked, but sometimes answered with a dropped connection. Argoveil now reads the whole request before answering.
+
+## 0.7.5 (17 December 2026)
+
+- **New**: deep research also picks up “In conflict” facts, and “Not verified” ones for which no page had been found, after the “Probable” ones. More sources to settle a conflict, a second chance for a fact that was poorly searched. A fact still without a conclusion waits a month before a new try.
+- Opinions, adverts and errors in reading the video are not picked up: the web cannot verify them.
+
+## 0.7.4 (17 December 2026)
+
+- **Security**: only the Argoveil window opened by your Windows account can read your base. If another account on the same PC starts Argoveil, it has its own copy, on another port, and does not see yours.
+- **Fixed**: with two NVIDIA cards, Argoveil uses the card it chose everywhere.
+- **Fixed**: if the engine folder on C: is refused, Argoveil uses a folder in your profile instead.
+- **Fixed**: before the big download, Argoveil checks that all the files are still online, instead of finding out after several gigabytes.
+- **Fixed**: “Test my machine again” really redoes all the measurements.
+- **Fixed**: the pause during a game reads the graphics card in a way that works in every Windows language.
+- **Changed**: the sizes announced are the real ones: 11 to 18 GB to download, 17 to 24 GB of space depending on your card.
+- **Good to know**: after this update, close then reopen the Argoveil window.
+
+## 0.7.3 (17 December 2026)
+
+- **New**: if a video engine file disappears (often the antivirus), Argoveil notices it and offers a “Repair” button.
+- **New**: a “Need help?” card in Settings, and the “?” button is now called “Help”.
+- **Changed**: clearer words: “My topics” instead of “My goals”, “AI instructions” instead of “Skills”, “Request no. 11” instead of “D011”.
+- **Fixed**: an internet cut during the big download no longer needs a manual restart: Argoveil tries again up to 5 times and resumes where it was.
+- **Fixed**: the uninstaller correctly reads an engine folder whose name has accents, offers to delete a half-installed engine and says what could not be removed.
+- **Fixed**: a YouTube outage was taken for “no result” and a channel could be forgotten forever. Argoveil now tries again an hour later, and reviews unknown channels every 30 days.
+
+## 0.7.2 (17 December 2026)
+
+- **New**: before the big download, Argoveil checks your graphics card and clearly says what is wrong: no NVIDIA card, driver missing or too old, card too small or too old. Nothing heavy is downloaded for nothing.
+- **New**: on an empty base, the Home page offers “Add your first video”.
+- **New**: an [installation help page](docs/AIDE_INSTALLATION.en.md) for the Windows warning, the antivirus and the Visual C++ component.
+- **Fixed**: if the video engine failed while loading, Argoveil could restart the same video endlessly. It now tries three times, then waits.
+- **Fixed**: the video, its sound and its pictures stayed on the disk after the analysis. They are deleted once the analysis is stored, and the disk no longer fills up.
+- **Fixed**: when web search is saturated, Argoveil waits a little then tries again, instead of leaving information unverified.
+
+## 0.7.1 (17 December 2026)
+
+- **New**: during installation, a (ticked) box starts Argoveil when Windows starts. It then works without opening its window. To remove it: reinstall with the box unticked, or remove “Argoveil” from the Windows startup apps.
+
+## 0.7.0 (17 December 2026)
+
+- **New**: the “Ask” page. Ask a question on any topic. Argoveil reads several pages, compares them, asks you up to three questions if useful, then gives you the solution it chooses for you, the others, and the sources.
+- **New**: when a page explains everything, the answer contains a sheet to follow (what you need, then the steps).
+- **New**: for topics where a mistake can hurt or cost a lot, it looks for official sites first and warns you when it finds none.
+- **New**: your connected AI can start a request, ask you the questions and read you the answer.
+- **Changed**: before analysing a new video, even one requested first, Argoveil finishes everything else: verifications, deep research, GitHub projects to follow, old information to review and stars to place.
+- **Added**: a page to support the project. Donations are not open yet.
+- **Fixed**: a model was missing from the list of licences.
+
+## 0.6.0 (17 December 2026)
+
+- **New**: the knowledge sky is arranged by broad categories (Video games, Artificial intelligence, 3D creation…). The PC's AI files each piece of information according to what it says.
+- **New**: the “Skills” tab. Paste the address of a skill on GitHub: Argoveil reads it without installing it, explains what it is for and points out what needs attention.
+- **New**: Argoveil also reads your Word, Excel, PowerPoint, PDF and text files. They stay on your PC.
+- **New**: in Settings, back up and restore all your data.
+- **New**: “Report a problem” prepares a report that you read before sending it yourself.
+- **New**: search puts the most useful answers first. A small 0.6 GB model must be downloaded in Settings.
+- **Changed**: “Resume” restarts the work right away. The delay is now only used after a game.
+- **Fixed**: at the end of the explanation (“?” button), the list of topics covered the settings.
+- **Removed**: Context7, and Stack Overflow as a source.
+
+## 0.5.0 (17 December 2026)
+
+- **New**: the knowledge sky is redone. The list of topics is on the left; moving the mouse over a topic lights up its part of the sky, clicking brings it closer and shows its subtopics.
+- **New**: the stars are arranged by meaning. A line links two pieces of information that are really close, and a chosen star shows its neighbours.
+- **New**: the PC's AI finds and names the subtopics. New information takes its place by itself, without moving the rest.
+- **Added**: a “See more” button in the results. Before, only the first 30 were visible.
+- **Fixed**: on the Home page, the lines of the work in progress were cut off. They are now complete.
+
+## 0.4.5 (17 December 2026)
+
+- **Fixed**: Argoveil used more and more memory. On the test PC, memory in use went from 29 to 19 GB during verification, and it no longer climbs.
+
+## 0.4.4 (17 December 2026)
+
+- **Internal**: videos can go ahead of everything else in the queue. There is no button in the window yet.
+
+## 0.4.3 (17 December 2026)
+
+- **Added**: Modrinth project pages are used as a source for Minecraft plugins (compatible versions, update date, licence).
+
+## 0.4.2 (17 December 2026)
+
+- **Fixed**: some information taken from tables on web pages was too short to be understood on its own. It is now written in full sentences.
+
+## 0.4.1 (16 December 2026)
+
+- **Added**: the Home page shows the work step by step, with what is left to do.
+- **Added**: you can choose the video engine's folder, not only the disk.
+- **Fixed**: an update cut short by the PC shutting down finishes the next time Windows opens.
+
+## 0.4.0 (16 December 2026)
+
+- **Added**: a single program installs Argoveil, then the video engine and the AIs suited to the graphics card. The download resumes after an interruption.
+- **Fixed**: a badly coded web page could block verification.
+
+## 0.3.0 (16 December 2026)
+
+- **Added**: the logo, and topics that each person writes themselves.
+- **Added**: the person's AI can read the base and ask for research, with their consent.
+- **Added**: a new presentation page.
+
+## 0.2.2 (16 December 2026)
+
+- **Improved**: the “Knowledge” page and its sky of stars are redone.
+
+## 0.2.1 (16 December 2026)
+
+- **Fixed**: a question asked to the base no longer goes out in full on the internet, only keywords do.
+- **Fixed**: “179%” and “$179” are no longer confused.
+- **Fixed**: when a page sends you to another site, the destination site is the one that counts.
+- **Fixed**: an old price is no longer confirmed again without checking whether the page still gives it as current.
+- **Fixed**: after a pause, information already verified enters the base as soon as work resumes.
+- **Fixed**: two topics looking for the same notion no longer overwrite each other.
+
+## 0.2.0 (16 December 2026)
+
+- **Added**: the first installer, without the video engine.
+- **Added**: the knowledge sky, the update notice and the tracking of GitHub projects.

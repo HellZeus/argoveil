@@ -1,5 +1,7 @@
 # Suivi des versions
 
+Français | [English](CHANGELOG.en.md)
+
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
 ## 0.9.8 — 18/12/2026
