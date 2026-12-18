@@ -2,7 +2,7 @@
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
-## À venir
+## 0.9.8 — 18/12/2026
 
 - **Inscriptions à la base commune** : un abus venu de quelques réseaux ne peut plus bloquer les nouveaux participants pour la journée.
 
