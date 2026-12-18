@@ -14,6 +14,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from contextlib import contextmanager
@@ -22,6 +23,8 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 ICI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI))
+sys.path.append(str(ICI.parent / "moteur"))
+import astra  # noqa: E402
 import chercher as R  # noqa: E402
 import connexion as C  # noqa: E402
 import documents as D  # noqa: E402
@@ -78,6 +81,10 @@ TRADUCTIONS = {
     "Ce document n’est plus dans la liste.": "This document is no longer in the list.",
     "Document supprimé avec les informations qui en viennent.": "Document deleted, along with the information that came from it.",
     "Écris une courte phrase pour décrire le problème.": "Write a short sentence describing the problem.",
+    "Prépare d’abord le rapport.": "Prepare the report first.",
+    "Tu as déjà envoyé beaucoup de rapports aujourd’hui. Réessaie demain.": "You have already sent many reports today. Try again tomorrow.",
+    "Ce PC n’est pas inscrit à la base commune : copie le rapport et envoie-le toi-même.": "This PC is not registered with the shared base: copy the report and send it yourself.",
+    "Le rapport n’a pas pu partir. Copie-le et envoie-le toi-même.": "The report could not be sent. Copy it and send it yourself.",
     "Dossier Sauvegardes ouvert.": "Backups folder opened.",
     "Action inconnue.": "Unknown action.",
     "Confirme d’abord la restauration.": "Confirm the restore first.",
@@ -529,6 +536,8 @@ def manque_moteur(r, rafraichir=False):
 
 
 QUOTA_FAUX = "Le quota où ChatGPT s'arrête va de 5 à 95 %."
+PAS_RELIE = "Ce PC n’est pas inscrit à la base commune : copie le rapport et envoie-le toi-même."
+PAS_PARTI = "Le rapport n’a pas pu partir. Copie-le et envoie-le toi-même."
 CHATGPT_SUFFIT = "ChatGPT travaille déjà sans rien installer. Avec 1,3 Go de plus, tu peux aussi chercher par le sens dans la base commune."
 
 
@@ -944,6 +953,35 @@ def supprimer_document(t, corps):
     return {"message": "Document supprimé avec les informations qui en viennent."}
 
 
+def quota_chatgpt():
+    """Pour le rapport : Codex trouvé ? connecté ? Lu sans rien consommer."""
+    codex = astra.trouver_codex()
+    if not codex:
+        return "Codex introuvable sur ce PC"
+    restes = astra.quota(codex, 15)
+    return "reste " + " et ".join(f"{r} %" for r, _ in restes) if restes else "quota illisible, Codex est sans doute déconnecté"
+
+
+def envoyer_rapport(t):
+    """Le dernier rapport préparé part au serveur de la base commune, seulement quand la personne clique."""
+    inv, texte = T.commune.invitation(t.donnees), getattr(t, "rapport", "")
+    if not texte:
+        return {"erreur": "Prépare d’abord le rapport."}
+    if not inv or not T.commune.origine_ok(t.donnees, inv["adresse"]):
+        return {"erreur": PAS_RELIE}
+    try:
+        numero = T.commune.V_client(inv["adresse"], inv["cle"]).envoyer("/rapport", texte=texte).get("recu")
+    except urllib.error.HTTPError as e:
+        return {"erreur": "Tu as déjà envoyé beaucoup de rapports aujourd’hui. Réessaie demain." if e.code == 429 else PAS_PARTI}
+    except (OSError, ValueError):
+        return {"erreur": PAS_PARTI}
+    if type(numero) is not int:
+        return {"erreur": PAS_PARTI}
+    t.rapport = ""  # un double clic n'envoie pas deux fois
+    t.noter("rapport envoyé à l'équipe")
+    return {"envoye": numero}
+
+
 def outils_donnees(t, corps):
     action = corps.get("action")
     d = t.donnees
@@ -954,13 +992,21 @@ def outils_donnees(t, corps):
             return supprimer_document(t, corps)
         if action == "rapport":
             phrase = corps.get("phrase")
-            if not isinstance(phrase, str) or not phrase.strip() or len(phrase) > 300 or "\n" in phrase or "\r" in phrase:
+            if not isinstance(phrase, str) or len(phrase) > 300 or "\n" in phrase or "\r" in phrase:
                 return {"erreur": "Écris une courte phrase pour décrire le problème."}
             proc = t.proc
             etape = t.etape if proc and proc.poll() is None else ""
             file = t.etat_public()["file"]
             version = (T.lire_json(ICI / "version.json", {}) or {}).get("version")
-            return {"rapport": Rapport.produire(d, phrase, version, S.get("machine") or {}, etape, t.restes or {}, file)}
+            r, inv = t.reglages(), T.commune.invitation(d)
+            choisis = Rapport.choix(r, t.profil(r), f"{t.etat} {t.raison}".strip(), inv, T.commune.lire_etat(d).get("erreur"), quota_chatgpt() if r["analyse"] != "qwen" else "")
+            texte = Rapport.produire(d, phrase, version, S.get("machine") or {}, etape, t.restes or {}, file, choisis)
+            for mot in T.commune.mots_prives(d):  # nom du compte Windows et du PC : jamais dans un rapport
+                texte = re.sub(rf"(?<!\w){re.escape(mot)}(?!\w)", "…", texte, flags=re.I)
+            t.rapport = texte  # « Envoyer » n'envoie que ce texte-là, celui que la personne a pu lire
+            return {"rapport": texte}
+        if action == "envoyer-rapport":
+            return envoyer_rapport(t)
         if action == "liste":
             return {"fichiers": [{"choix": k, "nom": p.name} for k, (p, _) in B.disponibles(d).items()]}
         if action == "ouvrir":
@@ -1801,9 +1847,28 @@ def test():
         assert not lire("/chercher?q=privee&statut=document_prive")["ids"]
         assert "erreur" in outils(supprimer)
 
-        assert "erreur" in outils({"action": "rapport", "phrase": ""})
+        assert "erreur" in outils({"action": "rapport", "phrase": "a\nb"}) and "pas décrit" in outils({"action": "rapport", "phrase": ""})["rapport"]
         r = outils({"action": "rapport", "phrase": "Le logiciel se bloque pour personne@exemple.invalid."})
         assert set(r) == {"rapport"} and "se bloque" in r["rapport"] and "@" not in r["rapport"]
+        # envoi : sans inscription rien ne part ; avec, exactement le texte montré, une seule fois
+        t_ = SimpleNamespace(donnees=Path(d), rapport="Argoveil 1", noter=lambda x: None)
+        partis, vrais = [], (T.commune.invitation, T.commune.origine_ok, T.commune.V_client)
+        try:
+            T.commune.invitation = lambda d: None
+            assert envoyer_rapport(t_) == {"erreur": PAS_RELIE}
+            T.commune.invitation, T.commune.origine_ok = lambda d: {"adresse": "https://x", "cle": "k"}, lambda d, a: True
+
+            def refuse(code):
+                def f(chemin, **d):
+                    raise urllib.error.HTTPError("https://x", code, "x", {}, None)
+                return f
+            for code in (403, 429):
+                T.commune.V_client = lambda a, c, code=code: SimpleNamespace(envoyer=refuse(code))
+                assert "erreur" in envoyer_rapport(t_) and t_.rapport
+            T.commune.V_client = lambda a, c: SimpleNamespace(envoyer=lambda chemin, **d: (partis.append((chemin, d)), {"recu": 7})[1])
+            assert envoyer_rapport(t_) == {"envoye": 7} and partis == [("/rapport", {"texte": "Argoveil 1"})] and "erreur" in envoyer_rapport(t_) and len(partis) == 1
+        finally:
+            T.commune.invitation, T.commune.origine_ok, T.commune.V_client = vrais
         with ajout_document:
             assert "lecture est en cours" in outils({"action": "sauver"})["erreur"]
         assert "message" in outils({"action": "sauver"})

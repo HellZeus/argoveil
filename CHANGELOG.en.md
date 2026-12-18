@@ -4,6 +4,12 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.18 — 18/12/2026
+
+- **Your settings apply as soon as you click**: before, a choice such as “Astra + Qwen” lit up on screen but was only saved with the button at the very bottom, then waited for the current videos to finish. Sharing with the shared base still needs “Save”.
+- **“Astra + Qwen”: you also choose the quota limit** where Astra stops; Qwen takes over.
+- **“Send my log to the team” button** (Home, Work details, Log; or Settings): you read the report, then send it in one click. Paths, addresses, keys, your Windows account name and your PC name are removed. It is deleted from the server after 30 days.
+
 ## 0.9.17 — 18/12/2026
 
 - **ChatGPT only: you choose where it stops**: two numbers in Settings and at first launch, for background work (50% of quota left by default) and for your videos and requests (20%). Home shows them.

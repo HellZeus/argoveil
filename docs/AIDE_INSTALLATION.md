@@ -47,4 +47,4 @@ Le moteur vidéo a besoin d’un petit composant gratuit de Microsoft, déjà pr
 
 ## Toujours bloqué ?
 
-Dans Argoveil : **Réglages**, puis **Signaler un problème**. Il prépare un rapport sans tes données personnelles, que tu relis avant de l’envoyer.
+Dans Argoveil : **Réglages**, puis **Signaler un problème**. Il prépare un rapport sans tes données personnelles. Tu le relis, puis « Envoyer à l’équipe ».

@@ -391,6 +391,7 @@ Voir `installateur/README.md`.
 - `commune.passage` et `volontaire.faire` : `analyse = astra_seul` avec le profil `potato` aide par Codex, sans Qwen3-4B ni contrôle de mémoire ; le profil envoyé au chef reste « potato » (tâches de texte).
 - `sens.fichier_modele` rend `None` sans moteur installé (`CYCLE_YT2MD` vide) : les passages sont choisis par les mots.
 - `telecharger_verif_cpu` et `installer_potato` ne prennent pas Qwen3-4B avec ce réglage.
+- **0.9.18** : route `/rapport` du chef (table `rapports` : 20 000 signes, 10 par jour et par clé, 5 gardés par clé, 30 jours) ; `serveur.envoyer_rapport` n'envoie que le dernier texte montré ; les Réglages s'enregistrent au clic, sauf `commune_choix` et `yt2md` ; `travailleur.choix_ia` relance l'étape en cours quand l'IA ou sa limite change ; `quota_videos` sert aussi au mode `astra`.
 - **0.9.17** : réglages `quota_fond` (50) et `quota_videos` (20), de 5 à 95, lus par `astra.part_gardee` ; seulement avec `astra_seul`. Un changement efface l'attente en cours (`t.astra`).
 - **0.9.17** : `machine.carte_suffit` applique la règle du moteur (`VRAM_MIN_GO` = `moteur_video.VRAM_MIN`, génération 6.1 au moins) ; `serveur.corriger_profil` repasse en léger un profil complet que la carte ne permet pas, sauf moteur branché à la main. `etat_moteur.facultatif` : l'installation n'est plus réclamée avec « ChatGPT seul ».
 

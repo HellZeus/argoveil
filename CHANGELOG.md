@@ -4,6 +4,12 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.18 — 18/12/2026
+
+- **Tes réglages s'appliquent dès le clic** : avant, un choix comme « Astra + Qwen » s'allumait à l'écran mais n'était enregistré qu'avec le bouton tout en bas, puis attendait la fin des vidéos en cours. Le partage avec la base commune demande toujours « Enregistrer ».
+- **« Astra + Qwen » : tu choisis aussi la limite** de quota où Astra s'arrête ; Qwen prend la suite.
+- **Bouton « Envoyer mon journal à l'équipe »** (Accueil, Détails du travail, Journal ; ou Réglages) : tu lis le rapport, puis tu l'envoies d'un clic. Les chemins, adresses, clés, le nom de ton compte Windows et celui de ton PC sont retirés. Il est effacé du serveur après 30 jours.
+
 ## 0.9.17 — 18/12/2026
 
 - **ChatGPT seul : tu choisis où il s'arrête** : deux nombres dans les Réglages et au premier lancement, pour le travail de fond (50 % de quota restant au départ) et pour tes vidéos et demandes (20 %). L'Accueil les rappelle.

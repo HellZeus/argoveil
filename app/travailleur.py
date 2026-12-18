@@ -46,7 +46,7 @@ DEFAUT = {"langue": langue_windows(), "premier_lancement_fait": False, "base": "
           "pause_programmes": [], "heures": {"debut": "00:00", "fin": "23:59"}, "yt2md": "", "profil": "",  # profil : « potato » (sans carte graphique) ou « complet » ; vide = mesuré une fois puis gardé
           "modele_gguf": "Qwen3.5-9B-Q4_K_M.gguf",
           "analyse": "qwen",  # moteur d'analyse des vidéos : « qwen » (sur ce PC), « astra » (Codex de la personne, la vidéo part chez OpenAI ; Qwen en secours) ou « astra_seul » (sans secours : la vidéo attend)
-          "quota_fond": 50, "quota_videos": 20,  # « astra_seul » : % du quota ChatGPT où il s'arrête (travail de fond ; vidéos et demandes de la personne)
+          "quota_fond": 50, "quota_videos": 20,  # % du quota ChatGPT où il s'arrête : travail de fond (« astra_seul »), vidéos et demandes de la personne (aussi en mode « astra »)
           # phase 2 (banc d'essai) : jamais de clé ici, elle va dans le coffre de Windows
           "maj": True,  # avis de mise à jour : une demande par jour à GitHub, sans donnée de la personne
           "ia_reliee": "aucune", "ia_url": "", "ia_modele": "", "disque": "", "dossier_modeles": "", "banc": {"fait": False}}
@@ -109,6 +109,10 @@ def vider_groupe(proc):
     k.CloseHandle(groupe)
 
 
+def choix_ia(r):
+    return [r.get(k) for k in ("analyse", "quota_fond", "quota_videos")]
+
+
 class Travailleur:
     def __init__(self, donnees):
         self.donnees = Path(donnees)
@@ -123,6 +127,7 @@ class Travailleur:
         self.installation = False    # le moteur vidéo s'installe : rien d'autre ne tourne
         self.accord = False          # la personne a cliqué « Reprendre » (mode « demander »)
         self.raison, self.libre_depuis, self.etat = "", None, "démarrage"
+        self.choix_lance = None      # choix de l'IA au lancement de l'étape en cours
         self.echecs, self.panne_fin, self.debut_etape = {}, 0.0, 0.0  # arrêts anormaux de suite, par étape
         self.astra, self.echecs_astra = {}, {}  # « Astra seul » : attentes en cours (« video » et « texte »), pannes de suite par vidéo
         self.journal = []
@@ -399,6 +404,7 @@ class Travailleur:
                 k.CloseHandle(proc.travail)
             raise
         self.proc = proc
+        self.choix_lance = choix_ia(r)
         self.noter(f"début : {nom}")
 
     def arreter(self, pourquoi):
@@ -484,6 +490,8 @@ class Travailleur:
                 for p in self.boite_conseils() if isinstance(a := lire_json(p), dict)
             ):
                 self.arreter("nouvelle question ou réponse")
+            elif self.choix_lance and self.choix_lance != choix_ia(r):  # l'étape a lu les réglages à son départ : sans cela, le nouveau choix attendrait la fin du lot de vidéos
+                self.arreter("nouveau choix de l'IA")
             else:
                 self.etat = "travail"
                 return
@@ -541,6 +549,7 @@ class Travailleur:
 
 def test():
     import tempfile
+    from types import SimpleNamespace
     with tempfile.TemporaryDirectory() as d:
         t = Travailleur(d)
         t.profil_mesure = "complet"  # le test ne mesure pas la vraie machine
@@ -733,6 +742,23 @@ def test():
         assert planter("abcdefghijk") == ESSAIS_MAX and t.etat == "rien à faire", t.etat
         assert (t.file / "erreurs" / "abcdefghijk.txt").exists()
         garde.raison_pause = vrai
+        # choix de l'IA changé pendant une étape : elle s'arrête et repart avec le nouveau choix ; inchangé : elle continue
+        vrais_ = garde.raison_pause, t.reglages, t.lancer, t.arreter, t.prochaine_etape, t.banc_requis
+        r_, faits_ = {**t.reglages(), "premier_lancement_fait": True, "commune_choix": "chez_moi", "analyse": "qwen"}, []
+        garde.raison_pause, t.reglages, t.banc_requis = (lambda *a: ""), (lambda: r_), False
+        t.lancer, t.prochaine_etape = (lambda nom, cmd, r: faits_.append((nom, r["analyse"]))), (lambda r: ("Analyse des vidéos", []))
+
+        def arreter_(pourquoi):
+            faits_.append(pourquoi)
+            t.proc = None
+        t.arreter, t.proc, t.etape, t.choix_lance = arreter_, SimpleNamespace(poll=lambda: None), "Analyse des vidéos", choix_ia(r_)
+        t.tour()
+        assert not faits_, faits_
+        r_["analyse"] = "astra"
+        t.tour()
+        assert faits_ == ["nouveau choix de l'IA", ("Analyse des vidéos", "astra")], faits_
+        t.proc, t.etape = None, ""
+        garde.raison_pause, t.reglages, t.lancer, t.arreter, t.prochaine_etape, t.banc_requis = vrais_
         # Nouvelle installation : la base commune d'abord, avant la fin de l'explication, pendant l'installation du moteur et avant le banc d'essai
         garde_vraie = garde.raison_pause, t.lancer, commune.a_faire, t.reglages, t.banc_requis
         lances, choix = [], {**t.reglages(), "commune_choix": "commune", "profil": "complet", "yt2md": "", "banc": {"fait": False}, "premier_lancement_fait": False}

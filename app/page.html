@@ -67,8 +67,10 @@
   .choix { display:flex; gap:10px; flex-wrap:wrap; }
   .choix label, .disque label { flex:1; min-width:200px; margin:0; padding:12px 16px; border:2px solid var(--bord); border-radius:16px; background:var(--carte); font-weight:400; cursor:pointer; }
   .choix label:has(input:checked), .disque label:has(input:checked) { border-color:var(--accent); }
+  .barreSauver { position:sticky; bottom:0; display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-top:12px; padding:10px 0; background:var(--carte); border-top:1px solid var(--bord); }
   .quotaSeul { display:none; border:2px solid var(--bord); border-radius:16px; margin:12px 0 0; padding:12px 16px; }
-  .choix:has(input[value=astra_seul]:checked) + .quotaSeul { display:block; }
+  .choix:has(input[value^=astra]:checked) + .quotaSeul { display:block; }
+  .choix:has(input[value=astra]:checked) + .quotaSeul .seulementSeul { display:none; }
   .choix small, .disque small { display:block; color:var(--gris); font-size:14px; margin-top:4px; }
   /* tuto */
   #tuto { max-width:780px; margin:40px auto; }
@@ -348,7 +350,8 @@
         <div class="etapes" id="cycle"></div>
         <details id="autres"><summary data-t="a.autres">Autres tâches</summary><div class="etapes" id="cycle2"></div></details>
         <h3 data-t="a.maBase">Ma base</h3><div class="grille" id="base"></div>
-        <details><summary data-t="a.journal">Journal</summary><div class="lignes" id="journal"></div></details>
+        <details><summary data-t="a.journal">Journal</summary><div class="lignes" id="journal"></div>
+          <button type="button" class="second" id="journalEnvoyer" data-t="a.envoyerJournal">Envoyer mon journal à l’équipe</button></details>
         <div class="voyant" data-voyant role="status"></div>
       </details>
     </div>
@@ -490,27 +493,28 @@
       <button style="margin-top:12px" onclick="enregistrerButs()" data-t="enregistrer">Enregistrer</button> <span id="butsOk" class="detail" role="status"></span></section>
       <section class="carte" id="communeBloc" aria-live="polite"></section></div>
     <div data-page="reglages" class="cache"><h1 data-t="nav.reglages">Réglages</h1><section class="carte"><div id="formReglages"></div>
-      <button style="margin-top:12px" onclick="enregistrerReglages()" data-t="enregistrer">Enregistrer</button> <span id="reglOk" class="detail" role="status"></span></section>
+      <div class="barreSauver"><button onclick="enregistrerReglages()" data-t="enregistrer">Enregistrer</button> <span id="reglOk" role="status"></span></div></section>
       <section class="carte"><h2 data-t="r.besoinAide">Besoin d’aide ?</h2>
         <ul>
           <li data-t="r.aide1">Le bouton <b>Aide</b>, en haut, réaffiche l’explication du début.</li>
           <li data-t="r.aide2">Quand tu joues, Argoveil se met en pause tout seul. Le bouton <b>Pause</b> l’arrête quand tu veux.</li>
           <li data-t="r.aide3">La première vidéo prend 10 à 15 minutes ; les suivantes vont plus vite.</li>
           <li data-t="r.aide4">Un message d’erreur sur la carte graphique ou un composant de Microsoft ? Ouvre l’<b>Accueil</b> : Argoveil dit quoi faire.</li>
-          <li data-t="r.aide5">Rien ne marche ? Fais un rapport juste en dessous et envoie-le à la personne qui t’a donné Argoveil.</li>
+          <li data-t="r.aide5">Rien ne marche ? Fais un rapport juste en dessous et envoie-le à l’équipe d’un clic.</li>
         </ul>
       </section>
       <section class="carte"><h2 data-t="r.signaler">Signaler un problème</h2>
         <form id="formRapport">
-          <label for="phraseRapport" data-t="r.decris">Décris le problème en une phrase</label>
-          <input id="phraseRapport" type="text" maxlength="300" required aria-describedby="aideRapport">
-          <p id="aideRapport" class="detail" data-t="r.enleve">Argoveil enlève les chemins, les adresses et les clés qu’il reconnaît, pas les noms. Relis avant de partager : rien n’est envoyé tout seul.</p>
+          <label for="phraseRapport" data-t="r.decris">Décris le problème en une phrase (facultatif)</label>
+          <input id="phraseRapport" type="text" maxlength="300" aria-describedby="aideRapport">
+          <p id="aideRapport" class="detail" data-t="r.enleve">Argoveil enlève les chemins, les adresses et les clés qu’il reconnaît, pas les noms. Relis avant d’envoyer : rien ne part sans ton clic. Seule l’équipe d’Argoveil le lit, il est effacé après 30 jours.</p>
           <button type="submit" data-t="r.preparer">Préparer le rapport</button>
         </form>
         <div id="apercuRapport" hidden>
           <label for="texteRapport" data-t="r.lisTout">Lis tout le rapport avant de le partager</label>
           <textarea id="texteRapport" rows="12" readonly></textarea>
           <div class="actions">
+            <button type="button" id="envoyerRapport" data-t="r.envoyer">Envoyer à l’équipe</button>
             <button type="button" class="second" id="copierRapport" data-t="copier">Copier</button>
             <button type="button" class="second" id="sauverRapport" data-t="r.enregistrerFichier">Enregistrer le fichier</button>
           </div>
@@ -588,6 +592,7 @@ const TEXTES = {fr: {
   "a.exemple": "Par exemple : quelle peinture pour ma salle de bain ?",
   "a.fenetre": "Argoveil travaille seulement quand sa fenêtre est ouverte. Tu peux la réduire.",
   "a.jeCherche": "Je cherche dans ta base…",
+  "a.envoyerJournal": "Envoyer mon journal à l’équipe",
   "a.journal": "Journal",
   "a.lancer": "Lancer une recherche",
   "a.lancerGroupe": "Lancer une recherche pour le groupe",
@@ -604,13 +609,14 @@ const TEXTES = {fr: {
   "aide": "Aide",
   "aide.title": "Revoir l'explication",
   "an.astra": "Astra + Qwen",
-  "an.astraP": "GPT-6.3 Astra regarde tes vidéos, par ton application Codex et ton abonnement ChatGPT. Qwen fait le reste sur ton PC. Environ 4 % de ton quota de 5 h par vidéo de 7 min. La vidéo est envoyée à OpenAI. Il garde 20 % de ton quota pour toi. En dessous, ou si Codex manque ou n’est pas connecté, Qwen regarde la vidéo à sa place.",
+  "an.astraP": "GPT-6.3 Astra regarde tes vidéos, par ton application Codex et ton abonnement ChatGPT. Qwen fait le reste sur ton PC. Environ 4 % de ton quota de 5 h par vidéo de 7 min. La vidéo est envoyée à OpenAI. Il garde une partie de ton quota pour toi : tu choisis combien. En dessous, ou si Codex manque ou n’est pas connecté, Qwen regarde la vidéo à sa place.",
   "an.astraSeul": "ChatGPT seul (Astra)",
   "an.astraSeulP": "Ton abonnement ChatGPT fait tout par Codex, jamais Qwen : GPT-6.3 Astra regarde les vidéos, GPT-6.2 Sol juge les preuves, GPT-6 Luna fait les petites tâches et les mots à chercher sur le web. Les vidéos, les faits et les pages lues sont envoyés à OpenAI. Il garde une partie de ton quota pour toi : tu choisis combien. En dessous, il attend et repart tout seul. Le son est écrit et la recherche se fait toujours sur ton PC.",
   "an.arret": "ChatGPT s'arrête quand il te reste {f} % de ton quota ({v} % pour tes vidéos et tes demandes)",
   "an.quotaTitre": "ChatGPT s'arrête quand il te reste (en % de ton quota)",
   "an.quotaFond": "Travail de fond et base commune",
-  "an.quotaVideos": "Tes vidéos et tes demandes",
+  "an.quotaVideos": "Tes vidéos",
+  "an.quotaDemandes": "et tes demandes",
   "an.quotaAide": "De 5 à 95. Plus le nombre est haut, plus il en reste pour toi. La limite de 5 heures et celle de la semaine comptent toutes les deux. Il repart tout seul quand ton quota revient.",
   "an.attente": "Tes vidéos et tes demandes attendent Astra : {raison}. Nouvel essai à {h}.",
   "an.attenteFond": "Le travail de fond attend Astra : {raison}. Nouvel essai à {h}.",
@@ -799,6 +805,8 @@ const TEXTES = {fr: {
   "doc.titre": "Ajouter un document",
   "effacer": "Effacer",
   "enregistre": "Enregistré",
+  "rg.applique": "✔ Enregistré et appliqué",
+  "rg.confirme": "Clique sur « Enregistrer » pour confirmer ce choix.",
   "enregistrer": "Enregistrer",
   "et.accord": "attente de ton accord pour reprendre",
   "et.analyseDe": "Analyse de « {titre} »",
@@ -1005,10 +1013,11 @@ const TEXTES = {fr: {
   "r.aide2": "Quand tu joues, Argoveil se met en pause tout seul. Le bouton <b>Pause</b> l’arrête quand tu veux.",
   "r.aide3": "La première vidéo prend 10 à 15 minutes ; les suivantes vont plus vite.",
   "r.aide4": "Un message d’erreur sur la carte graphique ou un composant de Microsoft ? Ouvre l’<b>Accueil</b> : Argoveil dit quoi faire.",
-  "r.aide5": "Rien ne marche ? Fais un rapport juste en dessous et envoie-le à la personne qui t’a donné Argoveil.",
+  "r.aide5": "Rien ne marche ? Fais un rapport juste en dessous et envoie-le à l’équipe d’un clic.",
   "r.besoinAide": "Besoin d’aide ?",
-  "r.decris": "Décris le problème en une phrase",
-  "r.enleve": "Argoveil enlève les chemins, les adresses et les clés qu’il reconnaît, pas les noms. Relis avant de partager : rien n’est envoyé tout seul.",
+  "r.decris": "Décris le problème en une phrase (facultatif)",
+  "r.enleve": "Argoveil enlève les chemins, les adresses et les clés qu’il reconnaît, pas les noms. Relis avant d’envoyer : rien ne part sans ton clic. Seule l’équipe d’Argoveil le lit, il est effacé après 30 jours.",
+  "r.envoyer": "Envoyer à l’équipe",
   "r.enregistrerFichier": "Enregistrer le fichier",
   "r.lisTout": "Lis tout le rapport avant de le partager",
   "r.machine": "Ma machine et le banc d'essai",
@@ -1025,6 +1034,8 @@ const TEXTES = {fr: {
   "r.sensP2": "Un deuxième petit modèle relit les 20 premières réponses et met les plus utiles en haut. Il marche sur tous les PC, en quelques secondes par question.",
   "r.signaler": "Signaler un problème",
   "rap.copie": "Rapport copié.",
+  "rap.envoi": "Envoi…",
+  "rap.envoye": "✔ Envoyé à l’équipe : rapport n° {n}.",
   "rap.preparation": "Préparation du rapport…",
   "rap.pret": "Rapport prêt à lire.",
   "rap.selectionne": "Rapport sélectionné. Appuie sur Ctrl+C pour le copier.",
@@ -1310,6 +1321,7 @@ en: {
   "a.exemple": "For example: which paint for my bathroom?",
   "a.fenetre": "Argoveil only works while its window is open. You can minimize it.",
   "a.jeCherche": "Searching your base…",
+  "a.envoyerJournal": "Send my log to the team",
   "a.journal": "Log",
   "a.lancer": "Start a search",
   "a.lancerGroupe": "Start a search for the group",
@@ -1326,13 +1338,14 @@ en: {
   "aide": "Help",
   "aide.title": "See the explanation again",
   "an.astra": "Astra + Qwen",
-  "an.astraP": "GPT-6.3 Astra watches your videos, through your Codex app and your ChatGPT subscription. Qwen does the rest on your PC. About 4% of your 5-hour quota per 7-minute video. The video is sent to OpenAI. It keeps 20% of your quota for you. Below that, or if Codex is missing or not signed in, Qwen watches the video instead.",
+  "an.astraP": "GPT-6.3 Astra watches your videos, through your Codex app and your ChatGPT subscription. Qwen does the rest on your PC. About 4% of your 5-hour quota per 7-minute video. The video is sent to OpenAI. It keeps part of your quota for you: you choose how much. Below that, or if Codex is missing or not signed in, Qwen watches the video instead.",
   "an.astraSeul": "ChatGPT only (Astra)",
   "an.astraSeulP": "Your ChatGPT subscription does everything through Codex, never Qwen: GPT-6.3 Astra watches the videos, GPT-6.2 Sol judges the evidence, GPT-6 Luna does the small tasks and picks the words to search for on the web. Videos, facts and the pages read are sent to OpenAI. It keeps part of your quota for you: you choose how much. Below that, it waits and starts again on its own. Speech is still transcribed and search still runs on your PC.",
   "an.arret": "ChatGPT stops when you have {f}% of your quota left ({v}% for your videos and requests)",
   "an.quotaTitre": "ChatGPT stops when you have this left (% of your quota)",
   "an.quotaFond": "Background work and shared base",
-  "an.quotaVideos": "Your videos and requests",
+  "an.quotaVideos": "Your videos",
+  "an.quotaDemandes": "and requests",
   "an.quotaAide": "From 5 to 95. The higher the number, the more is left for you. Both the 5-hour and the weekly limits count. It starts again on its own when your quota comes back.",
   "an.attente": "Your videos and requests are waiting for Astra: {raison}. Next try at {h}.",
   "an.attenteFond": "The background work is waiting for Astra: {raison}. Next try at {h}.",
@@ -1521,6 +1534,8 @@ en: {
   "doc.titre": "Add a document",
   "effacer": "Clear",
   "enregistre": "Saved",
+  "rg.applique": "✔ Saved and applied",
+  "rg.confirme": "Click “Save” to confirm this choice.",
   "enregistrer": "Save",
   "et.accord": "waiting for your OK to resume",
   "et.analyseDe": "Analyzing “{titre}”",
@@ -1727,10 +1742,11 @@ en: {
   "r.aide2": "When you play, Argoveil pauses on its own. The <b>Pause</b> button stops it whenever you want.",
   "r.aide3": "The first video takes 10 to 15 minutes; the next ones are faster.",
   "r.aide4": "An error message about the graphics card or a Microsoft component? Open <b>Home</b>: Argoveil tells you what to do.",
-  "r.aide5": "Nothing works? Make a report just below and send it to the person who gave you Argoveil.",
+  "r.aide5": "Nothing works? Make a report just below and send it to the team in one click.",
   "r.besoinAide": "Need help?",
-  "r.decris": "Describe the problem in one sentence",
-  "r.enleve": "Argoveil removes the paths, addresses and keys it recognizes, not names. Read it again before sharing: nothing is sent on its own.",
+  "r.decris": "Describe the problem in one sentence (optional)",
+  "r.enleve": "Argoveil removes the paths, addresses and keys it recognizes, not names. Read it again before sending: nothing leaves without your click. Only the Argoveil team reads it, and it is deleted after 30 days.",
+  "r.envoyer": "Send to the team",
   "r.enregistrerFichier": "Save the file",
   "r.lisTout": "Read the whole report before sharing it",
   "r.machine": "My machine and the benchmark",
@@ -1747,6 +1763,8 @@ en: {
   "r.sensP2": "A second small model rereads the first 20 answers and puts the most useful ones at the top. It works on every PC, in a few seconds per question.",
   "r.signaler": "Report a problem",
   "rap.copie": "Report copied.",
+  "rap.envoi": "Sending…",
+  "rap.envoye": "✔ Sent to the team: report no. {n}.",
   "rap.preparation": "Preparing the report…",
   "rap.pret": "Report ready to read.",
   "rap.selectionne": "Report selected. Press Ctrl+C to copy it.",
@@ -2132,12 +2150,12 @@ function formAnalyse(r, off = '') {  // off : raison (ce PC ne peut pas analyser
     ${opt('astra', t('an.astra'), t('an.astraP'))}
     ${opt('astra_seul', t('an.astraSeul'), t('an.astraSeulP'))}</div>
     <fieldset class="quotaSeul"><legend>${t('an.quotaTitre')}</legend><div class="ligneS">
-      <label for="qFond">${t('an.quotaFond')}<input id="qFond" type="number" value="${r.quota_fond}"></label>
-      <label for="qVideos">${t('an.quotaVideos')}<input id="qVideos" type="number" value="${r.quota_videos}"></label></div>
+      <label for="qFond" class="seulementSeul">${t('an.quotaFond')}<input id="qFond" type="number" value="${r.quota_fond}"></label>
+      <label for="qVideos">${t('an.quotaVideos')}<span class="seulementSeul"> ${t('an.quotaDemandes')}</span><input id="qVideos" type="number" value="${r.quota_videos}"></label></div>
       <p class="detail">${t('an.quotaAide')}</p></fieldset>`;
 }
-// envoyé seulement avec « ChatGPT seul » ; le logiciel contrôle les bornes et répond clairement (un champ caché ne bloque jamais le bouton)
-const lireQuota = () => coche1('analyse') === 'astra_seul' ? {quota_fond: Math.round(+$('qFond').value), quota_videos: Math.round(+$('qVideos').value)} : {};
+// « Astra + Qwen » : une seule limite, Qwen fait le travail de fond ; le logiciel contrôle les bornes et répond clairement (un champ caché ne bloque jamais le bouton)
+const lireQuota = () => ({...(coche1('analyse') === 'astra_seul' && {quota_fond: Math.round(+$('qFond').value)}), ...((coche1('analyse') || '').startsWith('astra') && {quota_videos: Math.round(+$('qVideos').value)})});
 function formBase(r) {
   return `<div class="choix">
     <label><input type="radio" name="communeChoix" value="chez_moi" ${r.commune_choix === 'chez_moi' ? 'checked' : ''}> <b>${t('b.chezMoi')}</b>
@@ -2767,14 +2785,19 @@ async function enregistrerButs() {
     info.textContent = t('reseau');
   }
 }
-async function enregistrerReglages() {
-  const info = $('reglOk');
+/* Chaque choix est enregistré dès le clic : une carte allumée mais pas enregistrée faisait croire qu'elle était appliquée.
+   Le partage avec la base commune et le dossier du moteur attendent toujours « Enregistrer ». */
+$('formReglages').addEventListener('change', () => enregistrerReglages(true));
+async function enregistrerReglages(auto = false) {
+  const info = $('reglOk'), voulu = lireReglages();
+  const reste = auto && (voulu.commune_choix !== (E.reglages.commune_choix || undefined) || 'yt2md' in voulu);
+  if (auto) { delete voulu.commune_choix; delete voulu.yt2md; }
   try {
-    const retour = await api('/reglages', lireReglages());
+    const retour = await api('/reglages', voulu);
     if (!retour.erreur && retour.reglages.langue !== LANGUE) {  // langue changée : tout se redessine dans la nouvelle
       await api('/etat'); appliquerLangue(); ouvrir('reglages'); dessiner();
     }
-    $('reglOk').textContent = retour.erreur || t('enregistre');
+    $('reglOk').textContent = retour.erreur || t(reste ? 'rg.confirme' : 'rg.applique');
   } catch {
     info.textContent = t('reseau');
   }
@@ -2803,11 +2826,24 @@ $('formRapport').onsubmit = async e => {
     const r = await outilsDonnees('rapport', {phrase: $('phraseRapport').value});
     $('texteRapport').value = r.rapport;
     $('apercuRapport').hidden = false;
+    $('envoyerRapport').disabled = false;
     $('etatRapport').textContent = t('rap.pret');
     $('texteRapport').focus();
   } catch (e) {
     $('etatRapport').textContent = e instanceof TypeError ? t('neRepondPas') : e.message;
   } finally {
+    bouton.disabled = false;
+  }
+};
+$('journalEnvoyer').onclick = () => { ouvrir('reglages'); $('formRapport').requestSubmit(); };  // le rapport s'affiche d'abord, l'envoi reste un second clic
+$('envoyerRapport').onclick = async e => {
+  const bouton = e.currentTarget;
+  bouton.disabled = true;
+  $('etatRapport').textContent = t('rap.envoi');
+  try {
+    $('etatRapport').textContent = t('rap.envoye', {n: (await outilsDonnees('envoyer-rapport')).envoye});
+  } catch (e) {
+    $('etatRapport').textContent = e instanceof TypeError ? t('neRepondPas') : e.message;
     bouton.disabled = false;
   }
 };

@@ -18,6 +18,9 @@ ETAPES = {
     "Recherche de vidéos": "Recherche de vidéos",
     "Suivi des projets GitHub": "Suivi des projets GitHub",
     "Revérification des vieux faits": "Nouvelle vérification des informations",
+    "Je cherche ta réponse": "Je cherche ta réponse",
+    "Lecture des documents": "Lecture des documents",
+    "Base commune": "Base commune",
 }
 RESTES = {
     "tri": "Informations à trier", "verif": "Informations à vérifier",
@@ -50,6 +53,11 @@ def description(phrase):
     return re.sub(r"\S*(?:://|www\.|@)\S*|\S+\.\w{2,}/\S*|(?:[0-9]{1,3}\.){3}[0-9]{1,3}|\S*::\S*|\S*_\S*|\b[\w-]{25,}\b", "…", re.sub(r"\+?\d(?:[ ./()-]{0,2}\d){7,}", "…", texte))  # numéros de téléphone
 
 
+ANALYSES = {"qwen": "Qwen", "astra": "Astra + Qwen", "astra_seul": "ChatGPT seul"}
+RACINE = Path(__file__).resolve().parent.parent
+LIGNES_MAX = 40
+
+
 def journal_net(ligne):
     m = re.fullmatch(rf"({DATE}) (.+)", ligne)
     if not m:
@@ -66,6 +74,13 @@ def journal_net(ligne):
     if m := re.fullmatch(r"panne : (.+) s'est arrêtée ([0-9]{1,5}) fois de suite \(détail dans erreurs\.log\)", texte):
         etape = ETAPES.get(m[1])
         return f"{date}  Arrêts de l’étape « {etape} » : {m[2]}" if etape else None
+    if m := re.fullmatch(r"arrêt \(.{0,80}\) : (.+) arrêtée, elle reprendra où elle en était", texte):
+        etape = ETAPES.get(m[1])
+        return f"{date}  Étape « {etape} » mise en pause" if etape else None
+    if m := re.fullmatch(r"Astra seul, (vidéos et demandes|travail de fond) en attente : (.+)", texte):
+        return f"{date}  ChatGPT seul, {m[1]} en attente : {description(m[2])}"
+    if re.fullmatch(r"base commune : (choisie \(partage et aide en échange de l'accès\)|gardée chez moi|invitation (retirée|enregistrée))", texte):
+        return f"{date}  {texte.capitalize()}"
     if m := re.fullmatch(r"([0-9]{1,8}) vidéo\(s\) ajoutée\(s\) à la file", texte):
         return f"{date}  Vidéos ajoutées à la file : {m[1]}"
     if m := re.fullmatch(r"erreur du travailleur : ([A-Za-z]+)(?: .*)?", texte):
@@ -75,10 +90,15 @@ def journal_net(ligne):
 
 
 def erreur_nette(ligne):
-    if m := re.fullmatch(r'  File "[^"\r\n]+", line ([0-9]{1,7})(?:, in [^\r\n]+)?', ligne):
-        return f"Fichier …, ligne {m[1]}"
-    if m := re.fullmatch(r"(?:(?:sqlite3|json\.decoder|subprocess)\.)?([A-Za-z]+)(?::.*)?", ligne):
-        return ERREURS.get(m[1])
+    if m := re.fullmatch(r'  File "([^"\r\n]+)", line ([0-9]{1,7})(?:, in [^\r\n]+)?', ligne):
+        # seul un fichier du logiciel garde son nom : il est le même chez tout le monde
+        notre = re.search(r"(?:^|[\\/])((?:app|cycle|moteur)[\\/]\w+\.py)$", m[1])
+        nom = notre[1].replace("\\", "/") if notre and (RACINE / notre[1].replace("\\", "/")).is_file() else "…"
+        return f"Fichier {nom}, ligne {m[2]}"
+    if m := re.fullmatch(r"(?:(?:sqlite3|json\.decoder|subprocess|urllib\.error)\.)?([A-Za-z]+)(?::(.*))?", ligne):
+        nom = ERREURS.get(m[1]) or (m[1] if re.fullmatch(r"[A-Z][A-Za-z]{2,40}Error", m[1]) else None)
+        code = re.search(r"\[(?:WinError|Errno) [0-9]{1,6}\]|HTTP Error [0-9]{3}", m[2] or "")
+        return f"{nom} {code[0]}" if nom and code else nom
     return None
 
 
@@ -92,7 +112,7 @@ def dernieres(chemin, nettoyer):
             debut = max(0, f.seek(0, os.SEEK_END) - 65536)
             f.seek(debut)
             lignes = f.read(65536).decode("utf-8", errors="replace").split("\n")
-        return [s for l in lignes[bool(debut):] if (s := nettoyer(l.rstrip("\r")))][-8:]
+        return [s for l in lignes[bool(debut):] if (s := nettoyer(l.rstrip("\r")))][-LIGNES_MAX:]
     except OSError:
         return []
 
@@ -107,12 +127,29 @@ def memoire(x):
     return "inconnue"
 
 
-def produire(donnees, phrase, version, machine, etape, restes, file):
+def choix(reglages, profil, etat, relie, commune_erreur, chatgpt):
+    """Ce qui explique le plus souvent « il ne fait rien » : la version, l'IA choisie, son quota, la base commune."""
+    analyse = reglages.get("analyse")
+    lignes = [f"Version : {'légère' if profil == 'potato' else 'complète'}", f"IA choisie : {ANALYSES.get(analyse, 'inconnue')}"]
+    if analyse == "astra":
+        lignes.append(f"Astra s’arrête à : {nombre(reglages.get('quota_videos'))} %")
+    if analyse == "astra_seul":
+        lignes.append(f"ChatGPT s’arrête à : {nombre(reglages.get('quota_fond'))} % (fond), {nombre(reglages.get('quota_videos'))} % (vidéos et demandes)")
+    if chatgpt:
+        lignes.append(f"ChatGPT : {description(chatgpt)}")
+    commune = "choisie" if reglages.get("commune_choix") == "commune" else "pas choisie"
+    lignes.append(f"Base commune : {commune}, {'PC inscrit' if relie else 'PC pas inscrit'}")
+    if commune_erreur:
+        lignes.append(f"Message de la base commune : {description(str(commune_erreur))}")
+    return [*lignes, f"État : {description(str(etat))}"]
+
+
+def produire(donnees, phrase, version, machine, etape, restes, file, choisis=()):
     d = Path(donnees)
     version = version if isinstance(version, str) and re.fullmatch(r"[0-9]{1,4}(?:\.[0-9]{1,4}){2}", version) else "inconnue"
     win = sys.getwindowsversion() if sys.platform == "win32" else None
     systeme = f"{win.major}.{win.minor}.{win.build}" if win else "inconnue"
-    texte = [f"Argoveil {version}", f"Version de Windows : {systeme}", "", f"Problème : {description(phrase)}", ""]
+    texte = [f"Argoveil {version}", f"Version de Windows : {systeme}", "", f"Problème : {description(phrase) or 'pas décrit'}", "", *choisis]
     cartes = machine.get("gpu") or []
     for carte in cartes[:8]:
         modele = CARTE.fullmatch(str(carte.get("nom", "")))
@@ -156,6 +193,14 @@ def test():
         assert net.startswith("Argoveil se bloque avec ") and secret not in net and "…" in net, net
     assert erreur_nette(r'  File "C:\exemple\privé.txt", line 14, in exemple') == "Fichier …, ligne 14"
     assert erreur_nette("PermissionError") == "Accès refusé"
+    assert erreur_nette(r"PermissionError: [WinError 5] Accès refusé: 'C:\exemple\privé.txt'") == "Accès refusé [WinError 5]"
+    assert erreur_nette("urllib.error.HTTPError: HTTP Error 403: privé") == "HTTPError HTTP Error 403" and erreur_nette("Dupont: privé") is None
+    assert erreur_nette(r'  File "C:\exemple\app\rapport.py", line 3, in x') == "Fichier app/rapport.py, ligne 3"
+    assert erreur_nette(r'  File "C:\exemple\app\dupont.py", line 3, in x') == "Fichier …, ligne 3"
+    assert journal_net(f"{date} Astra seul, travail de fond en attente : il reste 34 % de ton quota ChatGPT, gardés pour toi").endswith("il reste 34 % de ton quota ChatGPT, gardés pour toi")
+    assert journal_net(f"{date} arrêt (pause demandée) : Base commune arrêtée, elle reprendra où elle en était").endswith("« Base commune » mise en pause")
+    for secret in pieges[2:7] + pieges[11:]:
+        assert secret not in "".join(choix({"analyse": "astra_seul", "quota_fond": secret}, "potato", secret, False, f"erreur {secret}", secret))
     with TemporaryDirectory() as dossier:
         d = Path(dossier)
         (d / "journal.log").write_text(f"{date} début : Tri par Qwen\n{date} vidéo finie : {pieges[0]}", encoding="utf-8")

@@ -103,7 +103,7 @@ def quota(codex, delai=40):
 
 
 def part_gardee(reglages, cle, defaut):
-    """« ChatGPT seul » : % du quota gardés, choisis par la personne (« quota_fond », « quota_videos ») ; valeur absente ou abîmée = défaut."""
+    """% du quota gardés, choisis par la personne (« quota_fond », « quota_videos ») ; valeur absente ou abîmée = défaut."""
     v = (reglages or {}).get(cle)
     return v if type(v) is int and 5 <= v <= 95 else defaut
 

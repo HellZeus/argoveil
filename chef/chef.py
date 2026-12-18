@@ -136,6 +136,7 @@ CREATE TABLE IF NOT EXISTS prises(tache INTEGER, volontaire TEXT, groupe TEXT, r
 CREATE TABLE IF NOT EXISTS rendus(volontaire TEXT NOT NULL, quand REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS votes_site(nom TEXT NOT NULL, tache INTEGER NOT NULL, sens TEXT NOT NULL, quand REAL NOT NULL, PRIMARY KEY(nom, tache));
 CREATE TABLE IF NOT EXISTS meta(cle TEXT PRIMARY KEY, valeur TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS rapports(id INTEGER PRIMARY KEY AUTOINCREMENT, nom TEXT NOT NULL, quand REAL NOT NULL, texte TEXT NOT NULL);
 """
 # Inscription automatique (/inscrire, sans clé) : un nom tiré au hasard, rôle « membre » (vérifier + proposer)
 PREFIXE_MEMBRE = "m-"
@@ -149,7 +150,9 @@ INACTIVITE_S = 30 * 86400
 PREAVIS_S = 7 * 86400
 REFUS_MAX, PIEGES_RATES_MAX = 3, 2  # au-delà, une clé inscrite est écartée (retirée) : ses avis ne comptent plus
 ROUTES_VERIF = ("/etat", "/tache", "/rendre", "/reponse", "/validee", "/source_publique")  # /source_publique : le vérificateur passe par l'empreinte avant toute citation
-TOUTES_ROUTES = (*ROUTES_VERIF, "/proposer", "/carte")
+TOUTES_ROUTES = (*ROUTES_VERIF, "/proposer", "/carte", "/rapport")
+# /rapport : texte envoyé par une personne qui demande de l'aide (bouton d'Argoveil), lu seulement par le propriétaire
+RAPPORT_MAX, RAPPORTS_PAR_JOUR, RAPPORTS_GARDES, RAPPORTS_TOTAL, RAPPORT_VIE_JOURS = 20_000, 10, 5, 500, 30
 # Le rôle est dans la base, avec la clé : une clé sans rôle connu n'ouvre aucune route (403). « tout » = invitation du propriétaire.
 CHEMINS = {"verifier": ROUTES_VERIF, "membre": TOUTES_ROUTES, "tout": TOUTES_ROUTES}
 REGLAGES_CHEF = {"inscription": True}  # aucune lecture sans clé depuis la 0.9.0 (décision du 18/12/2026), même pour les PC 0.8.x
@@ -1028,6 +1031,28 @@ class Chef:
                        for f, r in zip(faits, res[debut:]))
         return n  # le compteur des 30 jours ne bouge qu'une fois le fait validé (fait_valide)
 
+    def rapport(self, nom, texte, maintenant=None):
+        """Garde le rapport d'un PC, nettoyé une seconde fois. Rend son numéro, ou None si la limite du jour est atteinte."""
+        if not isinstance(texte, str) or not texte.strip() or len(texte) > RAPPORT_MAX:
+            raise ValueError("rapport")
+        texte = PRIVE.sub("…", re.sub(r"[^\S\n]|[\x00-\x09\x0b-\x1f\x7f-\x9f]", " ", texte))
+        t0 = maintenant or time.time()
+        with self.ecrire() as db:
+            # l'id ne recule jamais (AUTOINCREMENT) : les rapports effacés par RAPPORTS_GARDES comptent quand même, dans meta
+            cle = "rapports_jour"
+            jour = time.strftime("%Y-%m-%d", time.gmtime(t0))
+            r = db.execute("SELECT valeur FROM meta WHERE cle=?", (cle,)).fetchone()
+            vus = json.loads(r["valeur"]) if r else {}
+            vus = vus if vus.get("jour") == jour else {"jour": jour, "n": {}}
+            if vus["n"].get(nom, 0) >= RAPPORTS_PAR_JOUR:
+                return None
+            vus["n"][nom] = vus["n"].get(nom, 0) + 1
+            db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", (cle, json.dumps(vus)))
+            id_ = db.execute("INSERT INTO rapports(nom, quand, texte) VALUES(?,?,?)", (nom, t0, texte)).lastrowid
+            db.execute("DELETE FROM rapports WHERE nom=? AND id NOT IN (SELECT id FROM rapports WHERE nom=? ORDER BY id DESC LIMIT ?)", (nom, nom, RAPPORTS_GARDES))
+            db.execute("DELETE FROM rapports WHERE id NOT IN (SELECT id FROM rapports ORDER BY id DESC LIMIT ?)", (RAPPORTS_TOTAL,))
+        return id_
+
     def expirer(self, db=None, maintenant=None):
         """Les propositions de membres que personne n'a traitées depuis PROPOSITION_VIE_JOURS passent à « expire » : gardées, plus données ni publiées.
         shortcut: le même fait expiré reproposé reste un « doublon » (un refus du chef ou un fait expiré reproposé avec une preuve reprend sa place, voir proposer) ; à rouvrir si cela gêne. Rend le nombre expiré."""
@@ -1035,6 +1060,7 @@ class Chef:
             with self.ecrire() as db:
                 return self.expirer(db, maintenant)
         t0 = maintenant or time.time()
+        db.execute("DELETE FROM rapports WHERE quand<?", (t0 - RAPPORT_VIE_JOURS * 86400,))
         jour = lambda jours: time.strftime("%Y-%m-%d", time.gmtime(t0 - jours * 86400))  # noqa: E731
         # seul l'avis d'une clé DE CONFIANCE (pas inscrite) autre que l'auteur retarde l'expiration : deux clés membres ne se protègent pas l'une l'autre ;
         # « sans_preuve » (personne n'a trouvé de preuve) expire toujours : sinon ces faits occuperaient les places des membres pour toujours
@@ -2277,6 +2303,9 @@ def serveur(chef, ip="127.0.0.1", port=PORT, secret_proxy=None):
                     if version == c["version"] or i >= len(c["morceaux"]):
                         return self.repondre(200, {"version": c["version"]})
                     return self.repondre(200, {"version": c["version"], "nombre": len(c["morceaux"]), "texte": c["morceaux"][i]})
+                if self.path == "/rapport":
+                    n = chef.rapport(nom, d["texte"])
+                    return self.repondre(200, {"recu": n}) if n else self.repondre(429, {"erreur": "trop de rapports aujourd'hui, réessaie demain"})
                 if self.path not in ("/reponse", "/rendre"):
                     return self.repondre(404, {"erreur": "inconnu"})
                 id_, jeton = d["id"], d["jeton"]
@@ -2740,6 +2769,15 @@ def test_limites():
         assert poster("ana", "/carte", {})[1] == {"version": "v1", "nombre": 2, "texte": "ab"} and poster("ana", "/carte", {"morceau": 1})[1]["texte"] == "cd"
         assert poster("ana", "/carte", {"version": "v1"})[1] == {"version": "v1"} == poster("ana", "/carte", {"morceau": 2})[1]
         assert [poster("bob", "/carte", x)[0] for x in ({"morceau": -1}, {"morceau": True}, {"version": 3})] == [400] * 3
+        # rapport d'aide : nettoyé, jamais plus de RAPPORTS_GARDES par clé ni RAPPORTS_PAR_JOUR par jour, effacé au bout de 30 jours
+        assert [poster("ana", "/rapport", x)[0] for x in ({}, {"texte": " "}, {"texte": 3}, {"texte": "x" * (RAPPORT_MAX + 1)})] == [400] * 4
+        prive = "jean" + "@" + "exemple.fr"
+        assert [poster("ana", "/rapport", {"texte": f"Windows : 10.0.26320\nPanne {i} {prive}\x1b"}) for i in range(RAPPORTS_PAR_JOUR)] == [(200, {"recu": i + 1}) for i in range(RAPPORTS_PAR_JOUR)]
+        assert poster("ana", "/rapport", {"texte": "encore"})[0] == 429 and poster("bob", "/rapport", {"texte": "moi"})[0] == 200
+        gardes = [tuple(x) for x in c.db.execute("SELECT nom, texte FROM rapports ORDER BY id")]
+        assert len(gardes) == RAPPORTS_GARDES + 1 and gardes[0] == ("ana", f"Windows : 10.0.26320\nPanne {RAPPORTS_PAR_JOUR - RAPPORTS_GARDES} … "), gardes[0]
+        c.expirer(maintenant=time.time() + (RAPPORT_VIE_JOURS + 1) * 86400)
+        assert not c.db.execute("SELECT COUNT(*) FROM rapports").fetchone()[0]
         st, rep = poster("ana", "/validee", {"apres_pub": 0})
         assert st == 200 and [(f["n"], f["pub"]) for f in rep["faits"]] == [(3, 1), (1, 2), (2, 3)] and rep["pub_max"] == 3 and rep["suite"] is False
         assert poster("ana", "/validee", {"apres_pub": 2})[1]["faits"][0]["pub"] == 3 and poster("ana", "/validee", {"apres_pub": 3})[1] == {"faits": [], "pub_max": 3, "suite": False, "generation": c.generation()}
