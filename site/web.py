@@ -166,13 +166,19 @@ class Base:
             return self.faits, self.places
 
 
+def script_ciel():
+    """savoir.js précédé des textes et de t(), pris dans la page du logiciel (il ne marche pas sans eux)."""
+    textes = re.search(r"^const TEXTES = .*?(?=^</script>)", (RACINE / "app" / "page.html").read_text(encoding="utf-8"), re.S | re.M).group()
+    return (textes + (RACINE / "app" / "savoir.js").read_text(encoding="utf-8")).encode()
+
+
 def pages(avec_profils=False):
     """Les deux pages, tirées de celle du logiciel : un seul dessin à entretenir."""
     s = (RACINE / "app" / "page.html").read_text(encoding="utf-8")
     style = re.search(r"<style>.*?</style>", s, re.S).group()
     savoir = re.search(r'<div data-page="savoir" class="cache">(.*?)<div data-page="monia"', s, re.S).group(1).rsplit("</div>", 1)[0]
     savoir = (
-        savoir.replace("<h1>Le ciel du savoir</h1>", "<h1>Notre base de connaissances</h1>")
+        re.sub(r"<h1[^>]*>Le ciel du savoir</h1>", "<h1>Notre base de connaissances</h1>", savoir)
         .replace("dans ma base", "dans la base")
         .replace("de ma base", "de la base")
         .replace("de ta base", "de la base")
@@ -374,7 +380,7 @@ def fabrique(dossier, maison=False, profils=None, etat=None, sortie=None):
     if votes:
         votes.surveiller()
     site, porte = pages(profils is not None)
-    savoir_js = (RACINE / "app" / "savoir.js").read_bytes()
+    savoir_js = script_ciel()
     demandes, globales, verrou = defaultdict(deque), deque(), threading.Lock()
     nom_cookie = "entree_profils" if profils is not None else "entree"
 
@@ -710,6 +716,8 @@ def test():
             return r.status, r.read().decode(), r.headers
         # sans code : la porte, et rien d'autre
         assert aller("/")[0] == 200 and "Couper" not in aller("/")[1] and "Ton code" in aller("/")[1]
+        assert b"<h1>Notre base de connaissances</h1>" in pages()[0]
+        assert b"const TEXTES" in script_ciel() and b"function t(" in script_ciel() and b"chargerCiel" in script_ciel()
         assert [aller(c)[0] for c in ("/ciel", "/chercher?q=silences", "/fait?id=F1", "/savoir.js", "/../app/chercher.py", "/codes.json")] == [401] * 6
         assert aller("/entrer", b"code=faux")[0] == 403 and aller("/entrer", b"x" * 1001)[0] == 413
         st, _, h = aller("/entrer", ("code=" + code.upper()).encode(), Host="base.example")
