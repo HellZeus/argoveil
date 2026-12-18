@@ -4,6 +4,11 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.15 — 18/12/2026
+
+- **Mises à jour vues plus vite** : Argoveil regarde maintenant s'il y a une nouvelle version chaque fois que sa fenêtre s'ouvre (10 minutes au moins entre deux demandes). Avant, il continuait en fond quand on fermait la fenêtre, et rouvrir l'icône ne cherchait rien avant 6 heures.
+- **Toujours la plus récente** : une version déjà téléchargée est remplacée si une plus récente sort avant son installation.
+
 ## 0.9.14 — 18/12/2026
 
 - **Quota gardé aussi en mode « Astra + Qwen »** : avant chaque vidéo, Argoveil regarde le quota ChatGPT. S'il reste 20 % ou moins (5 heures ou semaine), ou si le quota est illisible, Qwen regarde la vidéo à la place d'Astra.

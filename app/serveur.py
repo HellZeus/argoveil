@@ -1372,6 +1372,7 @@ def page_privee(t, jeton):
             if defi:
                 return self.envoyer(hmac.digest(jeton, defi[1].encode(), "sha256"), "application/octet-stream")
             if self.path == "/":
+                M.fenetre_ouverte()
                 page = (ICI / "page.html").read_bytes()
                 titre = f"<title>{titre_fenetre(PORT)}</title>".encode()
                 page = page.replace(b"<title>Argoveil</title>", titre + script, 1)

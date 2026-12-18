@@ -1,4 +1,4 @@
-"""Mise à jour : regarde toutes les 6 heures la dernière version publiée sur GitHub, la télécharge et la contrôle toute seule,
+"""Mise à jour : regarde à chaque ouverture de la fenêtre, et toutes les 6 heures, la dernière version publiée sur GitHub, la télécharge et la contrôle toute seule,
 puis prévient par une notification Windows. Rien n'est installé sans le clic de la personne ; après ce clic, l'installation
 se fait sans fenêtre et Argoveil se rouvre tout seul, avec les mêmes données. version.json : « depot » vide = pas encore de version publique, aucune demande ne part.
 Test : python -I maj.py test"""
@@ -19,6 +19,8 @@ from pathlib import Path
 ICI = Path(__file__).resolve().parent
 API, SITE = "https://api.github.com", "https://github.com"
 ATTENTE = 6 * 3600
+ENTRE_DEUX = 600  # 10 minutes au moins entre deux demandes, même si la fenêtre est rouverte sans arrêt
+_reveil, _dernier = threading.Event(), {"essai": -ENTRE_DEUX}
 MAXI = 4 * 1024 ** 3  # shortcut: installateur de 4 Go au plus, à revoir si les modèles y entrent un jour
 ETAT = {"version": "", "nouvelle": None, "texte": "", "pourcent": None, "fichier": None, "code": "", "installe": False}
 DETACHE = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0)  # pas DETACHED_PROCESS : PowerShell ne démarre plus
@@ -116,26 +118,43 @@ def notifier(version, lien):
               "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($id).Show([Windows.UI.Notifications.ToastNotification]::new($x))\n")
 
 
+def fenetre_ouverte():
+    """Argoveil continue en fond quand sa fenêtre est fermée : rouvrir l'icône ne le redémarre pas. On regarde donc aussi à chaque ouverture."""
+    if time.monotonic() - _dernier["essai"] > ENTRE_DEUX:
+        _reveil.set()
+
+
+def un_tour(oui, dossier=None):
+    """Une demande. Une version plus récente que celle déjà téléchargée la remplace. Renvoie l'attente avant la suivante."""
+    v = ici()
+    if not (v.get("depot") and oui()) or ETAT["pourcent"] is not None or ETAT["installe"]:
+        return ATTENTE
+    _dernier["essai"] = time.monotonic()
+    try:
+        n = regarder(v["depot"], v["version"])
+    except (OSError, ValueError):
+        return ENTRE_DEUX  # pas d'internet, ou rien de publié : on réessaie bientôt
+    if n and n["version"] != (ETAT["nouvelle"] or {}).get("version"):
+        ETAT.update(nouvelle=n, fichier=None, texte="")
+    if ETAT["nouvelle"] and not ETAT["fichier"] and dossier is not None:
+        ETAT["pourcent"] = 0
+        fil(dossier)
+    return ATTENTE
+
+
 def veiller(oui, dossier=None, port=None):
-    """Tourne en fond : une demande au démarrage, puis toutes les 6 heures. « oui() » dit si la personne accepte encore cet avis.
-    Une version trouvée est téléchargée et contrôlée tout de suite, puis annoncée par une notification (une fois par version)."""
+    """Tourne en fond : une demande au démarrage, à l'ouverture de la fenêtre, puis toutes les 6 heures. « oui() » dit si la personne accepte
+    encore cet avis. Une version trouvée est téléchargée et contrôlée tout de suite, puis annoncée par une notification (une fois par version)."""
     annoncee = ""
     while True:
-        v = ici()
-        if v.get("depot") and oui() and not ETAT["fichier"]:
-            try:
-                ETAT["nouvelle"] = regarder(v["depot"], v["version"])
-            except (OSError, ValueError):
-                pass  # pas d'internet, ou rien de publié : on réessaie plus tard
-            if ETAT["nouvelle"] and dossier is not None and ETAT["pourcent"] is None:
-                ETAT["pourcent"] = 0
-                fil(dossier)
+        _reveil.clear()
+        attente = un_tour(oui, dossier)
         n = ETAT["nouvelle"]
         if n and ETAT["fichier"] and port and annoncee != n["version"]:
             annoncee = n["version"]
             ETAT["code"] = ETAT["code"] or secrets.token_hex(16)
             notifier(n["version"], f"http://127.0.0.1:{port}/maj/installer?code={ETAT['code']}")
-        time.sleep(ATTENTE)
+        _reveil.wait(attente)
 
 
 def fil(dossier):
@@ -172,6 +191,7 @@ def public():
 
 def test():
     import tempfile
+    from unittest.mock import patch
     from http.server import BaseHTTPRequestHandler, HTTPServer
     global API, SITE
     assert rang("v0.10.0") > rang("0.9.9") and rang("1.0.0") == rang("1") and rang("2.0-beta") == () and rang("0.1") > rang("0")
@@ -218,6 +238,18 @@ def test():
                 break
             time.sleep(.1)
         assert public()["prete"] and "url" not in public()["nouvelle"]
+        # une version encore plus récente remplace celle qui attendait ; rouvrir la fenêtre réveille la veille, mais pas deux fois de suite
+        rep.update(tag_name="v0.3", assets=[{**fichier, "name": "Argoveil3.exe", "browser_download_url": fichier["browser_download_url"].replace("v0.2", "v0.3")}])
+        with patch.dict(globals(), ici=lambda: {"version": "0.1", "depot": "a/b"}):
+            assert un_tour(lambda: False, d) == ATTENTE and ETAT["nouvelle"]["version"] == "0.2"
+            fenetre_ouverte()
+            assert _reveil.is_set()
+            _reveil.clear()
+            assert un_tour(lambda: True, d) == ATTENTE and ETAT["nouvelle"]["version"] == "0.3" and ETAT["fichier"].endswith("Argoveil3.exe"), ETAT
+            fenetre_ouverte()
+            assert not _reveil.is_set()
+            rep.clear()  # panne : la version prête est gardée, nouvel essai bientôt
+            assert un_tour(lambda: True, d) == ENTRE_DEUX and public()["prete"]
     s_ = script_installation(r"C:\x\Argoveil-0.2.exe", r"D:\Mon Argo'veil", r"D:\Mon Argo'veil\python\pythonw.exe", [r"E:\données"])
     assert "-FilePath 'C:\\x\\Argoveil-0.2.exe'" in s_ and "/DIR=\"D:\\Mon Argo''veil\"" in s_, s_
     assert "'\"-X\" \"utf8\" \"D:\\Mon Argo''veil\\app\\serveur.py\" \"E:\\données\"'" in s_, s_

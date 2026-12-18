@@ -4,6 +4,11 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.15 — 18/12/2026
+
+- **Updates seen sooner**: Argoveil now checks for a new version every time its window opens (at least 10 minutes between two checks). Before, it kept running in the background when the window was closed, and reopening the icon checked nothing for up to 6 hours.
+- **Always the latest**: a version already downloaded is replaced if a newer one comes out before it is installed.
+
 ## 0.9.14 — 18/12/2026
 
 - **Quota also kept in “Astra + Qwen” mode**: before each video, Argoveil checks the ChatGPT quota. If 20% or less is left (5 hours or week), or if the quota cannot be read, Qwen watches the video instead of Astra.
