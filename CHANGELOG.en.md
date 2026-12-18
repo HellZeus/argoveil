@@ -4,6 +4,12 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.10 — 18/12/2026
+
+- **Reviews no longer get stuck**: the AI's answer now has a limited length. On a PC without a graphics card, a single page could take more than 10 minutes and stop the whole review.
+- **Page too slow**: it is skipped and the next page is read.
+- **Shared base**: during its first 7 days, a new PC can do 200 reviews per day (10 before) and send 100 facts per day (30 before).
+
 ## 0.9.9 — 18/12/2026
 
 - **Shared base map**: in “Knowledge”, two buttons, “My base” and “Shared base”. The shared map shows the validated facts and those waiting for review, clearly marked. It only appears with the “Shared base” choice and updates every hour.

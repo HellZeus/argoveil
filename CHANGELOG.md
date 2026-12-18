@@ -4,6 +4,12 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.10 — 18/12/2026
+
+- **Vérification qui ne se bloque plus** : la réponse de l'IA a maintenant une longueur limitée. Sur un PC sans carte graphique, une seule page pouvait prendre plus de 10 minutes et arrêter toute la vérification.
+- **Page trop lente** : elle est laissée de côté et la page suivante est lue.
+- **Base commune** : pendant ses 7 premiers jours, un nouveau PC peut faire 200 vérifications par jour (10 avant) et envoyer 100 faits par jour (30 avant).
+
 ## 0.9.9 — 18/12/2026
 
 - **Carte de la base commune** : dans « Savoir », deux boutons, « Ma base » et « Base commune ». La carte commune montre les faits validés et ceux qui attendent une vérification, bien marqués. Elle apparaît seulement avec le choix « Base commune » et se met à jour chaque heure.
