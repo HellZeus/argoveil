@@ -210,10 +210,16 @@ _ID_YOUTUBE = re.compile(r"[A-Za-z0-9_-]{11}")
 _TITRE_WIKI = re.compile(r"[\w().,':/-]{1,100}")
 
 
+def ancienne_version(url):
+    """Vrai si l'adresse demande une ancienne version d'une page de wiki (oldid, diff) : jamais suivie par une redirection (« Special:PermanentLink/N » y mène)."""
+    from urllib.parse import parse_qsl
+    return any(k.lower() in ("oldid", "diff") for k, _ in parse_qsl(urlparse(str(url)).query, keep_blank_values=True))
+
+
 def url_partageable(url):
     """L'adresse telle qu'elle peut partir (étape /source_publique, /proposer, /reponse), RECONSTRUITE depuis des identifiants publics au lieu de recopier les valeurs reçues : normalisée (voir normaliser_url),
     site connu (domaine_public_connu), sans fragment, sans requête. YouTube : toujours https://www.youtube.com/watch?v=ID (ID = exactement 11 signes [A-Za-z0-9_-], sinon None), jamais de « t » (le temps est retiré).
-    wikipedia.org (une langue : fr.wikipedia.org) et minecraft.wiki : « oldid » (chiffres) → https://hôte/index.php?oldid=N ; sinon le TITRE seul (chemin /wiki/TITRE ou /w/TITRE, ou index.php?title=TITRE ; lettres, chiffres, _ ( ) . , ' : - /,
+    wikipedia.org (une langue : fr.wikipedia.org) et minecraft.wiki : jamais « oldid » (une ancienne version peut garder une donnée personnelle retirée depuis : la citation doit être sur la page actuelle) ; le TITRE seul (chemin /wiki/TITRE ou /w/TITRE, ou index.php?title=TITRE ; lettres, chiffres, _ ( ) . , ' : - /,
     100 signes au plus, espaces → « _ ») → adresse reconstruite sur le chemin fixe du site (wikipedia /wiki/TITRE, minecraft.wiki /w/TITRE), jamais le chemin d'origine ; chemin hors forme connue ou titre invalide = None. Autres sites : aucune requête.
     None si l'adresse est douteuse, hors des sites connus, ou si l'identifiant lui-même est invalide."""
     from urllib.parse import parse_qsl, quote, urlencode
@@ -242,9 +248,7 @@ def url_partageable(url):
         if not mc and not re.fullmatch(r"[a-z]{2,3}(-[a-z]{2,8})?\.wikipedia\.org", hote):
             return None  # wikipedia : une langue, sinon refus
         if not (len(segments) >= 2 and segments[0] in ("wiki", "w") or segments in (["w", "index.php"], ["index.php"], ["wiki", "index.php"])):
-            return None  # forme du chemin contrôlée AVANT oldid : un chemin inconnu est refusé même avec oldid
-        if re.fullmatch(r"[0-9]{1,12}", q.get("oldid", "")):
-            return f"{base}/index.php?oldid={q['oldid']}"  # une version précise : adresse reconstruite, le titre et le chemin reçus ne servent plus
+            return None
         # JAMAIS le chemin d'origine : l'adresse est reconstruite depuis le titre seul, sur un chemin fixe par site (wikipedia /wiki/TITRE, minecraft.wiki /w/TITRE) ; tout chemin hors forme connue = refus
         if len(segments) >= 2 and segments[0] in ("wiki", "w") or segments in (["w", "index.php"], ["index.php"], ["wiki", "index.php"]):
             titre = q.get("title", "") or "/".join(segments[1:])  # le paramètre title (s'il y est) prime sur le chemin, comme le chef ; sans lui, le titre du chemin
@@ -442,7 +446,7 @@ def destination_ok(depart, arrivee, delai=15):
     exactement la même adresse : rien à revérifier. Un départ hors des sites connus n'est pas concerné ici."""
     if not domaine_public_connu(depart) or str(arrivee).partition("#")[0] == str(depart).partition("#")[0]:
         return True
-    return url_partageable(arrivee) is not None and page_preuve_confirmee(arrivee, delai) == "public"  # dès que l'adresse change (requête, http→https compris) : l'URL COMPLÈTE repasse les deux contrôles ; url_partageable écarte ce que le partage refuse
+    return not ancienne_version(arrivee) and url_partageable(arrivee) is not None and page_preuve_confirmee(arrivee, delai) == "public"  # dès que l'adresse change (requête, http→https compris) : l'URL COMPLÈTE repasse les deux contrôles ; url_partageable écarte ce que le partage refuse
 
 
 def _meme_fiche(hote, segments, data):

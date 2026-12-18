@@ -663,6 +663,7 @@ def test():
                     raise AssertionError(mauvaise)
                 except RedirectionRefusee:
                     pass
+            assert not C.destination_ok("https://minecraft.wiki/w/Special:PermanentLink/5", "https://minecraft.wiki/w/Port?oldid=5")  # ancienne version d'un wiki : jamais suivie
             r1 = urllib.request.Request("https://wiki.interne.test/a", headers=UA)  # départ hors des sites connus, ou lecture locale (pas stricte) : comme avant
             r1.stricte = True
             assert red.redirect_request(r1, None, 302, "x", {}, "https://autre.test/b").full_url == "https://autre.test/b"

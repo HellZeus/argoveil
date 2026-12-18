@@ -60,7 +60,7 @@ PAGES_PAR_PASSAGE = 30       # lectures de pages web sans session par passage (p
 VISIBILITE_DELAI_S = 15
 VISIBILITE_VALIDE_S, VISIBILITE_VALIDE_PUBLIC_S = 86_400, 3_600  # « public » n'est cru que s'il a été vérifié il y a moins d'une heure ; le reste est relu au bout d'un jour
 OCTETS_ENVOI = 48_000  # corps d'un envoi à /proposer : le chef refuse plus de 64 000 octets, on garde de la marge
-PARAMS_GARDES = ("title", "oldid", "page", "id", "v", "t", "lang")  # tout autre paramètre est retiré (suivi, session, partage…) ; YouTube : v et t seulement
+PARAMS_GARDES = ("title", "page", "id", "v", "t", "lang")  # tout autre paramètre est retiré (suivi, session, partage…) ; YouTube : v et t seulement
 CLES_SOURCE_PRIVEES = ("document_prive", "prive", "private", "non_repertoriee", "unlisted", "local", "fichier", "chemin")
 CLES_VISIBILITE = ("availability", "visibilite", "confidentialite", "privacy_status")  # toute valeur renseignée autre que « public » écarte le fait
 JOURNAL_MAX = 200  # derniers faits envoyés gardés pour « Voir ce qui a été partagé »
@@ -1159,16 +1159,16 @@ def test():
         assert not any(C.domaine_public_connu(u) for u in refus), [u for u in refus if C.domaine_public_connu(u)]
         assert C.normaliser_url("https://MODRINTH.com./Mod/a%20b/") == ("modrinth.com", ["Mod", "a b"], "/Mod/a b") and C.normaliser_url("https://modrinth.com/a/%2e/b") is None
         # 17e tour, point 1 : avant le premier envoi à /source_publique l'adresse est normalisée : fragment retiré, requête réduite à une liste fermée par domaine
-        for brute, propre in (("https://minecraft.wiki/w/Server#secret-123", "https://minecraft.wiki/w/Server"), ("https://minecraft.wiki/w/Server?utm=1&jeton=zzz&title=Server&oldid=5#x", "https://minecraft.wiki/index.php?oldid=5"),  # les deux : oldid seul, adresse reconstruite
+        for brute, propre in (("https://minecraft.wiki/w/Server#secret-123", "https://minecraft.wiki/w/Server"), ("https://minecraft.wiki/w/Server?utm=1&jeton=zzz&title=Server&oldid=5#x", "https://minecraft.wiki/w/Server"),  # jamais une ancienne version : la page actuelle
                               ("https://docs.papermc.io/paper?session=abc#frag", "https://docs.papermc.io/paper"), ("https://fr.wikipedia.org/w/index.php?title=Minecraft&action=raw#a", "https://fr.wikipedia.org/wiki/Minecraft"),
-                              ("https://fr.wikipedia.org/wiki/Minecraft?oldid=123456789&title=Minecraft#x", "https://fr.wikipedia.org/index.php?oldid=123456789"), ("https://minecraft.wiki/index.php?oldid=1x&title=Chunk_(Java)", "https://minecraft.wiki/w/Chunk_(Java)"),
+                              ("https://fr.wikipedia.org/wiki/Minecraft?oldid=123456789&title=Minecraft#x", "https://fr.wikipedia.org/wiki/Minecraft"), ("https://minecraft.wiki/index.php?oldid=1x&title=Chunk_(Java)", "https://minecraft.wiki/w/Chunk_(Java)"),
                               ("https://en.wikipedia.org/wiki/Server_(computing)", "https://en.wikipedia.org/wiki/Server_(computing)"), ("https://fr.minecraft.wiki/w/Commandes/give?utm=x#a", "https://fr.minecraft.wiki/w/Commandes/give"),
-                              ("https://minecraft.wiki/index.php?title=Server%20properties", "https://minecraft.wiki/w/Server_properties"), ("https://en.wikipedia.org/w/index.php?title=Chunk&oldid=77&x=1", "https://en.wikipedia.org/index.php?oldid=77"),
+                              ("https://minecraft.wiki/index.php?title=Server%20properties", "https://minecraft.wiki/w/Server_properties"), ("https://en.wikipedia.org/w/index.php?title=Chunk&oldid=77&x=1", "https://en.wikipedia.org/wiki/Chunk"),
                               ("https://youtu.be/aaaaaaaaaaa?t=30&si=zzz#x", "https://www.youtube.com/watch?v=aaaaaaaaaaa"), ("https://www.youtube.com/watch?v=aaaaaaaaaaa&list=privee&t=5", "https://www.youtube.com/watch?v=aaaaaaaaaaa"),
                               ("https://m.youtube.com/watch?v=aaaaaaaaaaa&t=1h2m", "https://www.youtube.com/watch?v=aaaaaaaaaaa"), ("https://youtube.com/shorts/aaaaaaaaaaa?feature=share", "https://www.youtube.com/watch?v=aaaaaaaaaaa"),
                               ("https://www.youtube.com/watch?v=aaaaaaaaaaa&t=30%20secret", "https://www.youtube.com/watch?v=aaaaaaaaaaa"), ("https://minecraft.wiki/w/Server?title=Server%20properties&oldid=12x", "https://minecraft.wiki/w/Server_properties"),  # title (valide) prime sur le chemin
-                              ("https://minecraft.wiki/w/Server?title=mon%20jeton%20secret%20tres%20long%20et%20libre%20qui%20ne%20ressemble%20pas%20a%20un%20titre%20de%20page%20du%20tout%20du%20tout%20du%20tout%20du%20tout&oldid=42", "https://minecraft.wiki/index.php?oldid=42"),
-                              ("https://minecraft.wiki/w/Server?title=A<b>&oldid=1;2", None), ("https://minecraft.wiki/w/Server?title=Chunk_(Java)&oldid=0123", "https://minecraft.wiki/index.php?oldid=0123"),
+                              ("https://minecraft.wiki/w/Server?title=mon%20jeton%20secret%20tres%20long%20et%20libre%20qui%20ne%20ressemble%20pas%20a%20un%20titre%20de%20page%20du%20tout%20du%20tout%20du%20tout%20du%20tout&oldid=42", None),
+                              ("https://minecraft.wiki/w/Server?title=A<b>&oldid=1;2", None), ("https://minecraft.wiki/w/Server?title=Chunk_(Java)&oldid=0123", "https://minecraft.wiki/w/Chunk_(Java)"),
                               ("https://modrinth.com/mod/sodium?version=secret#x", "https://modrinth.com/mod/sodium"), ("https://github.com/a/b?tab=readme#jeton", "https://github.com/a/b")):
             assert C.url_partageable(brute) == propre, (brute, C.url_partageable(brute))
         assert not any(C.url_partageable(u) for u in ("https://wiki.interne.test/p#x", "https://modrinth.com/mod/a/../b", "https://modrinth.com/mod/sodium/version/1", "https://minecraft.wiki:8443/w/X", "ftp://minecraft.wiki/w/X",
@@ -1177,7 +1177,7 @@ def test():
                                                      "https://minecraft.wiki/secret/Server?title=Server", "https://minecraft.wiki/w/", "https://minecraft.wiki/w/a//b", "https://minecraft.wiki/jeton-prive/index.php?title=Server", "https://minecraft.wiki/",
                                                      "https://minecraft.wiki/w/index.php", "https://wikipedia.org/wiki/X", "https://www.wikipedia.org/wiki/X", "https://fr.m.wikipedia.org/wiki/X", "https://en.wikipedia.org/special/jeton/X",
                                                      "https://en.wikipedia.org/wiki/" + "a" * 101, "https://en.wikipedia.org/wiki/a<b>",
-                                                     "https://minecraft.wiki/secret/jeton?oldid=42", "https://en.wikipedia.org/inconnu/X?oldid=1", "https://minecraft.wiki/?oldid=5",
+                                                     "https://minecraft.wiki/secret/jeton?oldid=42", "https://en.wikipedia.org/inconnu/X?oldid=1", "https://minecraft.wiki/?oldid=5", "https://minecraft.wiki/index.php?oldid=5",
                                                      # 21e tour : GitHub/GitLab épinglé à un commit = refus (branche ou étiquette nommées seulement)
                                                      "https://github.com/a/b/commit/0123456", "https://github.com/a/b/commit/" + "ab12" * 10, "https://github.com/a/b/blob/0123abc/README.md", "https://github.com/a/b/tree/" + "f" * 40 + "/src",
                                                      "https://github.com/a/b/commits/DEADBEEF", "https://gitlab.com/a/b/-/blob/0123abc/x.md", "https://gitlab.com/a/b/-/commit/0123abc",

@@ -260,7 +260,7 @@ class _Redir(urllib.request.HTTPRedirectHandler):
         if C.site(newurl) != C.site(req.full_url):
             raise urllib.error.HTTPError(req.full_url, code, "redirection vers un autre site refusée", headers, fp)
         # même site, autre page : la destination repasse les mêmes contrôles que l'adresse donnée (site connu, fiche publiée)
-        if not C.domaine_public_connu(newurl) or url_canonique(newurl) is None:  # url_canonique : ni commit ni fichier épinglé à un SHA
+        if not C.domaine_public_connu(newurl) or C.ancienne_version(newurl) or url_canonique(newurl) is None:  # ni ancienne version de wiki, ni commit ni fichier épinglé à un SHA
             raise urllib.error.HTTPError(req.full_url, code, "redirection hors des sites connus refusée", headers, fp)
         etat = publication(newurl)
         if etat == "refus":
@@ -573,7 +573,7 @@ def publication(url, delai=PUBLICATION_DELAI_S):
 
 
 def url_canonique(url):
-    """L'adresse RECONSTRUITE depuis ses identifiants publics (même règle que le PC, C.url_partageable) : YouTube = watch?v=ID de 11 signes (+ t nombre), wikipedia.org et minecraft.wiki = title/oldid
+    """L'adresse RECONSTRUITE depuis ses identifiants publics (même règle que le PC, C.url_partageable) : YouTube = watch?v=ID de 11 signes (+ t nombre), wikipedia.org et minecraft.wiki = titre seul (page actuelle)
     de format strict, aucun autre paramètre ni fragment. None = refus (valeur hors format, site inconnu)."""
     u = C.url_partageable(url) if isinstance(url, str) else None
     if not u:
@@ -591,9 +591,13 @@ def url_canonique(url):
     if C.lien_youtube(u):
         return f"https://www.youtube.com/watch?v={q['v']}" if q.get("v") else None  # jamais de minutage : un nombre peut porter une note privée
     if "oldid" in q:
-        # une révision : seul « oldid » (le titre transmis pourrait ne pas être celui de cette révision) ; avec « title » en plus : refus
-        return None if "title" in q else f"{p.scheme}://{p.netloc}/index.php?oldid={q['oldid']}"
+        return None  # une ancienne version peut garder une donnée personnelle retirée depuis : seule la page actuelle prouve
     return u
+
+
+def liens_propres(texte):
+    """Vrai si chaque lien d'un texte est déjà sous sa forme publique (url_canonique)."""
+    return all(url_canonique(u.rstrip(".")) == u.rstrip(".") for u in re.findall(r"https?://[^\s\]\)\"',;»]+", texte, re.I))
 
 
 def fait_borne(f):
@@ -1147,12 +1151,13 @@ class Chef:
             db.execute("CREATE UNIQUE INDEX IF NOT EXISTS taches_pub_unique ON taches(pub)")  # NULL multiples permis ; sert aussi à MAX(pub)
 
     def migrer_urls(self, db):
-        """Une seule fois (meta « urls_canoniques_v2 ») : les anciennes propositions de membres sont servies avec des adresses RECONSTRUITES (url_canonique : minutage retiré, wiki réduit à son titre ou
-        sa révision) : source, preuves de la réponse en attente, preuves des avis, résultat publié. Une adresse qui ne peut pas être reconstruite est retirée : la preuve (avis), ou le fait entier
-        s'il n'a plus de source ni de preuve valable (vidé, numéro de publication jamais réutilisé, nouvelle génération si un fait publié change)."""
-        if db.execute("SELECT 1 FROM meta WHERE cle='urls_canoniques_v2'").fetchone():
+        """Une seule fois (meta « urls_canoniques_v3 ») : les anciennes propositions de membres sont servies avec des adresses RECONSTRUITES (url_canonique : minutage retiré, wiki réduit à son titre,
+        ancienne version refusée) : source, preuves de la réponse en attente, preuves des avis, résultat publié. Une adresse qui ne peut pas être reconstruite est retirée : la preuve (avis), ou le fait entier
+        s'il n'a plus de source ni de preuve valable (vidé, numéro de publication jamais réutilisé, nouvelle génération si un fait publié change). Une preuve d'avis dont la CITATION porte un lien
+        qui n'est pas déjà sous sa forme publique est retirée aussi : elle reviendrait dans la note publiée sans avoir été relue."""
+        if db.execute("SELECT 1 FROM meta WHERE cle='urls_canoniques_v3'").fetchone():
             return
-        db.execute("INSERT INTO meta VALUES('urls_canoniques_v2', '1')")
+        db.execute("INSERT INTO meta VALUES('urls_canoniques_v3', '1')")
         publie = False
         for t in db.execute("SELECT id, etat, source, reponse, resultat, pub FROM taches WHERE etat NOT IN ('refuse','expire') AND fait<>'{}' "
                             "AND id IN (SELECT tache FROM proposes WHERE jour<>'import')").fetchall():
@@ -1178,8 +1183,7 @@ class Chef:
                     n = url_canonique(res["preuve"])
                     mauvais, changement = mauvais or n is None, changement or (n is not None and n != res["preuve"])
                     res = {**res, "preuve": n or res["preuve"]}
-                for u in re.findall(r"https?://[^\s\]\)\"',;]+", json.dumps(res, ensure_ascii=False)):  # note et tout champ libre : une ancienne adresse non reconstruite
-                    changement = changement or url_canonique(u.rstrip(".")) != u.rstrip(".")
+                changement = changement or not liens_propres(json.dumps(res, ensure_ascii=False))  # note et tout champ libre : une ancienne adresse non reconstruite
             if mauvais:
                 if t["pub"]:
                     db.execute("INSERT INTO meta VALUES('pub_plancher', ?) ON CONFLICT(cle) DO UPDATE SET valeur=MAX(CAST(valeur AS INTEGER), CAST(excluded.valeur AS INTEGER))", (str(t["pub"]),))
@@ -1190,7 +1194,7 @@ class Chef:
                 continue
             for a in db.execute("SELECT volontaire, confs FROM avis WHERE tache=?", (t["id"],)).fetchall():  # une preuve dont l'adresse ne se reconstruit pas n'est plus montrée
                 confs = json.loads(a["confs"])
-                neuves = [[n, *c[1:]] for c in confs if (n := url_canonique(c[0]))]
+                neuves = [[n, *c[1:]] for c in confs if (n := url_canonique(c[0])) and liens_propres(citation_de(c))]
                 if neuves != confs:
                     db.execute("UPDATE avis SET confs=? WHERE tache=? AND volontaire=?", (json.dumps(neuves, ensure_ascii=False), t["id"], a["volontaire"]))
                     changement = True
@@ -3949,9 +3953,9 @@ def test_audit21():
     with mock.patch.object(C, "url_partageable", lambda x: x):
         assert url_canonique("https://github.com/dep/a/blob/main/README.md") and url_canonique("https://gitlab.com/g/p/-/blob/main/x")
     with mock.patch.object(C, "domaine_public_connu", lambda x: True), mock.patch.object(C, "url_partageable", lambda x: x):  # une redirection vers un commit est refusée même si le PC l'aurait laissée passer
-        for cible in (f"https://github.com/dep/a/commit/{sha}", f"https://gitlab.com/g1/g2/g3/repo/blob/{sha}/x"):
+        for cible in (f"https://github.com/dep/a/commit/{sha}", f"https://gitlab.com/g1/g2/g3/repo/blob/{sha}/x", "https://minecraft.wiki/w/Port?oldid=12", "https://minecraft.wiki/index.php?title=Port&diff=12"):
             try:
-                _Redir().redirect_request(urllib.request.Request(cible.split("/blob/")[0].split("/commit/")[0]), None, 302, "Found", {}, cible)
+                _Redir().redirect_request(urllib.request.Request(cible.split("/blob/")[0].split("/commit/")[0].split("?")[0]), None, 302, "Found", {}, cible)
                 raise SystemExit("redirection vers un SHA acceptée")
             except urllib.error.HTTPError:
                 pass
@@ -3966,9 +3970,13 @@ def test_audit21():
         c.db.execute("UPDATE taches SET etat='valide', pub=5, source=?, resultat=? WHERE id=?", (json.dumps({"url": wiki}), json.dumps(res), t))
         c.db.execute("INSERT INTO proposes VALUES(?, ?, '2026-12-18')", (t, m))
         c.db.execute("INSERT INTO avis VALUES(?, ?, 'pour', ?, '', 1)", (t, m, json.dumps([[wiki, "reconnue", "Citation : « Le port du relais est 39001 partout. »"]])))
-        c.db.execute("DELETE FROM meta WHERE cle='urls_canoniques_v2'"); c.db.execute("INSERT OR REPLACE INTO meta VALUES('urls_canoniques_v1', '1')")
+        c.inviter("bob")
+        propre, sale = [wiki, "officielle", "Citation : « Port 39001 : voir https://minecraft.wiki/w/Port »"], ["https://docs.papermc.io/x", "officielle", "Citation : « Port 39001 : voir https://youtu.be/dQw4w9WgXcQ?t=note-privee »"]
+        c.db.execute("INSERT INTO avis VALUES(?, 'bob', 'pour', ?, '', 1)", (t, json.dumps([propre, sale])))
+        c.db.execute("DELETE FROM meta WHERE cle='urls_canoniques_v3'"); c.db.execute("INSERT OR REPLACE INTO meta VALUES('urls_canoniques_v2', '1')")
         c.db.close()
         c = Chef(d.name)
+        assert json.loads(c.db.execute("SELECT confs FROM avis WHERE volontaire='bob'").fetchone()[0]) == [propre]  # 22e audit : un lien privé dans la citation d'un avis de confiance ne revient jamais
         etat, resultat, rep = c.db.execute("SELECT etat, resultat, reponse FROM taches WHERE id=?", (t,)).fetchone()
         assert etat == "a_relire_source" and resultat is None and json.loads(rep)["republier"] and json.loads(rep)["preuves"][0]["url"] == wiki  # retiré provisoirement, note vidée
         c.db.close()
@@ -4054,7 +4062,7 @@ def test_audit20():
         for t in (a, b):
             c.db.execute("INSERT INTO proposes VALUES(?, ?, '2026-12-18')", (t, m[0]))
         c.db.execute("INSERT INTO avis VALUES(?, ?, 'pour', ?, '', 1)", (a, m[0], json.dumps([[wiki + "?secret=1", "officielle", "Citation : « x »"]])))
-        c.db.execute("DELETE FROM meta WHERE cle='urls_canoniques_v2'"); c.db.execute("INSERT OR REPLACE INTO meta VALUES('urls_canoniques_v1', '1')")
+        c.db.execute("DELETE FROM meta WHERE cle='urls_canoniques_v3'"); c.db.execute("INSERT OR REPLACE INTO meta VALUES('urls_canoniques_v2', '1')")
         c.db.close()
         c = Chef(d.name)
         assert json.loads(c.db.execute("SELECT source FROM taches WHERE id=?", (a,)).fetchone()[0]) == {"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}
@@ -4074,7 +4082,7 @@ def test_audit19():
     from unittest import mock
     with mock.patch.object(C, "url_partageable", lambda u: u):  # défense en profondeur : même si la règle du PC laissait passer un minutage ou deux identités de wiki
         assert url_canonique("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42") == "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
-        assert url_canonique("https://minecraft.wiki/w/a?title=Port&oldid=12") is None and url_canonique("https://minecraft.wiki/w/a?oldid=12") == "https://minecraft.wiki/index.php?oldid=12"
+        assert url_canonique("https://minecraft.wiki/w/a?title=Port&oldid=12") is None and url_canonique("https://minecraft.wiki/w/a?oldid=12") is None
     d = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
     c = Chef(d.name)
     s = serveur(c, "127.0.0.1", 0)
@@ -4129,7 +4137,7 @@ def test_audit18():
         # 3 : adresses reconstruites depuis l'identifiant public ; toute valeur hors format est refusée
         assert url_canonique("https://youtu.be/dQw4w9WgXcQ?t=42&note=secret#x") == "https://www.youtube.com/watch?v=dQw4w9WgXcQ"  # jamais de minutage
         assert url_canonique("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=note-privee") == "https://www.youtube.com/watch?v=dQw4w9WgXcQ" and url_canonique("https://youtu.be/court") is None
-        assert url_canonique("https://minecraft.wiki/w/a?title=Port&oldid=12&x=secret#f") == "https://minecraft.wiki/index.php?oldid=12" and url_canonique("https://minecraft.wiki/w/a?title=Port&x=1") == "https://minecraft.wiki/w/Port" and url_canonique("https://exemple.invalid/x") is None
+        assert url_canonique("https://minecraft.wiki/w/a?title=Port&oldid=12&x=secret#f") == "https://minecraft.wiki/w/Port" and url_canonique("https://minecraft.wiki/index.php?oldid=12") is None and url_canonique("https://minecraft.wiki/w/a?title=Port&x=1") == "https://minecraft.wiki/w/Port" and url_canonique("https://exemple.invalid/x") is None
         assert fait_borne({"texte": ph(2), "type": "chiffre", "source": {"url": "https://youtu.be/court"}, "preuves": [{"url": wiki, "citation": ph(2)}]}) is None
         src, rep = fait_borne({"texte": ph(2), "type": "chiffre", "source": {"url": "https://youtu.be/dQw4w9WgXcQ?t=note-privee"}, "preuves": [{"url": wiki + "?secret=1#f", "citation": ph(2)}]})
         assert src == {"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"} and rep["preuves"][0]["url"] == wiki
