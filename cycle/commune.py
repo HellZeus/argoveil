@@ -904,8 +904,18 @@ def jeter_cle_membre(donnees, e):
     return True
 
 
+def dire_raison(client, code):
+    """Le chef sait si ce PC aide, et sinon pourquoi (code d'une liste fermée) ; un chef d'avant la 0.9.20 l'ignore. Une panne ici n'arrête rien."""
+    try:
+        version = json.loads((Path(__file__).resolve().parents[1] / "app" / "version.json").read_text(encoding="utf-8")).get("version", "")
+        client.envoyer("/etat", raison=code, version=version)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        pass
+
+
 def passage(aider=None):
     import volontaire as V
+    V.raison["code"] = ""
     d = C.donnees()
     suivi = C.Suivi("commune", 3)
     n_envoyes = 0
@@ -962,10 +972,18 @@ def passage(aider=None):
         elif lire_etat(d).get("mode"):
             noter_etat(d, mode="")  # phrase d'un ancien réglage
         try:
+            if not aide:
+                V.raison["code"] = "modele_absent" if V.machine.peut_verifier_cpu() else "memoire"
             r = (aider or V.faire)(TACHES) if aide else "rien"
         except astra_texte.Erreur as e:  # « Astra seul » sans quota : le partage est fait, l'aide attend
             astra_texte.noter_attente(e)
+            V.raison["code"] = V.raison_attente(str(e))
             r = "rien"
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+            if not isinstance(e, urllib.error.URLError):  # l'IA de ce PC est en panne, pas le réseau
+                dire_raison(client, "panne")
+            raise
+        dire_raison(client, V.raison["code"] or (r if r in ("rien", "rendue") else "aide"))
         suivi.fait(f"aide à la vérification : {r}")
         noter_etat(d, prochain=time.time() + (ATTENTE_S if r in ("rien", "pause", None) else 0), erreur="", dernier=time.time())
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:  # chef éteint ou réseau coupé : on réessaie plus tard, rien n'est perdu

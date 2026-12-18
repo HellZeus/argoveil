@@ -136,6 +136,7 @@ CREATE TABLE IF NOT EXISTS prises(tache INTEGER, volontaire TEXT, groupe TEXT, r
 CREATE TABLE IF NOT EXISTS rendus(volontaire TEXT NOT NULL, quand REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS votes_site(nom TEXT NOT NULL, tache INTEGER NOT NULL, sens TEXT NOT NULL, quand REAL NOT NULL, PRIMARY KEY(nom, tache));
 CREATE TABLE IF NOT EXISTS meta(cle TEXT PRIMARY KEY, valeur TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS situations(nom TEXT PRIMARY KEY, code TEXT NOT NULL, version TEXT NOT NULL, quand REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS rapports(id INTEGER PRIMARY KEY AUTOINCREMENT, nom TEXT NOT NULL, quand REAL NOT NULL, texte TEXT NOT NULL);
 """
 # Inscription automatique (/inscrire, sans clé) : un nom tiré au hasard, rôle « membre » (vérifier + proposer)
@@ -151,6 +152,9 @@ PREAVIS_S = 7 * 86400
 REFUS_MAX, PIEGES_RATES_MAX = 3, 2  # au-delà, une clé inscrite est écartée (retirée) : ses avis ne comptent plus
 ROUTES_VERIF = ("/etat", "/tache", "/rendre", "/reponse", "/validee", "/source_publique")  # /source_publique : le vérificateur passe par l'empreinte avant toute citation
 TOUTES_ROUTES = (*ROUTES_VERIF, "/proposer", "/carte", "/rapport")
+# Pourquoi un PC n'aide pas, dit par lui à la fin de son passage (/etat) : liste fermée, jamais un texte libre
+RAISONS = ("aide", "rien", "rendue", "pause", "heures", "carte", "quota", "quota_illisible", "codex_absent", "codex_deconnecte", "codex_erreur",
+           "moteur_absent", "modele_absent", "memoire", "panne", "autre")
 # /rapport : texte envoyé par une personne qui demande de l'aide (bouton d'Argoveil), lu seulement par le propriétaire
 RAPPORT_MAX, RAPPORTS_PAR_JOUR, RAPPORTS_GARDES, RAPPORTS_TOTAL, RAPPORT_VIE_JOURS = 20_000, 10, 5, 500, 30
 # Le rôle est dans la base, avec la clé : une clé sans rôle connu n'ouvre aucune route (403). « tout » = invitation du propriétaire.
@@ -2011,6 +2015,12 @@ class Chef:
                 + self.permis.format("NOT IN") + " AND " + BESOIN,
                 {"nom": nom, "t": t0, "profil": profil, "conf": 0 if self.db.execute("SELECT 1 FROM inscrits WHERE nom=?", (nom,)).fetchone() else 1}).fetchone()[0]
 
+    def situation(self, nom, code, version):
+        """Garde la dernière raison seulement ; un code inconnu (PC plus récent que ce serveur) devient « autre »."""
+        version = version if isinstance(version, str) and re.fullmatch(r"[0-9]{1,4}(?:\.[0-9]{1,4}){2}", version) else ""
+        with self.verrou, self.ecrire() as db:
+            db.execute("INSERT OR REPLACE INTO situations VALUES(?,?,?,?)", (nom, code if code in RAISONS else "autre", version, time.time()))
+
     def etat_membre(self, nom, profil):
         with self.verrou:
             nombre = self.pour(nom, profil)
@@ -2229,6 +2239,8 @@ def serveur(chef, ip="127.0.0.1", port=PORT, secret_proxy=None):
                         raise ValueError("profil")
                     if self.path == "/tache":
                         return self.repondre(200, {"tache": chef.donner(nom, profil=profil)})
+                    if isinstance(d.get("raison"), str):
+                        chef.situation(nom, d["raison"], d.get("version"))
                     return self.repondre(200, {**chef.etat(), **chef.etat_membre(nom, profil)})
                 if self.path == "/proposer":
                     faits = d["faits"]
@@ -2769,6 +2781,11 @@ def test_limites():
         assert poster("ana", "/carte", {})[1] == {"version": "v1", "nombre": 2, "texte": "ab"} and poster("ana", "/carte", {"morceau": 1})[1]["texte"] == "cd"
         assert poster("ana", "/carte", {"version": "v1"})[1] == {"version": "v1"} == poster("ana", "/carte", {"morceau": 2})[1]
         assert [poster("bob", "/carte", x)[0] for x in ({"morceau": -1}, {"morceau": True}, {"version": 3})] == [400] * 3
+        # pourquoi un PC n'aide pas : la dernière raison seulement, jamais de texte libre ; un ancien PC n'en dit pas
+        for x in ({}, {"raison": 3}, {"raison": "quota", "version": "0.9.20"}):
+            assert poster("ana", "/etat", x)[0] == 200
+        assert poster("bob", "/etat", {"raison": "C:/jeu secret", "version": "x" * 50})[0] == 200
+        assert [tuple(x) for x in c.db.execute("SELECT nom, code, version FROM situations ORDER BY nom")] == [("ana", "quota", "0.9.20"), ("bob", "autre", "")]
         # rapport d'aide : nettoyé, jamais plus de RAPPORTS_GARDES par clé ni RAPPORTS_PAR_JOUR par jour, effacé au bout de 30 jours
         assert [poster("ana", "/rapport", x)[0] for x in ({}, {"texte": " "}, {"texte": 3}, {"texte": "x" * (RAPPORT_MAX + 1)})] == [400] * 4
         prive = "jean" + "@" + "exemple.fr"

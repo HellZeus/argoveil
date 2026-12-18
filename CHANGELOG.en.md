@@ -4,6 +4,10 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.20 — 19/12/2026
+
+- **We can finally tell why a PC isn't helping the shared base.** Argoveil tells the server whether it can help, and if not why: quota too low, Codex missing, paused… It only sends that reason and its version, never the name of a game, a file or an account.
+
 ## 0.9.19 — 18/12/2026
 
 - **ChatGPT quota: enter 0 to remove the limit.** A negative number, or one above 95, can no longer be typed.

@@ -4,6 +4,10 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.20 — 19/12/2026
+
+- **On sait enfin pourquoi un PC n'aide pas la base commune.** Argoveil dit au serveur s'il peut aider, et sinon pourquoi : quota trop bas, Codex absent, en pause… Il envoie seulement cette raison et sa version, jamais le nom d'un jeu, d'un fichier ou d'un compte.
+
 ## 0.9.19 — 18/12/2026
 
 - **Quota ChatGPT : mets 0 pour enlever la limite.** Un nombre négatif ou au-dessus de 95 ne peut plus être tapé.

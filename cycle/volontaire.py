@@ -28,6 +28,18 @@ CODES_REPONSE = ("confirme", "contredit", "introuvable", "preuve_non_publique") 
 ECHEANCE_S = 120         # durée totale d'un échange, pas seulement d'une lecture
 
 
+raison = {"code": ""}  # pourquoi le dernier « faire » n'a rien pris : un code de chef.RAISONS, jamais un nom de jeu, de fichier ou de compte
+
+
+def raison_attente(texte):
+    """Code de la raison à partir du message montré à la personne (garde.raison_pause, moteur\\astra.py)."""
+    for debut, code in (("en dehors des heures", "heures"), ("carte graphique prise", "carte"), ("Codex introuvable", "codex_absent"), ("quota ChatGPT illisible", "quota_illisible"),
+                        ("Codex n'est pas connecté", "codex_deconnecte"), ("il reste", "quota"), ("plus de quota", "quota"), ("erreur de Codex", "codex_erreur")):
+        if texte.startswith(debut):
+            return code
+    return "pause" if texte.startswith(("pause demandée", "jeu lancé", "programme choisi", "plein écran")) else "autre"
+
+
 class SansRedirection(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *a):  # la clé ne doit pas suivre vers une autre adresse
         return None
@@ -128,14 +140,17 @@ def faire(nombre):
     petit, seul = r.get("profil") == "potato", r.get("analyse") == "astra_seul"  # version légère : tâches de texte seulement
     leger = petit and not seul  # Qwen3-4B au processeur ; « ChatGPT seul » n'a besoin d'aucun modèle
     if not petit and not seul and not (r.get("yt2md") and (r.get("banc") or {}).get("fait")):
+        raison["code"] = "moteur_absent"
         print("moteur pas encore installé")  # nouvelle installation : elle lit déjà la base, elle aidera ensuite
         return "rien"
     client = Client(invitation["adresse"], invitation["cle"], "potato" if petit else "complet")
     if leger and not machine.peut_verifier_cpu():
+        raison["code"] = "memoire"
         print("pas assez de mémoire libre pour vérifier")
         return "rien"
-    if raison := garde.raison_pause(C.reglages()):
-        print(f"pause : {raison}")
+    if pause := garde.raison_pause(C.reglages()):
+        raison["code"] = raison_attente(pause)
+        print(f"pause : {pause}")
         return "pause"
     if not client.envoyer("/etat")["pour_toi"]:
         print("rien à faire")  # l'IA n'est pas chargée pour rien
@@ -143,6 +158,7 @@ def faire(nombre):
     try:
         proc, serveur = qwen_tri.demarrer(processeur=leger)
     except RuntimeError as e:  # modèle absent, ou arrêté au chargement (mémoire plafonnée)
+        raison["code"] = "modele_absent"
         print(e)
         return "rien"
     if petit:
@@ -150,8 +166,9 @@ def faire(nombre):
     r = "rien"
     try:
         for _ in range(nombre):
-            if raison := garde.raison_pause(C.reglages()):
-                print(f"pause : {raison}")
+            if pause := garde.raison_pause(C.reglages()):
+                raison["code"] = raison_attente(pause)
+                print(f"pause : {pause}")
                 return "pause"
             r = faire_une(client, serveur)
             print(r, flush=True)
@@ -193,6 +210,23 @@ def test():
         except ValueError:
             continue
         raise AssertionError(adresse)
+    # chaque vrai message d'attente a son code, et le chef connaît tous ces codes
+    import garde
+    from unittest.mock import patch
+    astra = qwen_tri.astra_texte.astra
+    def message(**k):
+        try:
+            astra.verifier_pret(**k)
+        except astra.Erreur as e:
+            return raison_attente(str(e))
+    with patch.object(astra, "trouver_codex", lambda: None):
+        assert message() == "codex_absent"
+    assert message(codex="x", lire=lambda c: []) == "quota_illisible" and message(codex="x", lire=lambda c: [(12, 0)], part=50) == "quota"
+    with patch.object(garde, "dans_les_heures", lambda h: False):
+        assert raison_attente(garde.raison_pause({})) == "heures"
+    assert raison_attente(garde.raison_pause({}, True)) == raison_attente("jeu lancé : Secret") == "pause" and raison_attente("inattendu") == "autre"
+    codes = set(re.findall(r'"code"\] = "(\w+)"|, "(\w+)"\)[,)]', Path(__file__).read_text(encoding="utf-8").split("def test()")[0]))
+    assert len(codes) > 8 and {a or b for a, b in codes} <= set(K.RAISONS), codes
     vrais_sens = sens.fichier_modele, sens.demarrer
     try:  # version légère : le juge prend le modèle de sens au processeur s'il est là
         sens.fichier_modele = lambda *a: None
