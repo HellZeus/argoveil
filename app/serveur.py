@@ -1313,6 +1313,21 @@ def remplacer_fenetre(instance):
         u.PostMessageW(h, 0x0010, None, None)  # WM_CLOSE : comme un clic sur la croix
 
 
+def attendre_fermeture(t, titre, pas=1.0):
+    """Rend la main quand la fenêtre a été fermée : Argoveil s'arrête alors complètement. On compte des tours, pas des heures : un PC
+    qui sort de veille n'est pas une fenêtre fermée. Réduite, la fenêtre existe toujours. Avant le premier signe de la page : on attend."""
+    vue, silence, dernier = False, 0, None
+    while not t.arret.wait(pas):
+        presente = bool(fenetres(titre))
+        vue = vue or presente
+        if presente or t.vie is None or t.vie != dernier or B.en_cours(t.donnees):
+            silence, dernier = 0, t.vie
+            continue
+        silence += 1
+        if silence >= (25 if vue else 120):  # la page fait signe toutes les 20 s ; onglet de navigateur en arrière-plan : une fois par minute
+            return
+
+
 def ouvrir(instance=None):
     if instance is None:
         instance = deja_lance()
@@ -1445,12 +1460,16 @@ def demarrer(donnees, fenetre=True):
         if erreur != 183:  # premier lancement pour ce dossier
             return demarrer_seul(donnees, fenetre)
         if fenetre:
-            for _ in range(30):
+            for _ in range(150):
                 if instance := deja_lance(donnees):
                     if not montrer_fenetre(titre_fenetre(instance[0])):
                         ouvrir(instance)
                     break
                 time.sleep(0.2)
+                k.CloseHandle(verrou)  # l'autre est peut-être en train de se fermer : dès qu'il a fini, on démarre
+                verrou = k.CreateMutexW(None, False, f"Global\\Argoveil-{identifiant}")
+                if verrou and ctypes.get_last_error() != 183:
+                    return demarrer_seul(donnees, fenetre)
     finally:
         k.CloseHandle(verrou)
 
@@ -1508,21 +1527,51 @@ def demarrer_seul(donnees, fenetre):
             mesurer_machine()
         t.boucle()
 
-    threading.Thread(target=travailler, daemon=True).start()
+    travail = threading.Thread(target=travailler, daemon=True)
+    travail.start()
     threading.Thread(target=M.veiller, args=(avis_maj, t.donnees / "mises_a_jour", PORT), daemon=True).start()
     if fenetre:
         threading.Timer(1, remplacer_fenetre, args=((PORT, jeton),)).start()
+
+        def fermer():
+            attendre_fermeture(t, titre_fenetre(PORT))
+            serveur.shutdown()
+
+        threading.Thread(target=fermer, daemon=True).start()
     try:
         serveur.serve_forever()
     finally:
         t.arret.set()
+        t.reveil.set()
         serveur.server_close()
+        travail.join(40)  # l'étape en cours et son modèle s'arrêtent proprement, elle reprendra au prochain lancement
 
 
 def test():
     import tempfile
     T.DEFAUT["langue"] = "fr"  # le test ne dépend pas de la langue de Windows
     assert not montrer_fenetre("aucune fenêtre ne porte ce titre")
+    from types import SimpleNamespace
+    from unittest.mock import patch as remplace
+    with tempfile.TemporaryDirectory() as d:
+        def tours(presences, signes=lambda n: 1.0):
+            """Nombre de tours avant la fermeture (None : toujours ouvert à la fin de la liste)."""
+            n = [0]
+
+            def attendre(_):
+                n[0] += 1
+                faux.vie = signes(n[0])
+                return n[0] > len(presences)
+            faux = SimpleNamespace(arret=SimpleNamespace(wait=attendre), vie=None, donnees=Path(d))
+            with remplace.dict(globals(), fenetres=lambda titre: [1] if presences[n[0] - 1] else []):
+                attendre_fermeture(faux, "x")
+            return n[0] if n[0] <= len(presences) else None
+        assert tours([1] * 5 + [0] * 60) == 30  # fermée : arrêt après 25 tours sans signe
+        assert tours([1] * 500) is None  # ouverte ou réduite, même sans signe (sortie de veille) : jamais
+        assert tours([1] + [0] * 20 + [1] + [0] * 24) is None  # rouverte à temps
+        assert tours([1] + [0] * 200, lambda n: n // 20) is None  # la page fait encore signe
+        assert tours([0] * 300, lambda n: None) is None  # page pas encore ouverte
+        assert tours([0] * 300) == 121  # onglet de navigateur : deux minutes
     import urllib.request
     global PORT
     with tempfile.TemporaryDirectory() as d, socket.socket() as prise:

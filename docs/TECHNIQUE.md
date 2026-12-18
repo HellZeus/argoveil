@@ -382,6 +382,8 @@ Voir `installateur/README.md`.
 
 - La page envoie `POST /vie` toutes les 20 s (toute requête avec le jeton compte aussi). `Travailleur.tour` : plus de `FENETRE_S = 90` s sans signe de vie → `arreter("fenêtre fermée")` (modèle relâché), état « en pause : la fenêtre d'Argoveil est fermée » ; le signe suivant réveille le travail.
 - `serveur.py --discret` refuse de se lancer. L'installateur n'a plus la tâche « demarrage » : il efface `{userstartup}\Argoveil.lnk` et lance `schtasks /Delete /TN "Argoveil" /F` (sans effet si elle n'existe pas). `maj.py` relançait déjà sans `--discret`.
+- **0.9.15** : `serveur.attendre_fermeture` arrête tout le programme quand la fenêtre a disparu (25 tours d'une seconde sans fenêtre ni signe ; 120 si aucune fenêtre Edge n'a été vue) : étape et modèle arrêtés, puis fin du processus. Une fenêtre réduite existe toujours. Rouvert pendant la fermeture, `demarrer` attend la fin de l'ancien (30 s au plus) puis démarre.
+- **0.9.15** : `maj.fenetre_ouverte` réveille `maj.veiller` à chaque ouverture (10 minutes au moins entre deux demandes) ; une version plus récente remplace celle déjà téléchargée.
 - **Limite** : un navigateur peut ralentir les minuteries d'une fenêtre réduite ; le seuil de 90 s laisse de la marge, non vérifié sur toutes les versions d'Edge.
 
 ## Premier lancement et écran (version 0.9.0, en préparation)

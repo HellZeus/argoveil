@@ -143,6 +143,8 @@ def demarrer(binaire, modele, projecteur=None, env_gpu=None):
         cmd += ["-dev", "CUDA0"]
     proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=SANS_FENETRE,
                             env={**os.environ, **env_gpu} if env_gpu else None)
+    import moteur_video
+    moteur_video.lier(proc)  # Argoveil fermé pendant l'essai : le modèle se ferme avec lui
     url = f"http://127.0.0.1:{port}"
     debut = time.time()
     try:
@@ -746,7 +748,7 @@ def _tests():
     assert "## Texte lu à l'écran" in md_tri([g1])["v1"] and "00:05 claimlens rag | x" in md_tri([g1])["v1"]
     page = "Le fichier Q3_K_M fait 4.77 GB sur le dépôt officiel du projet."
     brut0, vrai_lire = qwen_tri.brut, globals()["lire_groupe"]
-    qwen_tri.brut = lambda u, t, c: json.dumps({"verdict": "confirme", "citation": "Le fichier Q3_K_M fait 4.77 GB sur le dépôt", "raison": "ok"})
+    qwen_tri.brut = lambda u, t, c, *_: json.dumps({"verdict": "confirme", "citation": "Le fichier Q3_K_M fait 4.77 GB sur le dépôt", "raison": "ok"})
     try:
         assert statut_fait("x", {"sujet": "s", "texte": "Q3_K_M 4.77 GB", "pages": ["https://a.test/1"]}, {"https://a.test/1": page}) == "probable"
         assert statut_fait("x", {"sujet": "s", "texte": "Q3_K_M 4.77 GB", "pages": ["https://a.test/1"]}, {"https://a.test/1": None}) == "non_verifie"
@@ -756,7 +758,7 @@ def _tests():
         reel = {"groupes": [{"v": "v1", "ms": [1000], "images": [], "mots": ["claimlens", "pipeline", "absent", "autre"]}], "tri": [{"v": "v1", "mots": ["claimlens"]},
                 {"v": "v1", "mots": ["zzz"]}], "web": {"https://a.test/1": page},
                 "faits": [{"sujet": "s", "texte": "Q3_K_M 4.77 GB", "statut": "probable", "pages": ["https://a.test/1"]}]}
-        qwen_tri.brut = lambda u, t, c: (json.dumps({"faits": [{"sujet": "ClaimLens", "texte": "un outil", "type": "outil"}], "notions": []})
+        qwen_tri.brut = lambda u, t, c, *_: (json.dumps({"faits": [{"sujet": "ClaimLens", "texte": "un outil", "type": "outil"}], "notions": []})
                                          if "Analyse vidéo" in t else json.dumps({"verdict": "confirme", "citation": "Le fichier Q3_K_M fait 4.77 GB sur le dépôt", "raison": ""}))
         r = essai_reel("x", reel)
         assert r == {"reel_images": 0.5, "reel_tri": 0.5, "reel_verif": 1.0}, r

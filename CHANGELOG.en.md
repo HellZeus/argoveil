@@ -6,6 +6,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 
 ## 0.9.15 — 18/12/2026
 
+- **Closing the window really closes Argoveil**: the program and its model stop completely within about 30 seconds. Before, it stayed paused in the background. Minimizing the window does not stop it.
 - **Updates seen sooner**: Argoveil now checks for a new version every time its window opens (at least 10 minutes between two checks). Before, it kept running in the background when the window was closed, and reopening the icon checked nothing for up to 6 hours.
 - **Always the latest**: a version already downloaded is replaced if a newer one comes out before it is installed.
 

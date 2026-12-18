@@ -6,6 +6,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 
 ## 0.9.15 — 18/12/2026
 
+- **Fermer la fenêtre ferme vraiment Argoveil** : le programme et son modèle s'arrêtent complètement en 30 secondes environ. Avant, il restait en pause en fond. Réduire la fenêtre ne l'arrête pas.
 - **Mises à jour vues plus vite** : Argoveil regarde maintenant s'il y a une nouvelle version chaque fois que sa fenêtre s'ouvre (10 minutes au moins entre deux demandes). Avant, il continuait en fond quand on fermait la fenêtre, et rouvrir l'icône ne cherchait rien avant 6 heures.
 - **Toujours la plus récente** : une version déjà téléchargée est remplacée si une plus récente sort avant son installation.
 
