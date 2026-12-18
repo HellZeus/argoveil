@@ -2,6 +2,10 @@
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.4 — 18/12/2026
+
+- **Installateur en français ou en anglais** : la langue est demandée au début de l'installation. La désinstallation aussi est traduite.
+
 ## 0.9.3 — 18/12/2026
 
 - **Ciel du savoir** : les lueurs de couleur ajoutées en 0.9.2 sont retirées. Quand les groupes se chevauchaient, elles cachaient les étoiles. Les étoiles sont plus grosses quand il y en a moins.

@@ -23,14 +23,40 @@ RestartApplications=no
 AllowCancelDuringInstall=no
 
 [Languages]
+; la langue de Windows est proposée ; ni français ni anglais : la première de la liste
+Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
 
 [Messages]
 fr.WelcomeLabel2=Argoveil regarde des tutoriels pour toi, vérifie ce qu'ils disent et range le tout dans ta base.%n%nAu premier lancement, Argoveil te proposera d'installer le moteur vidéo : 11 à 18 Go à télécharger (17 à 24 Go une fois installé) ; garde au moins 25 Go libres.%n%nL'analyse des vidéos demande une carte graphique NVIDIA avec au moins 6 Go de mémoire. Sans elle, Argoveil propose la version légère. Tu ne connais pas ta carte graphique ? Continue : Argoveil la regarde au premier lancement, sans rien envoyer sur internet.%n%nArgoveil travaille seulement quand sa fenêtre est ouverte.
 fr.FinishedLabel=Argoveil est installé. Ta base reste sur ton PC : une mise à jour ou une désinstallation n'y touche pas. Tu peux la sauvegarder à tout moment dans l'onglet « Réglages ».
+en.WelcomeLabel2=Argoveil watches tutorials for you, checks what they say and stores it all in your own base.%n%nOn first launch, Argoveil will offer to install the video engine: 11 to 18 GB to download (17 to 24 GB once installed); keep at least 25 GB free.%n%nVideo analysis needs an NVIDIA graphics card with at least 6 GB of memory. Without one, Argoveil offers the light version. Not sure which graphics card you have? Carry on: Argoveil checks it on first launch, without sending anything over the internet.%n%nArgoveil only works while its window is open.
+en.FinishedLabel=Argoveil is installed. Your base stays on your PC: updating or uninstalling does not touch it. You can back it up at any time in the "Settings" tab.
+
+[CustomMessages]
+fr.IconeBureau=Mettre une icône sur le bureau
+en.IconeBureau=Put an icon on the desktop
+fr.Ouvrir=Ouvrir Argoveil
+en.Ouvrir=Open Argoveil
+fr.CheminLong=Le chemin du dossier d'Argoveil est trop long pour une mise à jour sûre. Rien n'a été changé.
+en.CheminLong=The path of the Argoveil folder is too long for a safe update. Nothing was changed.
+fr.CopieImpossible=Argoveil ne peut pas préparer la mise à jour (disque plein ou fichier bloqué). Rien n'a été changé.
+en.CopieImpossible=Argoveil cannot prepare the update (disk full or file locked). Nothing was changed.
+fr.PreparationImpossible=Argoveil ne peut pas préparer la mise à jour. Rien n'a été changé.
+en.PreparationImpossible=Argoveil cannot prepare the update. Nothing was changed.
+fr.EffacerMoteur=Effacer aussi le moteur vidéo et ses IA ?
+en.EffacerMoteur=Also delete the video engine and its AI models?
+fr.EffacerIncomplet=L'installation du moteur vidéo semble incomplète. Effacer aussi les fichiers du moteur ?
+en.EffacerIncomplet=The video engine installation looks incomplete. Also delete the engine files?
+fr.BaseIntacte=Ta base n'est pas touchée.
+en.BaseIntacte=Your base is not touched.
+fr.MoteurRetire=Les fichiers du moteur ont été retirés.
+en.MoteurRetire=The engine files have been removed.
+fr.MoteurReste=Certains fichiers ou dossiers du moteur sont encore sur ton PC :
+en.MoteurReste=Some engine files or folders are still on your PC:
 
 [Tasks]
-Name: "bureau"; Description: "Mettre une icône sur le bureau"
+Name: "bureau"; Description: "{cm:IconeBureau}"
 
 [InstallDelete]
 ; restes d'une copie coupée
@@ -55,7 +81,7 @@ Name: "{autodesktop}\Argoveil"; Filename: "{app}\python\pythonw.exe"; Parameters
 [Run]
 ; ancienne tâche planifiée « Argoveil » (lancement caché) : retirée à chaque installation ou mise à jour ; absente, rien ne se passe
 Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""Argoveil"" /F"; Flags: runhidden
-Filename: "{app}\python\pythonw.exe"; Parameters: "-X utf8 ""{app}\app\serveur.py"""; WorkingDir: "{app}"; Description: "Ouvrir Argoveil"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\python\pythonw.exe"; Parameters: "-X utf8 ""{app}\app\serveur.py"""; WorkingDir: "{app}"; Description: "{cm:Ouvrir}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
 Type: files; Name: "{app}\reparation.exe"
@@ -85,17 +111,17 @@ begin
   Commande := '"' + Copie + '" /SILENT /SUPPRESSMSGBOXES /NORESTART /DIR="' + ExpandConstant('{app}') + '"';
   if Length(Commande) > 260 then  // limite de Windows
   begin
-    Result := 'Le chemin du dossier d''Argoveil est trop long pour une mise à jour sûre. Rien n''a été changé.';
+    Result := CustomMessage('CheminLong');
     exit;
   end;
   if CompareText(ExpandConstant('{srcexe}'), Copie) <> 0 then
     if not CopierFichier(ExpandConstant('{srcexe}'), Copie, False) then
     begin
-      Result := 'Argoveil ne peut pas préparer la mise à jour (disque plein ou fichier bloqué). Rien n''a été changé.';
+      Result := CustomMessage('CopieImpossible');
       exit;
     end;
   if not RegWriteStringValue(HKCU, Cle, Nom, Commande) then
-    Result := 'Argoveil ne peut pas préparer la mise à jour. Rien n''a été changé.';
+    Result := CustomMessage('PreparationImpossible');
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -189,10 +215,10 @@ begin
   // sans la marque ni le fichier d'étapes d'Argoveil, ce dossier n'est pas à nous : on n'y touche pas
   if not FileExists(Dossier + '\code\argoveil_moteur.json') and not FileExists(Dossier + '\etapes.json') then exit;
   if FileExists(Dossier + '\code\argoveil_moteur.json') then
-    Message := 'Effacer aussi le moteur vidéo et ses IA ?'
+    Message := CustomMessage('EffacerMoteur')
   else
-    Message := 'L''installation du moteur vidéo semble incomplète. Effacer aussi les fichiers du moteur ?';
-  if SuppressibleMsgBox(Message + #13#10 + Dossier + #13#10 + 'Ta base n''est pas touchée.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) <> IDYES then exit;
+    Message := CustomMessage('EffacerIncomplet');
+  if SuppressibleMsgBox(Message + #13#10 + Dossier + #13#10 + CustomMessage('BaseIntacte'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) <> IDYES then exit;
 
   Restes := TStringList.Create;
   try
@@ -206,10 +232,10 @@ begin
     if Restes.Count = 0 then
     begin
       RemoveDir(Dossier);
-      SuppressibleMsgBox('Les fichiers du moteur ont été retirés.', mbInformation, MB_OK, IDOK);
+      SuppressibleMsgBox(CustomMessage('MoteurRetire'), mbInformation, MB_OK, IDOK);
     end
     else
-      SuppressibleMsgBox('Certains fichiers ou dossiers du moteur sont encore sur ton PC :' + #13#10 +
+      SuppressibleMsgBox(CustomMessage('MoteurReste') + #13#10 +
         Restes.Text, mbError, MB_OK, IDOK);
   finally
     Restes.Free;
