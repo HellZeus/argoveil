@@ -1,18 +1,6 @@
 const dessinerConseils = (() => {
-  const etats = {
-    recue: 'Question reçue',
-    cherche: 'Recherche en cours',
-    attente: 'À toi de répondre',
-    choisit: 'Je compare les solutions',
-    finie: 'Réponse prête',
-    pas_trouve: 'Pas de réponse trouvée',
-    arretee: 'Recherche arrêtée'
-  };
-  const confiance = {
-    solide: 'Plusieurs sources différentes disent pareil.',
-    probable: 'Les sources vont dans le même sens. Il reste des points à vérifier.',
-    faible: 'Les sources donnent peu de certitudes.'
-  };
+  const etats = ['recue', 'cherche', 'attente', 'choisit', 'finie', 'pas_trouve', 'arretee'];
+  const nomEtat = k => etats.includes(k) ? t('demander.etat.' + k) : '';
   const risques = ['sante', 'animal', 'electricite', 'gaz', 'chimie', 'feu'];
   const ouvert = q => ['recue', 'cherche', 'attente', 'choisit'].includes(q.etat);
   const cle = q => q.id || q.jeton;
@@ -21,38 +9,38 @@ const dessinerConseils = (() => {
   let selection = '', conseil = null, occupe = false;
 
   function questions(q) {
-    return `<form id="conseilReponses"><h3>Quelques questions pour choisir</h3>${q.questions.map((x, i) => `
+    return `<form id="conseilReponses"><h3>${esc(t('demander.questions'))}</h3>${q.questions.map((x, i) => `
       <fieldset class="sujet"><legend>${esc(x.texte)}</legend>
-        <div class="actions">${x.choix.filter(v => v && v.trim().toLowerCase() !== 'je ne sais pas').map(v =>
+        <div class="actions">${x.choix.filter(v => v && !['je ne sais pas', t('demander.jeNeSaisPas').toLowerCase()].includes(v.trim().toLowerCase())).map(v =>
           `<label class="conseilChoix"><input type="radio" name="choix${i}" value="${esc(v)}">${esc(v)}</label>`).join('')}
-          <label class="conseilChoix"><input type="radio" name="choix${i}" value="">Je ne sais pas</label>
+          <label class="conseilChoix"><input type="radio" name="choix${i}" value="">${esc(t('demander.jeNeSaisPas'))}</label>
         </div>
-        <label for="conseilAutre${i}">Autre</label>
+        <label for="conseilAutre${i}">${esc(t('demander.autre'))}</label>
         <input type="text" id="conseilAutre${i}" name="autre${i}" maxlength="160" data-autre="${i}" autocomplete="off">
-      </fieldset>`).join('')}<button>Continuer</button></form>`;
+      </fieldset>`).join('')}<button>${esc(t('demander.continuer'))}</button></form>`;
   }
 
   function resultat(q) {
     const r = q.resultat, fiche = r.a_suivre;
     const cites = new Set([r.choix, ...(r.autres || [])].flatMap(x => x.preuves || []));
     const source = id => (q.sources || []).find(s => s.id === id) || {};
-    const lienSource = s => lien(s.url, s.titre || s.site || 'Lire la source');
+    const lienSource = s => lien(s.url, s.titre || s.site || t('demander.lireSource'));
     const paragraphe = t => t ? `<p>${esc(t)}</p>` : '';
-    return `<h3>${q.genre === 'savoir' ? 'Ma réponse' : 'Pour toi, je prends'} : ${esc(r.choix.nom)}</h3>${paragraphe(r.choix.pourquoi)}
-      ${r.a_verifier?.length ? `<h3>Ce qu’il faut vérifier</h3>${liste(r.a_verifier)}` : ''}
-      ${fiche ? `<section class="fait"><h3>La fiche à suivre</h3>
-        ${fiche.materiel?.length ? `<h4>Ce qu’il te faut</h4>${liste(fiche.materiel)}` : ''}
-        ${fiche.etapes?.length ? `<h4>Étapes</h4>${liste(fiche.etapes, 'ol')}` : ''}
-        <div class="actions">${lienSource(source(fiche.source))}<button type="button" class="second" data-conseil-action="copier">Copier</button></div></section>` : ''}
-      ${r.autres?.length ? `<h3>Les autres bonnes solutions</h3>${r.autres.slice(0, 2).map(x =>
-        `<div class="fait"><h4>${esc(x.nom)}</h4>${paragraphe(x.quand)}${x.defaut ? `<p>Défaut&nbsp;: ${esc(x.defaut)}</p>` : ''}</div>`).join('')}` : ''}
-      ${r.changerait ? `<h3>Ce qui changerait mon choix</h3>${paragraphe(r.changerait)}` : ''}
-      ${r.professionnel ? `<h3>Quand appeler un professionnel</h3>${paragraphe(r.professionnel)}` : ''}
-      ${paragraphe(Object.hasOwn(confiance, r.confiance) ? `Confiance : ${confiance[r.confiance]}` : '')}
-      <details><summary>Voir les preuves</summary>${(q.preuves || []).filter(p => cites.has(p.id)).map(p => {
+    return `<h3>${esc(t(q.genre === 'savoir' ? 'demander.maReponse' : 'demander.pourToi'))} : ${esc(r.choix.nom)}</h3>${paragraphe(r.choix.pourquoi)}
+      ${r.a_verifier?.length ? `<h3>${esc(t('demander.aVerifier'))}</h3>${liste(r.a_verifier)}` : ''}
+      ${fiche ? `<section class="fait"><h3>${esc(t('demander.fiche'))}</h3>
+        ${fiche.materiel?.length ? `<h4>${esc(t('demander.materiel'))}</h4>${liste(fiche.materiel)}` : ''}
+        ${fiche.etapes?.length ? `<h4>${esc(t('demander.etapes'))}</h4>${liste(fiche.etapes, 'ol')}` : ''}
+        <div class="actions">${lienSource(source(fiche.source))}<button type="button" class="second" data-conseil-action="copier">${esc(t('demander.copier'))}</button></div></section>` : ''}
+      ${r.autres?.length ? `<h3>${esc(t('demander.autresSolutions'))}</h3>${r.autres.slice(0, 2).map(x =>
+        `<div class="fait"><h4>${esc(x.nom)}</h4>${paragraphe(x.quand)}${x.defaut ? `<p>${t('demander.defaut', {texte: esc(x.defaut)})}</p>` : ''}</div>`).join('')}` : ''}
+      ${r.changerait ? `<h3>${esc(t('demander.changerait'))}</h3>${paragraphe(r.changerait)}` : ''}
+      ${r.professionnel ? `<h3>${esc(t('demander.professionnel'))}</h3>${paragraphe(r.professionnel)}` : ''}
+      ${paragraphe(['solide', 'probable', 'faible'].includes(r.confiance) ? t('demander.confiance', {texte: t('demander.conf.' + r.confiance)}) : '')}
+      <details><summary>${esc(t('demander.preuves'))}</summary>${(q.preuves || []).filter(p => cites.has(p.id)).map(p => {
         const s = source(p.source);
         return `<div class="fait">${paragraphe(p.texte)}${p.citation ? `<blockquote>${esc(p.citation)}</blockquote>` : ''}
-          ${lienSource(s)} ${s.officielle ? '<span class="badge verifie">source officielle</span>' : ''}</div>`;
+          ${lienSource(s)} ${s.officielle ? `<span class="badge verifie">${esc(t('demander.officielle'))}</span>` : ''}</div>`;
       }).join('')}</details>`;
   }
 
@@ -67,35 +55,35 @@ const dessinerConseils = (() => {
     $('conseilActuel').classList.toggle('cache', !q);
     poser('conseilListe', demandes.length ? `<ul>${demandes.map(x =>
       `<li><button type="button" class="second" data-conseil-id="${esc(cle(x))}"${cle(x) === selection ? ' aria-current="true"' : ''}>
-        ${esc(x.demande)}<span class="detail"> · ${esc(etats[x.etat])}</span></button></li>`).join('')}</ul>`
-      : '<p>Aucune demande pour le moment.</p>');
+        ${esc(x.demande)}<span class="detail"> · ${esc(nomEtat(x.etat))}</span></button></li>`).join('')}</ul>`
+      : `<p>${esc(t('demander.aucune'))}</p>`);
     if (!q) {
       poser('conseilContenu', '');
       return;
     }
     poser('conseilTitre', esc(q.demande));
-    poser('conseilNumero', q.id ? `Demande n° ${esc(q.id.replace(/^D0*/, ''))}` : '');
+    poser('conseilNumero', q.id ? t('demander.numero', {n: esc(q.id.replace(/^D0*/, ''))}) : '');
     const recherche = ['recue', 'cherche', 'choisit'].includes(q.etat);
     const danger = q.etat === 'finie' && q.resultat?.danger;
     const urgence = risques.includes(q.risque) ? (q.risque === 'animal'
-      ? "Si c'est urgent ou si un animal est en danger, n'attends pas : appelle un vétérinaire."
-      : "Si c'est urgent ou si quelqu'un est en danger, n'attends pas : appelle le 112 (Europe) ou un professionnel.") : '';
+      ? t('demander.urgenceAnimal')
+      : t('demander.urgence')) : '';
     poser('conseilDanger', [danger, urgence].filter(Boolean).map(t => `<p class="skills-grave">${esc(t)}</p>`).join(''));
-    poser('conseilEtape', esc(av.texte && recherche ? av.texte : etats[q.etat]));
+    poser('conseilEtape', esc(av.texte && recherche ? av.texte : nomEtat(q.etat)));
     const total = Number(av.total) || 0;
     const fait = Math.max(0, Math.min(Number(av.fait) || 0, total));
-    poser('conseilAvance', recherche ? `<progress aria-label="Avancement de la recherche"${total > 0
-      ? ` max="${esc(total)}" value="${esc(fait)}"` : ''}></progress><p>Tu peux réduire la fenêtre, je continue. Si tu la fermes, je reprends à sa réouverture.</p>` : '');
+    poser('conseilAvance', recherche ? `<progress aria-label="${esc(t('demander.avancement'))}"${total > 0
+      ? ` max="${esc(total)}" value="${esc(fait)}"` : ''}></progress><p>${esc(t('demander.reduire'))}</p>` : '');
     poser('conseilContenu', q.etat === 'attente' ? questions(q) : q.etat === 'finie' && q.resultat?.choix ? resultat(q)
       : q.etat === 'pas_trouve' && q.manque ? `<p>${esc(q.manque)}</p>` : '');
-    poser('conseilActions', q.id ? `${ouvert(q) ? '<button type="button" class="second" data-conseil-action="arreter">Arrêter</button>' : ''}
-      <button type="button" class="second" data-conseil-action="effacer">Effacer</button>` : '');
+    poser('conseilActions', q.id ? `${ouvert(q) ? `<button type="button" class="second" data-conseil-action="arreter">${esc(t('demander.arreter'))}</button>` : ''}
+      <button type="button" class="second" data-conseil-action="effacer">${esc(t('demander.effacer'))}</button>` : '');
   }
 
   async function envoyer(corps, bouton) {
     if (occupe) return;
     occupe = bouton.disabled = true;
-    $('conseilMessage').textContent = 'Envoi en cours…';
+    $('conseilMessage').textContent = t('demander.envoi');
     try {
       const rep = await fetch('/conseil', {
         method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(corps)
@@ -112,10 +100,10 @@ const dessinerConseils = (() => {
         $('conseilQuestion').value = '';
       }
       dessiner();
-      $('conseilMessage').textContent = corps.effacer ? 'Demande effacée.' : 'Demande transmise.';
+      $('conseilMessage').textContent = t(corps.effacer ? 'demander.effacee' : 'demander.transmise');
       ($('conseilActuel').classList.contains('cache') ? $('conseilQuestion') : $('conseilTitre')).focus();
     } catch {
-      $('conseilMessage').textContent = 'Argoveil ne répond pas. Regarde tes demandes avant de réessayer.';
+      $('conseilMessage').textContent = t('demander.pasDeReponse');
     } finally {
       occupe = bouton.disabled = false;
     }
@@ -163,17 +151,17 @@ const dessinerConseils = (() => {
     if (action === 'copier') {
       const fiche = conseil.resultat.a_suivre;
       const s = conseil.sources.find(x => x.id === fiche.source);
-      const texte = [conseil.resultat.choix.nom, 'Ce qu’il te faut', ...fiche.materiel, 'Étapes',
+      const texte = [conseil.resultat.choix.nom, t('demander.materiel'), ...fiche.materiel, t('demander.etapes'),
         ...fiche.etapes.map((t, i) => `${i + 1}. ${t}`), s?.url].filter(Boolean).join('\n');
       try {
         await navigator.clipboard.writeText(texte);
-        $('conseilMessage').textContent = 'Fiche copiée.';
+        $('conseilMessage').textContent = t('demander.copiee');
       } catch {
-        $('conseilMessage').textContent = 'La copie a échoué. Tu peux sélectionner le texte de la fiche.';
+        $('conseilMessage').textContent = t('demander.copieEchec');
       }
       return;
     }
-    if (action === 'effacer' && !confirm('Effacer cette demande et sa réponse ?')) return;
+    if (action === 'effacer' && !confirm(t('demander.confirmer'))) return;
     envoyer({[action]: conseil.id}, b);
   };
   $('conseilReprendre').onclick = () => api('/reprendre', {}).then(() => window.dessiner?.());

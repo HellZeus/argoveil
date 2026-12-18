@@ -1,5 +1,7 @@
 # Soutenir Argoveil
 
+Français | [English](SOUTENIR.en.md)
+
 Argoveil est gratuit, sans publicité et sans compte. Il tourne sur ton ordinateur. Il est fait par une seule personne, sur son temps libre, avec l'aide d'IA.
 
 > Les dons **ne sont pas encore ouverts**. Le lien sera ajouté ici et nulle part ailleurs. Si quelqu'un te demande de l'argent au nom d'Argoveil avant, ce n'est pas nous.

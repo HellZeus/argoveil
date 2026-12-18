@@ -4,6 +4,8 @@
 
 # Argoveil
 
+Français | [English](README.en.md)
+
 ### Il regarde tes tutoriels vidéo, cherche des preuves sur le web, et range le tout sur ton PC.
 
 **Gratuit · Open source (GPL-3.0) · Sans compte**
@@ -111,6 +113,8 @@ Tu copies un message, tu le colles dans ton IA, et c’est branché. Elle cherch
 2. Si Windows affiche un avertissement : **Informations complémentaires**, puis **Exécuter quand même**. Il apparaît car le programme n’est pas signé ; vérifie que le fichier vient bien de cette page.
 3. Argoveil s’ouvre, t’explique tout, puis propose d’installer le moteur vidéo. Il choisit l’IA adaptée à ta carte.
 4. Écris tes sujets. C’est parti.
+
+Au premier démarrage, Argoveil te demande de choisir ta langue, Français ou English ; tu peux la changer dans Réglages.
 
 Un écran de Windows ou de ton antivirus te fait peur ? Voir l’[aide à l’installation](docs/AIDE_INSTALLATION.md). Une coupure pendant le téléchargement ? Il reprend où il en était.
 

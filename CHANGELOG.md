@@ -2,6 +2,13 @@
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.2 — 18/12/2026
+
+- **Langue** : au premier démarrage, choix Français ou English (modifiable dans Réglages) ; README et aides aussi en anglais. Quelques messages rares et les faits de la base restent en français.
+- **Ciel du savoir plus lisible** : les étoiles ne sont plus toutes reliées entre elles. Chaque groupe a une lueur ; pointe ou choisis une étoile pour voir seulement ses faits proches. En s'approchant, les noms des groupes apparaissent, comme sur une carte. Un groupe sans nom prend le titre de son étoile la plus reliée.
+- **Base commune** : sur un PC qui a beaucoup de travail en attente, elle ne passait jamais. Elle passe maintenant à son tour, au plus toutes les 30 minutes.
+- **Installateur** : sa fabrication s'arrête si le Python fourni ne démarre pas. Les premiers installateurs 0.9.0 et 0.9.1 avaient ce défaut (raccourci sans effet) : installe la nouvelle version par-dessus, ta base n'est pas touchée.
+
 ## 0.9.1 — 18/12/2026
 
 - **Premier lancement : « Comment veux-tu utiliser Argoveil ? »** Juste après la mesure de ton PC, une seule étape regroupe tes choix, en phrases simples : ce que tu veux (chercher dans ta base, toujours là ; analyser tes vidéos ; aider la base commune), le moteur d'analyse et quand Argoveil reprend après tes jeux. Ce que ton PC ne peut pas faire est grisé avec la raison, et la proposition suit la mesure. Rien n'est partagé si la case « Aider la base commune » n'est pas cochée. Tout se change ensuite dans Réglages. Tes sujets restent à la dernière étape.

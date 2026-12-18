@@ -1,5 +1,7 @@
 # Installer Argoveil sans t’inquiéter
 
+Français | [English](AIDE_INSTALLATION.en.md)
+
 Cette page t’accompagne pendant l’installation. Si quelque chose te bloque, regarde ici d’abord.
 
 ## Avant de commencer

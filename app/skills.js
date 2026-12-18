@@ -1,20 +1,8 @@
 /* Le texte des fichiers publics et de l'IA reste du texte, même s'il contient du HTML. */
 const ouvrirSkills = (() => {
-  const erreurs = {
-    adresse: 'Colle une adresse GitHub en https, ou qui commence par github.com/.',
-    introuvable: 'Impossible de trouver ce projet. Vérifie l’adresse ou s’il est bien public sur GitHub.',
-    trop_gros: 'Ce projet contient trop de fichiers ou de texte pour être lu ici. Colle plutôt le lien direct vers le dossier du skill.',
-    sans_readme: 'Aucun skill ni fichier de présentation trouvé dans ce projet.',
-    illisible: 'Le fichier de présentation ou le fichier du skill n’a pas pu être lu comme du texte.',
-    lecture: 'La lecture a été interrompue. Réessaie dans un moment.',
-    occupe: 'Une lecture est déjà en cours. Réessaie quand elle est terminée.',
-    choix: 'La liste des skills a changé ou n’est plus ouverte. Analyse de nouveau le lien.',
-    fiche: 'Cette fiche n’est plus dans ta liste.'
-  };
-  const vide = 'Colle une adresse GitHub ci-dessus pour comprendre ce que fait un skill avant de l’utiliser.';
-  const lecture = 'Lecture des fichiers en cours… Cela prend quelques secondes. Rien n’est installé sur ton PC.';
-  const dateFr = new Intl.DateTimeFormat('fr', {dateStyle:'long', timeZone:'UTC'});
-  const jour = d => dateFr.format(new Date(`${d}T00:00:00Z`));
+  const codesErreur = ['adresse', 'introuvable', 'trop_gros', 'sans_readme', 'illisible', 'lecture', 'occupe', 'choix', 'fiche'];
+  const erreur = c => t('skills.erreur.' + (codesErreur.includes(c) ? c : 'lecture'));
+  const jour = d => new Intl.DateTimeFormat(LANGUE === 'en' ? 'en' : 'fr', {dateStyle:'long', timeZone:'UTC'}).format(new Date(`${d}T00:00:00Z`));
   let id = '', occupe = false, attente = false, dernier = null, listeVue = '', ficheVue = '';
 
   function element(balise, texte) {
@@ -53,7 +41,7 @@ const ouvrirSkills = (() => {
   }
 
   function afficherListes(d) {
-    const cle = JSON.stringify([d.essayes, d.fiches]);
+    const cle = JSON.stringify([d.essayes, d.fiches, LANGUE]);
     if (listeVue === cle) return;
     listeVue = cle;
     const essayes = $('skillsEssayes');
@@ -63,19 +51,19 @@ const ouvrirSkills = (() => {
       for (const essai of d.essayes) liste.append(element('li', essai.nom));
       essayes.append(liste);
     } else {
-      essayes.textContent = 'Aucun pour l’instant. Nous n’y mettons que ce que nous avons vraiment essayé.';
+      essayes.textContent = t('skills.aucunEssaye');
     }
     const personnels = $('skillsPersonnels');
     personnels.replaceChildren();
     if (!d.fiches.length) {
-      personnels.textContent = 'Tu n’as encore ajouté aucune fiche.';
+      personnels.textContent = t('skills.aucuneFiche');
       return;
     }
     const liste = element('ul');
     for (const f of d.fiches) {
       const item = element('li');
       const ouvrir = bouton('', () => ouvrirFiche(f.id));
-      ouvrir.append(element('q', f.nom), document.createTextNode(` · lue le ${jour(f.lu_le)}`));
+      ouvrir.append(element('q', f.nom), document.createTextNode(t('skills.lueLe', {date: jour(f.lu_le)})));
       item.append(ouvrir);
       liste.append(item);
     }
@@ -85,7 +73,7 @@ const ouvrirSkills = (() => {
   function afficherFiche(f, donnerFocus) {
     const carte = $('skillsFiche');
     attente = f?.etat === 'attente';
-    const cle = JSON.stringify(f);
+    const cle = JSON.stringify([f, LANGUE]);
     if (ficheVue === cle) {
       if (donnerFocus && f) carte.querySelector('h2').focus();
       return;
@@ -99,22 +87,21 @@ const ouvrirSkills = (() => {
     const titre = element('h2');
     titre.tabIndex = -1;
     titre.append(element('q', f.nom));
-    carte.replaceChildren(titre, element('p', 'Non contrôlé · Rien ne s’installe depuis cette page.'));
+    carte.replaceChildren(titre, element('p', t('skills.nonControle')));
     if (f.grave) {
-      const grave = element('p', 'Alerte importante repérée : les fichiers lus contiennent une action à examiner. Elle peut toucher ton ordinateur ou tes données. Lis les détails avant de décider.');
+      const grave = element('p', t('skills.grave'));
       grave.className = 'skills-grave';
       carte.append(grave);
     }
-    const etat = element('p', attente ? 'Explication en préparation' :
-      f.etat === 'echec' ? 'L’IA du PC n’a pas pu expliquer cette fiche. Tu peux demander une nouvelle lecture.' :
-        'L’IA de ton PC a écrit les passages indiqués comme tels. Elle peut se tromper.');
+    const etat = element('p', attente ? t('skills.enPreparation') :
+      f.etat === 'echec' ? t('skills.echec') : t('skills.iaPeutSeTromper'));
     etat.setAttribute('role', 'status');
     carte.append(etat);
     const q = f.explication || {};
     const details = element('dl');
     const ligne = (libelle, contenu) => {
       const dd = element('dd');
-      dd.append(contenu || (attente ? 'L’IA de ton PC l’écrira quand ta carte sera libre.' : 'Pas indiqué dans le texte lu.'));
+      dd.append(contenu || (attente ? t('skills.ecritePlusTard') : t('skills.pasIndique')));
       details.append(element('dt', libelle), dd);
     };
     const citation = (texte, source) => {
@@ -123,18 +110,18 @@ const ouvrirSkills = (() => {
       bloc.append(element('small', source), element('blockquote', texte));
       return bloc;
     };
-    const ia = texte => citation(texte, 'Explication de l’IA du PC');
-    const texte = valeur => citation(valeur, 'Extrait du texte public');
-    ligne('À quoi ça sert', ia(q.en_une_phrase) || texte(f.description));
-    ligne(f.projet ? 'Pour qui et par où commencer' : 'Pour qui',
+    const ia = texte => citation(texte, t('skills.explicationIa'));
+    const texte = valeur => citation(valeur, t('skills.extraitPublic'));
+    ligne(t('skills.aQuoiSert'), ia(q.en_une_phrase) || texte(f.description));
+    ligne(f.projet ? t('skills.pourQuiCommencer') : t('skills.pourQui'),
       ia([q.pour_qui, f.projet ? q.faisabilite : ''].filter(Boolean).join(' ')));
     const alertes = element('div');
     if (!f.alertes.length) {
-      alertes.append(element('p', 'Les contrôles n’ont rien repéré dans le texte lu. Il peut rester des problèmes.'));
+      alertes.append(element('p', t('skills.rienRepere')));
     } else {
       const liste = element('ul');
       for (const a of f.alertes) {
-        liste.append(element('li', `${a.constat} ${a.precaution}${a.nombre > 1 ? ` (${a.nombre} endroits)` : ''}`));
+        liste.append(element('li', `${a.constat} ${a.precaution}${a.nombre > 1 ? t('skills.endroits', {n: a.nombre}) : ''}`));
       }
       alertes.append(liste);
     }
@@ -142,21 +129,21 @@ const ouvrirSkills = (() => {
       if (constat) alertes.append(ia(constat));
     }
     if (f.projet && q.risques) alertes.append(ia(q.risques));
-    ligne('Alertes trouvées', alertes);
-    ligne('Ce qu’il peut faire sur le PC', ia([q.ce_que_ca_ajoute, q.donnees_qui_peuvent_sortir].filter(Boolean).join(' ')));
-    ligne('Dernière mise à jour de la version lue', jour(f.modifie_le));
-    ligne('Licence', texte(f.licence) || ia(q.licence_lue));
-    ligne('Ce qui reste après l’avoir enlevé', ia(q.reste_apres));
-    ligne('Comment l’enlever', ia(q.retrait));
+    ligne(t('skills.alertes'), alertes);
+    ligne(t('skills.cePeutFaire'), ia([q.ce_que_ca_ajoute, q.donnees_qui_peuvent_sortir].filter(Boolean).join(' ')));
+    ligne(t('skills.derniereMaj'), jour(f.modifie_le));
+    ligne(t('skills.licence'), texte(f.licence) || ia(q.licence_lue));
+    ligne(t('skills.resteApres'), ia(q.reste_apres));
+    ligne(t('skills.commentEnlever'), ia(q.retrait));
     carte.append(details);
-    carte.append(element('p', `Version lue le ${jour(f.lu_le)} · ${f.version}`));
-    if (f.ignores) carte.append(element('p', `Fichiers ignorés pendant la lecture : ${f.ignores}.`));
-    if (f.partielle) carte.append(element('p', 'L’IA n’a expliqué qu’une partie du texte lu.'));
+    carte.append(element('p', t('skills.versionLue', {date: jour(f.lu_le), version: f.version})));
+    if (f.ignores) carte.append(element('p', t('skills.ignores', {n: f.ignores})));
+    if (f.partielle) carte.append(element('p', t('skills.partielle')));
     const actions = element('div');
     actions.className = 'actions';
     actions.append(
-      bouton('Relire', () => agir({action:'relire', id:f.id}, true)),
-      bouton('Supprimer la fiche', () => agir({action:'supprimer', id:f.id})),
+      bouton(t('skills.relire'), () => agir({action:'relire', id:f.id}, true)),
+      bouton(t('skills.supprimer'), () => agir({action:'supprimer', id:f.id})),
     );
     carte.append(actions);
     if (donnerFocus && !$('pageSkills').classList.contains('cache')) titre.focus();
@@ -177,7 +164,7 @@ const ouvrirSkills = (() => {
       message('');
       await charger(true);
     } catch {
-      message(erreurs.lecture, 'erreur');
+      message(erreur('lecture'), 'erreur');
     } finally {
       occupe = false;
     }
@@ -189,18 +176,18 @@ const ouvrirSkills = (() => {
     const envoyer = $('skillsForm').querySelector('button');
     envoyer.disabled = true;
     dernier = corps;
-    if (lire) message(lecture, 'lecture');
+    if (lire) message(t('skills.lectureEnCours'), 'lecture');
     try {
       const d = await requete(corps);
       if (d.erreur) {
-        message(erreurs[d.erreur] || erreurs.lecture, 'erreur',
+        message(erreur(d.erreur), 'erreur',
           ['introuvable', 'lecture', 'occupe'].includes(d.erreur) && lire);
         return;
       }
       if (d.choix) {
         id = '';
         afficherFiche(null);
-        message('Plusieurs skills trouvés. Choisis celui que tu veux lire.');
+        message(t('skills.plusieurs'));
         const liste = element('ul');
         d.choix.forEach((nom, n) => {
           const item = element('li');
@@ -214,11 +201,11 @@ const ouvrirSkills = (() => {
         return;
       }
       id = d.id || '';
-      message(d.supprime ? 'Fiche retirée de ta liste.' : '');
+      message(d.supprime ? t('skills.retiree') : '');
       await charger(!d.supprime);
       if (d.supprime) $('skillsAdresse').focus();
     } catch {
-      message(erreurs.lecture, 'erreur', lire);
+      message(erreur('lecture'), 'erreur', lire);
     } finally {
       occupe = false;
       envoyer.disabled = false;
@@ -237,7 +224,7 @@ const ouvrirSkills = (() => {
     try {
       await charger();
     } catch {
-      message(erreurs.lecture, 'erreur');
+      message(erreur('lecture'), 'erreur');
     } finally {
       occupe = false;
     }
@@ -249,7 +236,7 @@ const ouvrirSkills = (() => {
 
   $('skillsAdresse').addEventListener('input', () => {
     if (!occupe && !$('skillsFiche').hidden && !$('skillsMessage').hidden) message('');
-    if (!occupe && !id && !$('skillsChoix').children.length) message(vide);
+    if (!occupe && !id && !$('skillsChoix').children.length) message(t('skills.vide'));
   });
   return actualiser;
 })();

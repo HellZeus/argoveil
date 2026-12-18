@@ -36,6 +36,181 @@ EDGE = Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
 SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 CLE_INVITATION = re.compile(r"[A-Za-z0-9_-]{16,200}")
 
+# ---------- Langue (0.9.2) : le français est le texte d'origine, l'anglais vient de cette table (texte exact, ou modèle avec {}) ----------
+TRADUCTIONS = {
+    "Choix inconnu.": "Unknown choice.",
+    "Une opération est déjà en cours.": "An operation is already running.",
+    "Choisis d'abord un disque.": "Pick a drive first.",
+    "Ce n'est pas une invitation valable : colle tout le contenu du fichier reçu, accolades comprises.":
+        "This is not a valid invitation: paste the whole content of the file you received, curly braces included.",
+    "Cette invitation ne pointe pas vers la base commune officielle : elle est refusée, ta clé ne part nulle part.":
+        "This invitation does not point to the official shared base: it is refused, your key goes nowhere.",
+    "Pas assez de place : {} Go libres, il en faut {}.": "Not enough space: {} GB free, {} needed.",
+    "Ta carte {} n'a que {} Go de mémoire ; l'analyse des vidéos en demande au moins 6.":
+        "Your card {} has only {} GB of memory; video analysis needs at least 6.",
+    "L'analyse des vidéos demande une carte graphique NVIDIA d'au moins 6 Go.": "Video analysis needs an NVIDIA graphics card with at least 6 GB.",
+    "La version légère est prête.": "The light version is ready.",
+    "Le moteur vidéo est prêt.": "The video engine is ready.",
+    "Installation arrêtée. Ce qui est téléchargé est gardé.": "Installation stopped. What was downloaded is kept.",
+    "Cette version d'Argoveil est incomplète : réinstalle-la.": "This version of Argoveil is incomplete: reinstall it.",
+    "Un moteur installé à la main est déjà branché (Réglages).": "An engine installed by hand is already connected (Settings).",
+    "Le banc d'essai n'est pas encore installé.": "The benchmark is not installed yet.",
+    "Disque inconnu ou banc pas encore installé.": "Unknown drive, or benchmark not installed yet.",
+    "Disque inconnu.": "Unknown drive.",
+    "Choix d'IA inconnu.": "Unknown AI choice.",
+    "Je n'ai pas pu mettre la clé dans le coffre de Windows ({}). Elle n'est pas gardée.":
+        "I could not put the key in the Windows vault ({}). It is not kept.",
+    "Il faut saisir la clé.": "You need to enter the key.",
+    "Rien à télécharger : fais d'abord le banc d'essai.": "Nothing to download: run the benchmark first.",
+    "Ce modèle est refusé ou inconnu.": "This model is refused or unknown.",
+    "Le moteur d'analyse n'est pas encore installé.": "The analysis engine is not installed yet.",
+    "Téléchargement…": "Downloading…",
+    "Téléchargement de {}…": "Downloading {}…",
+    "Téléchargement de {}": "Downloading {}",
+    "Démarrage…": "Starting…",
+    "Choix du modèle": "Choosing the model",
+    "Banc d'essai terminé": "Benchmark finished",
+    "Modèle téléchargé": "Model downloaded",
+    "Le banc d'essai s'est arrêté : {}": "The benchmark stopped: {}",
+    "Tu n'as pas accès au dossier sur C:. Le moteur sera installé dans ton dossier personnel. Démarrage…":
+        "You have no access to the folder on C:. The engine will be installed in your personal folder. Starting…",
+    "Confirme d’abord la suppression.": "Confirm the deletion first.",
+    "Ce document n’est plus dans la liste.": "This document is no longer in the list.",
+    "Document supprimé avec les informations qui en viennent.": "Document deleted, along with the information that came from it.",
+    "Écris une courte phrase pour décrire le problème.": "Write a short sentence describing the problem.",
+    "Dossier Sauvegardes ouvert.": "Backups folder opened.",
+    "Action inconnue.": "Unknown action.",
+    "Confirme d’abord la restauration.": "Confirm the restore first.",
+    "Attends la fin de l’installation ou du banc d’essai.": "Wait for the installation or the benchmark to finish.",
+    "Sauvegarde créée dans le dossier Sauvegardes.": "Backup created in the Backups folder.",
+    "Restauration terminée. L’ancien état est dans le dossier Sauvegardes. Clique sur Reprendre quand tu veux.":
+        "Restore finished. The previous state is in the Backups folder. Click Resume whenever you like.",
+    "La restauration s’est arrêtée. Ferme et rouvre Argoveil pour retrouver les données d’avant.":
+        "The restore stopped. Close and reopen Argoveil to get your earlier data back.",
+    "L’opération s’est arrêtée. Vérifie que le disque a assez de place et que le fichier est accessible.":
+        "The operation stopped. Check that the drive has enough space and that the file is reachable.",
+    "Une lecture est en cours. Réessaie dans un instant.": "A reading is in progress. Try again in a moment.",
+    "Choisis un fichier non vide de 10 Mo au plus.": "Pick a non-empty file of 10 MB at most.",
+    "Un autre document est en cours d’ajout. Réessaie dans un instant.": "Another document is being added. Try again in a moment.",
+    "Le fichier n’a pas été reçu en entier.": "The file was not received in full.",
+    "Le nom du fichier est illisible.": "The file name is unreadable.",
+    "Le document n’a pas pu être copié.": "The document could not be copied.",
+    "Choisis un nom de sujet valide.": "Pick a valid topic name.",
+    "Version légère pour ton PC. Pour analyser des vidéos, il faut une carte graphique NVIDIA avec au moins 6 Go de mémoire, et ton PC n'en a pas. Avec la version légère, tu cherches dans la base commune (par mots et par le sens) et ton IA peut s'en servir ; tu ne peux pas analyser tes propres vidéos. 1,3 Go à télécharger, plus 2,5 Go pour l'IA qui vérifie des faits sur le processeur (lent) si tu choisis la base commune.":
+        "Light version for your PC. To analyze videos you need an NVIDIA graphics card with at least 6 GB of memory, and your PC has none. With the light version you search the shared base (by words and by meaning) and your AI can use it; you cannot analyze your own videos. 1.3 GB to download, plus 2.5 GB for the AI that checks facts on the processor (slow) if you choose the shared base.",
+    "Version légère pour ton PC. Pour analyser des vidéos, il faut une carte graphique NVIDIA avec au moins 6 Go de mémoire, et ton PC n'en a pas. Avec la version légère, tu cherches dans la base commune (par mots et par le sens) et ton IA peut s'en servir ; tu ne peux pas analyser tes propres vidéos. 1,3 Go à télécharger.":
+        "Light version for your PC. To analyze videos you need an NVIDIA graphics card with at least 6 GB of memory, and your PC has none. With the light version you search the shared base (by words and by meaning) and your AI can use it; you cannot analyze your own videos. 1.3 GB to download.",
+    "Mise à jour en cours": "Update in progress",
+    "Argoveil se ferme, s’installe et se rouvre tout seul dans une minute. Tu peux fermer cet onglet.":
+        "Argoveil closes, installs and reopens by itself within a minute. You can close this tab.",
+    "Lien périmé": "Expired link",
+    "Ouvre Argoveil : la mise à jour s’y trouve, dans un cadre en haut de l’accueil.":
+        "Open Argoveil: the update is there, in a box at the top of the home page.",
+    # premier lancement, moteur, téléchargements et raisons de pause (textes de machine.py, moteur_video.py, telechargement.py, maj.py, garde.py)
+    "Je ne trouve aucune carte NVIDIA.":
+        "I can't find an NVIDIA card.",
+    "Le pilote de ta carte NVIDIA manque.":
+        "The driver for your NVIDIA card is missing.",
+    "Je n'ai pas pu vérifier ta carte.":
+        "I couldn't check your card.",
+    "Ta carte graphique ne convient pas : il faut une carte NVIDIA de 6 Go au moins. Tu peux quand même lire et chercher dans une base.":
+        "Your graphics card isn't suitable: you need an NVIDIA card with at least 6 GB. You can still read and search a base.",
+    "Ta carte NVIDIA est là, mais son pilote manque. Installe le pilote depuis le site de NVIDIA, puis rouvre Argoveil.":
+        "Your NVIDIA card is there, but its driver is missing. Install the driver from the NVIDIA website, then reopen Argoveil.",
+    "Ton pilote NVIDIA est trop ancien. Mets-le à jour, puis rouvre Argoveil.":
+        "Your NVIDIA driver is too old. Update it, then reopen Argoveil.",
+    "Ta carte {} a {} Go de mémoire : il en faut au moins 6.":
+        "Your card {} has {} GB of memory: at least 6 are needed.",
+    "Ta carte NVIDIA est trop ancienne pour le moteur.":
+        "Your NVIDIA card is too old for the engine.",
+    "Écris un chemin complet, par exemple D:\\Outils\\Argoveil_moteur.":
+        "Write a full path, for example D:\\Outils\\Argoveil_moteur.",
+    "Choisis un dossier sur un disque de cet ordinateur, pas sur le réseau.":
+        "Choose a folder on a disk of this computer, not on the network.",
+    "Choisis un dossier séparé d'Argoveil et de ta base.":
+        "Choose a folder separate from Argoveil and from your base.",
+    "Le dossier {} existe déjà et contient autre chose. Renomme-le, ou choisis un autre disque.":
+        "The folder {} already exists and contains something else. Rename it, or choose another disk.",
+    "Choisis un dossier au nom plus court : Windows limite la longueur des chemins.":
+        "Choose a folder with a shorter name: Windows limits path length.",
+    "Choisis un dossier sans accent : un des programmes ne les accepte pas.":
+        "Choose a folder without accents: one of the programs doesn't accept them.",
+    "Il manque un composant de Microsoft (Visual C++). Installe-le depuis https://aka.ms/vs/17/release/vc_redist.x64.exe (Windows peut demander le mot de passe d'un administrateur du PC), puis reviens ici.":
+        "A Microsoft component (Visual C++) is missing. Install it from https://aka.ms/vs/17/release/vc_redist.x64.exe (Windows may ask for the password of an administrator of this PC), then come back here.",
+    "Windows refuse de créer le dossier {}. Choisis un autre dossier ci-dessous.":
+        "Windows refuses to create the folder {}. Choose another folder below.",
+    "Vérification des adresses de téléchargement…":
+        "Checking the download addresses…",
+    "Téléchargement — IA : {}":
+        "Downloading — AI: {}",
+    "Téléchargement — Programmes":
+        "Downloading — Programs",
+    "Téléchargement — Programme":
+        "Downloading — Program",
+    "Téléchargement — Bibliothèques":
+        "Downloading — Libraries",
+    "Mise en place des programmes":
+        "Setting up the programs",
+    "Mise en place des bibliothèques (quelques minutes)":
+        "Setting up the libraries (a few minutes)",
+    "Contrôle du moteur":
+        "Checking the engine",
+    "La carte graphique n'est pas utilisable : mets à jour le pilote NVIDIA (application NVIDIA ou nvidia.com), puis relance.":
+        "The graphics card can't be used: update the NVIDIA driver (NVIDIA app or nvidia.com), then try again.",
+    "Un fichier n'est plus disponible en ligne. Mets Argoveil à jour, ou réessaie plus tard.":
+        "A file is no longer available online. Update Argoveil, or try again later.",
+    "Le serveur a refusé le téléchargement de {} (erreur {}). Ce qui est reçu est gardé. Relance pour reprendre.":
+        "The server refused the download of {} (error {}). What was received is kept. Start again to resume.",
+    "La connexion s'est coupée pendant le téléchargement de {}. Ce qui est reçu est gardé. Relance pour reprendre.":
+        "The connection dropped while downloading {}. What was received is kept. Start again to resume.",
+    "Le fichier {} est plus gros que prévu. Il a été effacé.":
+        "The file {} is larger than expected. It was deleted.",
+    "Le fichier {} est abîmé (empreinte différente). Il a été effacé. Relance pour le télécharger.":
+        "The file {} is damaged (different fingerprint). It was deleted. Start again to download it.",
+    "Pas assez de place sur ce disque : il faut encore {} Go et il en reste {} Go. Choisis un autre disque ou libère de la place.":
+        "Not enough space on this disk: {} GB more are needed and {} GB are left. Choose another disk or free up some space.",
+    "La mise à jour n'a pas pu être téléchargée : {}.":
+        "The update couldn't be downloaded: {}.",
+    "pause demandée":
+        "pause requested",
+    "en dehors des heures choisies":
+        "outside the chosen hours",
+    "jeu lancé : {}":
+        "game running: {}",
+    "programme choisi : {}":
+        "chosen program: {}",
+    "plein écran : {}":
+        "full screen: {}",
+    "carte graphique prise par : {}":
+        "graphics card used by: {}",
+}
+_MODELES = [(re.compile("".join("(.+?)" if p == "{}" else re.escape(p) for p in re.split(r"(\{\})", fr)) + r"\Z", re.S), en)
+            for fr, en in TRADUCTIONS.items() if "{}" in fr]
+_CLES_TEXTE = ("erreur", "message", "message_gpu", "raison", "texte")
+_SANS_TRADUIRE = ("faits", "questions", "conseils", "videos", "resultats", "documents", "fichiers", "rapport")  # données, jamais des messages
+
+
+def tr(texte, langue="en"):
+    """Texte français → anglais si langue == "en" ; sans entrée dans la table, le français reste (jamais d'erreur)."""
+    if langue != "en" or not isinstance(texte, str):
+        return texte
+    if texte in TRADUCTIONS:
+        return TRADUCTIONS[texte]
+    for modele, en in _MODELES:
+        if m := modele.match(texte):
+            return en.format(*m.groups())
+    return texte
+
+
+def traduire(valeur, langue, cle=""):
+    """Traduit les messages d'une réponse JSON ; les protocoles (etat, etape, phase…) et les données ne sont jamais touchés."""
+    if isinstance(valeur, dict):
+        return {k: valeur[k] if k in _SANS_TRADUIRE else traduire(valeur[k], langue, k) for k in valeur}
+    if isinstance(valeur, list):
+        return [traduire(v, langue, cle) for v in valeur]
+    return tr(valeur, langue) if cle in _CLES_TEXTE else valeur
+
+
 
 def etat_commune(t):
     """Pour la page « Mes sujets » : où en est la base commune (avec le choix « Base commune », les faits vérifiés partent tout seuls)."""
@@ -788,6 +963,12 @@ def fabrique(t):
                 return action()
 
         def envoyer(self, corps, type_="application/json"):
+            langue = t.reglages().get("langue")
+            if langue == "en" and type_ == "application/json":
+                try:
+                    corps = json.dumps(traduire(json.loads(corps), langue), ensure_ascii=False).encode("utf-8")
+                except ValueError:
+                    pass
             self.send_response(200)
             self.send_header("Content-Type", type_)
             self.send_header("Cache-Control", "no-store")
@@ -961,7 +1142,8 @@ def fabrique(t):
                 return self.envoyer(json.dumps(outils_donnees(t, corps), ensure_ascii=False).encode("utf-8"))
             if self.path == "/reglages":
                 if corps.get("commune_choix", "commune") not in ("commune", "chez_moi") or corps.get("profil", "potato") not in ("potato", "complet") \
-                        or corps.get("analyse", "qwen") not in ("qwen", "astra") or corps.get("reprise", "auto") not in ("auto", "demander"):
+                        or corps.get("analyse", "qwen") not in ("qwen", "astra") or corps.get("reprise", "auto") not in ("auto", "demander") \
+                        or corps.get("langue", "fr") not in ("fr", "en"):
                     return self.envoyer(json.dumps({**etat(t), "erreur": "Choix inconnu."}, ensure_ascii=False).encode("utf-8"))
                 avant = t.reglages()["commune_choix"]
                 t.regler(**{k: v for k, v in corps.items() if k in T.DEFAUT})
@@ -1140,8 +1322,9 @@ def page_privee(t, jeton):
             if self.path.startswith("/maj/installer?"):  # lien de la notification Windows : code à usage unique, sans le jeton
                 code = parse_qs(urlparse(self.path).query).get("code", [""])[0]
                 ok = M.code_valide(code) and M.agir("installer", t.donnees / "mises_a_jour")
-                self.envoyer(MAJ_PAGE.format(**({"titre": "Mise à jour en cours", "texte": "Argoveil se ferme, s’installe et se rouvre tout seul dans une minute. Tu peux fermer cet onglet."} if ok else
-                                                 {"titre": "Lien périmé", "texte": "Ouvre Argoveil : la mise à jour s’y trouve, dans un cadre en haut de l’accueil."})).encode(), "text/html; charset=utf-8")
+                langue = t.reglages().get("langue")
+                self.envoyer(MAJ_PAGE.format(**{k: tr(v, langue) for k, v in ({"titre": "Mise à jour en cours", "texte": "Argoveil se ferme, s’installe et se rouvre tout seul dans une minute. Tu peux fermer cet onglet."} if ok else
+                                                                              {"titre": "Lien périmé", "texte": "Ouvre Argoveil : la mise à jour s’y trouve, dans un cadre en haut de l’accueil."}).items()}).encode(), "text/html; charset=utf-8")
                 if ok:
                     fermer_pour_maj(t)
                 return
@@ -1280,6 +1463,7 @@ def demarrer_seul(donnees, fenetre):
 
 def test():
     import tempfile
+    T.DEFAUT["langue"] = "fr"  # le test ne dépend pas de la langue de Windows
     assert not montrer_fenetre("aucune fenêtre ne porte ce titre")
     import urllib.request
     global PORT
@@ -1340,6 +1524,13 @@ def test():
         assert envoi({"commune_choix": "chez_moi"})["reglages"]["commune_choix"] == "chez_moi" and "a_partager" not in lire("/commune")
         # étape « Comment veux-tu utiliser Argoveil ? » : un seul envoi, relu ensuite ; valeur inconnue refusée sans rien changer
         assert envoi({"analyse": "gpt"})["erreur"] and envoi({"reprise": "jamais"})["erreur"]
+        # langue (0.9.2) : « en » enregistrée et relue, « de » refusée, une erreur connue sort en anglais, le français reste le défaut
+        assert lire("/etat")["reglages"]["langue"] == "fr" and envoi({"langue": "de"})["erreur"] and lire("/etat")["reglages"]["langue"] == "fr"
+        assert envoi({"langue": "en"})["reglages"]["langue"] == "en" and lire("/etat")["reglages"]["langue"] == "en"
+        assert envoi({"profil": "gpu"})["erreur"] == "Unknown choice." and "erreur" not in lire("/etat")
+        assert tr("Ta carte X n'a que 4 Go de mémoire ; l'analyse des vidéos en demande au moins 6.", "en").startswith("Your card X has only 4 GB")
+        assert tr("Pas assez de place : 3 Go libres, il en faut 9.", "fr") == "Pas assez de place : 3 Go libres, il en faut 9." and tr("texte inconnu", "en") == "texte inconnu"
+        assert envoi({"langue": "fr"})["reglages"]["langue"] == "fr" and envoi({"profil": "gpu"})["erreur"] == "Choix inconnu."
         usage = {"profil": "potato", "commune_choix": "chez_moi", "analyse": "astra", "reprise": "demander"}
         avant = lire("/etat")["reglages"]
         assert envoi(usage)["reglages"].items() >= usage.items() and lire("/etat")["reglages"].items() >= usage.items()

@@ -24,7 +24,8 @@ reglages.json (exemple) :
   "yt2md": "C:\\...\\yt2md\\code",
   "modele_gguf": "Qwen3.5-9B-Q4_K_M.gguf",
   "analyse": "qwen (par défaut, sur ce PC) | astra (Codex de la personne, la vidéo part chez OpenAI ; 0.9.1)",
-  "context7": false
+  "context7": false,
+  "langue": "fr | en (0.9.2 ; défaut : français si Windows est en français, sinon anglais)"
 }
 modele_gguf : nom du fichier, chemin depuis dossier_modeles, ou chemin complet. yt2md et dossier_modeles sont remplis par l'installation du moteur (app\moteur_video.py).
 context7 : true seulement si la personne l'a coché. Absent ou false : rien n'est envoyé à Context7.

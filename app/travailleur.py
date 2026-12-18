@@ -29,9 +29,18 @@ ETAPE_CONSEILS = ("conseils", "Je cherche ta réponse")
 LOT_MAX = 10            # vidéos analysées d'affilée avant de trier et vérifier
 ESSAIS_MAX = 3          # arrêts anormaux de suite d'une même étape avant de ne plus la relancer tout de suite
 ATTENTE_PANNE_S = 1800  # puis un nouvel essai toutes les 30 min
+COMMUNE_S = 1800  # « Base commune » passe au moins toutes les 30 min quand il reste du travail
 SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 FENETRE_S = 90  # sans signe de vie d'une fenêtre depuis ce temps : pause (une fenêtre réduite ne donne signe qu'une fois par minute)
-DEFAUT = {"premier_lancement_fait": False, "base": "les_deux", "commune_lire": True, "commune_demandee": "",
+def langue_windows():
+    """« fr » si Windows est en français, sinon « en » (0.9.2)."""
+    try:
+        return "fr" if ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF == 0x0C else "en"
+    except (AttributeError, OSError):
+        return "en"
+
+
+DEFAUT = {"langue": langue_windows(), "premier_lancement_fait": False, "base": "les_deux", "commune_lire": True, "commune_demandee": "",
           "buts": {}, "pauses": [], "priorites": [], "veille": {}, "reprise": "auto", "delai_reprise_min": 5,
           "commune_choix": "",  # « commune » (accès en échange du partage et de l'aide) ou « chez_moi » ; vide = pas encore répondu = chez moi
           "pause_programmes": [], "heures": {"debut": "00:00", "fin": "23:59"}, "yt2md": "", "profil": "",  # profil : « potato » (sans carte graphique) ou « complet » ; vide = mesuré une fois puis gardé
@@ -121,6 +130,7 @@ class Travailleur:
         self.acces = threading.Lock()  # requêtes de la fenêtre
         self.verrou_tour = threading.Lock()  # lancement ou arrêt d'une étape
         self.profil_mesure = None
+        self.commune_a = 0.0         # dernier passage de « Base commune » lancé depuis ce démarrage
         self.restes = None           # reste à faire par étape, au dernier comptage
         self.vie = None  # dernier signe de vie d'une fenêtre d'Argoveil (le travail n'a lieu que fenêtre ouverte) ; None = aucun depuis le démarrage : aucun travail
         self.premiere_vie = threading.Event()  # posé au premier signal authentifié de la page
@@ -277,6 +287,10 @@ class Travailleur:
             return None
         if self.skills.en_attente():
             return "Explication d'un skill", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "skills"]
+        # base commune : à son tour toutes les 30 min, même avec du travail en attente (sinon un PC bien rempli ne partage et n'aide jamais)
+        if time.time() - self.commune_a >= COMMUNE_S and commune.a_faire(self.donnees, r):
+            self.commune_a = time.time()
+            return "Base commune", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "commune"]
         # Tout le savoir déjà là est fini d'abord (vérifié, approfondi, revu, rangé dans le ciel) ;
         # une nouvelle vidéo, même demandée en premier, seulement ensuite.
         restes = self.restes = self.a_faire_cycle(r)
@@ -293,7 +307,7 @@ class Travailleur:
                 return nom, [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "revoir" if cle in ("bouge", "revoir") else cle]
         if any((self.file / "a_faire").glob("*.txt")) and self.preparer_lot():
             return analyse
-        # base commune en dernier : faits acceptés à envoyer, base validée à recevoir, aide si la personne l'a choisie
+        # plus rien d'autre à faire : la base commune passe sans attendre ses 30 min
         if commune.a_faire(self.donnees, r):
             return "Base commune", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "commune"]
         return None
@@ -470,6 +484,12 @@ def test():
         commune.a_faire = vraie_commune
         assert t.preparer_lot() == ["abcdefghijk"]
         t.ajouter(["https://youtu.be/bbbbbbbbbbb"])
+        commune.a_faire, vrai_reste = lambda *a: True, t.a_faire_cycle
+        t.a_faire_cycle = lambda r: {"tri": 5}
+        assert [t.prochaine_etape({"yt2md": d, "profil": "complet"})[0] for _ in range(2)] == ["Base commune", "Tri par Qwen"]  # chacun son tour
+        t.commune_a -= COMMUNE_S
+        assert t.prochaine_etape({"yt2md": d, "profil": "complet"})[0] == "Base commune"
+        commune.a_faire, t.a_faire_cycle = vraie_commune, vrai_reste
         vrai_reste, t.a_faire_cycle = t.a_faire_cycle, lambda r: {"video_question": "bbbbbbbbbbb", "recherche": 3}
         assert t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos"
         assert (t.dossier_travail(t.reglages()) / "ids_actifs.txt").read_text(encoding="utf-8").split() == ["bbbbbbbbbbb"]  # la question d'abord
