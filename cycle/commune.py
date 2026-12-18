@@ -872,6 +872,7 @@ def passage(aider=None):
     import volontaire as V
     d = C.donnees()
     suivi = C.Suivi("commune", 3)
+    n_envoyes = 0
     if not lire_commune(d):  # « Garder chez moi » : aucun contact
         return suivi.fin()
     if not invitation(d):
@@ -894,10 +895,11 @@ def passage(aider=None):
         partager(d, propres, [f["id"] for f in partir], [], dispo)  # le choix « Base commune » vaut accord : seuls les faits à source prouvée publique et sans donnée privée partent
         if time.time() >= float(lire_etat(d).get("prochain_envoi", 0) or 0):
             try:
-                suivi.fait(f"{envoyer(client, d, dispo)} fait(s) partagé(s)")
+                n_envoyes = envoyer(client, d, dispo)
+                suivi.fait(f"{n_envoyes} fait(s) partagé(s)")
             finally:  # aussi après une erreur réseau ou HTTP : la file restée là attend de plus en plus longtemps (10 min, 20, 40… un jour au plus), jamais de boucle
                 if (d / "commune_a_envoyer.jsonl").is_file():
-                    essais = int(lire_etat(d).get("essais_file", 0) or 0) + 1
+                    essais = 1 if n_envoyes else int(lire_etat(d).get("essais_file", 0) or 0) + 1  # la file avance : elle ne ralentit pas
                     noter_etat(d, essais_file=essais, prochain_envoi=time.time() + min(ATTENTE_S * 2 ** (essais - 1), 86_400))
                 else:
                     noter_etat(d, essais_file=0, prochain_envoi=0)
