@@ -4,6 +4,12 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.9 — 18/12/2026
+
+- **Shared base map**: in “Knowledge”, two buttons, “My base” and “Shared base”. The shared map shows the validated facts and those waiting for review, clearly marked. It only appears with the “Shared base” choice and updates every hour.
+- **Independent review**: a fact waiting for review arrives without its evidence, and never with the name of the person who proposed it.
+- **Untitled facts**: the first words of the fact are used as its title.
+
 ## 0.9.8 — 18/12/2026
 
 - **Joining the shared base**: abuse coming from a few networks can no longer lock out new participants for the day.

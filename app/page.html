@@ -385,6 +385,7 @@
         <h1 data-t="s.titre">Le ciel du savoir</h1>
         <p data-t="s.intro">Chaque étoile est un fait, avec sa source. Pointe une étoile pour la relier à ses faits proches. Choisis une catégorie ou écris quelques mots.</p>
       </div>
+      <div class="ciel-boutons" id="cBase" role="group" aria-label="Base affichée" data-t-aria-label="s.base" hidden><button type="button" class="second" data-b="" aria-pressed="true" data-t="a.maBase">Ma base</button><button type="button" class="second" data-b="commune" aria-pressed="false" data-t="b.commune">Base commune</button></div>
       <div class="savoir-vue">
         <section class="carte" id="ciel" aria-label="Constellation des connaissances" data-t-aria-label="s.ciel">
           <div class="ciel-tete">
@@ -1046,6 +1047,7 @@ const TEXTES = {fr: {
   "rp.seul": "Reprendre tout seul",
   "s.aideClavier": "Utilise les flèches pour te déplacer et les touches plus et moins pour zoomer. La liste des catégories précède la carte. Choisir une catégorie affiche ses faits.",
   "s.allumer": "N’allumer que certaines étoiles",
+  "s.base": "Base affichée",
   "s.approcher": "Approcher",
   "s.but": "But",
   "s.carteCat": "Carte des catégories",
@@ -1077,6 +1079,7 @@ const TEXTES = {fr: {
   "savoir.aucunFait": "Aucun fait à afficher.",
   "savoir.aucunResultat": "Aucun résultat avec ces filtres. Essaie d’autres mots ou enlève un filtre.",
   "savoir.baseCommune": "base commune",
+  "savoir.communeVide": "La carte de la base commune n’est pas encore arrivée. Elle vient au prochain passage de l’étape « Base commune ».",
   "savoir.baseVide": "Base vide. Les faits apparaîtront ici après le traitement des sources.",
   "savoir.carte": "Carte de {n} faits",
   "savoir.categorie.autres": "{n} catégories",
@@ -1755,6 +1758,7 @@ en: {
   "rp.seul": "Resume on its own",
   "s.aideClavier": "Use the arrow keys to move around and the plus and minus keys to zoom. The list of categories comes before the map. Choosing a category shows its facts.",
   "s.allumer": "Light up only some stars",
+  "s.base": "Base shown",
   "s.approcher": "Zoom in",
   "s.but": "Goal",
   "s.carteCat": "Map of categories",
@@ -1786,6 +1790,7 @@ en: {
   "savoir.aucunFait": "No facts to show.",
   "savoir.aucunResultat": "No results with these filters. Try other words or remove a filter.",
   "savoir.baseCommune": "shared base",
+  "savoir.communeVide": "The shared base map has not arrived yet. It comes with the next “Shared base” step.",
   "savoir.baseVide": "The database is empty. Facts will appear here once the sources have been processed.",
   "savoir.carte": "Map of {n} facts",
   "savoir.categorie.autres": "{n} categories",
@@ -2426,12 +2431,21 @@ function adapterMenu() {
 menuEtroit.addEventListener('change', adapterMenu);
 adapterMenu();
 
+/* Savoir : deux cartes séparées, celle de la personne et celle de la base commune (seulement avec le choix « Base commune »). */
+function choisirBase(b) {
+  if (b !== CIEL.base) { $('rQ').value = $('rStatut').value = $('rTheme').value = $('rCategorie').value = ''; CIEL.sous = null; CIEL.maxi = PAGE; }
+  CIEL.base = b;
+  $('cBase').hidden = E.reglages.commune_choix !== 'commune';
+  for (const x of $('cBase').children) x.setAttribute('aria-pressed', String(x.dataset.b === b));
+  chargerCiel(); chercher();
+}
+$('cBase').onclick = e => { const b = e.target.closest('button'); if (b && b.dataset.b !== CIEL.base) choisirBase(b.dataset.b); };
 function ouvrir(o) {
   onglets.forEach(x => x.dataset.onglet === o ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current'));
   document.querySelectorAll('[data-page]').forEach(p => p.classList.toggle('cache', p.dataset.page !== o));
   menuPlus.open = false;
   scrollTo(0, 0);
-  if (o === 'savoir') { montrerCarte(false); chargerCiel(); chercher(); }
+  if (o === 'savoir') { montrerCarte(false); choisirBase(E.reglages.commune_choix === 'commune' ? CIEL.base : ''); }
   if (o === 'demander') dessinerConseils();
   if (o === 'monia') ficheIA();
   if (o === 'skills') ouvrirSkills();
@@ -2472,7 +2486,7 @@ $('reponseA').onclick = e => {
     ouvrir('reglages');
     return;
   }
-  if (e.target.closest('[data-voir]')) { $('rQ').value = $('aQ').value; $('rStatut').value = $('rTheme').value = $('rCategorie').value = ''; CIEL.sous = null; ouvrir('savoir'); }
+  if (e.target.closest('[data-voir]')) { CIEL.base = ''; $('rQ').value = $('aQ').value; $('rStatut').value = $('rTheme').value = $('rCategorie').value = ''; CIEL.sous = null; ouvrir('savoir'); }
   if (e.target.closest('[data-lancer]')) { $('conseilQuestion').value = $('aQ').value; ouvrir('demander'); $('conseilForm').requestSubmit(); }
 };
 $('etat').onclick = () => api($('etat').dataset.action || '/pause', {}).then(dessiner);

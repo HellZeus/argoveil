@@ -193,7 +193,7 @@ def ciel(faits, p=None):
             a, s = d / 18 + k % 3 * 2.094 + (h[1] / 255 - .5) * .9, -1
             x, y = round(themes[t]["x"] + d * math.cos(a), 1), round(themes[t]["y"] + d * math.sin(a), 1)
             poses[nom] += 1
-        etoiles.append([f.get("id"), t, f.get("statut"), str(f.get("sujet", ""))[:80], (f.get("source") or {}).get("video", ""), f.get("date"), x, y, s])
+        etoiles.append([f.get("id"), t, f.get("statut"), str(f.get("sujet") or f.get("texte") or "")[:80], (f.get("source") or {}).get("video", ""), f.get("date"), x, y, s])
     n = {e[0]: i for i, e in enumerate(etoiles)}
     return {"themes": themes, "videos": len({e[4] for e in etoiles if e[4]}), "etoiles": etoiles, "liens": [[n[a], n[b]] for a, b in p.get("liens", []) if a in n and b in n]}
 

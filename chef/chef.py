@@ -148,7 +148,7 @@ INACTIVITE_S = 30 * 86400
 PREAVIS_S = 7 * 86400
 REFUS_MAX, PIEGES_RATES_MAX = 3, 2  # au-delà, une clé inscrite est écartée (retirée) : ses avis ne comptent plus
 ROUTES_VERIF = ("/etat", "/tache", "/rendre", "/reponse", "/validee", "/source_publique")  # /source_publique : le vérificateur passe par l'empreinte avant toute citation
-TOUTES_ROUTES = (*ROUTES_VERIF, "/proposer")
+TOUTES_ROUTES = (*ROUTES_VERIF, "/proposer", "/carte")
 # Le rôle est dans la base, avec la clé : une clé sans rôle connu n'ouvre aucune route (403). « tout » = invitation du propriétaire.
 CHEMINS = {"verifier": ROUTES_VERIF, "membre": TOUTES_ROUTES, "tout": TOUTES_ROUTES}
 REGLAGES_CHEF = {"inscription": True}  # aucune lecture sans clé depuis la 0.9.0 (décision du 18/12/2026), même pour les PC 0.8.x
@@ -1928,10 +1928,11 @@ class Chef:
     def pour_site(self):
         """Faits pour le site en lecture seule : les validés, puis ceux qui attendent encore (statut « en_attente »,
         avec la page déjà relue par le chef s'il y en a une, pour que les personnes invitées puissent vérifier).
-        Numéros « C… » : deux personnes peuvent avoir le même numéro F chez elles. Les pièges et les faits écartés ne sortent pas."""
+        Numéros « C… » : deux personnes peuvent avoir le même numéro F chez elles. Les faits écartés ne sortent pas.
+        Un piège sort comme un fait en attente : son absence de la carte le trahirait."""
         with self.verrou:
             lignes = self.db.execute("SELECT id, etat, fait, source, resultat FROM taches WHERE etat NOT IN ('refuse','abandon','sans_preuve','expire','a_relire_source') "
-                                     "AND id NOT IN (SELECT tache FROM pieges) ORDER BY id").fetchall()
+                                     "ORDER BY id").fetchall()
             pages = {}
             for a in self.db.execute("SELECT a.tache, a.confs FROM avis a JOIN proposes p ON p.tache=a.tache AND p.auteur=a.volontaire WHERE a.sens='pour' ORDER BY a.quand"):  # le lien d'une réponse reçue ne se voit jamais avant validation
                 for c in json.loads(a["confs"]):
@@ -1939,6 +1940,18 @@ class Chef:
         return [{**json.loads(t["resultat"]), "id": f"C{t['id']}"} if t["etat"] == "valide" else
                 {**json.loads(t["fait"]), "source": json.loads(t["source"]), "id": f"C{t['id']}", "statut": "en_attente", "preuve": pages.get(t["id"], "")}
                 for t in lignes]
+
+    def carte(self):
+        """La carte préparée par site/web.py preparer, relue seulement quand le fichier change."""
+        p = self.dossier / "site" / "carte.json"
+        try:
+            marque = p.stat().st_mtime_ns
+        except OSError:
+            return {"version": "", "morceaux": []}
+        gardee = getattr(self, "_carte", None)
+        if not gardee or gardee[0] != marque:
+            self._carte = gardee = (marque, json.loads(p.read_text(encoding="utf-8")))
+        return gardee[1]
 
     def a_valider(self):
         """Faits qui ont au moins un avis et attendent la suite. À part, jamais mélangés à la base validée."""
@@ -2251,6 +2264,16 @@ def serveur(chef, ip="127.0.0.1", port=PORT, secret_proxy=None):
                         with verrou_lecture:
                             en_lecture.discard(nom)
                             lectures[membre].release()
+                if self.path == "/carte":  # fichier déjà prêt (site_commune.sh), lu par morceaux ; même version = réponse vide
+                    version, i = d.get("version", ""), d.get("morceau", 0)
+                    if not isinstance(version, str) or type(i) is not int or i < 0:
+                        raise ValueError("carte")
+                    if not (validee_cle.accepte(nom) and validee_toutes[membre].accepte("*")):
+                        return self.repondre(429, {"erreur": "trop de lectures, réessaie dans une minute"})
+                    c = chef.carte()
+                    if version == c["version"] or i >= len(c["morceaux"]):
+                        return self.repondre(200, {"version": c["version"]})
+                    return self.repondre(200, {"version": c["version"], "nombre": len(c["morceaux"]), "texte": c["morceaux"][i]})
                 if self.path not in ("/reponse", "/rendre"):
                     return self.repondre(404, {"erreur": "inconnu"})
                 id_, jeton = d["id"], d["jeton"]
@@ -2707,6 +2730,13 @@ def test_limites():
         h.close()
         return r.status, rep
     try:
+        # carte de la base commune : vide tant qu'elle n'est pas préparée, puis par morceaux ; rien si le PC l'a déjà
+        assert poster("ana", "/carte", {}) == (200, {"version": ""})
+        (c.dossier / "site").mkdir()
+        (c.dossier / "site" / "carte.json").write_text(json.dumps({"version": "v1", "morceaux": ["ab", "cd"]}), encoding="utf-8")
+        assert poster("ana", "/carte", {})[1] == {"version": "v1", "nombre": 2, "texte": "ab"} and poster("ana", "/carte", {"morceau": 1})[1]["texte"] == "cd"
+        assert poster("ana", "/carte", {"version": "v1"})[1] == {"version": "v1"} == poster("ana", "/carte", {"morceau": 2})[1]
+        assert [poster("bob", "/carte", x)[0] for x in ({"morceau": -1}, {"morceau": True}, {"version": 3})] == [400] * 3
         st, rep = poster("ana", "/validee", {"apres_pub": 0})
         assert st == 200 and [(f["n"], f["pub"]) for f in rep["faits"]] == [(3, 1), (1, 2), (2, 3)] and rep["pub_max"] == 3 and rep["suite"] is False
         assert poster("ana", "/validee", {"apres_pub": 2})[1]["faits"][0]["pub"] == 3 and poster("ana", "/validee", {"apres_pub": 3})[1] == {"faits": [], "pub_max": 3, "suite": False, "generation": c.generation()}
@@ -4794,11 +4824,11 @@ def test_partage():
     c.db.execute("DELETE FROM taches WHERE id=3")
     c.db.execute("DELETE FROM proposes WHERE tache=3")
     c.db.execute("INSERT INTO pieges VALUES(2)")
-    assert len(c.pour_site()) == 1  # un piège ne sort jamais
+    assert [x["statut"] for x in c.pour_site()] == ["verifie", "en_attente"]  # un piège ressemble à n'importe quel fait en attente
     # la preuve de la personne qui partage : relue, elle devient son avis « pour »
     phrase = "Le port par défaut du serveur est 25565."
     g = {**f, "texte": phrase, "preuves": [{"url": "https://minecraft.wiki/w/serveur", "citation": phrase}]}
-    assert c.proposer("bob", [g]) == 1 and c.etat()["taches"]["a_relire_source"] == 1 and len(c.pour_site()) == 1  # même une invitation : relue par le chef avant tout, et pas encore sur le site
+    assert c.proposer("bob", [g]) == 1 and c.etat()["taches"]["a_relire_source"] == 1 and len(c.pour_site()) == 2  # même une invitation : relue par le chef avant tout, et pas encore sur le site
     assert c.relire_source(lambda url: phrase, video=lambda u: "public") and c.etat()["taches"]["recu"] == 1
     assert c.controler_une(lambda url: phrase) and [(a["volontaire"], a["sens"]) for a in c.avis(3)] == [("bob", "pour")]
     assert c.etat()["taches"]["a_faire"] == 1  # il faut encore une autre personne

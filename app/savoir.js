@@ -97,7 +97,7 @@ const COULEUR_CATEGORIE = {
 };
 const PAGE = 30;
 const CIEL = {
-  pts: [], themes: [], par: new Map(),
+  base: '', pts: [], themes: [], par: new Map(),  // base : '' = celle de la personne, 'commune' = la base commune
   vue: {x: 0, y: 0, z: 1}, tout: {x: 0, y: 0, z: 1}, cadre: null,
   sous: null, maxi: PAGE, feux: null, partiels: new Set(),
   recherche: {q: '', statut: '', theme: '', categorie: '', libelle: '', sous: null, total: null, ids: null}, stats: null,
@@ -115,7 +115,7 @@ async function chercher(classer = false) {
   const liste = $('rFaits');
   if (!classer) { fermerEtoile(false); liste.setAttribute('aria-busy', 'true'); }
   try {
-    const r = await lireJSON('/chercher?' + new URLSearchParams({q, statut, theme, categorie, sous: sous ?? '', maxi: CIEL.maxi, classer: classer ? '1' : ''}));
+    const r = await lireJSON('/chercher?' + new URLSearchParams({q, statut, theme, categorie, sous: sous ?? '', maxi: CIEL.maxi, classer: classer ? '1' : '', base: CIEL.base}));
     if (n !== numR) return;
     if (classer && (r.a_classer || !$('etoile').hidden || liste.contains(document.activeElement) || document.querySelector('.savoir-defile').scrollTop > 40)) { CIEL.message = ''; return bilanCiel(); }
     $('rTheme').innerHTML = `<option value="">${esc(t('savoir.tous'))}</option>` + r.themes.map(t =>
@@ -130,12 +130,12 @@ async function chercher(classer = false) {
     CIEL.partiels = new Set(r.partiels || []);
     const filtre = q || statut || theme || categorie;
     const vide = r.base_vide ?? (!filtre && !r.total);
-    CIEL.message = vide ? t('savoir.baseVide')
+    CIEL.message = r.commune_vide ? t('savoir.communeVide') : vide ? t('savoir.baseVide')
       : r.total ? ''
       : filtre ? t('savoir.aucunResultat') : t('savoir.aucunFait');
     liste.innerHTML = r.faits.length ?
       `<ol role="list">${r.faits.map(f => `<li data-id="${esc(f.id)}"><details>
-        <summary>${esc(f.sujet || t('savoir.sansTitre'))}</summary>${carteFait(f, false)}
+        <summary>${esc(f.sujet || String(f.texte || '').slice(0, 80) || t('savoir.sansTitre'))}</summary>${carteFait(f, false)}
       </details></li>`).join('')}</ol>${reste > 0 ? `<button type="button" class="second" id="rSuite">${esc(t('savoir.suite', {n: fr(reste)}))}</button>` : ''}` : '';
     if (r.a_classer && r.total) CIEL.message = t('savoir.classement');
     allumer(avant.categorie !== CIEL.recherche.categorie || avant.sous !== sous);
@@ -192,9 +192,9 @@ function allumer(recadrer, nouveauCiel = false) {
 
 /* Boutons rapides pour le filtre Fiabilité. */
 function filtresRapides() {
-  const n = {neuf: 0, verifie: 0, conflit: 0};
+  const n = {neuf: 0, verifie: 0, en_attente: 0, conflit: 0};
   for (const p of CIEL.pts) { if (p.neuf) n.neuf++; if (Object.hasOwn(n, p.statut)) n[p.statut]++; }
-  const voir = Object.entries({neuf: t('savoir.statutNeuf'), verifie: STATUTS.verifie, conflit: STATUTS.conflit}).filter(([k]) => n[k] && n[k] < CIEL.pts.length);
+  const voir = Object.entries({neuf: t('savoir.statutNeuf'), verifie: STATUTS.verifie, en_attente: STATUTS.en_attente, conflit: STATUTS.conflit}).filter(([k]) => n[k] && n[k] < CIEL.pts.length);
   const actif = $('cBoutons').contains(document.activeElement) && document.activeElement.dataset.f;
   $('cBoutons').hidden = !voir.length;
   $('cBoutons').innerHTML = voir.map(([k, nom]) => `<button type="button" class="second" data-f="${k}" aria-pressed="${CIEL.recherche.statut === k}">${nom} · ${fr(n[k])}</button>`).join('');
@@ -244,7 +244,7 @@ async function chargerCiel() {
   const n = ++CIEL.chargement;
   let d;
   try {
-    d = await lireJSON('/ciel');
+    d = await lireJSON('/ciel' + (CIEL.base ? '?base=' + CIEL.base : ''));
   } catch {
     if (n !== CIEL.chargement) return;
     CIEL.erreurCiel = t('savoir.cielErreur');
@@ -737,7 +737,7 @@ async function ouvrirEtoile(p, depuisCiel = false) {
   voir();
   peindre();
   try {
-    const r = await lireJSON('/fait?' + new URLSearchParams({id: p.id}));
+    const r = await lireJSON('/fait?' + new URLSearchParams({id: p.id, base: CIEL.base}));
     if (n !== numFait) return;
     if (r.faits.length) {
       $('etoileContenu').innerHTML = r.faits.map(carteFait).join('') + (p.v.length ? `<h3 class="voisines">${esc(p.v.length > 1 ? t('savoir.voisines.autres', {n: p.v.length}) : t('savoir.voisines.un'))}</h3><ul class="voisines">${p.v.map(q =>

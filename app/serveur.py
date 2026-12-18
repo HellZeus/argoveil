@@ -1010,6 +1010,13 @@ def fabrique(t):
         def lire_page(self):
             if urlparse(self.path).path == "/skills":
                 return self.skills()
+            u = urlparse(self.path)
+            if u.path in ("/ciel", "/chercher", "/fait") and (q := {k: v[0][:300] for k, v in parse_qs(u.query).items()}).get("base") == "commune":
+                c = T.commune.carte.lire(t.donnees / "base") if T.commune.lire_commune(t.donnees) else {}  # sans le choix « Base commune », rien n'est montré
+                faits, places = c.get("faits", []), c.get("places") or {}
+                r = (R.ciel(faits, places) if u.path == "/ciel" else R.chercher([f for f in faits if f["id"] == q.get("id")], "") if u.path == "/fait"
+                     else {**R.repondre(faits, q, places), "commune_vide": not faits})
+                return self.envoyer(json.dumps(r, ensure_ascii=False).encode("utf-8"))
             if self.path.startswith("/chercher?"):
                 base = t.donnees / "base"
                 q = {k: v[0][:300] for k, v in parse_qs(urlparse(self.path).query).items()}
@@ -1546,6 +1553,15 @@ def test():
                                                                                        {"Content-Type": "application/json"})).read())
         assert envoi({"commune_choix": "pirate"})["erreur"] and envoi({"profil": "gpu"})["erreur"] and lire("/commune")["choix"] == ""
         assert envoi({"commune_choix": "chez_moi"})["reglages"]["commune_choix"] == "chez_moi" and "a_partager" not in lire("/commune")
+        # carte de la base commune : montrée seulement avec le choix « Base commune », jamais mêlée à la base de la personne
+        (Path(d) / "base").mkdir(exist_ok=True)
+        (Path(d) / "base" / "carte_commune.json").write_text(json.dumps({"version": "v", "places": {}, "faits": [
+            {"id": "C7", "n": 7, "texte": "Fait commun en attente.", "sujet": "Four", "theme": "cuisine", "statut": "en_attente", "categorie": "cuisine", "commune": True}]}), encoding="utf-8")
+        assert lire("/ciel?base=commune")["etoiles"] == [] and lire("/chercher?q=&base=commune")["commune_vide"] is True and lire("/fait?id=C7&base=commune")["faits"] == []
+        assert envoi({"commune_choix": "commune"})["reglages"]["commune_choix"] == "commune"
+        assert [e[0] for e in lire("/ciel?base=commune")["etoiles"]] == ["C7"] and "C7" not in json.dumps(lire("/ciel"))
+        assert lire("/chercher?q=four&base=commune")["ids"] == ["C7"] and lire("/fait?id=C7&base=commune")["faits"][0]["statut"] == "en_attente"
+        assert envoi({"commune_choix": "chez_moi"})["reglages"]["commune_choix"] == "chez_moi"
         # étape « Comment veux-tu utiliser Argoveil ? » : un seul envoi, relu ensuite ; valeur inconnue refusée sans rien changer
         assert envoi({"analyse": "gpt"})["erreur"] and envoi({"reprise": "jamais"})["erreur"]
         # langue (0.9.2) : « en » enregistrée et relue, « de » refusée, une erreur connue sort en anglais, le français reste le défaut

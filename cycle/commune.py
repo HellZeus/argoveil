@@ -22,6 +22,7 @@ from pathlib import Path
 from urllib.parse import parse_qsl, unquote, urlencode, urlparse, urlunparse
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1] / "chef")]
+import carte  # noqa: E402
 import categories as A  # noqa: E402
 import connaissances as C  # noqa: E402
 
@@ -908,6 +909,12 @@ def passage(aider=None):
         n = telecharger(client, d)
         suivi.fait(f"{n} fait(s) validé(s) reçu(s)")
         sens_potato(d, n)
+        try:
+            if carte.telecharger(client, Path(d) / "base", propre):
+                suivi.fait("carte de la base commune à jour")
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:  # serveur d'avant la carte (403) ou carte illisible : l'ancienne reste, le passage continue
+            if isinstance(e, urllib.error.HTTPError) and e.code == 401:
+                raise
         leger = C.reglages().get("profil") == "potato"
         cpu = leger and bool(V.machine.peut_verifier_cpu() and V.qwen_tri.fichier_cpu())  # version légère : assez de mémoire et Qwen3-4B téléchargé
         aide = cpu or not leger  # l'aide fait partie du choix « Base commune »

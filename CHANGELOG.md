@@ -4,6 +4,12 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.9 — 18/12/2026
+
+- **Carte de la base commune** : dans « Savoir », deux boutons, « Ma base » et « Base commune ». La carte commune montre les faits validés et ceux qui attendent une vérification, bien marqués. Elle apparaît seulement avec le choix « Base commune » et se met à jour chaque heure.
+- **Vérification indépendante** : un fait en attente arrive sans sa preuve, et jamais avec le nom de la personne qui l'a proposé.
+- **Faits sans titre** : les premiers mots du fait servent de titre.
+
 ## 0.9.8 — 18/12/2026
 
 - **Inscriptions à la base commune** : un abus venu de quelques réseaux ne peut plus bloquer les nouveaux participants pour la journée.

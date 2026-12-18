@@ -653,6 +653,7 @@ def places_publiques(p, bons, fouiller, mots):
 
 def preparer(faits, dossier):
     sys.path.insert(0, str(RACINE / "outils"))
+    import carte
     import fouille
     liste = os.environ.get("FOUILLE_MOTS", "")
     if not liste:
@@ -666,8 +667,10 @@ def preparer(faits, dossier):
     base_publique = dossier / "donnees_site"
     base_locale = Path(faits).parent
     ecrire(base_publique / "faits.jsonl", "".join(json.dumps(f, ensure_ascii=False) + "\n" for f in bons))
-    ecrire(base_publique / A.FICHIER, json.dumps(categories_publiques(A.lire(base_locale), bons)))
-    ecrire(base_publique / "ciel_places.json", json.dumps(places_publiques(R.places(base_locale), bons, fouille.fouiller, mots), ensure_ascii=False))
+    classement, places = categories_publiques(A.lire(base_locale), bons), places_publiques(R.places(base_locale), bons, fouille.fouiller, mots)
+    ecrire(base_publique / A.FICHIER, json.dumps(classement))
+    ecrire(base_publique / "ciel_places.json", json.dumps(places, ensure_ascii=False))
+    ecrire(base_locale / "carte.json", json.dumps(carte.fabriquer(bons, places, classement)))  # même contenu contrôlé, pour les Argoveil (route /carte du chef)
     print(f"{len(bons)} faits prêts, {len(tous) - len(bons)} laissés de côté" + ("" if bons else " : le site est vidé (un fait retiré ne doit pas rester affiché)"))
 
 
@@ -985,6 +988,7 @@ def test():
         try:
             preparer(d / "faits.jsonl", d / "site")
             assert (d / "site" / "donnees_site" / "faits.jsonl").read_text(encoding="utf-8") == ""
+            assert "version" in json.loads((d / "carte.json").read_text(encoding="utf-8"))
         finally:
             os.environ.pop("FOUILLE_MOTS") if vieux is None else os.environ.update(FOUILLE_MOTS=vieux)
     print("test ok")
