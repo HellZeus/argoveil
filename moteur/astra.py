@@ -102,6 +102,12 @@ def quota(codex, delai=40):
     return []
 
 
+def part_gardee(reglages, cle, defaut):
+    """« ChatGPT seul » : % du quota gardés, choisis par la personne (« quota_fond », « quota_videos ») ; valeur absente ou abîmée = défaut."""
+    v = (reglages or {}).get(cle)
+    return v if type(v) is int and 5 <= v <= 95 else defaut
+
+
 def verifier_pret(codex=None, lire=quota, part=GARDE):
     """« astra_seul » : lève Erreur (cause « attendre ») si Codex manque ou si le quota entame la part gardée. Quota illisible = on attend, jamais au hasard."""
     codex = codex or trouver_codex()
@@ -230,6 +236,8 @@ def test():
                 assert attendu in str(e) and e.cause == cause, (e, e.cause)
         # « astra_seul » : la part gardée, un quota illisible font attendre, avec l'heure du retour de la limite la plus longue
         verifier_pret("codex.exe", lambda c: [(GARDE + 1, 5), (90, 9)])
+        assert [part_gardee({"quota_fond": v}, "quota_fond", 50) for v in (30, 5, 95, 4, 96, "30", True, None)] == [30, 5, 95, 50, 50, 50, 50, 50]
+        verifier_pret("codex.exe", lambda c: [(11, 5)], part=10)
         for limites, attendu, retour in (([(60, 5), (GARDE, 9)], f"reste {GARDE} %", 9), ([(3, 5), (10, 9)], "reste 3 %", 9), ([], "illisible", 0)):
             try:
                 verifier_pret("codex.exe", lambda c: limites)

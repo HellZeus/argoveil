@@ -6,6 +6,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 
 ## 0.9.17 — 18/12/2026
 
+- **ChatGPT seul : tu choisis où il s'arrête** : deux nombres dans les Réglages et au premier lancement, pour le travail de fond (50 % de quota restant au départ) et pour tes vidéos et demandes (20 %). L'Accueil les rappelle.
 - **Cartes graphiques de moins de 6 Go** : certaines (4 Go par exemple) étaient mises en version complète, que le moteur refuse ensuite. Le PC restait bloqué sur « Il manque le moteur vidéo ». Il passe maintenant tout seul en version légère.
 - **ChatGPT seul ne réclame plus rien** : l'installation devient facultative, et l'Accueil montre ce que fait Argoveil ou pourquoi il attend (Codex absent, quota…).
 - **Version légère** : l'écran d'installation n'annonce plus la taille de la version complète.

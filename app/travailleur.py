@@ -46,6 +46,7 @@ DEFAUT = {"langue": langue_windows(), "premier_lancement_fait": False, "base": "
           "pause_programmes": [], "heures": {"debut": "00:00", "fin": "23:59"}, "yt2md": "", "profil": "",  # profil : « potato » (sans carte graphique) ou « complet » ; vide = mesuré une fois puis gardé
           "modele_gguf": "Qwen3.5-9B-Q4_K_M.gguf",
           "analyse": "qwen",  # moteur d'analyse des vidéos : « qwen » (sur ce PC), « astra » (Codex de la personne, la vidéo part chez OpenAI ; Qwen en secours) ou « astra_seul » (sans secours : la vidéo attend)
+          "quota_fond": 50, "quota_videos": 20,  # « astra_seul » : % du quota ChatGPT où il s'arrête (travail de fond ; vidéos et demandes de la personne)
           # phase 2 (banc d'essai) : jamais de clé ici, elle va dans le coffre de Windows
           "maj": True,  # avis de mise à jour : une demande par jour à GitHub, sans donnée de la personne
           "ia_reliee": "aucune", "ia_url": "", "ia_modele": "", "disque": "", "dossier_modeles": "", "banc": {"fait": False}}

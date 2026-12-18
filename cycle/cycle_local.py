@@ -1153,7 +1153,7 @@ if __name__ == "__main__":
         print(json.dumps(a_faire()))
     elif cmd:
         if cmd in astra_texte.URGENTES:
-            astra_texte.garde["part"] = astra_texte.astra.GARDE
+            astra_texte.demande_personne["oui"] = True
         try:
             lancer(cmd)
         except astra_texte.Erreur as e:  # « Astra seul » : ce n'est pas une panne, l'étape reprendra où elle en était

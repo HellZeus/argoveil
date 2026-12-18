@@ -67,6 +67,8 @@
   .choix { display:flex; gap:10px; flex-wrap:wrap; }
   .choix label, .disque label { flex:1; min-width:200px; margin:0; padding:12px 16px; border:2px solid var(--bord); border-radius:16px; background:var(--carte); font-weight:400; cursor:pointer; }
   .choix label:has(input:checked), .disque label:has(input:checked) { border-color:var(--accent); }
+  .quotaSeul { display:none; border:2px solid var(--bord); border-radius:16px; margin:12px 0 0; padding:12px 16px; }
+  .choix:has(input[value=astra_seul]:checked) + .quotaSeul { display:block; }
   .choix small, .disque small { display:block; color:var(--gris); font-size:14px; margin-top:4px; }
   /* tuto */
   #tuto { max-width:780px; margin:40px auto; }
@@ -604,7 +606,12 @@ const TEXTES = {fr: {
   "an.astra": "Astra + Qwen",
   "an.astraP": "GPT-6.3 Astra regarde tes vidéos, par ton application Codex et ton abonnement ChatGPT. Qwen fait le reste sur ton PC. Environ 4 % de ton quota de 5 h par vidéo de 7 min. La vidéo est envoyée à OpenAI. Il garde 20 % de ton quota pour toi. En dessous, ou si Codex manque ou n’est pas connecté, Qwen regarde la vidéo à sa place.",
   "an.astraSeul": "ChatGPT seul (Astra)",
-  "an.astraSeulP": "Ton abonnement ChatGPT fait tout par Codex, jamais Qwen : GPT-6.3 Astra regarde les vidéos, GPT-6.2 Sol juge les preuves, GPT-6 Luna fait les petites tâches et les mots à chercher sur le web. Les vidéos, les faits et les pages lues sont envoyés à OpenAI. Il garde 20 % de ton quota pour toi, et 50 % pour le travail de fond. En dessous, il attend et repart tout seul. Le son est écrit et la recherche se fait toujours sur ton PC.",
+  "an.astraSeulP": "Ton abonnement ChatGPT fait tout par Codex, jamais Qwen : GPT-6.3 Astra regarde les vidéos, GPT-6.2 Sol juge les preuves, GPT-6 Luna fait les petites tâches et les mots à chercher sur le web. Les vidéos, les faits et les pages lues sont envoyés à OpenAI. Il garde une partie de ton quota pour toi : tu choisis combien. En dessous, il attend et repart tout seul. Le son est écrit et la recherche se fait toujours sur ton PC.",
+  "an.arret": "ChatGPT s'arrête quand il te reste {f} % de ton quota ({v} % pour tes vidéos et tes demandes)",
+  "an.quotaTitre": "ChatGPT s'arrête quand il te reste (en % de ton quota)",
+  "an.quotaFond": "Travail de fond et base commune",
+  "an.quotaVideos": "Tes vidéos et tes demandes",
+  "an.quotaAide": "De 5 à 95. Plus le nombre est haut, plus il en reste pour toi. La limite de 5 heures et celle de la semaine comptent toutes les deux. Il repart tout seul quand ton quota revient.",
   "an.attente": "Tes vidéos et tes demandes attendent Astra : {raison}. Nouvel essai à {h}.",
   "an.attenteFond": "Le travail de fond attend Astra : {raison}. Nouvel essai à {h}.",
   "an.par": "Analysée par {ia}",
@@ -1321,7 +1328,12 @@ en: {
   "an.astra": "Astra + Qwen",
   "an.astraP": "GPT-6.3 Astra watches your videos, through your Codex app and your ChatGPT subscription. Qwen does the rest on your PC. About 4% of your 5-hour quota per 7-minute video. The video is sent to OpenAI. It keeps 20% of your quota for you. Below that, or if Codex is missing or not signed in, Qwen watches the video instead.",
   "an.astraSeul": "ChatGPT only (Astra)",
-  "an.astraSeulP": "Your ChatGPT subscription does everything through Codex, never Qwen: GPT-6.3 Astra watches the videos, GPT-6.2 Sol judges the evidence, GPT-6 Luna does the small tasks and picks the words to search for on the web. Videos, facts and the pages read are sent to OpenAI. It keeps 20% of your quota for you, and 50% when doing background work. Below that, it waits and starts again on its own. Speech is still transcribed and search still runs on your PC.",
+  "an.astraSeulP": "Your ChatGPT subscription does everything through Codex, never Qwen: GPT-6.3 Astra watches the videos, GPT-6.2 Sol judges the evidence, GPT-6 Luna does the small tasks and picks the words to search for on the web. Videos, facts and the pages read are sent to OpenAI. It keeps part of your quota for you: you choose how much. Below that, it waits and starts again on its own. Speech is still transcribed and search still runs on your PC.",
+  "an.arret": "ChatGPT stops when you have {f}% of your quota left ({v}% for your videos and requests)",
+  "an.quotaTitre": "ChatGPT stops when you have this left (% of your quota)",
+  "an.quotaFond": "Background work and shared base",
+  "an.quotaVideos": "Your videos and requests",
+  "an.quotaAide": "From 5 to 95. The higher the number, the more is left for you. Both the 5-hour and the weekly limits count. It starts again on its own when your quota comes back.",
   "an.attente": "Your videos and requests are waiting for Astra: {raison}. Next try at {h}.",
   "an.attenteFond": "The background work is waiting for Astra: {raison}. Next try at {h}.",
   "an.par": "Analyzed by {ia}",
@@ -2118,8 +2130,14 @@ function formAnalyse(r, off = '') {  // off : raison (ce PC ne peut pas analyser
   const opt = (v, titre, texte) => `<label${off && v === 'astra' ? ' class="grise"' : ''}><input type="radio" name="analyse" value="${v}" ${choisi === v ? 'checked' : ''} ${off && v === 'astra' ? 'disabled' : ''}> <b>${titre}</b><small>${texte}${off && v === 'astra' ? ' ' + t('pasPossible', {raison: esc(off)}) : ''}</small></label>`;
   return `<label>${t('an.titre')}</label><div class="choix">${opt('qwen', t('an.qwen'), t('an.qwenP'))}
     ${opt('astra', t('an.astra'), t('an.astraP'))}
-    ${opt('astra_seul', t('an.astraSeul'), t('an.astraSeulP'))}</div>`;
+    ${opt('astra_seul', t('an.astraSeul'), t('an.astraSeulP'))}</div>
+    <fieldset class="quotaSeul"><legend>${t('an.quotaTitre')}</legend><div class="ligneS">
+      <label for="qFond">${t('an.quotaFond')}<input id="qFond" type="number" value="${r.quota_fond}"></label>
+      <label for="qVideos">${t('an.quotaVideos')}<input id="qVideos" type="number" value="${r.quota_videos}"></label></div>
+      <p class="detail">${t('an.quotaAide')}</p></fieldset>`;
 }
+// envoyé seulement avec « ChatGPT seul » ; le logiciel contrôle les bornes et répond clairement (un champ caché ne bloque jamais le bouton)
+const lireQuota = () => coche1('analyse') === 'astra_seul' ? {quota_fond: Math.round(+$('qFond').value), quota_videos: Math.round(+$('qVideos').value)} : {};
 function formBase(r) {
   return `<div class="choix">
     <label><input type="radio" name="communeChoix" value="chez_moi" ${r.commune_choix === 'chez_moi' ? 'checked' : ''}> <b>${t('b.chezMoi')}</b>
@@ -2166,7 +2184,7 @@ function montrerUsage() {
 async function choisirUsage() {
   // partage seulement si la case « Aider la base commune » est cochée ; sinon « chez_moi »
   const corps = {profil: $('uVideos').checked ? 'complet' : 'potato', commune_choix: $('uCommune').checked ? 'commune' : 'chez_moi',
-    analyse: coche1('analyse') || 'qwen', reprise: coche1('reprise') || 'auto'};
+    analyse: coche1('analyse') || 'qwen', ...lireQuota(), reprise: coche1('reprise') || 'auto'};
   try { const x = await api('/reglages', corps); if (x.erreur) { $('tUsageErreur').textContent = x.erreur; return; } }
   catch { $('tUsageErreur').textContent = t('reseau'); return; }
   montrerTuto(NB + 2);
@@ -2393,7 +2411,7 @@ function lireButs() {
   return {buts, pauses, priorites, veille};
 }
 function lireReglages() {
-  return {langue: $('rLangue').value, profil: coche1('version'), analyse: coche1('analyse'), commune_choix: coche1('communeChoix'), reprise: coche1('reprise'), delai_reprise_min: +$('delai').value || 0,
+  return {langue: $('rLangue').value, profil: coche1('version'), analyse: coche1('analyse'), ...lireQuota(), commune_choix: coche1('communeChoix'), reprise: coche1('reprise'), delai_reprise_min: +$('delai').value || 0,
     heures: {debut: $('hDebut').value || '00:00', fin: $('hFin').value || '23:59'},
     pause_programmes: $('progs').value.split('\n').map(x => x.trim()).filter(Boolean), ...($('yt2md').value !== $('yt2md').defaultValue ? {yt2md: $('yt2md').value.trim()} : {}), maj: $('rMaj').checked};
 }
@@ -3021,7 +3039,7 @@ function dessiner() {
     ...['tri', 'verif', 'pages', 'documents', 'questions'].map(k => e.restes[k] ? t('reste.' + k, {n: fr(e.restes[k])}) : '')
   ].filter(Boolean);
   const resume = [travail.charAt(0).toUpperCase() + travail.slice(1), e.raison && nomIALocale(e.raison),
-    attenteAstra(e), reste.length && t('et.enAttente', {x: reste.join(', ')})].filter(Boolean).join(' · ');
+    attenteAstra(e), chatgptSeul() && t('an.arret', {f: e.reglages.quota_fond, v: e.reglages.quota_videos}), reste.length && t('et.enAttente', {x: reste.join(', ')})].filter(Boolean).join(' · ');
   if ($('maintenant').textContent !== resume) $('maintenant').textContent = resume;
   dessinerVideos(e);
   let html = '';

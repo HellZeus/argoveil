@@ -98,6 +98,7 @@ TRADUCTIONS = {
     "Choisis un nom de sujet valide.": "Pick a valid topic name.",
     "Version légère pour ton PC. Pour analyser des vidéos, il faut une carte graphique NVIDIA avec au moins 6 Go de mémoire, et ton PC n'en a pas. Avec la version légère, tu cherches dans la base commune (par mots et par le sens) et ton IA peut s'en servir ; tu ne peux pas analyser tes propres vidéos. 1,3 Go à télécharger, plus 2,5 Go pour l'IA qui vérifie des faits sur le processeur (lent) si tu choisis la base commune.":
         "Light version for your PC. To analyze videos you need an NVIDIA graphics card with at least 6 GB of memory, and your PC has none. With the light version you search the shared base (by words and by meaning) and your AI can use it; you cannot analyze your own videos. 1.3 GB to download, plus 2.5 GB for the AI that checks facts on the processor (slow) if you choose the shared base.",
+    "Le quota où ChatGPT s'arrête va de 5 à 95 %.": "The quota where ChatGPT stops goes from 5 to 95%.",
     "ChatGPT travaille déjà sans rien installer. Avec 1,3 Go de plus, tu peux aussi chercher par le sens dans la base commune.":
         "ChatGPT already works without installing anything. With 1.3 GB more, you can also search the shared base by meaning.",
     "Version légère pour ton PC. Pour analyser des vidéos, il faut une carte graphique NVIDIA avec au moins 6 Go de mémoire, et ton PC n'en a pas. Avec la version légère, tu cherches dans la base commune (par mots et par le sens) et ton IA peut s'en servir ; tu ne peux pas analyser tes propres vidéos. 1,3 Go à télécharger.":
@@ -527,6 +528,7 @@ def manque_moteur(r, rafraichir=False):
     return manque
 
 
+QUOTA_FAUX = "Le quota où ChatGPT s'arrête va de 5 à 95 %."
 CHATGPT_SUFFIT = "ChatGPT travaille déjà sans rien installer. Avec 1,3 Go de plus, tu peux aussi chercher par le sens dans la base commune."
 
 
@@ -1194,9 +1196,15 @@ def fabrique(t):
                         or corps.get("analyse", "qwen") not in ("qwen", "astra", "astra_seul") or corps.get("reprise", "auto") not in ("auto", "demander") \
                         or corps.get("langue", "fr") not in ("fr", "en"):
                     return self.envoyer(json.dumps({**etat(t), "erreur": "Choix inconnu."}, ensure_ascii=False).encode("utf-8"))
-                avant = t.reglages()["commune_choix"]
+                if any(type(corps.get(k, 50)) is not int or not 5 <= corps.get(k, 50) <= 95 for k in ("quota_fond", "quota_videos")):
+                    return self.envoyer(json.dumps({**etat(t), "erreur": QUOTA_FAUX}, ensure_ascii=False).encode("utf-8"))
+                r_avant = t.reglages()
+                avant = r_avant["commune_choix"]
                 t.regler(**{k: v for k, v in corps.items() if k in T.DEFAUT})
                 t.noter("réglages enregistrés")
+                if any(r_avant[k] != t.reglages()[k] for k in ("analyse", "quota_fond", "quota_videos")):
+                    t.astra = {}  # nouvel essai tout de suite avec la nouvelle limite
+                    T.commune.noter_etat(t.donnees, prochain=0)
                 if corps.get("commune_choix", avant) != avant:
                     t.noter("base commune : " + ("choisie (partage et aide en échange de l'accès)" if corps["commune_choix"] == "commune" else "gardée chez moi"))
                     T.commune.noter_etat(t.donnees, prochain=0, erreur="")
@@ -1664,6 +1672,10 @@ def test():
         assert tr("Ta carte X n'a que 4 Go de mémoire ; l'analyse des vidéos en demande au moins 6.", "en").startswith("Your card X has only 4 GB")
         assert tr("Pas assez de place : 3 Go libres, il en faut 9.", "fr") == "Pas assez de place : 3 Go libres, il en faut 9." and tr("texte inconnu", "en") == "texte inconnu"
         assert envoi({"langue": "fr"})["reglages"]["langue"] == "fr" and envoi({"profil": "gpu"})["erreur"] == "Choix inconnu."
+        for faux_ in (4, 96, "30", True, None):
+            assert envoi({"quota_fond": faux_})["erreur"] == QUOTA_FAUX and lire("/etat")["reglages"]["quota_fond"] == 50
+        assert envoi({"quota_fond": 30, "quota_videos": 10})["reglages"].items() >= {"quota_fond": 30, "quota_videos": 10}.items()
+        envoi({"quota_fond": 50, "quota_videos": 20})
         usage = {"profil": "potato", "commune_choix": "chez_moi", "analyse": "astra", "reprise": "demander"}
         avant = lire("/etat")["reglages"]
         assert envoi(usage)["reglages"].items() >= usage.items() and lire("/etat")["reglages"].items() >= usage.items()

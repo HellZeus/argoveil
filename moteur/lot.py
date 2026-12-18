@@ -379,13 +379,14 @@ def main():
 
     statut("Préparation")
     seul = REGLAGES.get("analyse") == "astra_seul"
+    part = astra.part_gardee(REGLAGES, "quota_videos", astra.GARDE)  # choisi par la personne, pour « astra_seul » seulement
 
     def attendre(exc, identifier=""):
         ATTENTE.update(texte=str(exc), retour=exc.retour, video=identifier if exc.cause == "codex" else "")
         traceback.print_exc(file=base.log)
     if seul:  # quota regardé avant la transcription : une attente ne coûte rien
         try:
-            astra.verifier_pret()
+            astra.verifier_pret(part=part)
         except astra.Erreur as exc:
             attendre(exc)
             json_save(SORTIES / "bilan_lot.json", {"total": TOTAL, "analyses_completes": termines, "erreurs": erreurs, "astra_attente": ATTENTE})
@@ -422,7 +423,7 @@ def main():
     for identifier in a_decrire if seul else ():  # Astra seul : un échec fait attendre la suite, ou met cette vidéo de côté ; jamais Qwen
         statut("Astra", identifier)
         try:
-            astra.verifier_pret()
+            astra.verifier_pret(part=part)
             par_astra(identifier, json.loads((interm / f"{identifier}.json").read_text(encoding="utf-8")))
             termines += 1
         except Exception as exc:
@@ -645,14 +646,18 @@ def test_astra():
                 if video.stem != "k":
                     raise astra.Erreur(*{"i": ("Astra n'a pas pu lire la vidéo",), "p": ("erreur de Codex (panne)", "codex")}[video.stem])
                 return [{"texte": "ok", "astra": "dit"}], []
-            astra.analyser, astra.verifier_pret, IDS, TOTAL = selon, lambda: None, ["i", "k", "p"], 3
+            astra.analyser, astra.verifier_pret, IDS, TOTAL = selon, lambda part: parts.append(part), ["i", "k", "p"], 3
+            REGLAGES["quota_videos"], parts = 35, []
             main()
+            assert parts and set(parts) == {35}, parts  # la part choisie par la personne
+            REGLAGES.pop("quota_videos")
             assert list(bilan_()["erreurs"]) == ["i"] and (LOT / "k.json").is_file() and not (LOT / "p.json").exists() and not vus, (bilan_(), vus)
             assert bilan_()["astra_attente"] == {"texte": "erreur de Codex (panne)", "retour": 0, "video": "p"}, bilan_()
             ATTENTE.clear()
             ERREURS.clear()
 
-            def plus_de_quota():
+            def plus_de_quota(part):
+                assert part == astra.GARDE
                 raise astra.Erreur("il reste 12 % de ton quota ChatGPT, gardés pour toi", "attendre", 99)
             astra.verifier_pret, IDS, TOTAL = plus_de_quota, ["z"], 1
             main()

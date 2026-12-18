@@ -21,10 +21,10 @@ Erreur = astra.Erreur
 URL = "astra"
 PAQUET, SIGNES_MAX, ATTENTE_S, PARALLELES = 10, 150_000, 20, 10
 ELAN_S = 2  # les fils ne démarrent pas au même instant : le premier leur laisse ce temps avant de compter qui travaille
-GARDE = 50  # % du quota laissés à la personne pour le travail de fond ; ses propres demandes et ses vidéos descendent à astra.GARDE
+GARDE = 50  # % du quota laissés à la personne pour le travail de fond ; ses propres demandes et ses vidéos descendent à astra.GARDE. Réglables : « quota_fond », « quota_videos »
 URGENTES = ("conseils", "questions", "documents", "skills")
 QUOTA_S = 120  # une lecture du quota vaut 2 minutes
-garde = {"part": GARDE}
+demande_personne = {"oui": False}  # étape URGENTES en cours (cycle_local.py)
 # Qui fait quoi, toujours en réflexion « basse ». Mesuré le 18/12/2026 sur 50 preuves à juger (20 vraies, 30 fausses) : Astra 17 vraies et
 # 0 fausse acceptée ; Sol 17 et 0, puis 17 et 1, pour environ moitié moins de quota ; Luna 15 et 3, mais presque gratuit, et jamais une vraie perdue quand
 # il répond « absent ». Donc Luna fait les petites tâches et écarte les pages sans rapport, Sol juge les preuves, Astra garde le reste.
@@ -78,9 +78,14 @@ class Moteur:
         return 0
 
 
+def part():
+    cle, defaut = ("quota_videos", astra.GARDE) if demande_personne["oui"] else ("quota_fond", GARDE)
+    return astra.part_gardee(C.reglages(), cle, defaut)
+
+
 def verifier_quota():
     if time.monotonic() - _etat["quota"] > QUOTA_S or not _etat["quota"]:
-        astra.verifier_pret(part=garde["part"])
+        astra.verifier_pret(part=part())
         _etat["quota"] = time.monotonic()
 
 
@@ -220,7 +225,7 @@ def envoyer(texte, consigne, forme, modele):
 def noter_attente(e):
     """Pour le travailleur : pourquoi Astra attend, et quelles étapes (« video » = vidéos et demandes de la personne, « texte » = travail de fond)."""
     C.ecrire_atomique(C.donnees() / "astra_attente.json", json.dumps(
-        {"texte": str(e), "retour": e.retour, "pour": "texte" if garde["part"] == GARDE else "video"}, ensure_ascii=False))
+        {"texte": str(e), "retour": e.retour, "pour": "video" if demande_personne["oui"] else "texte"}, ensure_ascii=False))
 
 
 def test():
@@ -238,6 +243,16 @@ def test():
         Path(cmd[cmd.index("-o") + 1]).write_text(json.dumps({"reponses": [{"cas": i, "json": json.dumps({"vu": t})} for i, t in enumerate(cas, 1) if t != "oublié"]}), encoding="utf-8")
         return SimpleNamespace(returncode=0, stderr="", stdout="")
     vrai = appeler
+    # la part gardée : choisie par la personne, l'une pour le fond, l'autre pour ses demandes
+    reglages = {}
+    with patch.object(C, "reglages", lambda: reglages):
+        for choix, oui, attendu in (({}, False, GARDE), ({}, True, astra.GARDE), ({"quota_fond": 30, "quota_videos": 10}, False, 30), ({"quota_fond": 30, "quota_videos": 10}, True, 10)):
+            reglages.clear()
+            reglages.update(choix)
+            with patch.dict(demande_personne, oui=oui):
+                assert part() == attendu
+    garder = patch.object(C, "reglages", lambda: {})
+    garder.start()
     with patch.object(astra, "verifier_pret", lambda **k: None), patch.dict(globals(), appeler=lambda t, m: vrai(t, m, faux, "codex.exe"), ELAN_S=0.3):
         assert json.loads(brut("seul", "A")) == {"vu": "seul"} and len(vus) == 1  # un seul fil : part tout de suite
         with ThreadPoolExecutor(6) as ex:  # chacun reçoit SA réponse, les consignes ne sont écrites qu'une fois, peu d'appels

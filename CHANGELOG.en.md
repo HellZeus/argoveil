@@ -6,6 +6,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 
 ## 0.9.17 — 18/12/2026
 
+- **ChatGPT only: you choose where it stops**: two numbers in Settings and at first launch, for background work (50% of quota left by default) and for your videos and requests (20%). Home shows them.
 - **Graphics cards under 6 GB**: some (4 GB for example) were given the full version, which the engine then refuses. The PC stayed stuck on “The video engine is missing”. It now switches to the light version on its own.
 - **ChatGPT only no longer asks for anything**: installing becomes optional, and Home shows what Argoveil is doing or why it is waiting (Codex missing, quota…).
 - **Light version**: the install screen no longer shows the size of the full version.
