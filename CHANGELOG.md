@@ -2,6 +2,10 @@
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## À venir
+
+- **Inscriptions à la base commune** : un abus venu de quelques réseaux ne peut plus bloquer les nouveaux participants pour la journée.
+
 ## 0.9.7 — 18/12/2026
 
 - **Confidentialité, wikis** : une ancienne version d'une page n'est plus jamais utilisée comme source. La phrase doit être sur la page actuelle.

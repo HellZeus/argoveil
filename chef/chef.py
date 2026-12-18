@@ -140,7 +140,8 @@ CREATE TABLE IF NOT EXISTS meta(cle TEXT PRIMARY KEY, valeur TEXT NOT NULL);
 # Inscription automatique (/inscrire, sans clé) : un nom tiré au hasard, rôle « membre » (vérifier + proposer)
 PREFIXE_MEMBRE = "m-"
 INSCRIPTIONS_PAR_ADRESSE = 3     # par jour, par adresse (IPv4, ou /64 en IPv6)
-INSCRIPTIONS_PAR_JOUR = 200      # pour tout le monde
+INSCRIPTIONS_PAR_JOUR = 200      # pour tout le monde ; au-delà, seuls les grands réseaux encore peu vus ce jour-là entrent
+INSCRIPTIONS_RESERVE = 3         # plafond de tous atteint : un grand réseau (/16 en IPv4, /32 en IPv6) entre encore tant qu'il a moins de 3 inscriptions ce jour-là
 TACHES_PAR_JOUR_NEUVE = 10       # tâches rendues par jour par une clé inscrite depuis moins de AGE_NEUVE_S
 AGE_NEUVE_S = 7 * 86400
 INACTIVITE_S = 30 * 86400
@@ -1345,17 +1346,20 @@ class Chef:
         return v if isinstance(v, bool) else REGLAGES_CHEF[nom]
 
     def inscrire(self, adresse, maintenant=None):
-        """Nouvelle clé « membre » au nom tiré au hasard ; None si la limite du jour (par adresse ou pour tous) est atteinte.
+        """Nouvelle clé « membre » au nom tiré au hasard ; None si la limite du jour est atteinte (adresse, groupe réseau, ou tous). Plafond de tous atteint :
+        un grand réseau peu vu ce jour-là entre encore, sinon quelques réseaux abusifs fermeraient la porte à tout le monde chaque jour.
         L'adresse n'est gardée qu'en empreinte, et seulement le jour même (pour compter)."""
         t0 = maintenant or time.time()
         jour = time.strftime("%Y-%m-%d", time.gmtime(t0))
         trace = empreinte(f"{jour} {adresse}")
         trace_groupe = "g:" + empreinte(f"{jour} {groupe_adresse(adresse)}")  # le groupe réseau (/24, /48) a aussi son plafond : plusieurs /64 d'un même réseau ne vident pas le quota de tous
+        trace_large = "r:" + empreinte(f"{jour} {groupe_adresse(adresse, 16, 32)}")
         with self.ecrire() as db:
             db.execute("DELETE FROM inscriptions WHERE jour<>?", (jour,))
             if (db.execute("SELECT COUNT(*) FROM inscriptions WHERE adresse=?", (trace,)).fetchone()[0] >= INSCRIPTIONS_PAR_ADRESSE
                     or db.execute("SELECT COUNT(*) FROM inscriptions WHERE adresse=?", (trace_groupe,)).fetchone()[0] >= INSCRIPTIONS_PAR_GROUPE
-                    or db.execute("SELECT COUNT(*) FROM inscriptions WHERE adresse NOT LIKE 'g:%'").fetchone()[0] >= INSCRIPTIONS_PAR_JOUR):
+                    or db.execute("SELECT COUNT(*) FROM inscriptions WHERE adresse NOT LIKE 'g:%' AND adresse NOT LIKE 'r:%'").fetchone()[0] >= INSCRIPTIONS_PAR_JOUR
+                    and db.execute("SELECT COUNT(*) FROM inscriptions WHERE adresse=?", (trace_large,)).fetchone()[0] >= INSCRIPTIONS_RESERVE):
                 return None
             cle = secrets.token_urlsafe(32)
             nom = PREFIXE_MEMBRE + secrets.token_hex(6)
@@ -1366,6 +1370,7 @@ class Chef:
             db.execute("INSERT INTO inscrits(nom, quand, groupe) VALUES(?,?,?)", (nom, t0, groupe))
             db.execute("INSERT INTO inscriptions VALUES(?,?)", (jour, trace))
             db.execute("INSERT INTO inscriptions VALUES(?,?)", (jour, trace_groupe))
+            db.execute("INSERT INTO inscriptions VALUES(?,?)", (jour, trace_large))
         return cle  # montrée une seule fois ; seule son empreinte est gardée
 
     def ecarter_si_tricheur(self, db, nom):
@@ -2022,13 +2027,13 @@ def cle_adresse(a):
     return str(ipaddress.ip_network(f"{ip}/64", strict=False)) if ip.version == 6 else str(ip)
 
 
-def groupe_adresse(a):
+def groupe_adresse(a, v4=24, v6=48):
     """Groupe d'adresses d'une personne (adresse déjà passée par cle_adresse) : /24 en IPv4, /48 en IPv6 (un abonné en reçoit un /56 ou un /48 entier)."""
     try:
         n = ipaddress.ip_network(a, strict=False)
     except ValueError:
         return a[:64]
-    pref = 24 if n.version == 4 else 48
+    pref = v4 if n.version == 4 else v6
     return str(n.supernet(new_prefix=pref) if n.prefixlen > pref else n)
 
 
@@ -4909,7 +4914,13 @@ def test_inscription():
         t = time.time()
         n = sum(1 for i in range(INSCRIPTIONS_PAR_JOUR) if c.inscrire(cle_adresse(f"2001:db8:{i + 10:x}::1"), t))
         assert n == INSCRIPTIONS_PAR_JOUR - 4 and c.inscrire("2001:db8:ffff::/64", t) is None and c.inscrire("2001:db8:ffff::/64", t + 86400)
-        assert c.db.execute("SELECT COUNT(*) FROM inscriptions").fetchone()[0] == 2  # les traces de la veille sont effacées (l'adresse et son groupe)
+        assert c.db.execute("SELECT COUNT(*) FROM inscriptions").fetchone()[0] == 3  # les traces de la veille sont effacées (l'adresse, son groupe, son grand réseau)
+        # 22e audit : 10 groupes d'un même réseau vident le plafond du jour ; ce réseau est bloqué, les autres entrent encore (3 fois au plus par grand réseau)
+        t += 5 * 86400
+        assert sum(1 for g in range(12) for i in range(INSCRIPTIONS_PAR_GROUPE) if c.inscrire(f"198.18.{g}.{i}", t)) == INSCRIPTIONS_PAR_JOUR
+        assert c.inscrire("198.18.200.1", t) is None
+        assert [bool(c.inscrire(f"203.0.{i}.1", t)) for i in range(INSCRIPTIONS_RESERVE + 1)] == [True] * INSCRIPTIONS_RESERVE + [False]
+        assert c.inscrire("2001:db8:1::/64", t) and c.inscrire("198.18.200.1", t) is None
         main([d.name, "regler", "inscription", "non"])
         assert not c.reglage("inscription") and poster("/inscrire", ip="203.0.113.9")[0] == 403
         try:
