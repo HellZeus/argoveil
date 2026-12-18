@@ -2,6 +2,11 @@
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.3 — 18/12/2026
+
+- **Ciel du savoir** : les lueurs de couleur ajoutées en 0.9.2 sont retirées. Quand les groupes se chevauchaient, elles cachaient les étoiles. Les étoiles sont plus grosses quand il y en a moins.
+- **Site** : il affiche de nouveau ses textes et son titre.
+
 ## 0.9.2 — 18/12/2026
 
 - **Langue** : au premier démarrage, choix Français ou English (modifiable dans Réglages) ; README et aides aussi en anglais. Quelques messages rares et les faits de la base restent en français.

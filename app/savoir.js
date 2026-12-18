@@ -287,12 +287,13 @@ async function chargerCiel() {
       if (p) pris.add(s.nom = p.sujet);
     }
   }
-  for (const p of classees) p.r = 1.2 + .4 * p.v.length / maxLiens;
+  const taille = Math.max(1, Math.min(1.8, Math.sqrt(8000 / Math.max(1, classees.length))));  // moins d'étoiles : elles sont plus grosses
+  for (const p of classees) p.r = taille * (1.2 + .4 * p.v.length / maxLiens);
   const nbHalos = Math.max(1, Math.floor(classees.length * .03));
   for (const p of classees.slice(0, nbHalos)) {
     if (!p.v.length) break;
     p.halo = true;
-    p.r = 1.6 + 3.9 * (p.v.length / maxLiens) ** 2;
+    p.r = taille * 1.6 + 3.9 * (p.v.length / maxLiens) ** 2;
   }
   for (const t of CIEL.themes) {
     for (const groupe of [t, ...t.sous]) {
@@ -405,20 +406,7 @@ function dessinerCiel() {
   c.save();
   for (const p of CIEL.pts) p.a = lumiere(p, zone, proches);
 
-  // Au repos, aucun trait : une lueur par sous-sujet. Les liens n'apparaissent que pour l'étoile pointée ou choisie.
-  const tracerLueurs = () => {
-    for (const t of CIEL.themes) {
-      const image = halo(t.couleur);
-      t.sous.forEach((s, j) => {
-        if (!s.pts.length) return;
-        const eteint = foyer || (zone && (zone.t !== t || (zone.s != null && zone.s !== j)));
-        const h = s.r * 1.5 * CIEL.vue.z, l = h * g.etirement;
-        if (X(s) + l < 0 || X(s) - l > g.l || Y(s) + h < 0 || Y(s) - h > g.h) return;
-        c.globalAlpha = eteint || CIEL.feux ? .04 : .16;
-        c.drawImage(image, X(s) - l, Y(s) - h, l * 2, h * 2);
-      });
-    }
-  };
+  // Au repos, aucun trait. Les liens n'apparaissent que pour l'étoile pointée ou choisie.
   const tracerLiens = () => {
     c.lineWidth = 1.2; c.lineCap = 'round'; c.globalAlpha = .65;
     for (const q of foyer.v) {
@@ -444,7 +432,6 @@ function dessinerCiel() {
     }
   };
 
-  tracerLueurs();
   if (proches) {
     for (const p of CIEL.pts) if (!proches.has(p)) tracerEtoile(p);
     nommer(c, g, X, Y, zone, foyer);
