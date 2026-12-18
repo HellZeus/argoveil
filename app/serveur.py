@@ -98,6 +98,8 @@ TRADUCTIONS = {
     "Choisis un nom de sujet valide.": "Pick a valid topic name.",
     "Version légère pour ton PC. Pour analyser des vidéos, il faut une carte graphique NVIDIA avec au moins 6 Go de mémoire, et ton PC n'en a pas. Avec la version légère, tu cherches dans la base commune (par mots et par le sens) et ton IA peut s'en servir ; tu ne peux pas analyser tes propres vidéos. 1,3 Go à télécharger, plus 2,5 Go pour l'IA qui vérifie des faits sur le processeur (lent) si tu choisis la base commune.":
         "Light version for your PC. To analyze videos you need an NVIDIA graphics card with at least 6 GB of memory, and your PC has none. With the light version you search the shared base (by words and by meaning) and your AI can use it; you cannot analyze your own videos. 1.3 GB to download, plus 2.5 GB for the AI that checks facts on the processor (slow) if you choose the shared base.",
+    "ChatGPT travaille déjà sans rien installer. Avec 1,3 Go de plus, tu peux aussi chercher par le sens dans la base commune.":
+        "ChatGPT already works without installing anything. With 1.3 GB more, you can also search the shared base by meaning.",
     "Version légère pour ton PC. Pour analyser des vidéos, il faut une carte graphique NVIDIA avec au moins 6 Go de mémoire, et ton PC n'en a pas. Avec la version légère, tu cherches dans la base commune (par mots et par le sens) et ton IA peut s'en servir ; tu ne peux pas analyser tes propres vidéos. 1,3 Go à télécharger.":
         "Light version for your PC. To analyze videos you need an NVIDIA graphics card with at least 6 GB of memory, and your PC has none. With the light version you search the shared base (by words and by meaning) and your AI can use it; you cannot analyze your own videos. 1.3 GB to download.",
     "Mise à jour en cours": "Update in progress",
@@ -243,7 +245,7 @@ def pc_public():
         return {"mesure": False, "erreur": bool(m and m.get("erreur"))}
     carte = max(m.get("gpu") or [], key=lambda g: g["vram_go"], default=None)
     capable = MODS["machine"].profil({}, m) == "complet"
-    raison = "" if capable else m.get("note_gpu") or (f"Ta carte {carte['nom']} n'a que {carte['vram_go']:g} Go de mémoire ; l'analyse des vidéos en demande au moins 6."
+    raison = "" if capable else m.get("note_gpu") or (V.controle_gpu(m)[1] if carte and carte["vram_go"] >= V.VRAM_MIN else "") or (f"Ta carte {carte['nom']} n'a que {carte['vram_go']:g} Go de mémoire ; l'analyse des vidéos en demande au moins 6."
                                                        if carte else "L'analyse des vidéos demande une carte graphique NVIDIA d'au moins 6 Go.")
     return {"mesure": True, "processeur": (m.get("cpu") or {}).get("nom", ""), "coeurs": (m.get("cpu") or {}).get("coeurs", 0), "memoire_go": m.get("ram_go"),
             "carte": f"{carte['nom']} ({carte['vram_go']:g} Go)" if carte else "", "capable": capable, "raison": raison,
@@ -331,6 +333,14 @@ def mesurer_machine():
     except Exception as e:  # noqa: BLE001
         S["machine"] = {"erreur": f"{type(e).__name__}", "disques": []}
     return S["machine"]
+
+
+def corriger_profil(t):
+    """Version complète gardée avec une carte que le moteur refuse (possible avant la 0.9.17) : rien ne s'installait. Elle devient légère."""
+    r, m = t.reglages(), S["machine"] or {}
+    if r["profil"] == "complet" and not r["yt2md"] and m.get("gpu") and MODS["machine"].profil({}, m) == "potato":
+        t.regler(profil="potato")
+        t.noter("ta carte graphique est trop petite pour le moteur vidéo : version légère")
 
 
 def disques_publics():
@@ -517,6 +527,9 @@ def manque_moteur(r, rafraichir=False):
     return manque
 
 
+CHATGPT_SUFFIT = "ChatGPT travaille déjà sans rien installer. Avec 1,3 Go de plus, tu peux aussi chercher par le sens dans la base commune."
+
+
 def etat_moteur(r):
     mesure = S["machine"]
     m = {k: v for k, v in S["moteur"].items() if k != "arret"}
@@ -528,6 +541,8 @@ def etat_moteur(r):
                            "et ton IA peut s'en servir ; tu ne peux pas analyser tes propres vidéos. "
                            + ("1,3 Go à télécharger, plus 2,5 Go pour l'IA qui vérifie des faits sur le processeur (lent) si tu choisis la base commune."
                               if MODS["machine"].peut_verifier_cpu() else "1,3 Go à télécharger.")), False
+        if r.get("analyse") == "astra_seul":
+            message = CHATGPT_SUFFIT
     mo = None if potato else modeles_moteur(r, mesure) if mesure is not None else None
     manque = m["etat"] != "en_cours" and manque_moteur(r)
     leger = potato and bool(r["yt2md"]) and (V.lire(Path(r["yt2md"]) / V.MARQUE, {}) or {}).get("profil") == "potato"  # la version légère n'a pas de « worker »
@@ -536,7 +551,7 @@ def etat_moteur(r):
             "carte": carte, "message_gpu": message if mesure is not None else "", "bloque_gpu": bloque,
             "ia": mo["vue"]["nom"] if mo else "", "place_go": V.place_go(mo) if mo else 0,
             "telechargement_go": V.telechargement_go(mo) if mo else 0, "dossier": str(Path(r["yt2md"]).parent) if r["yt2md"] else S.get("dossier_moteur") or "",
-            "repli": str(V.dossier_repli()), "potato": potato}
+            "repli": str(V.dossier_repli()), "potato": potato, "facultatif": potato and r.get("analyse") == "astra_seul"}
 
 
 def fil_moteur(t, dossier, modeles, note=""):
@@ -1526,6 +1541,7 @@ def demarrer_seul(donnees, fenetre):
     def travailler():
         if "machine" in MODS:
             mesurer_machine()
+            corriger_profil(t)
         t.boucle()
 
     travail = threading.Thread(target=travailler, daemon=True)
@@ -1882,6 +1898,21 @@ def test_moteur(d):
         V.installer, V.verifier_avant = vrai, avant
     # petit PC (potato) : pas de blocage sur la carte, la version légère s'installe à la place
     vrai_profil, vrai_potato, appels = MODS["machine"].profil, V.installer_potato, []
+    from unittest.mock import patch as remplace
+    import machine as M_  # la vraie règle, la même que le moteur
+    assert M_.VRAM_MIN_GO == V.VRAM_MIN
+    p1000 = {"gpu": [{"nom": "Quadro P1000", "vram_go": 4.0, "pilote": "580.1", "calcul": "6.1"}], "etat_gpu": "ok"}
+    assert V.controle_gpu(p1000)[2] and M_.profil({}, p1000) == "potato"
+    faux = types.SimpleNamespace(r={"profil": "complet", "yt2md": ""}, reglages=lambda: faux.r, regler=lambda **x: faux.r.update(x), noter=lambda x: None)
+    with remplace.dict(S, machine=p1000), remplace.object(MODS["machine"], "profil", M_.profil):
+        corriger_profil(faux)
+        assert faux.r["profil"] == "potato"
+        seul = etat_moteur({"profil": "potato", "analyse": "astra_seul", "yt2md": "", "modele_gguf": ""})
+        assert seul["facultatif"] and not seul["bloque_gpu"] and seul["message_gpu"] == CHATGPT_SUFFIT
+        assert not etat_moteur({"profil": "potato", "analyse": "qwen", "yt2md": "", "modele_gguf": ""})["facultatif"]
+        faux.r.update(profil="complet", yt2md="D:/moteur a la main")
+        corriger_profil(faux)
+        assert faux.r["profil"] == "complet"  # moteur branché par la personne : on n'y touche pas
     yt2md_avant = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/etat").read())["reglages"]["yt2md"]
     MODS["machine"].profil = lambda r, mesure=None: "potato"
     leger = d / "leger" / "code"

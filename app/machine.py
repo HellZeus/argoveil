@@ -14,6 +14,7 @@ import sys
 import time
 
 ICI = os.path.dirname(os.path.abspath(__file__))
+VRAM_MIN_GO = 5.9  # le moteur vidéo refuse une carte plus petite (moteur_video.VRAM_MIN) ; un petit modèle qui y tient ne suffit pas
 MARGE_GO = 1.0  # place gardée libre sur la carte graphique en plus du minimum du modèle
 SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -182,13 +183,22 @@ def candidats(mesure, catalogue=None):
     return sorted(ok, key=lambda m: -m["vram_min_go"])
 
 
+def carte_suffit(mesure):
+    """Vrai si une carte peut faire tourner le moteur vidéo (mémoire et génération), comme moteur_video.controle_gpu."""
+    def assez(g):
+        calcul = str(g.get("calcul") or "").split(".")
+        ancienne = len(calcul) == 2 and all(x.isdigit() for x in calcul) and tuple(map(int, calcul)) < (6, 1)
+        return g["vram_go"] >= VRAM_MIN_GO and not ancienne
+    return any(map(assez, mesure.get("gpu", [])))
+
+
 def profil(reglages, mesure=None, catalogue=None):
     """« potato » (aucun modèle du catalogue ne tient dans la carte graphique, ou pas de carte) ou « complet ».
     reglages["profil"] vaut si la personne l'a forcé ; sinon on mesure. Carte non vérifiable : « complet » (on ne baisse pas la machine sur un doute)."""
     if reglages.get("profil") in ("potato", "complet"):
         return reglages["profil"]
     mesure = mesure or mesurer()
-    return "complet" if mesure.get("etat_gpu") == "inconnue" or candidats(mesure, catalogue) else "potato"
+    return "complet" if mesure.get("etat_gpu") == "inconnue" or carte_suffit(mesure) and candidats(mesure, catalogue) else "potato"
 
 
 def _test():
@@ -222,6 +232,9 @@ def _test():
     assert profil({"profil": "potato"}, {"gpu": [{"vram_go": 24}]}, cat) == "potato" and profil({"profil": "complet"}, {"gpu": []}, cat) == "complet"  # forcé
     assert profil({}, {"gpu": [{"vram_go": 11}]}, cat) == "complet" and profil({}, {"gpu": [{"vram_go": 2}], "etat_gpu": ""}, cat) == "potato"
     assert profil({"profil": ""}, {"gpu": [], "etat_gpu": "absente"}, cat) == "potato" and profil({}, {"gpu": [], "etat_gpu": "inconnue"}, cat) == "complet"
+    petit = [{"id": "mini", "role": "texte_images", "vram_min_go": 2.5}]
+    assert profil({}, {"gpu": [{"vram_go": 4}]}, petit) == "potato" and profil({}, {"gpu": [{"vram_go": 6, "calcul": "8.6"}]}, petit) == "complet"  # 4 Go : le moteur refuse
+    assert profil({}, {"gpu": [{"vram_go": 6, "calcul": "5.2"}]}, petit) == "potato"  # carte trop ancienne
     tous = candidats(m)
     assert all(c["role"] == "texte_images" for c in tous)
     print("candidats sur ce PC :", [c["id"] for c in candidats(m)])

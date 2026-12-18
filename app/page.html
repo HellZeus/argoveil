@@ -939,6 +939,7 @@ const TEXTES = {fr: {
   "mo.laisseVide": "Laisse vide pour le disque choisi plus haut. Court et sans accent.",
   "mo.legerePrete": "La version légère est prête.",
   "mo.libres": "{n} Go libres",
+  "mo.facultatif": "Facultatif : recherche par le sens",
   "mo.manqueLegere": "Il manque la version légère",
   "mo.manqueMoteur": "Il manque le moteur vidéo",
   "mo.mettreAJour": "Mettre à jour",
@@ -1655,6 +1656,7 @@ en: {
   "mo.laisseVide": "Leave empty to use the disk chosen above. Keep it short, without accents.",
   "mo.legerePrete": "The light version is ready.",
   "mo.libres": "{n} GB free",
+  "mo.facultatif": "Optional: search by meaning",
   "mo.manqueLegere": "The light version is missing",
   "mo.manqueMoteur": "The video engine is missing",
   "mo.mettreAJour": "Update",
@@ -2185,19 +2187,20 @@ function montrerMoteur() {
     if ($('tMoteur')) dessinerMoteur('tMoteur');
   }, 1000);
 }
+const chatgptSeul = () => E.reglages.analyse === 'astra_seul';
 function dessinerMoteur(id) {
   const m = E.moteur, pret = m.installe && m.a_jour && !m.a_reparer;
   if (id === 'tMoteur') $('tSuite').textContent = m.etat === 'inactif' && !m.installe && !m.bloque_gpu ? t('mo.plusTard') : t('continuer');
   if (id === 'moteurBloc') {
     const masquer = pret && m.etat !== 'en_cours';
     $(id).classList.toggle('cache', masquer);
-    $('maintenant').closest('section').classList.toggle('cache', !masquer);
+    $('maintenant').closest('section').classList.toggle('cache', !masquer && !chatgptSeul());  // ChatGPT travaille sans le moteur : on montre ce qu'il fait
   }
   const disques = E.banc.disques, ok = disques.filter(d => d.ok);
   if (!ok.some(d => d.lettre === disqueMoteur)) disqueMoteur = (ok.slice().sort((x, y) => y.libre_go - x.libre_go)[0] || {}).lettre || '';
   const chemin = cheminMoteur ?? m.dossier;
   const err = msgMoteur || (m.etat === 'erreur' || m.etat === 'arrete' ? m.texte : '');
-  let h = id === 'moteurBloc' ? `<h2>${m.a_reparer ? t('mo.aReparer') : m.installe ? t('mo.aMettreAJour') : m.potato ? t('mo.manqueLegere') : t('mo.manqueMoteur')}</h2>` : '';
+  let h = id === 'moteurBloc' ? `<h2>${m.a_reparer ? t('mo.aReparer') : m.installe ? t('mo.aMettreAJour') : m.facultatif ? t('mo.facultatif') : m.potato ? t('mo.manqueLegere') : t('mo.manqueMoteur')}</h2>` : '';
   if (m.etat === 'en_cours') {
     const pc = m.total ? Math.min(100, 100 * m.fait / m.total) : 0;
     h += `<div class="gros">${esc(nomIALocale(m.texte))}</div><div class="detail">${m.total ? `${go(m.fait)} / ${go(m.total)} ${t('go')}` : ''}</div>
@@ -2213,8 +2216,8 @@ function dessinerMoteur(id) {
     if (m.message_gpu) h += `<p class="detail">${esc(m.message_gpu)}</p>`;
     if (m.carte && !m.message_gpu) h += `<p>${t('mo.taCarte', {nom: esc(m.carte.nom), n: m.carte.vram_go})}</p>`;
     if (m.ia) h += `<details><summary>${t('mo.detailsTech')}</summary><p class="detail">${t('mo.iaChoisie', {nom: esc(nomIALocale(m.ia))})}</p></details>`;
-    if (!m.installe) h += `<p class="detail">${t('mo.taille')}</p>
-      <p class="detail">${t('mo.duree', {n: Math.round(m.telechargement_go * 1000 / E.banc.estimation.debit_mo_s / 60)})}</p>`
+    if (!m.installe) h += (m.potato ? '' : `<p class="detail">${t('mo.taille')}</p>
+      <p class="detail">${t('mo.duree', {n: Math.round(m.telechargement_go * 1000 / E.banc.estimation.debit_mo_s / 60)})}</p>`)
       + (ok.length ? `<label for="${id}D">${t('mo.ou')}</label><select id="${id}D" data-disque>${disques.map(d => `<option value="${esc(d.lettre)}" ${d.ok ? '' : 'disabled'} ${d.lettre === disqueMoteur ? 'selected' : ''}>${esc(d.lettre)}: — ${t('mo.libres', {n: Math.round(d.libre_go)})}${d.ok ? '' : ' ' + t('mo.pasAssez')}</option>`).join('')}</select>`
         : `<p class="erreur">${t('mo.aucunDisque', {n: m.place_go})}</p>`);
     if (!m.installe && (ok.length || m.message_gpu)) h += `<details ${chemin ? 'open' : ''}><summary>${t('mo.autreDossier')}</summary><label for="${id}C">${t('mo.chemin')}</label>
@@ -2998,7 +3001,7 @@ function dessiner() {
   dessinerCommune();
   dessinerMoteur('moteurBloc');
   const boutonEtat = $('etat');
-  const pret = e.moteur.installe && !e.moteur.a_reparer;
+  const pret = e.moteur.installe && !e.moteur.a_reparer || chatgptSeul();
   const enPause = e.pause_main || e.etat === 'pause' || e.etat.startsWith('attente de ton accord') || e.etat.startsWith('en pause');
   boutonEtat.disabled = !pret;
   boutonEtat.className = 'etat second' + (pret ? (enPause ? ' pause' : ' travail') : '');

@@ -391,6 +391,7 @@ Voir `installateur/README.md`.
 - `commune.passage` et `volontaire.faire` : `analyse = astra_seul` avec le profil `potato` aide par Codex, sans Qwen3-4B ni contrôle de mémoire ; le profil envoyé au chef reste « potato » (tâches de texte).
 - `sens.fichier_modele` rend `None` sans moteur installé (`CYCLE_YT2MD` vide) : les passages sont choisis par les mots.
 - `telecharger_verif_cpu` et `installer_potato` ne prennent pas Qwen3-4B avec ce réglage.
+- **0.9.17** : `machine.carte_suffit` applique la règle du moteur (`VRAM_MIN_GO` = `moteur_video.VRAM_MIN`, génération 6.1 au moins) ; `serveur.corriger_profil` repasse en léger un profil complet que la carte ne permet pas, sauf moteur branché à la main. `etat_moteur.facultatif` : l'installation n'est plus réclamée avec « ChatGPT seul ».
 
 ## Premier lancement et écran (version 0.9.0, en préparation)
 

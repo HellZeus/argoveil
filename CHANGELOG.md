@@ -4,6 +4,12 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.17 — 18/12/2026
+
+- **Cartes graphiques de moins de 6 Go** : certaines (4 Go par exemple) étaient mises en version complète, que le moteur refuse ensuite. Le PC restait bloqué sur « Il manque le moteur vidéo ». Il passe maintenant tout seul en version légère.
+- **ChatGPT seul ne réclame plus rien** : l'installation devient facultative, et l'Accueil montre ce que fait Argoveil ou pourquoi il attend (Codex absent, quota…).
+- **Version légère** : l'écran d'installation n'annonce plus la taille de la version complète.
+
 ## 0.9.16 — 18/12/2026
 
 - **ChatGPT seul aide vraiment sans IA locale** : un PC sans grosse carte graphique (version légère) attendait quand même l'IA locale, et n'aidait jamais la base commune. ChatGPT vérifie maintenant les faits à sa place, et les 2,5 Go de l'IA locale ne sont plus téléchargés.
