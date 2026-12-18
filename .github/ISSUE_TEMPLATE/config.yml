@@ -1,5 +1,1 @@
 blank_issues_enabled: false
-contact_links:
-  - name: Signaler une faille de sécurité
-    url: https://github.com/HellZeus/argoveil/security/advisories/new
-    about: En privé, pour qu'elle soit corrigée avant d'être connue.
