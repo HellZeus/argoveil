@@ -28,7 +28,8 @@ if [ ! -f $V/modele/Qwen3-Embedding-0.6B-Q8_0.gguf ]; then
   echo "$SENS_SHA  $V/modele/partiel_sens.gguf" | sha256sum -c -
   mv $V/modele/partiel_sens.gguf $V/modele/Qwen3-Embedding-0.6B-Q8_0.gguf
 fi
-[ -s /var/lib/argoveil-verif/reglages.json ] || { echo '{}' > /var/lib/argoveil-verif/reglages.json; chown argoveil-verif: /var/lib/argoveil-verif/reglages.json; }
+# sous le compte du vérificateur, jamais root : un lien posé là par ce compte ne peut pas faire écrire root ailleurs (pas de chown)
+runuser -u argoveil-verif -- sh -c '[ -s /var/lib/argoveil-verif/reglages.json ] || echo "{}" > /var/lib/argoveil-verif/reglages.json'
 install -m 644 "$ICI/argoveil-verif.service" "$ICI/argoveil-verif.timer" /etc/systemd/system/
 systemctl daemon-reload
 echo "installé ; invitation et démarrage : voir README_VERIF.md"

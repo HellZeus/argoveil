@@ -1,6 +1,7 @@
 """Recherche dans la base de la personne (donnees\\base\\faits.jsonl), par les mots, et par le sens si l'appelant donne « proches »
 (cycle\\sens.py, modèle facultatif). Marche même pendant une pause.
 Test : python -I chercher.py test"""
+import hashlib
 import json
 import math
 import re
@@ -186,7 +187,10 @@ def ciel(faits, p=None):
         if pos is not None:
             x, y, _, s = pos
         else:
-            a, d, s = 2.4 * poses[nom], 6.5 * math.sqrt(poses[nom] + .5), -1
+            # spirale à trois bras, un peu irrégulière (toujours la même pour un fait) : pas de disque parfait
+            k, h = poses[nom], hashlib.md5(str(f.get("id")).encode()).digest()
+            d = 6.5 * math.sqrt(k + .5) * (.8 + h[0] / 640)
+            a, s = d / 18 + k % 3 * 2.094 + (h[1] / 255 - .5) * .9, -1
             x, y = round(themes[t]["x"] + d * math.cos(a), 1), round(themes[t]["y"] + d * math.sin(a), 1)
             poses[nom] += 1
         etoiles.append([f.get("id"), t, f.get("statut"), str(f.get("sujet", ""))[:80], (f.get("source") or {}).get("video", ""), f.get("date"), x, y, s])

@@ -52,6 +52,11 @@ def sans_place(faits, classement, p):
     return sum(A.position(p, f["id"], classement.get(f["id"], "divers")) is None for f in faits)
 
 
+def a_rafraichir(p, actifs):
+    """Vrai si les exemples et les noms du ciel ne viennent pas encore des seuls faits publics, ou si ces faits ont changé depuis."""
+    return bool(p.get("themes")) and (p.get("noms") != C.MARQUE_NOMS or p.get("publics") != C.signature_publics(C.ids_publics(C.base(), actifs)))
+
+
 def reste():
     """Compte le classement même si le calcul des places doit attendre demain."""
     publics, classement = faits_publics(), A.lire(C.base())
@@ -61,13 +66,13 @@ def reste():
     p = lire()
     ids = {f["id"] for f in a_ranger}
     actifs = [f for f in publics if not f.get("remplace_par") and f["id"] not in ids]
-    return len(a_ranger) + sans_place(actifs, classement, p) + len(sans_nom(p))
+    return len(a_ranger) + sans_place(actifs, classement, p) + len(sans_nom(p)) + a_rafraichir(p, actifs)
 
 
-def placer():
-    """Vrai si le calcul a marché."""
+def placer(*option):
+    """Vrai si le calcul a marché. option « rafraichir » : seulement les exemples, mots et noms d'après les faits publics (les étoiles ne bougent pas)."""
     python = C.nv().parent.parent / ".venv" / "Scripts" / "python.exe"
-    r = subprocess.run([str(python), "-I", str(Path(__file__).with_name("ciel_places.py")), str(C.base())], stderr=subprocess.PIPE,
+    r = subprocess.run([str(python), "-I", str(Path(__file__).with_name("ciel_places.py")), str(C.base()), *option], stderr=subprocess.PIPE,
                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) if python.is_file() else None
     if r and r.returncode == 0:
         return True
@@ -82,13 +87,17 @@ def cle_nom(nom):
 
 
 def nommer(url, suivi, p, faits):
+    publics = C.textes_publics(C.base(), faits)  # {id: texte tel qu'il figure dans la base commune} : seuls ces textes sont montrés à l'IA
     faits = {f["id"]: f for f in faits}
     for t, n, s in sans_nom(p):
         categorie = A.NOMS[t["nom"]]
         pris = [x["nom"] for x in t["sous"] if x.get("nom")]
-        lignes = "\n".join(f"- {faits[i].get('sujet', '')} : {faits[i]['texte'][:160]}" for i in s["exemples"] if i in faits)
+        exemples = [i for i in s.get("exemples", []) if i in faits and i in publics]  # seulement des faits déjà publics et non privés
+        lignes = "\n".join(f"- {publics[i][:160]}" for i in exemples)  # le texte public, jamais le sujet ni le texte écrits chez la personne
         texte = f"Catégorie : {categorie}\nMots fréquents : {s['mots']}\nTitres déjà pris : {', '.join(pris) or 'aucun'}\n\n{lignes}"
         try:
+            if len(exemples) < C.EXEMPLES_MIN:
+                raise ValueError("pas assez de faits publics pour nommer")  # ni IA ni mots tirés du privé : repli plus bas
             rep = json.loads(qwen_tri.brut(url, texte, CONSIGNE, FORME))
             jeu, nom = (" ".join(str(rep.get(k) or "").split()).strip(" .:\"«»") for k in ("jeu", "nom"))
             if t["nom"] == "jeux-video" and nom and jeu and jeu.casefold() not in nom.casefold():
@@ -98,9 +107,11 @@ def nommer(url, suivi, p, faits):
         cle = cle_nom(nom)
         if (2 <= len(nom) <= 56 and cle and not re.fullmatch(r"groupe \d+", nom.casefold())
                 and cle not in [cle_nom(x) for x in [categorie, *pris]]):
-            s["nom"] = nom[0].upper() + nom[1:]
+            s["nom"], s["nom_de"] = nom[0].upper() + nom[1:], exemples
+        elif len(exemples) >= C.EXEMPLES_MIN and s.get("mots") and cle_nom(s["mots"]) not in [cle_nom(x) for x in pris]:
+            s["nom"], s["nom_de"] = s["mots"], exemples  # mots tirés des seuls faits publics du groupe
         else:
-            s["nom"] = s["mots"] if cle_nom(s["mots"]) not in [cle_nom(x) for x in pris] else f"Groupe {n}"
+            s["nom"] = f"Groupe {n}"
         C.ecrire_atomique(fichier(), json.dumps(p, ensure_ascii=False, separators=(",", ":")))
         suivi.fait(f"{categorie} : {s['nom']}")
 
@@ -137,6 +148,14 @@ def passage():
         panne().unlink(missing_ok=True)
         p = lire()
         suivi.fait("Étoiles placées")
+    if a_rafraichir(p, actifs) and not panne_du_jour():  # ciel d'une ancienne version, ou faits publics changés : exemples, mots et noms refaits d'après le public
+        suivi.etat["total"] += 1
+        suivi.en_cours("Met à jour les noms d'après les faits publics")
+        if not placer("rafraichir"):
+            suivi.fin()
+            return
+        p = lire()
+        suivi.fait("Noms mis à jour")
     a_nommer = sans_nom(p)
     if a_nommer and not panne_du_jour():
         suivi.etat["total"] += len(a_nommer)
@@ -148,3 +167,50 @@ def passage():
             proc.kill()
             proc.wait(timeout=30)
     suivi.fin()
+
+
+def test():
+    """nommer : l'IA ne voit que des faits publics (base commune reçue) et non privés ; moins de 3 = pas d'IA, repli « mots » ou « Groupe N ». Un nom venu d'exemples pas publics est à refaire."""
+    import os
+    import tempfile
+    from types import SimpleNamespace
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        os.environ["CYCLE_DONNEES"] = d
+        base = C.base()
+        # chez la personne : sujet et texte à elle ; la citation partie (dans la note) est ce qui figure dans la base commune
+        faits = [{"id": f"F{i}", "sujet": f"Sujet {i}", "texte": f"Texte du fait numéro {i} sur le serveur", "note": f"Citation : « Texte public {i} du serveur de test »"} for i in range(12)]
+        (base / "commune.jsonl").write_text("".join(json.dumps({"n": i, "texte": f"Texte public {i} du serveur de test"}) + "\n" for i in (0, 1, 2, 3, 4, 5)), encoding="utf-8")  # F0..F5 publics
+        vues = []
+        vrai_brut, qwen_tri.brut = qwen_tri.brut, lambda url, texte, consigne, forme: (vues.append(texte), json.dumps({"jeu": "", "nom": "Réglages du serveur"}))[1]
+        suivi = SimpleNamespace(fait=lambda *a: None)
+        try:
+            sous = lambda **x: {"mots": "Serveur", "exemples": [f"F{i}" for i in range(12)], **x}  # le ciel d'avant listait des exemples de toute la base, dont des faits pas publics
+            p = {"themes": [{"nom": "jeux-video", "sous": [sous(), sous(exemples=["F0", "F1", "F9"], mots="Port"), sous(exemples=["F0", "F1", "F2"], mots="Moteur")]}]}
+            nommer("http://x", suivi, p, faits)
+            tout = "".join(vues)
+            assert len(vues) == 2 and "Texte public 9" not in tout and all(f"Texte public {i} " not in tout for i in range(6, 12))  # que des faits publics
+            assert "Texte public 3 " in vues[0] and "Texte public 0 " in vues[1]
+            assert "Sujet" not in tout and "Texte du fait numéro" not in tout  # le texte public seulement : jamais le sujet ni le texte écrits chez la personne
+            s1, s2, s3 = p["themes"][0]["sous"]
+            assert s2["nom"] == "Groupe 2" and "nom_de" not in s2  # 2 faits publics seulement : pas d'IA, et les mots (« Port ») ne sont pas repris
+            assert s1["nom"] == "Réglages du serveur" and set(s1["nom_de"]) <= {f"F{i}" for i in range(6)} and s3["nom"] == "Moteur"  # le titre déjà pris n'est pas redonné : mots du groupe
+        finally:
+            qwen_tri.brut = vrai_brut
+        # repli : au moins 3 faits publics mais l'IA ne répond pas bien : les mots (venus du public), sinon « Groupe N »
+        qwen_tri.brut = lambda *a: "pas du json"
+        try:
+            q = {"themes": [{"nom": "jeux-video", "sous": [{"mots": "Moteur", "exemples": ["F0", "F1", "F2"]}, {"mots": "", "exemples": []}]}]}
+            nommer("http://x", suivi, q, faits)
+            assert [s["nom"] for s in q["themes"][0]["sous"]] == ["Moteur", "Groupe 2"]
+        finally:
+            qwen_tri.brut = vrai_brut
+        # un ciel d'avant ou des faits publics changés : à rafraîchir ; un nom sans fait d'origine public est à refaire
+        publics = C.ids_publics(base, faits)
+        assert publics == {f"F{i}" for i in range(6)}
+        a_jour = {"themes": [{"nom": "x", "sous": []}], "noms": C.MARQUE_NOMS, "publics": C.signature_publics(publics)}
+        assert not a_rafraichir(a_jour, faits) and a_rafraichir({"themes": [{"nom": "x", "sous": []}]}, faits) and a_rafraichir({**a_jour, "publics": "autre"}, faits) and not a_rafraichir({}, faits)
+    print("test ok")
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["test"]:
+    test()

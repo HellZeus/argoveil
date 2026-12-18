@@ -12,6 +12,7 @@ reglages.json (exemple) :
   "premier_lancement_fait": false,
   "base": "les_deux (aide la base commune, au départ) | ma_base",
   "commune_demandee": "date de la dernière question « veux-tu aider ? »",
+  "commune_choix": "" (pas encore répondu) | chez_moi | commune (0.9.0 : remplace base et commune_lire)",
   "buts": {"minecraft-serveur": "phrase du but", "...": "..."},
   "pauses": ["sujet qui attend"],
   "priorites": ["sujet traité avant les autres, et avant eux les vidéos"],

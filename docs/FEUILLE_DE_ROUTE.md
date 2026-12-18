@@ -16,17 +16,25 @@
 - Choix du disque, mesure de la machine, puis choix du modèle selon des essais réels.
 - Fait : connecteur en lecture seule pour que l'IA de la personne lise sa base (16/12/2026, page « Mon IA »). Reste : l'avancement.
 
-## 3. Base commune (sur invitation depuis la 0.8.0)
+## 3. Base commune (inscription automatique depuis la 0.9.0)
 Deux bases : **validée** (pour tout le monde) et **à valider** (à part, bien marquée).
 
-1. La personne voit et accepte ce qui part : l'information, sa source et la phrase qui la prouve.
+**Règle (0.9.0) : pas d'accès sans la faire grandir.** Au premier lancement, la personne choisit (et peut changer dans Réglages) :
+- **Garder chez moi** : sa base grandit chez elle, rien n'est partagé, pas d'accès à la base commune.
+- **Base commune** : Argoveil s'inscrit tout seul et reçoit une clé. Il lit la base commune avec cette clé (plus aucune lecture sans clé), partage tout seul les faits vérifiés qu'il trouve (jamais les documents ; les faits qui contiennent une donnée privée restent sur le PC : e-mail, chemin personnel, nom du compte Windows ou du PC, mots de `mots_prives.txt`) et aide de temps en temps à vérifier, fenêtre ouverte.
+
+**Confiance (0.9.0)** : une clé inscrite toute seule ne valide ni n'écarte jamais un fait ; il faut au moins un avis d'une clé de confiance (invitation du propriétaire ou vérificateur du serveur). Plusieurs clés inscrites d'un même groupe d'adresses comptent pour une seule voix. **Audit du 18/12** : la preuve de la personne qui propose un fait et celles des clés inscrites ne comptent jamais pour valider (leur avis reste une opinion) ; un fait n'est validé que si un avis de confiance, qui n'est pas celui de l'auteur, apporte sa propre preuve : une autre page et une autre phrase que celles de l'auteur, et une phrase qui reprend les chiffres, les noms de commandes et de réglages du fait. Sinon il attend, puis va à l'équipe.
+
+**Perte d'accès (codée en 0.9.0)** : une clé inscrite qui n'a donné aucun avis complet (pour ou contre) ni proposé aucun fait accepté pendant 30 jours, alors que des tâches compatibles avec son profil existaient, est retirée ; le PC peut se réinscrire. Le compteur est tenu par le serveur : il démarre dès qu'un travail compatible existe, même si la clé ne fait que lire ; une tâche rendue ou une réponse vide ne le remet pas à zéro.
+
+1. Ce qui part : l'information, sa source et la phrase qui la prouve (avant la 0.9.0, la personne cochait chaque fait).
 2. Le serveur contrôle que la phrase est dans la page, que les chiffres sont les mêmes et que ce n'est pas un doublon.
 3. D'autres personnes vérifient chacune de leur côté, sans voir la réponse des autres.
 
 | Cas | Pour valider |
 |---|---|
-| Source officielle et phrase retrouvée | 1 autre personne (depuis la 0.8.2, la preuve de la personne qui partage, relue par le serveur, compte comme 1er avis) |
-| Autre source | 2 autres personnes, avec 2 sources différentes |
+| Source officielle et phrase retrouvée | 2 personnes de confiance, chacune avec sa preuve, dont une officielle (la preuve de la personne qui partage ne compte plus pour valider depuis la 0.9.0) |
+| Autre source | 3 personnes de confiance avec preuve, dont les deux dernières apportent 2 sources différentes |
 | Avis contraires | 1 personne de plus, puis l'équipe |
 | « C'est juste » sur le site, sans preuve (depuis la 0.8.9) | ne valide jamais seul : avec une preuve officielle, l'équipe relit |
 
@@ -36,7 +44,7 @@ Depuis la 0.8.9, une preuve dont la page redirige vers un autre site est refusé
 
 On ne valide jamais ses propres informations. Valider celles des autres compte comme une contribution.
 
-À régler avant l'ouverture : le chef contrôle que la citation existe dans la page et que les chiffres y sont, pas qu'elle parle bien du fait. Deux personnes de mauvaise foi pourraient citer une phrase vraie mais hors sujet. Pistes : une relecture par l'IA locale du chef, ou un Gardien pour les faits sans chiffre.
+À régler : le chef contrôle que la citation existe dans la page et qu'elle reprend les chiffres, les noms de commandes et de réglages du fait, pas qu'elle parle bien du fait. Un fait sans chiffre ni nom de commande n'est donc recoupé que par les avis de confiance. Pistes : une relecture par l'IA locale du chef, ou un Gardien pour ces faits.
 
 ## Décidé
 - **Nom** (17/12/2026) : on garde « Argoveil ». Registre mondial des marques (WIPO) : trois anciens dépôts du même mot, en chimie, tous expirés ; aucun dépôt en cours.

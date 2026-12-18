@@ -4,18 +4,19 @@ Sortie : base\\candidats\\<id>.json ; ids déjà triés dans base\\qwen_fait.txt
 Arrêt à tout moment : chaque analyse finie est écrite tout de suite (candidat atomique, puis son id), et sautée ensuite.
 """
 import json
+import os
 import re
 import socket
 import subprocess
 import sys
 import time
-import urllib.request
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import connaissances as C  # noqa: E402
+import sens  # noqa: E402
 
 MORCEAU = 20000  # caractères par appel (contexte 16k jetons)
 MODELE_SECOURS = "Qwen3.5-9B-Q4_K_M.gguf"
@@ -91,31 +92,63 @@ def en_parallele(fonction, choses):
             ex.shutdown(wait=True, cancel_futures=True)
 
 
-def demarrer():
-    """Lance llama-server sur un port libre ; renvoie (processus, url). Arrêt : proc.kill()."""
-    modele = C.reglages().get("modele_gguf") or MODELE_SECOURS
+MODELE_CPU, DOSSIER_CPU = "Qwen3-4B-Q4_K_M.gguf", "qwen3-4b-q4km"  # DOSSIER_CPU = identifiant du catalogue  # version légère : même modèle et mêmes options que le vérificateur du serveur (chef\\vps\\verificateur)
+MEMOIRE_CPU_GO = 4  # plafond de mémoire du modèle au processeur (mesuré : environ 2,75 Go)
+
+
+def fils_cpu():
+    """Moitié des cœurs au plus."""
+    return max(1, (os.cpu_count() or 2) // 2)
+
+
+def fichier_cpu():
+    """Le modèle de la version légère, ou None s'il n'a pas été téléchargé."""
+    return next((p / MODELE_CPU for p in (C.nv() / "models" / DOSSIER_CPU, C.nv() / "models") if (p / MODELE_CPU).is_file()), None)
+
+
+def demarrer(processeur=False):
+    """Lance llama-server sur un port libre ; renvoie (processus, url). Arrêt : proc.kill().
+    processeur=True : version légère, Qwen3-4B au processeur seulement, priorité basse, mémoire plafonnée (le job est fermé avec le processus)."""
+    modele = MODELE_CPU if processeur else C.reglages().get("modele_gguf") or MODELE_SECOURS
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    cmd = [str(C.nv() / "bin" / "llama-server.exe"), "-m", str(C.nv() / "models" / modele),
-           "--host", "127.0.0.1", "--port", str(port), "-ngl", "99", "-fa", "on", "-c", str(16384 * paralleles()), "-np", str(paralleles()),
-           "--reasoning", "off", "--jinja", "-lv", "0"]
+    if processeur:
+        if not fichier_cpu():
+            raise RuntimeError("le modèle de vérification (Qwen3-4B) manque")
+        cmd = [str(C.nv() / "bin" / "llama-server.exe"), "-m", str(fichier_cpu()), "--host", "127.0.0.1", "--port", str(port),
+               "-c", "6144", "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0", "--reasoning", "off", "--jinja", "--cache-ram", "0",
+               "-t", str(fils_cpu()), "-np", "1", "-lv", "0"]
+    else:
+        cmd = [str(C.nv() / "bin" / "llama-server.exe"), "-m", str(C.nv() / "models" / modele),
+               "--host", "127.0.0.1", "--port", str(port), "-ngl", "99", "-fa", "on", "-c", str(16384 * paralleles()), "-np", str(paralleles()),
+               "--reasoning", "off", "--jinja", "-lv", "0"]
     if "-MTP-" in modele:  # modèle avec tête de prédiction : environ 20 % de temps en moins, mêmes réponses
         cmd += ["--spec-type", "draft-mtp", "--spec-draft-n-max", "6"]
-    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     url = f"http://127.0.0.1:{port}"
-    debut = time.time()
-    while time.time() - debut < 180:
-        if proc.poll() is not None:
-            raise RuntimeError("Qwen s'est arrêté au chargement")
-        try:
-            with C.ouvrir_local(url + "/health", timeout=1):
-                return proc, url
-        except Exception:
-            time.sleep(1)
-    proc.kill()
-    raise TimeoutError("Qwen trop long à charger")
+    cle, fichier_cle = sens.cle_fichier()  # clé API aléatoire : un autre programme du PC ne peut pas lui donner du travail ; jamais sur la ligne de commande
+    try:  # le fichier de la clé est effacé dès que le moteur est prêt (il l'a lue au démarrage), ou s'il ne démarre pas
+        proc = subprocess.Popen([*cmd, "--api-key-file", str(fichier_cle)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | (getattr(subprocess, "IDLE_PRIORITY_CLASS", 0) if processeur else 0))
+        if processeur:
+            try:
+                proc.job = sens.lier(proc, MEMOIRE_CPU_GO, exigee=True)  # plafond refusé par Windows : le moteur est arrêté, le lancement échoue
+            except OSError as e:
+                raise RuntimeError(str(e)) from e
+        sens.CLES[url] = cle
+        debut = time.time()
+        while time.time() - debut < (600 if processeur else 180):  # 2,5 Go à lire : un petit disque est lent
+            if proc.poll() is not None:
+                raise RuntimeError("Qwen s'est arrêté au chargement")
+            try:
+                with C.ouvrir_local(sens.requete(url, "/health"), timeout=1):
+                    return proc, url
+            except Exception:
+                time.sleep(1)
+        proc.kill()
+        raise TimeoutError("Qwen trop long à charger")
+    finally:
+        fichier_cle.unlink(missing_ok=True)
 
 
 # Qwen recopiait parfois un tableau sans fin : la limite est imposée par le serveur (écrite dans la consigne, elle était ignorée)
@@ -128,9 +161,7 @@ def brut(url, texte, consigne_, forme=None):
     """Réponse JSON brute de Qwen (texte) ; réutilisée par qwen_doc et qwen_verif."""
     corps = {"messages": [{"role": "system", "content": consigne_}, {"role": "user", "content": texte}],
              "temperature": 0.2, "response_format": forme or {"type": "json_object"}, "max_tokens": 3000}
-    req = urllib.request.Request(url + "/v1/chat/completions", json.dumps(corps).encode("utf-8"),
-                                 {"Content-Type": "application/json"})
-    with C.ouvrir_local(req, timeout=600) as r:
+    with C.ouvrir_local(sens.requete(url, "/v1/chat/completions", corps), timeout=600) as r:
         return json.load(r)["choices"][0]["message"]["content"]
 
 
@@ -201,13 +232,74 @@ def trier_paquet(serveur, maxi=40):
                                       f"{TITRE_ECRAN}\n{ecran[i:i + MORCEAU_ECRAN]}", consigne() + EN_PLUS)
             faits += f
             notions += no
-        return lien, faits, notions
+        # visibilité de la vidéo (availability de yt-dlp), notée avec ses faits : seule « public » laisse un fait partir vers la base commune
+        return lien, faits, notions, (C.visibilite_video(lien) if faits or notions else "")
 
-    for md, (lien, faits, notions) in en_parallele(trier, fichiers):  # écritures ici, une à la fois
+    for md, (lien, faits, notions, dispo) in en_parallele(trier, fichiers):  # écritures ici, une à la fois
         if faits or notions:
             C.ecrire_atomique(C.base() / "candidats" / f"{md.stem}.json", json.dumps(
-                {"video": md.stem, "url": lien, "faits": faits, "notions": notions}, ensure_ascii=False, indent=1))
+                {"video": md.stem, "url": lien, **({"availability": dispo} if dispo else {}), "faits": faits, "notions": notions}, ensure_ascii=False, indent=1))
         C.ajouter_ligne(fichier_fait(), md.stem)  # en dernier : un arrêt avant refait seulement cette analyse
         suivi.fait(f"{md.stem}  {len(faits)} faits, {len(notions)} notions")
     suivi.fin()
     return len(fichiers)
+
+
+def test():
+    """Le moteur reçoit une clé API aléatoire, et nos appels la portent ; si Windows refuse le plafond, le moteur est arrêté et le lancement échoue."""
+    import io
+    import tempfile
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    lances, requetes, lus = [], [], []
+
+    class Faux:
+        def __init__(self, cmd, **k):
+            self.cmd, self.tue, lances[:] = cmd, False, lances + [self]
+            lus.append(Path(cmd[cmd.index("--api-key-file") + 1]).read_text(encoding="ascii").strip())  # le moteur lit la clé dans le fichier au démarrage
+            self._handle = 0
+
+        def poll(self):
+            return None
+
+        def kill(self):
+            self.tue = True
+    with tempfile.TemporaryDirectory() as d:
+        os.environ.update(CYCLE_YT2MD=d, CYCLE_DONNEES=d, CYCLE_REGLAGES=str(Path(d) / "r.json"))
+        (Path(d) / "r.json").write_text("{}", encoding="utf-8")
+        sante = lambda r, timeout: requetes.append(r) or io.BytesIO(b"{}")  # noqa: E731
+        with patch.object(subprocess, "Popen", Faux), patch.object(subprocess, "run", return_value=SimpleNamespace(returncode=0)), patch.object(C, "ouvrir_local", sante), patch.object(sys.modules[__name__], "fichier_cpu", lambda: Path("m.gguf")), \
+                patch.object(sys.modules[__name__], "paralleles", lambda: 1):
+            for cpu in (False, True):
+                with patch.object(sens, "lier", lambda p, m=None, exigee=False: "job"):
+                    p, url = demarrer(processeur=cpu)
+                assert "--api-key" not in p.cmd and not any(len(x) > 40 and x.isascii() and "\\" not in x and "/" not in x for x in p.cmd)  # la clé n'est pas sur la ligne de commande
+                cle = lus[-1]
+                assert not Path(p.cmd[p.cmd.index("--api-key-file") + 1]).exists()  # fichier de la clé effacé dès que le moteur est prêt
+                assert len(cle) >= 32 and sens.CLES[url] == cle and sens.requete(url, "/v1/chat/completions", {}).get_header("Authorization") == "Bearer " + cle
+                assert requetes[-1].get_header("Authorization") == "Bearer " + cle  # le contrôle de santé porte aussi la clé
+            def refuse(p, m=None, exigee=False):
+                p.kill()
+                raise OSError("Windows refuse de limiter le moteur")
+            with patch.object(sens, "lier", refuse):
+                try:
+                    demarrer(processeur=True)
+                except RuntimeError as e:
+                    assert "limiter" in str(e) and lances[-1].tue and not list((Path(d) / "moteur_cles").glob("*.cle"))  # rien ne reste, même en cas d'échec
+                else:
+                    raise AssertionError("moteur lancé sans limite")
+            n = len(lances)
+            with patch.object(subprocess, "run", return_value=SimpleNamespace(returncode=5)):  # icacls refuse : pas de moteur
+                try:
+                    demarrer(processeur=True)
+                except OSError as e:
+                    assert "réserver" in str(e) and len(lances) == n and not list((Path(d) / "moteur_cles").glob("*.cle"))
+                else:
+                    raise AssertionError("moteur lancé avec une clé non protégée")
+    sens.CLES.clear()
+    print("qwen_tri.py : test ok")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["test"]:
+        test()

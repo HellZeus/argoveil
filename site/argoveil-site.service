@@ -1,18 +1,36 @@
-# Linux (serveur loué) : copier dans /etc/systemd/system/, puis « systemctl enable --now argoveil-site »
+# Linux (serveur loué) : le site tourne sous son propre compte « argoveil-site », comme le pose chef/vps/installer_vps.sh (qui écrit ce même service).
+# À la main : créer le compte (useradd --system --home-dir /var/lib/argoveil-site --shell /usr/sbin/nologin argoveil-site), ses dossiers (voir site/README.md),
+# copier ce fichier dans /etc/systemd/system/, puis « systemctl enable --now argoveil-site ». Jamais sous le compte du chef (« argoveil ») : il lirait ses invitations.
 [Unit]
-Description=Site Argoveil (lecture seule)
+Description=Argoveil : site des étoiles de la base commune
 After=network.target
 
 [Service]
-User=argoveil
-WorkingDirectory=/opt/argoveil
-ExecStart=/usr/bin/python3 -I -X utf8 /opt/argoveil/site/web.py lancer
+User=argoveil-site
+WorkingDirectory=/opt/argoveil/site_commune
+Environment=SITE_ETAT=/var/lib/argoveil-site/etat SITE_SORTIE=/var/lib/argoveil-echange
+ExecStart=/usr/bin/python3 -I -X utf8 /opt/argoveil/site_commune/site/web.py lancer 8790
 Restart=on-failure
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
-ReadWritePaths=/opt/argoveil/donnees_site
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictNamespaces=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+# Seulement son propre port : il ne peut pas prendre celui du chef (8773) ni ceux des moteurs du vérificateur (18090, 18091)
+SocketBindAllow=tcp:8790
+SocketBindDeny=any
+ReadWritePaths=/var/lib/argoveil-site /var/lib/argoveil-echange
+InaccessiblePaths=/var/lib/argoveil -/var/lib/argoveil-verif /var/backups /root
+MemoryMax=512M
+TasksMax=128
+LimitNOFILE=1024
 
 [Install]
 WantedBy=multi-user.target

@@ -37,22 +37,34 @@ SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 CLE_INVITATION = re.compile(r"[A-Za-z0-9_-]{16,200}")
 
 
-def etat_commune(t, propres):
-    """Pour la page « Mes sujets » : la base commune, et les faits vérifiés de la personne qu'elle n'a pas encore choisi de partager."""
+def etat_commune(t):
+    """Pour la page « Mes sujets » : où en est la base commune (avec le choix « Base commune », les faits vérifiés partent tout seuls)."""
     d = t.donnees
     inv = T.commune.invitation(d)
     e = T.commune.lire_etat(d)
-    try:
-        en_file = sum(1 for l in (d / "commune_a_envoyer.jsonl").read_text(encoding="utf-8").splitlines() if l.strip())
-    except OSError:
-        en_file = 0
-    return {"reliee": bool(inv), "hote": urlparse(inv["adresse"]).netloc if inv else "", "publique": bool(T.commune.adresse_publique()), "erreur": e.get("erreur", ""),
-            "dernier": e.get("dernier", 0), "en_file": en_file, "recus": len(T.commune.faits(d)),
-            "a_partager": T.commune.a_partager(d, propres) if inv else []}
+    nombre = lambda nom: len(T.commune.C.lire(d / nom))  # noqa: E731 — lignes lisibles d'un fichier de la file ou des faits gardés (0 s'il n'existe pas)
+    en_file, gardes = nombre("commune_a_envoyer.jsonl"), nombre("commune_gardes.jsonl") + nombre("commune_gardes_file.jsonl")
+    return {"choix": t.reglages()["commune_choix"], "reliee": bool(inv), "hote": urlparse(inv["adresse"]).netloc if inv else "",
+            "publique": bool(T.commune.adresse_publique()), "erreur": e.get("erreur", ""), "dernier": e.get("dernier", 0), "mode": e.get("mode", ""),
+            "en_file": en_file, "gardes": gardes, "recus": len(T.commune.faits(d))}
+
+
+def pc_public():
+    """Ce que la mesure du premier lancement a vu (rien ne part sur internet) et si l'analyse vidéo est possible."""
+    m = S["machine"]
+    if not m or m.get("erreur") or "machine" not in MODS:
+        return {"mesure": False, "erreur": bool(m and m.get("erreur"))}
+    carte = max(m.get("gpu") or [], key=lambda g: g["vram_go"], default=None)
+    capable = MODS["machine"].profil({}, m) == "complet"
+    raison = "" if capable else m.get("note_gpu") or (f"Ta carte {carte['nom']} n'a que {carte['vram_go']:g} Go de mémoire ; l'analyse des vidéos en demande au moins 6."
+                                                       if carte else "L'analyse des vidéos demande une carte graphique NVIDIA d'au moins 6 Go.")
+    return {"mesure": True, "processeur": (m.get("cpu") or {}).get("nom", ""), "coeurs": (m.get("cpu") or {}).get("coeurs", 0), "memoire_go": m.get("ram_go"),
+            "carte": f"{carte['nom']} ({carte['vram_go']:g} Go)" if carte else "", "capable": capable, "raison": raison,
+            "disques": [{"lettre": x["lettre"], "libre_go": x["libre_go"]} for x in m.get("disques") or []]}
 
 
 def action_commune(t, chemin, corps):
-    """Invitation collée ou retirée, faits partagés ou gardés. Rend un message d'erreur, ou ""."""
+    """Invitation collée (elle remplace l'inscription automatique) ou retirée. Rend un message d'erreur, ou ""."""
     d = t.donnees
     if chemin == "/commune/invitation":
         if corps.get("retirer") is True:
@@ -67,15 +79,11 @@ def action_commune(t, chemin, corps):
             T.commune.V_client(adresse, cle)
         except (ValueError, KeyError, TypeError):
             return "Ce n'est pas une invitation valable : colle tout le contenu du fichier reçu, accolades comprises."
+        if not T.commune.origine_ok(d, adresse):  # l'adresse complète doit être celle de la base commune officielle
+            return "Cette invitation ne pointe pas vers la base commune officielle : elle est refusée, ta clé ne part nulle part."
         T.commune.C.ecrire_atomique(d / "chef.json", json.dumps({"adresse": adresse, "cle": cle}))
         T.commune.noter_etat(d, prochain=0, erreur="")
         t.noter("base commune : invitation enregistrée")
-    elif chemin == "/commune/partager":
-        oui, non = corps.get("oui"), corps.get("non")
-        if not isinstance(oui, list) or not isinstance(non, list) or not all(isinstance(i, str) for i in oui + non):
-            return "Choix illisible."
-        n = T.commune.partager(d, R.lire(d / "base" / "faits.jsonl"), oui, non)
-        t.noter(f"base commune : {n} fait(s) acceptés pour le partage")
     t.reveil.set()
     return ""
 
@@ -326,14 +334,22 @@ def etat_moteur(r):
     mesure = S["machine"]
     m = {k: v for k, v in S["moteur"].items() if k != "arret"}
     carte, message, bloque = V.controle_gpu(mesure or {})
-    mo = modeles_moteur(r, mesure) if mesure is not None else None
+    potato = mesure is not None and MODS["machine"].profil(r, mesure) == "potato"
+    if potato:  # petit PC : la version légère s'installe à la place, rien n'est bloqué
+        message, bloque = ("Version légère pour ton PC. Pour analyser des vidéos, il faut une carte graphique NVIDIA avec au moins 6 Go de mémoire, "
+                           "et ton PC n'en a pas. Avec la version légère, tu cherches dans la base commune (par mots et par le sens) "
+                           "et ton IA peut s'en servir ; tu ne peux pas analyser tes propres vidéos. "
+                           + ("1,3 Go à télécharger, plus 2,5 Go pour l'IA qui vérifie des faits sur le processeur (lent) si tu choisis la base commune."
+                              if MODS["machine"].peut_verifier_cpu() else "1,3 Go à télécharger.")), False
+    mo = None if potato else modeles_moteur(r, mesure) if mesure is not None else None
     manque = m["etat"] != "en_cours" and manque_moteur(r)
-    return {**m, "installe": manque or (bool(r["yt2md"]) and (Path(r["yt2md"]) / "worker").is_dir()),
+    leger = potato and bool(r["yt2md"]) and (V.lire(Path(r["yt2md"]) / V.MARQUE, {}) or {}).get("profil") == "potato"  # la version légère n'a pas de « worker »
+    return {**m, "installe": manque or leger or (bool(r["yt2md"]) and (Path(r["yt2md"]) / "worker").is_dir()),
             "a_reparer": manque, "a_jour": not V.a_mettre_a_jour(r["yt2md"]), "mesure": mesure is not None,
             "carte": carte, "message_gpu": message if mesure is not None else "", "bloque_gpu": bloque,
             "ia": mo["vue"]["nom"] if mo else "", "place_go": V.place_go(mo) if mo else 0,
             "telechargement_go": V.telechargement_go(mo) if mo else 0, "dossier": str(Path(r["yt2md"]).parent) if r["yt2md"] else S.get("dossier_moteur") or "",
-            "repli": str(V.dossier_repli())}
+            "repli": str(V.dossier_repli()), "potato": potato}
 
 
 def fil_moteur(t, dossier, modeles, note=""):
@@ -346,9 +362,15 @@ def fil_moteur(t, dossier, modeles, note=""):
         def telecharger(entree, ou, avance):
             return tel.telecharger(entree, ou, avance, verifier=False)
 
+        dire = lambda texte, fait, total: m.update(texte=note + texte, fait=fait, total=total)  # noqa: E731
+        if modeles is None:  # version légère (potato)
+            t.regler(**V.installer_potato(dossier, telecharger, dire=dire, arret=lambda: m["arret"],
+                                          verifier=MODS["machine"].peut_verifier_cpu() and t.reglages()["commune_choix"] == "commune"))
+            fin = {"etat": "fini", "texte": "La version légère est prête."}
+            t.noter("version légère installée")
+            return
         res = V.installer(dossier, modeles, telecharger, arret=lambda: m["arret"],
-                          verifier_adresses=tel.verifier_adresses,
-                          dire=lambda texte, fait, total: m.update(texte=note + texte, fait=fait, total=total))
+                          verifier_adresses=tel.verifier_adresses, dire=dire)
         modele, r = res.pop("modele"), t.reglages()
         banc = r["banc"] if (r["banc"] or {}).get("fait") else {"fait": True, "date": f"{datetime.now():%Y-%m-%d %H:%M}", "choix": {
             "modele": modele, "par": "regles", "pourquoi": "Choisi selon la mémoire de ta carte graphique."}}
@@ -366,6 +388,7 @@ def fil_moteur(t, dossier, modeles, note=""):
         manque_moteur(t.reglages(), rafraichir=True)
         t.banc_en_cours = t.installation = False
         m.update(fin)  # en dernier : le bouton « Reprendre » n'apparaît que si on peut vraiment relancer
+        telecharger_verif_cpu(t)  # base commune choisie pendant l'installation : l'IA de vérification suit
 
 
 def action_moteur(t, corps):
@@ -381,10 +404,11 @@ def action_moteur(t, corps):
     if r["yt2md"] and not V.gere(r["yt2md"]):
         return "Un moteur installé à la main est déjà branché (Réglages)."
     mesure = mesurer_machine()
+    potato = MODS["machine"].profil(r, mesure) == "potato"
     _, message, bloque = V.controle_gpu(mesure)
-    if bloque:
+    if bloque and not potato:
         return message
-    modeles = modeles_moteur(r, mesure)
+    modeles = None if potato else modeles_moteur(r, mesure)
     gere = V.gere(r["yt2md"])
     if gere:
         dossier = Path(r["yt2md"]).parent
@@ -398,7 +422,7 @@ def action_moteur(t, corps):
             return "Choisis d'abord un disque."
         dossier = Path(f"{lettre}:\\Argoveil_moteur")
     note = ""
-    raison = V.verifier_avant(dossier, modeles)
+    raison = None if potato else V.verifier_avant(dossier, modeles)  # la version légère contrôle elle-même la place
     if not gere and dossier == Path(r"C:\Argoveil_moteur") and raison and raison.startswith(V.REFUS):
         dossier = V.dossier_repli()
         note = "Tu n'as pas accès au dossier sur C:. Le moteur sera installé dans ton dossier personnel. "
@@ -559,11 +583,36 @@ def conseils_publics(d):
     return sorted(res, key=lambda q: q.get("cree", 0), reverse=True)[:20]
 
 
-def manque_sens(r):
-    """Les modèles de la recherche (trouver par le sens, remettre en ordre) qui ne sont pas encore là."""
+def manque_sens(r, roles=("sens", "classement")):
+    """Les modèles de ces rôles (par défaut ceux de la recherche : trouver par le sens, remettre en ordre) qui ne sont pas encore là."""
     modeles = Path(r["yt2md"] or ".") / "models" / "native-vision" / "models"
-    return [e for e in catalogue() if e.get("role") in ("sens", "classement")
+    return [e for e in catalogue() if e.get("role") in roles
             and not (r["yt2md"] and any((p / e["fichiers"][0]["nom"]).is_file() for p in (modeles / e["id"], modeles)))]
+
+
+def telecharger_verif_cpu(t):
+    """Version légère + « Base commune » : l'IA qui vérifie au processeur (Qwen3-4B, rôle verif_cpu) se télécharge dès que la personne
+    accepte d'aider, même après l'installation. Rend vrai si le téléchargement part."""
+    r = t.reglages()
+    if (r["profil"] != "potato" or r["commune_choix"] != "commune" or not r["yt2md"] or "telechargement" not in MODS or "machine" not in MODS
+            or S["moteur"]["etat"] == "en_cours" or S.get("verif_cpu") or not manque_sens(r, ("verif_cpu",)) or not MODS["machine"].peut_verifier_cpu()):
+        return False
+    S["verif_cpu"] = True
+
+    def fil():
+        try:
+            t.attendre_fenetre()  # téléchargement de travail : jamais avant le premier signal de la page, et en pause fenêtre fermée
+            entrees, modeles = manque_sens(r, ("verif_cpu",)), Path(r["yt2md"]) / "models" / "native-vision" / "models"
+            MODS["telechargement"].verifier_adresses((e, modeles) for e in entrees)
+            for e in entrees:
+                MODS["telechargement"].telecharger(e, modeles, verifier=False, avance=lambda f, tot: t.attendre_fenetre())
+            t.noter("IA de vérification au processeur téléchargée")
+        except Exception as err:  # noqa: BLE001 — nouvel essai au prochain démarrage ou au prochain choix
+            t.noter(f"IA de vérification pas téléchargée : {type(err).__name__} {err}")
+        finally:
+            S["verif_cpu"] = False
+    threading.Thread(target=fil, daemon=True).start()
+    return True
 
 
 def etat_sens(r):
@@ -600,12 +649,32 @@ def telecharger_sens(t):
     return None
 
 
-def etat(t):
+def suivi_videos(t):
+    videos = {}
+    for dossier in ("fini", "a_faire", "erreurs"):
+        for p in (t.file / dossier).glob("*.txt"):
+            if p.stem in videos:
+                continue
+            try:
+                url = p.read_text(encoding="utf-8").strip()
+            except (OSError, UnicodeError):
+                continue
+            if url.startswith(("http://", "https://")):
+                videos[p.stem] = {"id": p.stem, "url": url, "etat": dossier}
+    return sorted(videos.values(), key=lambda v: {"a_faire": 0, "erreurs": 1, "fini": 2}[v["etat"]])
+
+
+def etat(t, avec_videos=False):
     d = t.donnees
     av = {p.stem: T.lire_json(p, {}) for p in (d / "avancement").glob("*.json")} if (d / "avancement").exists() else {}
     suivi = t.dossier_travail(t.reglages()) / "fenetre.json"
     video = T.lire_json(suivi, {}) or {}
-    video_vivante = suivi.exists() and time.time() - suivi.stat().st_mtime < 90
+    try:
+        date_video = suivi.stat().st_mtime
+    except FileNotFoundError:
+        date_video = 0
+    video_vivante = time.time() - date_video < 90
+    video_id = T.ident(video["url"]) if video.get("url") and video_vivante and date_video >= t.debut_etape else ""
     faits = {}
     base = d / "base" / "faits.jsonl"
     if base.exists():
@@ -614,10 +683,11 @@ def etat(t):
                 s = json.loads(l).get("statut", "?")
                 faits[s] = faits.get(s, 0) + 1
     return {**t.etat_public(), "reglages": t.reglages(), "avancement": av, "faits": faits,
+            **({"videos": suivi_videos(t)} if avec_videos else {}),
             "video": {**{k: video.get(k) for k in ("titre", "url", "phase", "fait", "total", "ecoule_s", "estime_s")},
                       "transcription": (video.get("transcription") or [])[-3:], "images": (video.get("images") or [])[-3:],
-                      "vivante": video_vivante},
-            "commune_ouverte": bool(T.commune.invitation(d)), "banc": etat_banc(t), "ia": ia_publique(t, t.reglages()), "connexion": C.etat(d),
+                      "vivante": video_vivante, "id": video_id},
+            "commune_ouverte": bool(T.commune.invitation(d)), "pc": pc_public(), "banc": etat_banc(t), "ia": ia_publique(t, t.reglages()), "connexion": C.etat(d),
             "questions": questions_publiques(d), "conseils": conseils_publics(d), "sens": etat_sens(t.reglages()),
             "maj": M.public(), "moteur": etat_moteur(t.reglages())}
 
@@ -763,10 +833,20 @@ def fabrique(t):
                 base = t.donnees / "base"
                 q = {k: v[0][:300] for k, v in parse_qs(urlparse(self.path).query).items()}
                 faits, question = R.lire(base / "faits.jsonl"), q.get("q", "")
+                if video := q.get("video"):
+                    correspondants = []
+                    for f in faits:
+                        source = f.get("source") or {}
+                        url = source.get("url")
+                        if source.get("video") == video or (url and T.ident(url) == video):
+                            correspondants.append(f)
+                    r = R.chercher(R.avec_categories(correspondants, base), "", maxi=len(correspondants))
+                    return self.envoyer(json.dumps(r, ensure_ascii=False).encode("utf-8"))
                 proches = C.sens.proches(t.donnees, t.reglages()["yt2md"], faits, [question])[0] if question.strip() else None
                 faits = R.avec_categories(faits + D.faits(t.donnees) + T.commune.faits(t.donnees, faits), base)
                 r = R.repondre(faits, q, R.places(base), proches,
                                lambda f: C.sens.classer(t.reglages()["yt2md"], question, f, q.get("classer") == "1"))
+                r["base_vide"] = not faits
                 return self.envoyer(json.dumps(r, ensure_ascii=False).encode("utf-8"))
             if self.path == "/ciel":
                 base = t.donnees / "base"
@@ -779,10 +859,12 @@ def fabrique(t):
                 faits = R.avec_categories([f for f in faits if f.get("id") == i], base)
                 return self.envoyer(json.dumps(R.chercher(faits, ""), ensure_ascii=False).encode("utf-8"))
             if self.path.startswith("/etat"):
-                return self.envoyer(json.dumps(etat(t), ensure_ascii=False).encode("utf-8"))
+                avec_videos = parse_qs(urlparse(self.path).query).get("videos") == ["1"]
+                return self.envoyer(json.dumps(etat(t, avec_videos), ensure_ascii=False).encode("utf-8"))
             if self.path == "/commune":
-                propres = R.lire(t.donnees / "base" / "faits.jsonl")
-                return self.envoyer(json.dumps(etat_commune(t, propres), ensure_ascii=False).encode("utf-8"))
+                return self.envoyer(json.dumps(etat_commune(t), ensure_ascii=False).encode("utf-8"))
+            if self.path == "/commune/partages":  # lecture seule : les derniers faits réellement envoyés à la base commune
+                return self.envoyer(json.dumps(T.commune.partages(t.donnees), ensure_ascii=False).encode("utf-8"))
             if self.path in ("/logo.png", "/favicon.ico"):
                 return self.envoyer((ICI / "logo.png").read_bytes(), "image/png")
             scripts = {"/savoir.js": "savoir.js", "/skills.js": "skills.js", "/demander.js": "demander.js"}
@@ -878,8 +960,15 @@ def fabrique(t):
             if self.path == "/outils-donnees":
                 return self.envoyer(json.dumps(outils_donnees(t, corps), ensure_ascii=False).encode("utf-8"))
             if self.path == "/reglages":
+                if corps.get("commune_choix", "commune") not in ("commune", "chez_moi") or corps.get("profil", "potato") not in ("potato", "complet"):
+                    return self.envoyer(json.dumps({**etat(t), "erreur": "Choix inconnu."}, ensure_ascii=False).encode("utf-8"))
+                avant = t.reglages()["commune_choix"]
                 t.regler(**{k: v for k, v in corps.items() if k in T.DEFAUT})
                 t.noter("réglages enregistrés")
+                if corps.get("commune_choix", avant) != avant:
+                    t.noter("base commune : " + ("choisie (partage et aide en échange de l'accès)" if corps["commune_choix"] == "commune" else "gardée chez moi"))
+                    T.commune.noter_etat(t.donnees, prochain=0, erreur="")
+                telecharger_verif_cpu(t)
             elif self.path in ("/mesurer", "/vitesse", "/disque", "/ia", "/banc/lancer", "/banc/telecharger", "/banc/changer"):
                 erreur = action_banc(t, self.path, corps)
                 if erreur:
@@ -888,14 +977,29 @@ def fabrique(t):
                 erreur = arreter_question(t, corps) if self.path == "/question" else action_moteur(t, corps) if self.path == "/moteur" else telecharger_sens(t)
                 if erreur:
                     return self.envoyer(json.dumps({**etat(t), "erreur": erreur}, ensure_ascii=False).encode("utf-8"))
-            elif self.path in ("/commune/invitation", "/commune/partager"):
+            elif self.path == "/commune/invitation":
                 if erreur := action_commune(t, self.path, corps):
                     return self.envoyer(json.dumps({**etat(t), "erreur": erreur}, ensure_ascii=False).encode("utf-8"))
             elif self.path == "/maj":
                 if M.agir(corps.get("action"), t.donnees / "mises_a_jour"):
                     fermer_pour_maj(t)
+            elif self.path == "/sujet-document":
+                nom, sujet = corps.get("nom"), corps.get("sujet")
+                if (not isinstance(nom, str) or not 1 <= len(nom.strip()) <= 40
+                        or not isinstance(sujet, str) or len(sujet) > 40
+                        or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", sujet)):
+                    r = {**etat(t), "erreur": "Choisis un nom de sujet valide."}
+                    return self.envoyer(json.dumps(r, ensure_ascii=False).encode("utf-8"))
+                buts = t.reglages()["buts"]
+                if not buts.get(sujet):
+                    t.regler(buts={**buts, sujet: nom.strip()})
+                    t.noter(f"sujet ajouté : {sujet}")
+                    t.reveil.set()
             elif self.path == "/ajouter":
                 t.ajouter(str(corps.get("liens", "")).split(), corps.get("premier") is True)
+                if corps.get("suivi") is True:
+                    t.reveil.set()
+                    return self.envoyer(json.dumps(etat(t, True), ensure_ascii=False).encode("utf-8"))
             elif self.path == "/pause":
                 t.pause_main = True
                 t.reveil.set()
@@ -1040,7 +1144,10 @@ def page_privee(t, jeton):
                 if ok:
                     fermer_pour_maj(t)
                 return
-            if self.path in ("/logo.png", "/favicon.ico", "/savoir.js", "/skills.js", "/demander.js") or self.jeton_valide():
+            if self.jeton_valide():
+                t.signe_de_vie()  # seule la fenêtre d'Argoveil a le jeton : elle est ouverte
+                return super().do_GET()
+            if self.path in ("/logo.png", "/favicon.ico", "/savoir.js", "/skills.js", "/demander.js"):
                 return super().do_GET()
             self.refuser()
 
@@ -1048,6 +1155,10 @@ def page_privee(t, jeton):
             if not self.acces_local():
                 return
             if self.jeton_valide():
+                t.signe_de_vie()
+                if self.path == "/vie":  # signal de vie de la fenêtre, toutes les 20 s
+                    self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 1024))
+                    return self.envoyer(b"{}")
                 return super().do_POST()
             if (PORT == 8771 and self.headers.get("Origin") == "http://127.0.0.1:8771"
                     and self.path in ("/pause", "/reprendre")):
@@ -1137,6 +1248,7 @@ def demarrer_seul(donnees, fenetre):
         except OSError as e:
             t.noter(f"code du moteur pas mis à jour ({e}) : nouvel essai au prochain démarrage")
     manque_moteur(r, rafraichir=True)
+    telecharger_verif_cpu(t)  # accepté avant, mais téléchargement coupé : il reprend
     if r["yt2md"]:
         os.environ.update({k: v for k, v in t.env(r).items() if k in ("PATH", "CYCLE_YT2MD", "CYCLE_FFMPEG")})
     choisi = t.donnees / "moteur_video.txt"
@@ -1219,6 +1331,14 @@ def test():
         except urllib.error.HTTPError as err:
             assert err.code == 403
         assert lire("/etat")["connexion"]["nombre"] == 0
+        # fenêtre ouverte : signal de vie ; choix de la base commune et de la version contrôlés ; pas d'accès sans le choix « Base commune »
+        assert urllib.request.urlopen(urllib.request.Request(f"{adresse_essai}/vie", b"{}")).read() == b"{}"
+        envoi = lambda corps: json.loads(urllib.request.urlopen(urllib.request.Request(f"{adresse_essai}/reglages", json.dumps(corps).encode(),  # noqa: E731
+                                                                                       {"Content-Type": "application/json"})).read())
+        assert envoi({"commune_choix": "pirate"})["erreur"] and envoi({"profil": "gpu"})["erreur"] and lire("/commune")["choix"] == ""
+        assert envoi({"commune_choix": "chez_moi"})["reglages"]["commune_choix"] == "chez_moi" and "a_partager" not in lire("/commune")
+        assert lire("/commune/partages") == {"envoyes": [], "en_file": [], "gardes": []}  # « Voir ce qui a été partagé » : lecture seule, rien d'envoyé
+        assert set(lire("/etat")["pc"]) >= {"mesure"}
         assert lire("/skills", **{"X-Argoveil-Skills": "1"}) == {"essayes": [], "fiches": [], "fiche": None}
         for entetes in ({}, {"X-Argoveil-Skills": "1", "Origin": "https://exemple.invalid"},
                         {"X-Argoveil-Skills": "1", "Host": "exemple.invalid"}):
@@ -1394,7 +1514,7 @@ def test_moteur(d):
         return {"gpu": gpu, "etat_gpu": etat_gpu, "disques": [{"lettre": lettre, "libre_go": 900, "total_go": 999}]}
 
     MODS.update(telechargement=types.SimpleNamespace(telecharger=None, verifier_adresses=lambda lots: None),
-                machine=types.SimpleNamespace(mesurer=mesurer))
+                machine=types.SimpleNamespace(mesurer=mesurer, profil=lambda r, mesure=None: "complet", peut_verifier_cpu=lambda: True))
     for info, calcul, ids, texte in (
         (False, None, r"PCI\VEN_1002&DEV_1234", "Ta carte graphique ne convient pas"),
         (False, None, r"PCI\VEN_10DE&DEV_1234", "son pilote manque"),
@@ -1444,6 +1564,104 @@ def test_moteur(d):
         assert e["reglages"]["banc"]["fait"] and e["reglages"]["modele_gguf"] == "m/x.gguf" and (d / "moteur_video.txt").is_file()
     finally:
         V.installer, V.verifier_avant = vrai, avant
+    # petit PC (potato) : pas de blocage sur la carte, la version légère s'installe à la place
+    vrai_profil, vrai_potato, appels = MODS["machine"].profil, V.installer_potato, []
+    yt2md_avant = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/etat").read())["reglages"]["yt2md"]
+    MODS["machine"].profil = lambda r, mesure=None: "potato"
+    leger = d / "leger" / "code"
+    def faux_potato(dossier, telecharger, dire, arret, verifier=False):
+        appels.append(dossier)
+        (leger / "models" / "native-vision" / "bin").mkdir(parents=True, exist_ok=True)
+        (leger / "models" / "native-vision" / "bin" / "llama-server.exe").write_bytes(b"x")
+        T.ecrire_json(leger / V.MARQUE, {"signature": V.signature(), "profil": "potato", "modeles": {}})
+        return {"yt2md": str(leger), "profil": "potato"}
+    V.installer_potato = faux_potato
+    info, calcul = None, None
+    try:
+        e = poster({"action": "installer", "disque": lettre})
+        assert not e.get("erreur") and not e["moteur"]["bloque_gpu"] and "légère" in e["moteur"]["message_gpu"] and e["moteur"]["potato"], e
+        e = attendre()
+        assert e["moteur"]["etat"] == "fini" and appels and "légère" in e["moteur"]["texte"], e["moteur"]
+        assert e["moteur"]["installe"] and e["moteur"]["a_jour"] and not e["moteur"]["a_reparer"], e["moteur"]  # « prête », pas « il manque le moteur vidéo »
+    finally:
+        MODS["machine"].profil, V.installer_potato = vrai_profil, vrai_potato
+        urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{PORT}/reglages", json.dumps({"yt2md": yt2md_avant}).encode(),
+                                                      {"Content-Type": "application/json"})).read()  # les tests suivants comptent sur le moteur complet simulé
+    # vraie installation légère (téléchargement simulé) : la recherche (sens + classement) est complète, et l'IA de vérification est là
+    import tempfile
+    import zipfile
+    with tempfile.TemporaryDirectory(dir=d) as tmp:
+        def faux_tel(entree, ou, avance):
+            for f in entree["fichiers"]:
+                cible = Path(ou) / ("programmes" if entree["id"] == "programmes" else entree["id"]) / f["nom"]
+                cible.parent.mkdir(parents=True, exist_ok=True)
+                if f["nom"].endswith(".zip"):
+                    with zipfile.ZipFile(cible, "w") as z:
+                        z.writestr("llama-server.exe", "x")
+                else:
+                    cible.touch()
+        reel = V.verifier_avant, V._verifier_avant
+        V.verifier_avant = V._verifier_avant = lambda *a, **k: None
+        try:
+            for avec in (False, True):
+                rep = V.installer_potato(Path(tmp) / f"l{avec}", faux_tel, verifier=avec)
+                assert manque_sens({"yt2md": rep["yt2md"]}) == [] and not V.fichiers_manquants(rep["yt2md"])
+                assert any(e["role"] == "verif_cpu" and (Path(rep["yt2md"]) / "models" / "native-vision" / "models" / e["id"] / e["fichiers"][0]["nom"]).is_file() for e in catalogue()) == avec
+        finally:
+            V.verifier_avant, V._verifier_avant = reel
+    # version légère : l'IA de vérification se télécharge quand la personne choisit la base commune, même après l'installation
+    import types
+    with tempfile.TemporaryDirectory(dir=d) as tmp:
+        class FauxT:
+            def __init__(self, r):
+                self.r, self.notes, self.ouverte = r, [], threading.Event()
+
+            def attendre_fenetre(self):
+                self.ouverte.wait(10)
+
+            def reglages(self):
+                return self.r
+
+            def noter(self, x):
+                self.notes.append(x)
+
+        def faux_tel(e, ou, verifier, avance):
+            (Path(ou) / e["id"]).mkdir(parents=True, exist_ok=True)
+            (Path(ou) / e["id"] / e["fichiers"][0]["nom"]).touch()
+        gardes = {k: MODS.get(k) for k in ("telechargement", "machine")}
+        MODS.update(telechargement=types.SimpleNamespace(verifier_adresses=list, telecharger=faux_tel), machine=types.SimpleNamespace(peut_verifier_cpu=lambda: True))
+        try:
+            r = {"profil": "potato", "commune_choix": "chez_moi", "yt2md": tmp}
+            assert not telecharger_verif_cpu(FauxT(r)) and manque_sens(r, ("verif_cpu",))
+            t = FauxT({**r, "commune_choix": "commune"})
+            assert telecharger_verif_cpu(t)
+            time.sleep(0.3)
+            assert manque_sens(t.r, ("verif_cpu",)) and not t.notes  # aucune page ouverte : le téléchargement de travail attend
+            t.ouverte.set()
+            for _ in range(50):
+                if not S.get("verif_cpu"):
+                    break
+                time.sleep(0.1)
+            assert not manque_sens(t.r, ("verif_cpu",)) and t.notes == ["IA de vérification au processeur téléchargée"], t.notes
+        finally:
+            for k, v in gardes.items():
+                MODS.pop(k) if v is None else MODS.update({k: v})
+    # invitation collée : seule l'adresse complète de la base commune officielle est acceptée (ni autre site, ni adresse locale sans réglage explicite)
+    with tempfile.TemporaryDirectory() as dossier:
+        class FauxD:
+            donnees, reveil = Path(dossier), threading.Event()
+
+            def noter(self, x):
+                pass
+        officielle, T.commune.adresse_publique = T.commune.adresse_publique, lambda: "https://base.exemple.org/chef"
+        invitation = lambda adresse: {"texte": json.dumps({"adresse": adresse, "cle": "A" * 24})}  # noqa: E731
+        try:
+            for adresse in ("https://pirate.example/chef", "https://base.exemple.org/autre", "http://127.0.0.1:8772", "https://base.exemple.org:8443/chef"):
+                assert "officielle" in action_commune(FauxD(), "/commune/invitation", invitation(adresse)), adresse
+                assert not (Path(dossier) / "chef.json").exists()
+            assert action_commune(FauxD(), "/commune/invitation", invitation("https://base.exemple.org/chef")) == "" and (Path(dossier) / "chef.json").is_file()
+        finally:
+            T.commune.adresse_publique = officielle
     print("test moteur ok")
 
 
@@ -1469,7 +1687,7 @@ def test_banc(d):
         time.sleep(0.1)
     MODS["machine"] = types.SimpleNamespace(
         mesurer=lambda: {"gpu": [], "cpu": {}, "ram_go": 16, "disques": [{"lettre": "C", "libre_go": 3.0, "total_go": 100.0}, {"lettre": "D", "libre_go": 200.0, "total_go": 500.0}]},
-        vitesse_disque=lambda l: 321.4)
+        vitesse_disque=lambda l: 321.4, profil=lambda r, mesure=None: "complet", peut_verifier_cpu=lambda: True)
     MODS["banc"] = types.SimpleNamespace(lancer=lancer, pour_ia=lambda r: "resume", choisir=lambda r: {"modele": "a", "encodage": "nvenc", "taille_groupe": "5", "par": "regles", "pourquoi": "règles"})
 
     def poster(chemin, corps=None, origine=None):
@@ -1529,11 +1747,11 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["test"]:
         test()
     else:
-        # --discret : lancé par Windows à l'ouverture de session, il travaille sans ouvrir de fenêtre
-        discret = "--discret" in sys.argv[1:]
-        args = [a for a in sys.argv[1:] if a != "--discret"]
+        # --discret : ancien lancement caché au démarrage de Windows (avant la 0.9.0) ; Argoveil ne travaille plus sans sa fenêtre
+        if "--discret" in sys.argv[1:]:
+            raise SystemExit
+        args = sys.argv[1:]
         if deja_lance():
-            if not discret:
-                ouvrir()
+            ouvrir()
         else:
-            demarrer(Path(args[0]) if args else ICI.parent / "donnees", fenetre=not discret)
+            demarrer(Path(args[0]) if args else ICI.parent / "donnees")

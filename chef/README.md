@@ -9,7 +9,7 @@
 ## Essayer
 Remplacer `DOSSIER` par un dossier vide, hors du logiciel.
 
-1. Ajouter des faits : `python chef/chef.py DOSSIER importer faits.jsonl`
+1. Ajouter des faits : `python chef/chef.py DOSSIER importer faits.jsonl`. Chaque fait passe le même contrôle que `/proposer` : une preuve de page (adresse + citation) d'un site connu et publié (Modrinth, Hangar : fiche publique), dont la citation contient le texte ; sinon il n'est pas importé. Les faits acceptés entrent en quarantaine (`a_relire_source`, sujet vidé, source réduite à son adresse reconstruite) : le chef relit lui-même la page et y retrouve la citation avant tout prêt ou publication. La commande dit combien sont refusés (« N fait(s) ajouté(s) … sur M, K refusé(s) »). Les faits déjà importés ne sont pas touchés.
 2. Inviter un volontaire : `python chef/chef.py DOSSIER inviter salon`
 3. Démarrer : `python chef/chef.py DOSSIER servir`
 4. Chez le volontaire : copier `DOSSIER/invitations/salon.json` dans son dossier de données sous le nom `chef.json`, puis `python cycle/volontaire.py faire 5`
@@ -23,8 +23,8 @@ Le même fait est donné à une autre personne, qui refait la recherche. Rien ne
 
 | Avis reçus | Suite |
 |---|---|
-| 2 personnes ont une preuve, dont au moins une source officielle | validé |
-| 3 personnes ont une preuve, et les deux dernières apportent 2 sites différents | validé |
+| 2 personnes de confiance ont chacune leur preuve, dont au moins une source officielle | validé |
+| 3 personnes de confiance ont une preuve, et les deux dernières apportent 2 sites différents | validé |
 | Une contradiction est signalée | 1 personne de plus, puis l'équipe tranche |
 | 2 personnes ne trouvent rien, aucune n'a de preuve | arrêté, « sans preuve » |
 | 5 avis sans conclusion | l'équipe tranche |
@@ -46,12 +46,14 @@ Le même fait est donné à une autre personne, qui refait la recherche. Rien ne
 - Le chef peut être coupé net : tout est dans `chef.sqlite`, rien n'est perdu.
 - Le chef relit lui-même la page : la phrase citée et les chiffres du fait doivent y être. Il calcule lui-même le statut, celui du volontaire est ignoré.
 - Il n'ouvre que des pages web publiques, jamais une machine du réseau de la maison.
-- Après 6 distributions sans résultat, la tâche est mise de côté (« abandon ») ; `relancer` la remet en file.
+- Après 6 distributions sans résultat (et au moins 3 réseaux différents qui l'ont rendue), la tâche passe à l'équipe (« equipe ») : plus jamais d'abandon automatique ; `relancer` la remet en file.
+
+Depuis la 0.9.0, « une preuve » ne compte que si elle vient d'une clé de confiance (invitation du propriétaire, vérificateur du serveur) qui n'est pas l'auteur du fait, avec une page et une phrase différentes de celles de l'auteur, et si sa phrase reprend les chiffres, les commandes (`/plugins`) et les réglages (`server.properties`) du fait. Les preuves de l'auteur et des clés inscrites (`m-…`) restent des opinions : elles ne valident jamais. Un fait qui a seulement des opinions, ou une preuve hors sujet, va à l'équipe.
 
 ## Ce qui manque
-- Le chef ne comprend pas le sens : une vraie phrase de la page, mais qui ne prouve pas le fait, passe son contrôle. Les autres personnes et les pièges réduisent ce risque, sans le supprimer : si tout le monde utilise la même IA, tout le monde peut faire la même erreur.
+- Le chef ne comprend pas le sens : une vraie phrase de la page qui reprend les chiffres et les noms du fait, mais qui ne le prouve pas, passe encore son contrôle (un fait sans chiffre ni nom de commande n'est recoupé que par les autres personnes). Les autres personnes et les pièges réduisent ce risque, sans le supprimer : si tout le monde utilise la même IA, tout le monde peut faire la même erreur.
 - Une personne avec deux invitations compterait pour deux : une seule invitation par personne.
-- Avec un seul volontaire, rien n'est jamais validé : il en faut 2 si la source est officielle, sinon 3.
+- Avec un seul volontaire de confiance, rien n'est jamais validé : il en faut 2 si la source est officielle, sinon 3.
 - Il distribue des faits, pas encore des vidéos.
 - Les PDF cités comme preuve ne sont pas relus : ils ne comptent pas.
 - Hors de la maison, il faut une adresse en `https` : le chef ne la fournit pas. Ne pas l'ouvrir directement sur Internet.

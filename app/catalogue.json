@@ -726,5 +726,25 @@
   "verifie": "2026-12-17",
   "compression": "Q8_0",
   "famille": "bge"
+ },
+ {
+  "id": "qwen3-4b-q4km",
+  "nom": "Qwen3-4B (Q4_K_M, vérification au processeur)",
+  "role": "verif_cpu",
+  "taille_go": 2.5,
+  "vram_min_go": 0,
+  "fichiers": [
+   {
+    "url": "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/bc640142c66e1fdd12af0bd68f40445458f3869b/Qwen3-4B-Q4_K_M.gguf",
+    "nom": "Qwen3-4B-Q4_K_M.gguf",
+    "taille": 2497280256,
+    "sha256": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5"
+   }
+  ],
+  "licence": "Apache-2.0",
+  "source": "https://huggingface.co/Qwen/Qwen3-4B-GGUF",
+  "verifie": "2026-12-18",
+  "compression": "Q4_K_M",
+  "famille": "qwen"
  }
 ]

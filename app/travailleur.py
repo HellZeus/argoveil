@@ -18,6 +18,7 @@ ICI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI))  # lancé avec -I : le dossier du script n'est pas dans le chemin
 import connexion as C  # noqa: E402
 import garde  # noqa: E402
+import machine  # noqa: E402
 import moteur_video  # noqa: E402
 import sauvegardes  # noqa: E402
 from skills import TravailSkills  # noqa: E402
@@ -29,8 +30,11 @@ LOT_MAX = 10            # vidéos analysées d'affilée avant de trier et vérif
 ESSAIS_MAX = 3          # arrêts anormaux de suite d'une même étape avant de ne plus la relancer tout de suite
 ATTENTE_PANNE_S = 1800  # puis un nouvel essai toutes les 30 min
 SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-DEFAUT = {"premier_lancement_fait": False, "base": "les_deux", "commune_lire": True, "commune_demandee": "", "buts": {}, "pauses": [], "priorites": [], "veille": {}, "reprise": "auto", "delai_reprise_min": 5,
-          "pause_programmes": [], "heures": {"debut": "00:00", "fin": "23:59"}, "yt2md": "",
+FENETRE_S = 90  # sans signe de vie d'une fenêtre depuis ce temps : pause (une fenêtre réduite ne donne signe qu'une fois par minute)
+DEFAUT = {"premier_lancement_fait": False, "base": "les_deux", "commune_lire": True, "commune_demandee": "",
+          "buts": {}, "pauses": [], "priorites": [], "veille": {}, "reprise": "auto", "delai_reprise_min": 5,
+          "commune_choix": "",  # « commune » (accès en échange du partage et de l'aide) ou « chez_moi » ; vide = pas encore répondu = chez moi
+          "pause_programmes": [], "heures": {"debut": "00:00", "fin": "23:59"}, "yt2md": "", "profil": "",  # profil : « potato » (sans carte graphique) ou « complet » ; vide = mesuré une fois puis gardé
           "modele_gguf": "Qwen3.5-9B-Q4_K_M.gguf",
           # phase 2 (banc d'essai) : jamais de clé ici, elle va dans le coffre de Windows
           "maj": True,  # avis de mise à jour : une demande par jour à GitHub, sans donnée de la personne
@@ -115,7 +119,26 @@ class Travailleur:
         self.panne_etape = ""
         self.acces = threading.Lock()  # requêtes de la fenêtre
         self.verrou_tour = threading.Lock()  # lancement ou arrêt d'une étape
+        self.profil_mesure = None
         self.restes = None           # reste à faire par étape, au dernier comptage
+        self.vie = None  # dernier signe de vie d'une fenêtre d'Argoveil (le travail n'a lieu que fenêtre ouverte) ; None = aucun depuis le démarrage : aucun travail
+        self.premiere_vie = threading.Event()  # posé au premier signal authentifié de la page
+
+    def fenetre_ouverte(self):
+        return self.vie is not None and time.monotonic() - self.vie <= FENETRE_S
+
+    def signe_de_vie(self):
+        """Une fenêtre est ouverte : le travail continue, ou reprend tout de suite s'il était en pause pour cela."""
+        fermee = not self.fenetre_ouverte()
+        self.vie = time.monotonic()
+        self.premiere_vie.set()
+        if fermee:
+            self.reveil.set()
+
+    def attendre_fenetre(self):
+        """Pour les téléchargements de travail : rien ne démarre avant le premier signal de la page, et ils attendent quand la fenêtre est fermée."""
+        while not (self.fenetre_ouverte() or self.arret.is_set()):
+            self.arret.wait(1)
 
     # --- réglages et journal -------------------------------------------------
     @property
@@ -131,6 +154,16 @@ class Travailleur:
             r = {**self.reglages(), **change}
             ecrire_json(self.chemin_reglages, r)
         return r
+
+    def profil(self, r):
+        """« potato » ou « complet » ; mesuré une seule fois, puis gardé dans les réglages (la personne peut le forcer)."""
+        if r.get("profil") in ("potato", "complet"):
+            return r["profil"]
+        if self.profil_mesure is None:
+            self.profil_mesure = machine.profil(r)
+            if self.profil_mesure == "potato":
+                self.regler(profil="potato")
+        return self.profil_mesure
 
     def noter(self, texte):
         ligne = f"{datetime.now():%Y-%m-%d %H:%M:%S} {texte}"
@@ -237,6 +270,8 @@ class Travailleur:
         self.restes = {**(self.restes or {}), cle: reste}
         if reste:
             return nom, [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), cle]
+        if self.profil(r) == "potato":  # sans carte graphique : ni moteur vidéo, ni Qwen, ni ciel ; seulement lire la base commune
+            return ("Base commune", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "commune"]) if commune.a_faire(self.donnees, r) else None
         if not r.get("yt2md") or (self.banc_requis and not (r.get("banc") or {}).get("fait")):
             return None
         if self.skills.en_attente():
@@ -325,6 +360,11 @@ class Travailleur:
         if not r["premier_lancement_fait"]:
             self.etat, self.raison = "attente du premier lancement", ""
             return
+        if not self.fenetre_ouverte():  # aucune fenêtre ouverte, ou pas encore de premier signal depuis le démarrage : l'étape et son modèle sont arrêtés, rien n'est perdu
+            if self.proc:
+                self.arreter("fenêtre fermée")
+            self.etape, self.etat = "", "en pause : la fenêtre d'Argoveil est fermée"
+            return
         if self.banc_en_cours:
             if self.proc:
                 self.arreter("banc d'essai")
@@ -371,7 +411,7 @@ class Travailleur:
             self.etape = ""
             self.etat = f"en panne, nouvel essai dans {int((self.panne_fin - time.time()) // 60) + 1} min (détail dans erreurs.log)"
             return
-        if self.banc_requis and not (r["banc"] or {}).get("fait") and not conseil_attend:
+        if self.banc_requis and not (r["banc"] or {}).get("fait") and not conseil_attend and self.profil(r) != "potato":
             self.etape = ""
             self.etat = "attente du banc d'essai" if r["yt2md"] else "moteur vidéo à installer"
             return
@@ -410,6 +450,7 @@ def test():
     import tempfile
     with tempfile.TemporaryDirectory() as d:
         t = Travailleur(d)
+        t.profil_mesure = "complet"  # le test ne mesure pas la vraie machine
         assert ident("https://www.youtube.com/watch?v=abcdefghijk") == "abcdefghijk"
         assert ident("https://youtube.com/shorts/abcdefghijk") == "abcdefghijk"
         assert len(ident("https://www.tiktok.com/@x/video/1")) == 11
@@ -419,6 +460,11 @@ def test():
         assert t.prochaine_etape({"yt2md": d})[1][-1] == "skills"
         assert t.prochaine_etape({"yt2md": ""}) is None
         t.skills.en_attente = vrai_attente
+        vraie_commune, commune.a_faire = commune.a_faire, lambda *a: True
+        assert t.prochaine_etape({"yt2md": d, "profil": "potato"})[0] == "Base commune"  # potato : ni vidéo ni Qwen, même avec un moteur et des vidéos en attente
+        commune.a_faire = lambda *a: False
+        assert t.prochaine_etape({"yt2md": "", "profil": "potato"}) is None and t.profil({"profil": "potato"}) == "potato" and t.profil({"profil": "complet"}) == "complet"
+        commune.a_faire = vraie_commune
         assert t.preparer_lot() == ["abcdefghijk"]
         t.ajouter(["https://youtu.be/bbbbbbbbbbb"])
         vrai_reste, t.a_faire_cycle = t.a_faire_cycle, lambda r: {"video_question": "bbbbbbbbbbb", "recherche": 3}
@@ -454,6 +500,21 @@ def test():
         t.tour()
         assert t.etat == "attente du premier lancement"
         ecrire_json(t.chemin_reglages, {"premier_lancement_fait": True})
+        # aucun signal de vie depuis le démarrage (lancement sans fenêtre) : aucune étape lancée, et les téléchargements de travail attendent
+        from unittest.mock import patch as simule
+        assert t.vie is None and not t.fenetre_ouverte()
+        with simule.object(t, "lancer") as lancer, simule.object(t, "prochaine_etape", return_value=("x", ["y"])):
+            t.tour()
+            lancer.assert_not_called()
+        assert t.etat.startswith("en pause : la fenêtre") and not t.premiere_vie.is_set()
+        fini = threading.Event()
+        attente = threading.Thread(target=lambda: (t.attendre_fenetre(), fini.set()), daemon=True)
+        attente.start()
+        assert not fini.wait(0.3)
+        t.signe_de_vie()  # premier signal authentifié de la page
+        assert fini.wait(5) and t.premiere_vie.is_set() and t.fenetre_ouverte()
+        t.vie = time.monotonic() - FENETRE_S - 1
+        assert not t.fenetre_ouverte()
         # bilan d'échec plus vieux que la vidéo remise dans la file : elle reste à faire ; plus récent : elle part en échec
         (t.donnees / "analyses").mkdir(exist_ok=True)
         b, v = t.donnees / "analyses" / "bilan_lot.json", t.file / "a_faire" / "abcdefghijk.txt"
@@ -465,6 +526,18 @@ def test():
         t.ranger_videos()
         assert not v.exists() and (t.file / "erreurs" / "abcdefghijk.txt").exists()
         os.replace(t.file / "erreurs" / "abcdefghijk.txt", v), b.unlink()
+        # fenêtre fermée depuis plus de FENETRE_S : pause, l'étape en cours est arrêtée ; une fenêtre revient : on repart
+        from unittest.mock import Mock, patch
+        t.vie = time.monotonic() - FENETRE_S - 1
+        t.reveil.clear()
+        with patch.object(t, "arreter") as arreter:
+            t.proc = Mock()
+            t.tour()
+            arreter.assert_called_once_with("fenêtre fermée")
+        t.proc = None
+        assert t.etat.startswith("en pause : la fenêtre") and not t.reveil.is_set()
+        t.signe_de_vie()
+        assert t.reveil.is_set()
         t.pause_main = True
         t.tour()
         assert t.etat == "pause" and t.raison == "pause demandée"

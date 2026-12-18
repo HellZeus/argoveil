@@ -1,7 +1,7 @@
 """Mesure de la machine pour le banc d'essai. Lecture seule, sans droits admin, sans fenêtre.
 
 Sert à : mesurer() la carte graphique, le processeur, la mémoire, les disques ;
-vitesse_disque() ; candidats() = modèles du catalogue qui tiennent dans la carte graphique.
+vitesse_disque() ; candidats() = modèles du catalogue qui tiennent dans la carte graphique ; profil() = « potato » ou « complet ».
 Pour annuler : rien à faire, ce fichier ne modifie rien (sauf le fichier d'essai de vitesse, effacé ensuite).
 """
 import ctypes
@@ -76,7 +76,7 @@ def env_gpu(mesure):
     return {"CUDA_VISIBLE_DEVICES": carte["uuid"]}
 
 
-def _ram_go():
+def _ram_go(libre=False):
     class MEM(ctypes.Structure):
         _fields_ = [("taille", ctypes.c_ulong), ("charge", ctypes.c_ulong),
                     ("total", ctypes.c_ulonglong), ("libre", ctypes.c_ulonglong),
@@ -87,7 +87,7 @@ def _ram_go():
     m.taille = ctypes.sizeof(MEM)
     try:
         if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)):
-            return round(m.total / 2**30, 1)
+            return round((m.libre if libre else m.total) / 2**30, 1)
     except (AttributeError, OSError):
         pass
     return None
@@ -132,6 +132,16 @@ def _disques():
     return res
 
 
+def ram_libre_go():
+    """Mémoire vive libre maintenant, en Go (None si Windows ne répond pas)."""
+    return _ram_go(libre=True)
+
+
+def peut_verifier_cpu():
+    """Version légère : assez de mémoire libre (4 Go) pour que Qwen3-4B vérifie des faits au processeur (mesuré : 2,75 Go)."""
+    return (ram_libre_go() or 0) >= 4
+
+
 def mesurer():
     gpu, etat_gpu = _gpu()
     notes = {"absente": "Je ne trouve aucune carte NVIDIA.", "sans_pilote": "Le pilote de ta carte NVIDIA manque.",
@@ -172,6 +182,15 @@ def candidats(mesure, catalogue=None):
     return sorted(ok, key=lambda m: -m["vram_min_go"])
 
 
+def profil(reglages, mesure=None, catalogue=None):
+    """« potato » (aucun modèle du catalogue ne tient dans la carte graphique, ou pas de carte) ou « complet ».
+    reglages["profil"] vaut si la personne l'a forcé ; sinon on mesure. Carte non vérifiable : « complet » (on ne baisse pas la machine sur un doute)."""
+    if reglages.get("profil") in ("potato", "complet"):
+        return reglages["profil"]
+    mesure = mesure or mesurer()
+    return "complet" if mesure.get("etat_gpu") == "inconnue" or candidats(mesure, catalogue) else "potato"
+
+
 def _test():
     def gpu(info, calcul=None, windows=None):
         def lancer(cmd, absent=None):
@@ -193,12 +212,16 @@ def _test():
     m = mesurer()
     print(json.dumps(m, indent=1, ensure_ascii=False))
     assert m["cpu"]["coeurs"] > 0 and m["ram_go"] and m["disques"]
+    assert 0 < ram_libre_go() <= m["ram_go"] and peut_verifier_cpu() == (ram_libre_go() >= 4)
     cat = [{"id": "g", "role": "texte_images", "vram_min_go": 8}, {"id": "p", "role": "texte_images", "vram_min_go": 3},
            {"id": "son", "role": "son_transcription", "vram_min_go": 1}]
     assert [c["id"] for c in candidats({"gpu": [{"vram_go": 11}]}, cat)] == ["g", "p"]
     assert [c["id"] for c in candidats({"gpu": [{"vram_go": 9}]}, cat)] == ["g", "p"]   # 8 + 1 = 9 : juste
     assert [c["id"] for c in candidats({"gpu": [{"vram_go": 8.5}]}, cat)] == ["p"]
     assert candidats({"gpu": []}, cat) == []
+    assert profil({"profil": "potato"}, {"gpu": [{"vram_go": 24}]}, cat) == "potato" and profil({"profil": "complet"}, {"gpu": []}, cat) == "complet"  # forcé
+    assert profil({}, {"gpu": [{"vram_go": 11}]}, cat) == "complet" and profil({}, {"gpu": [{"vram_go": 2}], "etat_gpu": ""}, cat) == "potato"
+    assert profil({"profil": ""}, {"gpu": [], "etat_gpu": "absente"}, cat) == "potato" and profil({}, {"gpu": [], "etat_gpu": "inconnue"}, cat) == "complet"
     tous = candidats(m)
     assert all(c["role"] == "texte_images" for c in tous)
     print("candidats sur ce PC :", [c["id"] for c in candidats(m)])

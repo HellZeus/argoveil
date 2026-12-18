@@ -276,22 +276,26 @@ def fausse_alerte(serveur, sortie, pour, contre):
         return False
 
 
-def trancher(serveur, sortie, confs, raisons, contres):
-    """conclure(), après un second avis sur chaque contradiction qui mettrait le fait « En conflit »."""
+def trancher(serveur, sortie, confs, raisons, contres, retenues=None):
+    """conclure(), après un second avis sur chaque contradiction qui mettrait le fait « En conflit ».
+    retenues (liste, facultatif) : reçoit la contradiction qui reste après les seconds avis, celle qui met vraiment le fait en conflit (url, niveau, note, extrait)."""
     levees = []
     while (duel := opposants(confs, contres)) and fausse_alerte(serveur, sortie, *duel):
         contres = [c for c in contres if c is not duel[1]]
         levees.append(duel[1][0])
+    if retenues is not None and (duel := opposants(confs, contres)):
+        retenues.append(duel[1])
     conclure(sortie, confs, raisons, contres)
     if levees:
         sortie["note"] = f"Second avis : fausse alerte de {', '.join(levees)} ; {sortie['note']}"[:600]
     return sortie
 
 
-def chercher_preuves(serveur, sortie, f, confs, pages=None, maxi_pages=3, sauf=frozenset(), lectures=None):
+def chercher_preuves(serveur, sortie, f, confs, pages=None, maxi_pages=3, sauf=frozenset(), lectures=None, contre_out=None):
     """Recherche web écrite ; pages officielles lues d'abord, maxi_pages au plus ; arrêt dès que « Vérifié » est acquis.
     pages : liste d'URL déjà trouvées (recherche poussée) ; sinon une recherche simple.
-    sauf : sites à ne pas lire."""
+    sauf : sites à ne pas lire.
+    contre_out (liste, facultatif) : reçoit la page qui contredit vraiment le fait (voir trancher)."""
     if pages is None:
         requete = f"{sortie['sujet']} {sortie['texte'][:200]}"
         try:
@@ -324,7 +328,7 @@ def chercher_preuves(serveur, sortie, f, confs, pages=None, maxi_pages=3, sauf=f
             raisons.append(f"{url} : Qwen pense que la page contredit : {raison} Citation : « {citation[:200]} »")
             continue
         raisons.append(f"{url} : {raison or 'rien sur ce fait'}")
-    return trancher(serveur, sortie, confs, raisons, contres)
+    return trancher(serveur, sortie, confs, raisons, contres, contre_out)
 
 
 def verifier_fait(serveur, f, video, url_video):
@@ -756,9 +760,9 @@ def verifier_paquet(serveur):
     for nom in noms["fichiers"]:
         stem = Path(nom).stem
         d = json.loads(chemin_candidat(nom).read_text(encoding="utf-8"))
-        video, url = d.get("video", stem), d.get("url", "")
+        video, url, dispo = d.get("video", stem), d.get("url", ""), d.get("availability", "")
 
-        def un(travail, video=video, url=url, stem=stem):
+        def un(travail, video=video, url=url, stem=stem, dispo=dispo):
             i, f, pareil = travail
             suivi.en_cours(f"{stem} : {str(f.get('sujet', ''))[:80]}")
             but_f = C.but_du_theme(theme_propre(f.get("theme")))
@@ -769,6 +773,8 @@ def verifier_paquet(serveur):
             if raison:  # gardé à part, rien n'est effacé
                 return {"ecarte": {**f, "video": video, "raison": raison}}
             fait = verifier_fait(serveur, f, video, url)
+            if dispo and not (f.get("source") or {}).get("doc") and isinstance(fait.get("source"), dict):
+                fait["source"]["availability"] = dispo  # visibilité de la vidéo d'origine, relue avant tout partage
             if f.get("voisin") and fait["statut"] == "verifie":
                 fait["compare"] = f["voisin"]  # l'ancien sera revu en premier : voir a_revoir
             return {"fait": fait}

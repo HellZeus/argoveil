@@ -12,12 +12,14 @@ import hashlib
 import http.client
 import ipaddress
 import json
+import os
 import re
 import socket
 import ssl
 import sys
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime
@@ -160,16 +162,22 @@ def decoder(brut, charset):
 _ARRIVEE = threading.local()
 
 
+class AdressePrivee(OSError):
+    """Le site (ou son nom, résolu à l'instant de la lecture) pointe vers une adresse privée, locale ou de lien local : la page n'est pas sur Internet."""
+
+
 def connexion_sure(adresse, timeout=20, source_address=None, **_):
     """Connexion seulement vers une adresse publique (comme chef.connexion_sure) : un lien trouvé sur le web ne doit pas
     faire lire une machine de la maison. Le contrôle porte sur l'adresse vraiment utilisée, donc aussi à chaque redirection."""
     hote, port = adresse
     if port not in (80, 443):
         raise OSError("port refusé")
-    for famille, genre, proto, _, cible in socket.getaddrinfo(hote, port, type=socket.SOCK_STREAM):
+    trouvees = socket.getaddrinfo(hote, port, type=socket.SOCK_STREAM)
+    for _f, _g, _p, _, cible in trouvees:  # toutes les adresses du nom : une seule privée suffit à refuser (pas de choix « au hasard » entre publique et privée)
         ip = ipaddress.ip_address(cible[0].split("%")[0])
         if not (getattr(ip, "ipv4_mapped", None) or ip).is_global or ip.is_multicast:
-            raise OSError("adresse privée refusée")
+            raise AdressePrivee("adresse privée refusée")
+    for famille, genre, proto, _, cible in trouvees:
         s = socket.socket(famille, genre, proto)
         s.settimeout(timeout)
         try:
@@ -202,17 +210,71 @@ class _OuvreHttps(urllib.request.HTTPSHandler):
         return self.do_open(_Https, req, context=ssl.create_default_context())
 
 
+class RedirectionRefusee(OSError):
+    """Un site connu renvoie vers une destination qui n'est pas confirmée publique : elle n'est PAS suivie (aucune requête n'y part)."""
+
+
+class _Redirection(urllib.request.HTTPRedirectHandler):
+    """Chaque destination est contrôlée AVANT d'être suivie (C.destination_ok contre l'adresse de départ), quand la requête porte « stricte »."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        depart = getattr(req, "depart", req.full_url)
+        if getattr(req, "stricte", False) and not C.destination_ok(depart, urllib.parse.urljoin(req.full_url, newurl)):
+            raise RedirectionRefusee(f"destination non confirmée publique : {depart[:100]}")
+        nouvelle = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if nouvelle is not None:
+            nouvelle.depart, nouvelle.stricte = depart, getattr(req, "stricte", False)
+        return nouvelle
+
+
 _URLOPEN = urllib.request.urlopen  # shortcut: si un essai remplace urlopen, on l'appelle tel quel ; en vrai on passe toujours par l'ouvreur sûr
+
+
+def ouvreur_sur():
+    """Monté à la main : ni fichier local, ni ftp, ni proxy, et JAMAIS de cookie ni d'identifiant (pas de HTTPCookieProcessor) : toute page lue par l'application l'est sans session."""
+    ouvreur = urllib.request.OpenerDirector()
+    for h in (_OuvreHttp, _OuvreHttps, _Redirection, urllib.request.HTTPDefaultErrorHandler, urllib.request.HTTPErrorProcessor,
+              urllib.request.UnknownHandler):
+        ouvreur.add_handler(h())
+    return ouvreur
 
 
 def ouvrir(req, timeout=30):
     if urllib.request.urlopen is not _URLOPEN:
         return urllib.request.urlopen(req, timeout=timeout)
-    ouvreur = urllib.request.OpenerDirector()  # monté à la main : ni fichier local, ni ftp, ni proxy
-    for h in (_OuvreHttp, _OuvreHttps, urllib.request.HTTPRedirectHandler, urllib.request.HTTPDefaultErrorHandler, urllib.request.HTTPErrorProcessor,
-              urllib.request.UnknownHandler):
-        ouvreur.add_handler(h())
-    return ouvreur.open(req, timeout=timeout)
+    return ouvreur_sur().open(req, timeout=timeout)
+
+
+CONNEXION = re.compile(r"/(?:log-?in|sign-?in|sign_in|auth|oauth2?|sso|session|accounts?|connexion|identification)(?:[/.?]|$)", re.I)
+
+
+def lue_sans_session(url, delai=15, passage=""):
+    """« public » si l'application lit elle-même la page SANS cookie ni session (ouvreur sûr, seul l'en-tête User-Agent) : réponse 200, même site à l'arrivée,
+    ni adresse ni formulaire de connexion, et « passage » (la phrase qui justifie le fait, 20 signes au moins) est bien dans la page lue : un écran générique
+    en 200 ne prouve rien, ni une page sans phrase à retrouver (« sans_passage »). « connexion » si la page demande de se connecter (401, 403, page de connexion). Vide si la lecture échoue : rien n'est retenu, elle sera retentée."""
+    requete = urllib.request.Request(url, headers=UA)
+    requete.stricte = True  # chaque destination d'un site connu est contrôlée avant d'être suivie
+    try:
+        with ouvrir(requete, timeout=delai) as r:
+            arrivee, code, debut, charset = r.url, getattr(r, "status", 200), r.read(3_000_000 if passage else 200_000), r.headers.get_content_charset()
+    except urllib.error.HTTPError as e:
+        return "connexion" if e.code in (401, 403) else ""
+    except RedirectionRefusee:
+        return "connexion"
+    except (OSError, ValueError, http.client.HTTPException) as e:
+        return "reseau_prive" if isinstance(getattr(e, "reason", e), AdressePrivee) else ""  # nom qui mène à une adresse privée : la page n'est pas publique, elle reste chez la personne
+    if code != 200:
+        return ""
+    if C.site(arrivee) != C.site(url) or not C.destination_ok(url, arrivee, delai) or CONNEXION.search(urllib.parse.urlparse(arrivee).path) or re.search(rb"type\s*=\s*[\"']?password", debut.lower()):
+        return "connexion"
+    return "public" if passage and citation_ok(passage, html_en_texte(decoder(debut, charset))) else "sans_passage"  # sans phrase à retrouver, une page ne prouve rien
+
+
+PDF_PERMIS = True  # faux pendant une tâche venue de la base commune (volontaire.verifier) : un PDF trouvé sur le web n'est jamais ouvert par le lecteur natif
+
+
+def ignorer_pdf(url):
+    journal(f"PDF ignoré (tâche de la base commune : jamais de lecteur de PDF pour un document venu d'ailleurs) : {url[:150]}")
+    return ""
 
 
 def telecharger(url):
@@ -220,13 +282,23 @@ def telecharger(url):
     if m := FICHE_MODRINTH.match(url):
         ARRIVEES.pop(url, None)
         return fiche_modrinth(m[1])
-    with ouvrir(urllib.request.Request(url, headers=UA)) as r:
+    requete = urllib.request.Request(url, headers=UA)
+    requete.stricte = not PDF_PERMIS  # tâche venue de la base commune : destinations contrôlées avant d'être suivies
+    with ouvrir(requete) as r:
+        if not PDF_PERMIS and not C.destination_ok(url, r.url):  # tâche venue de la base commune (sa preuve repart) : un site connu qui renvoie vers une fiche non publiée ou un autre site, rien n'est lu
+            journal(f"Lecture refusée : la page renvoie vers une destination non confirmée publique ({url[:100]})")
+            ARRIVEES.pop(url, None)
+            return ""
         if C.site(r.url) != C.site(url):
             _ARRIVEE.url = ARRIVEES[url] = r.url
         else:
             ARRIVEES.pop(url, None)
+        if not PDF_PERMIS and (r.headers.get_content_type() == "application/pdf" or urllib.parse.urlparse(r.url).path.lower().endswith(".pdf")):
+            return ignorer_pdf(url)  # rien n'est lu de plus
         brut = r.read(3_000_000)
         if brut[:1024].lstrip().startswith(b"%PDF-"):  # un PDF n'est pas une page web
+            if not PDF_PERMIS:
+                return ignorer_pdf(url)
             brut += r.read(PDF_MAX)
             return pdf_en_texte(brut) if len(brut) < PDF_MAX else ""
         charset = r.headers.get_content_charset()
@@ -486,12 +558,160 @@ def test():
         pass
     else:
         raise AssertionError("port")
+    # 7e tour : un nom qui se résout vers une adresse privée (au moment de la lecture) = « reseau_prive » (gardé chez soi), pas « public » ni une simple panne
+    vrai_gai = socket.getaddrinfo
+    try:
+        for ips, attendu in ((["10.0." + "0.7"], "reseau_prive"), (["93.184.216.34", "192.1" + "68.1.9"], "reseau_prive"), (["127.0.0.1"], "reseau_prive")):
+            socket.getaddrinfo = lambda h, p, type=0, _i=ips, **k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (i, p)) for i in _i]
+            assert lue_sans_session("http://wiki.exemple.org/p", passage="Une phrase assez longue pour la page") == attendu, ips
+    finally:
+        socket.getaddrinfo = vrai_gai
     for url in ("http://127.0.0.1/", "http://[::1]/", "file:///etc/passwd"):  # la lecture complète refuse aussi, sans réseau public
         try:
             telecharger(url)
         except (OSError, ValueError):
             continue
         raise AssertionError(url)
+    # tâche de la base commune : un PDF (en-tête, adresse ou contenu) n'est jamais ouvert ; pour la base personnelle, il l'est comme avant
+    import email.message
+    import io
+    import tempfile
+
+    class Reponse(io.BytesIO):
+        def __init__(self, brut, type_, adresse):
+            super().__init__(brut)
+            self.headers, self.url = email.message.Message(), adresse
+            self.headers["Content-Type"] = type_
+
+        def __exit__(self, *a):
+            return None
+    global PDF_PERMIS
+    # lecture sans session : pas de cookie dans l'ouvreur, seul le User-Agent part ; « public » seulement pour une page ouverte, du même site, sans connexion
+    import email.message
+    assert not any(isinstance(h, urllib.request.HTTPCookieProcessor) for h in ouvreur_sur().handlers)
+    vu = []
+    avant_ouvrir = ouvrir
+
+    def faux_ouvrir(corps, adresse="https://exemple.org/p", code=200):
+        def f(req, timeout=30):
+            vu.append(dict(req.header_items()))
+            if isinstance(code, int) and code >= 400:
+                raise urllib.error.HTTPError(req.full_url, code, "x", None, None)
+            r = io.BytesIO(corps)
+            r.url, r.status, r.headers = adresse, code, email.message.Message()
+            return r
+        return f
+    try:
+        for corps, adresse, code, attendu in ((b"<p>Bonjour tout le monde ici present</p>", "https://exemple.org/p", 200, "public"), (b"<p>Bonjour tout le monde ici present</p>", "https://www.exemple.org/p", 200, "public"),
+                                              (b"<form><input type=\"password\"></form>", "https://exemple.org/p", 200, "connexion"),
+                                              (b"<input TYPE='Password'>", "https://exemple.org/p", 200, "connexion"), (b"x", "https://exemple.org/login?next=/p", 200, "connexion"),
+                                              (b"x", "https://accounts.autre.org/p", 200, "connexion"), (b"x", "https://exemple.org/p", 403, "connexion"),
+                                              (b"x", "https://exemple.org/p", 401, "connexion"), (b"x", "https://exemple.org/p", 404, ""), (b"x", "https://exemple.org/p", 500, "")):
+            globals()["ouvrir"] = faux_ouvrir(corps, adresse, code)
+            assert lue_sans_session("https://exemple.org/p", passage="Bonjour tout le monde ici present") == attendu, (corps, adresse, code)
+        assert all(list(h) == ["User-agent"] for h in vu), vu  # ni cookie ni autorisation
+        # une page privée qui répond 200 avec un écran générique ne prouve rien : la phrase qui justifie le fait doit être dans la page lue sans session
+        phrase = "Le port par défaut du serveur est 25565"
+        for corps, attendu in ((b"<html><body><p>Le port par d\xc3\xa9faut du  serveur\nest 25565 </p></body></html>", "public"), (b"<p>Bienvenue. Cette page est r\xc3\xa9serv\xc3\xa9e.</p>", "sans_passage"),
+                               (b"<p>Le port est 25565</p>", "sans_passage")):
+            globals()["ouvrir"] = faux_ouvrir(corps)
+            assert lue_sans_session("https://exemple.org/p", passage=phrase) == attendu, corps
+        globals()["ouvrir"] = faux_ouvrir(b"<p>Bienvenue.</p>")
+        assert lue_sans_session("https://exemple.org/p") == "sans_passage" and lue_sans_session("https://exemple.org/p", passage="trop court") == "sans_passage"  # sans phrase à retrouver, une page ne prouve rien
+        def panne(req, timeout=30):
+            raise OSError("injoignable")
+        globals()["ouvrir"] = panne
+        assert lue_sans_session("https://exemple.org/p") == ""
+        # 14e tour, point 4 : un site connu qui renvoie vers une autre fiche (ou un autre site) : la destination repasse domaine_public_connu + publication_confirmee
+        etats = {"ok": (200, {"status": "approved"}), "lien": (200, {"status": "unlisted"})}
+        vrai_journal = journal
+        vrai_json, C._json_web = C._json_web, lambda u, delai: (lambda r: (r[0], {**r[1], "slug": u.rsplit("/", 1)[1], "project_type": "mod"} if r[1] else r[1]))(etats.get(u.rsplit("/", 1)[1], (404, None)))
+        try:
+            phrase = "Bonjour tout le monde ici present"
+            for depart, arrivee, attendu in (("https://modrinth.com/mod/ok", "https://modrinth.com/mod/ok", "public"), ("https://modrinth.com/mod/ok", "https://modrinth.com/mod/lien", "connexion"),
+                                             ("https://modrinth.com/mod/ok", "https://modrinth.com/mod/ok/version/1.0", "connexion"), ("https://modrinth.com/mod/ok", "https://api.modrinth.com/v2/project/lien", "connexion"),
+                                             ("https://modrinth.com/mod/lien", "https://modrinth.com/mod/ok", "public"), ("https://docs.papermc.io/a", "https://docs.papermc.io/b", "public"),
+                                             ("https://docs.papermc.io/a", "https://wiki.interne.test/b", "connexion"),
+                                             ("https://modrinth.com/mod/ok", "https://modrinth.com/mod/ok?version=secret", "public"), ("https://modrinth.com/mod/ok", "https://modrinth.com/mod/ok/", "public"),
+                                             ("https://modrinth.com/mod/ok", "https://modrinth.com/mod/ok?x=1#a", "public"), ("https://modrinth.com/mod/ok", "https://modrinth.com/mod/ok/changelog?v=1", "connexion"),
+                                             ("https://modrinth.com/mod/ok", "https://modrinth.com/mod/ok%2f..%2fx?v=1", "connexion")):
+                globals()["ouvrir"] = faux_ouvrir(b"<p>Bonjour tout le monde ici present</p>", arrivee)
+                assert lue_sans_session(depart, passage=phrase) == attendu, (depart, arrivee)
+            globals()["journal"] = lambda *a, **k: None
+            globals()["PDF_PERMIS"] = False
+            # 17e tour, point 2 : le vrai ouvreur contrôle la destination AVANT de la suivre (aucune requête n'y part)
+            suivies, red = [], _Redirection()
+            vrai_destination, C.destination_ok = C.destination_ok, lambda d, a, delai=15: (suivies.append(a), vrai_destination(d, a, delai))[1]
+            r0 = urllib.request.Request("https://modrinth.com/mod/ok", headers=UA)
+            r0.stricte = True
+            nouvelle = red.redirect_request(r0, None, 302, "x", {}, "https://modrinth.com/mod/ok?v=2")
+            assert nouvelle.full_url == "https://modrinth.com/mod/ok?v=2" and nouvelle.depart == "https://modrinth.com/mod/ok" and nouvelle.stricte
+            for mauvaise in ("https://modrinth.com/mod/lien", "https://api.modrinth.com/v2/project/lien", "/mod/lien", "https://wiki.interne.test/x"):
+                try:
+                    red.redirect_request(nouvelle, None, 302, "x", {}, mauvaise)
+                    raise AssertionError(mauvaise)
+                except RedirectionRefusee:
+                    pass
+            assert len(suivies) == 5
+            # 22e tour : le redirecteur passe par url_partageable (via destination_ok) : GitHub/GitLab épinglé à un commit, pull, compare = destination non suivie
+            rg = urllib.request.Request("https://github.com/a/b/blob/main/x.md", headers=UA)
+            rg.stricte = True
+            assert red.redirect_request(rg, None, 302, "x", {}, "https://github.com/a/b/blob/dev/x.md").full_url == "https://github.com/a/b/blob/dev/x.md"
+            for mauvaise in ("https://github.com/a/b/commit/0123456", "https://github.com/a/b/blob/0123abc/x.md", "https://github.com/a/b/pull/3", "https://github.com/a/b/compare/main...x", "https://gitlab.com/a/b/-/commit/0123abc"):
+                try:
+                    red.redirect_request(rg, None, 302, "x", {}, mauvaise)
+                    raise AssertionError(mauvaise)
+                except RedirectionRefusee:
+                    pass
+            r1 = urllib.request.Request("https://wiki.interne.test/a", headers=UA)  # départ hors des sites connus, ou lecture locale (pas stricte) : comme avant
+            r1.stricte = True
+            assert red.redirect_request(r1, None, 302, "x", {}, "https://autre.test/b").full_url == "https://autre.test/b"
+            assert red.redirect_request(urllib.request.Request("https://modrinth.com/mod/ok", headers=UA), None, 302, "x", {}, "https://wiki.interne.test/x") is not None
+            C.destination_ok = vrai_destination
+            def refuse(req, timeout=30):
+                raise RedirectionRefusee("x")
+            globals()["ouvrir"] = refuse
+            assert lue_sans_session("https://modrinth.com/mod/ok", passage=phrase) == "connexion"
+            globals()["ouvrir"] = faux_ouvrir(b"<p>Bonjour tout le monde ici present</p>", "https://wiki.interne.test/b")
+            assert telecharger("https://minecraft.wiki/w/a") == "" and ARRIVEES.get("https://minecraft.wiki/w/a") is None  # même refus à la lecture PC
+            appels = []
+            C._json_web = lambda u, delai: (appels.append(u), (200, {"status": "approved", "slug": u.rsplit("/", 1)[1], "project_type": "mod"}))[1]
+            globals()["ouvrir"] = faux_ouvrir(b"<p>Bonjour tout le monde ici present</p>", "https://modrinth.com/mod/ok?v=2")
+            assert lue_sans_session("https://modrinth.com/mod/ok", passage=phrase) == "public" and appels == ["https://api.modrinth.com/v2/project/ok"]  # même hôte et chemin, requête changée : recontrôlé
+            appels.clear()
+            globals()["ouvrir"] = faux_ouvrir(b"<p>Bonjour tout le monde ici present</p>", "https://modrinth.com/mod/ok")
+            assert lue_sans_session("https://modrinth.com/mod/ok", passage=phrase) == "public" and appels == []  # adresse identique : rien à revérifier
+            C._json_web = lambda u, delai: (lambda r: (r[0], {**r[1], "slug": u.rsplit("/", 1)[1], "project_type": "mod"} if r[1] else r[1]))(etats.get(u.rsplit("/", 1)[1], (404, None)))
+            globals()["ouvrir"] = faux_ouvrir(b"<p>Bonjour tout le monde ici present, une page</p>", "https://minecraft.wiki/w/b")
+            assert "Bonjour" in telecharger("https://minecraft.wiki/w/a")
+        finally:
+            C._json_web = vrai_json
+            globals()["journal"] = vrai_journal
+            globals()["PDF_PERMIS"] = True
+    finally:
+        globals()["ouvrir"] = avant_ouvrir
+    avant, vrai_urlopen, vrai_pdf = PDF_PERMIS, urllib.request.urlopen, pdf_en_texte
+    appels = []
+    with tempfile.TemporaryDirectory() as d:
+        env = {k: os.environ.get(k) for k in ("CYCLE_DONNEES", "CYCLE_REGLAGES")}
+        os.environ.update(CYCLE_DONNEES=d, CYCLE_REGLAGES=str(Path(d) / "r.json"))
+        try:
+            for type_, adresse, brut in (("application/pdf", "https://exemple.org/a", b"%PDF-1.7 x"), ("text/html", "https://exemple.org/doc.PDF", b"<p>x</p>"),
+                                         ("text/html", "https://exemple.org/a", b"%PDF-1.7 x")):
+                urllib.request.urlopen = lambda req, timeout, t=type_, a=adresse, b=brut: Reponse(b, t, a)
+                globals()["pdf_en_texte"] = lambda b: appels.append(1) or "texte du pdf"
+                PDF_PERMIS = False
+                assert telecharger("https://exemple.org/a") == "" and not appels
+                PDF_PERMIS = True
+                if brut.startswith(b"%PDF"):
+                    assert telecharger("https://exemple.org/a") == "texte du pdf" and appels == [1]  # base personnelle : comme avant
+                appels.clear()
+            assert "PDF ignoré" in (Path(d) / "base" / "doc_rejets.log").read_text(encoding="utf-8")
+        finally:
+            PDF_PERMIS, urllib.request.urlopen = avant, vrai_urlopen
+            globals()["pdf_en_texte"] = vrai_pdf
+            for k, v in env.items():
+                os.environ.pop(k, None) if v is None else os.environ.update({k: v})
     print("test ok")
 
 

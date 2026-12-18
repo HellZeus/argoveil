@@ -15,7 +15,7 @@ Pour mettre la base à jour : refaire la commande, puis recopier `donnees_site/f
 
 ## Lancer
 - Windows : double-clic sur `site\LANCER_SITE.cmd`.
-- Linux : copier le dossier dans `/opt/argoveil`, créer l'utilisateur `argoveil`, lui donner `donnees_site`, puis suivre `site/argoveil-site.service`.
+- Serveur loué (Linux) : `chef/vps/installer_vps.sh` pose tout (voir `chef/vps/README.md`). À la main : le site tourne sous son propre compte **`argoveil-site`**, jamais sous `argoveil` (le compte du chef, qui garde les invitations et les clés). Créer le compte (`sudo useradd --system --home-dir /var/lib/argoveil-site --shell /usr/sbin/nologin argoveil-site`), ses dossiers (`/var/lib/argoveil-site/etat` en 700 : codes, clé de signature, avis ; `/var/lib/argoveil-echange` : son lot d'avis pour le chef), copier le dossier du site dans `/opt/argoveil/site_commune` (le chef y écrit `donnees_site`, le site le lit), puis installer `site/argoveil-site.service` (variables `SITE_ETAT` et `SITE_SORTIE`).
 
 Seulement pour la maison : `python -I -X utf8 site/web.py maison`. Les ordinateurs du réseau local y viennent par `http://adresse-locale:8790` ; tout le reste est refusé. Le pare-feu doit laisser passer le port 8790 pour le réseau local seulement.
 
@@ -38,7 +38,7 @@ Un code par personne, montré une seule fois. Retirer un code ferme l'accès tou
 ## Ce qui protège
 - Sans code : la page d'entrée, et rien d'autre.
 - Les codes ne sont pas gardés, seulement leur empreinte. Connexion de 30 jours, signée.
-- Les visiteurs ne changent rien à la base. Seule écriture : leur avis « C’est juste » / « C’est faux » sur un fait en attente de la base commune, noté dans `donnees_site/votes.jsonl` et compté chaque heure par le chef (`chef.py … votes`).
+- Les visiteurs ne changent rien à la base. Seule écriture : leur avis « C’est juste » / « C’est faux » sur un fait en attente de la base commune, noté par le site et transmis au chef par lots (`votes.jsonl`, au plus 1 000 avis, seulement ceux dont le chef n'a pas encore accusé réception dans `donnees_site/votes_recus.json`). Le chef les range à part (`chef.py … votes`) : une **indication pour l'équipe**, qui ne valide ni ne rejette jamais un fait.
 - Pas d’autre écriture, 60 recherches par minute et par personne, 64 connexions à la fois.
 - Ne jamais copier `codes.json` ni `secret.txt` ailleurs.
 

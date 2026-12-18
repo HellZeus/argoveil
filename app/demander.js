@@ -85,7 +85,7 @@ const dessinerConseils = (() => {
     const total = Number(av.total) || 0;
     const fait = Math.max(0, Math.min(Number(av.fait) || 0, total));
     poser('conseilAvance', recherche ? `<progress aria-label="Avancement de la recherche"${total > 0
-      ? ` max="${esc(total)}" value="${esc(fait)}"` : ''}></progress><p>Tu peux fermer la page, je continue.</p>` : '');
+      ? ` max="${esc(total)}" value="${esc(fait)}"` : ''}></progress><p>Tu peux réduire la fenêtre, je continue. Si tu la fermes, je reprends à sa réouverture.</p>` : '');
     poser('conseilContenu', q.etat === 'attente' ? questions(q) : q.etat === 'finie' && q.resultat?.choix ? resultat(q)
       : q.etat === 'pas_trouve' && q.manque ? `<p>${esc(q.manque)}</p>` : '');
     poser('conseilActions', q.id ? `${ouvert(q) ? '<button type="button" class="second" data-conseil-action="arreter">Arrêter</button>' : ''}
@@ -176,6 +176,6 @@ const dessinerConseils = (() => {
     if (action === 'effacer' && !confirm('Effacer cette demande et sa réponse ?')) return;
     envoyer({[action]: conseil.id}, b);
   };
-  $('conseilReprendre').onclick = () => $('bReprendre').click();
+  $('conseilReprendre').onclick = () => api('/reprendre', {}).then(() => window.dessiner?.());
   return dessiner;
 })();

@@ -286,8 +286,22 @@ def test():
     assert [bool(c) for _, c in vus] == [False, True, True] and "/mm reload" in vus[1][0] and "- fait 1" in vus[1][0] and "- fait 2" in vus[2][0]
     assert "FIN" in vus[2][0] and not any("- pub" in t for t, c in vus if c) and vus[1][1].endswith(qwen_tri.EN_PLUS)
     ecran = C.base() / "candidats" / "ec.json"
-    assert len(json.loads(ecran.read_text(encoding="utf-8"))["faits"]) == 3
+    assert len(json.loads(ecran.read_text(encoding="utf-8"))["faits"]) == 3 and "availability" not in json.loads(ecran.read_text(encoding="utf-8"))  # pas YouTube : rien à noter
     ecran.unlink()
+    # visibilité d'une vidéo YouTube (yt-dlp) notée avec ses faits ; sans réponse : pas de champ (elle sera redemandée avant tout partage)
+    vraie_visibilite = C.visibilite_video
+    (ana / "yt.md").write_text("# yt\n\n[Vidéo](https://www.youtube.com/watch?v=abcdefghijk)\n\n## Transcription\n\n- 00:01 /mm reload\n", encoding="utf-8")
+    try:
+        C.visibilite_video = lambda u, delai=25: "unlisted"
+        assert qwen_tri.trier_paquet(None) == 1
+        assert json.loads((C.base() / "candidats" / "yt.json").read_text(encoding="utf-8"))["availability"] == "unlisted"
+        (C.base() / "candidats" / "yt.json").unlink()
+        qwen_tri.fichier_fait().write_text(qwen_tri.fichier_fait().read_text(encoding="utf-8").replace("yt\n", ""), encoding="utf-8")
+        C.visibilite_video = lambda u, delai=25: ""
+        assert qwen_tri.trier_paquet(None) == 1 and "availability" not in json.loads((C.base() / "candidats" / "yt.json").read_text(encoding="utf-8"))
+    finally:
+        C.visibilite_video = vraie_visibilite
+    (C.base() / "candidats" / "yt.json").unlink()
 
     # --- verif : lot partiel, reprise au bon fait ---
     cand = C.base() / "candidats"
@@ -466,10 +480,11 @@ def test_paralleles(tmp):
         qwen_verif.verifier_fait = lambda serveur, f, video, url: {**f, "source": {"video": video, "url": url, "minutage": ""}, "statut": "montre", "preuve": "", "note": ""}
         faits = [{"theme": "minecraft-serveur", "sujet": f"p{i}", "texte": f"deux à la fois {i % 5}", "type": "astuce"} for i in range(6)] \
             + [{"theme": "minecraft-serveur", "sujet": "p0", "texte": "deux à la fois 0", "type": "astuce"}]
-        (C.base() / "candidats" / "pp.json").write_text(json.dumps({"video": "pp", "url": "u", "faits": faits, "notions": []}), encoding="utf-8")
+        (C.base() / "candidats" / "pp.json").write_text(json.dumps({"video": "pp", "url": "u", "availability": "unlisted", "faits": faits, "notions": []}), encoding="utf-8")
         avant = len(C.lire(C.base() / "faits.jsonl"))
         assert qwen_verif.verifier_paquet(None) == 7
         assert [f["sujet"] for f in C.lire(C.base() / "faits.jsonl")[avant:]] == [f"p{i}" for i in range(6)]  # 7e : même lot, écarté
+        assert all(f["source"]["availability"] == "unlisted" for f in C.lire(C.base() / "faits.jsonl")[avant:])  # la visibilité de la vidéo suit chaque fait
         qwen_verif.verifier_fait, qwen_verif.vide = garde
     finally:
         C._carte[:] = [False]
@@ -1043,10 +1058,10 @@ def test_ciel():
         def kill(self): pass
         def wait(self, timeout): pass
 
-    def placer():
+    def placer(*option):  # le vrai calcul ne garde comme exemples que des faits publics (ici F0 à F2, présents dans la base commune reçue)
         p = {"par_categories": True, "themes": [{"nom": "jeux-video",
-             "sous": [{"mots": m, "exemples": ["F0", "parti"]} for m in ("A", "B", "C")]}],
-             "etoiles": {f"F{i}": [0, 0, 0, i] for i in range(3)}}
+             "sous": [{"mots": m, "exemples": ["F0", "F1", "F2"]} for m in ("A", "B", "C")]}],
+             "etoiles": {f"F{i}": [0, 0, 0, i] for i in range(3)}, "noms": C.MARQUE_NOMS, "publics": C.signature_publics({"F0", "F1", "F2"})}
         C.ecrire_atomique(ciel.fichier(), json.dumps(p))
         return True
 
@@ -1060,7 +1075,8 @@ def test_ciel():
 
     with TemporaryDirectory() as d, patch.dict(os.environ, {"CYCLE_DONNEES": d}):
         f = C.base() / "faits.jsonl"
-        C.ecrire_jsonl(f, [{"id": f"F{i}", "theme": "cuisine", "sujet": "Minecraft", "texte": f"t{i}"} for i in range(3)])
+        C.ecrire_jsonl(f, [{"id": f"F{i}", "theme": "cuisine", "sujet": "Minecraft", "texte": f"Texte public du fait numéro {i}"} for i in range(3)])
+        C.ecrire_jsonl(C.base() / "commune.jsonl", [{"n": i, "texte": f"Texte public du fait numéro {i}"} for i in range(3)])  # base commune reçue : ces 3 faits sont publics
         avant = f.read_bytes()
         doc = documents.ajouter(C.donnees(), "note.txt", "cuisine", {"cuisine": "Une recette"}, b"Une note")
         identifiant = f"D{doc.name}-1"
@@ -1081,6 +1097,27 @@ def test_ciel():
             ciel.passage()
         assert [s["nom"] for s in ciel.lire()["themes"][0]["sous"]] == ["Minecraft : sauvegardes", "B", "C"]
         assert ciel.reste() == 0 and not ciel.panne().exists() and f.read_bytes() == avant
+        # ciel d'une version d'avant (sans la marque des noms d'après les faits publics) : le passage le fait rafraîchir, puis les noms sont refaits
+        ancien = ciel.lire()
+        ancien.pop("noms"), ancien.pop("publics")
+        ancien["themes"][0]["sous"][0]["nom"] = "Nom d'avant"
+        C.ecrire_atomique(ciel.fichier(), json.dumps(ancien))
+        assert ciel.reste() >= 1
+        appels = []
+
+        def rafraichir(*option):
+            appels.append(option)
+            p = ciel.lire()
+            p["noms"], p["publics"] = C.MARQUE_NOMS, C.signature_publics(C.ids_publics(C.base(), ciel.faits_publics()))
+            del p["themes"][0]["sous"][0]["nom"]  # le vrai calcul efface le nom dont les faits d'origine ne sont pas publics
+            C.ecrire_atomique(ciel.fichier(), json.dumps(p))
+            return True
+        with (patch.object(ciel, "placer", side_effect=rafraichir),
+              patch.object(sens, "serveur", return_value=None),
+              patch.object(qwen_tri, "demarrer", return_value=(Faux(), "local")),
+              patch.object(qwen_tri, "brut", side_effect=lambda *a: '{"jeu": "", "nom": "Nom refait"}')):
+            ciel.passage()
+        assert appels == [("rafraichir",)] and ciel.lire()["themes"][0]["sous"][0]["nom"] == "Nom refait" and ciel.reste() == 0
 
 
 def avancement_recherche():

@@ -9,7 +9,7 @@ sqlite3 /var/lib/argoveil/chef/chef.sqlite ".backup '$D/chef_copie.sqlite'"
 [ "$(sqlite3 "$D/chef_copie.sqlite" 'PRAGMA integrity_check;')" = ok ] || { echo "copie de la base abîmée"; exit 1; }
 tar -czf "$D/argoveil_$QUAND.tar.gz" --exclude='chef.sqlite*' --ignore-failed-read \
   -C "$D" chef_copie.sqlite \
-  -C / var/lib/argoveil opt/argoveil/site_commune/donnees_site var/lib/argoveil-verif root/invitations_donnees \
+  -C / var/lib/argoveil var/lib/argoveil-site var/lib/argoveil-echange opt/argoveil/site_commune/donnees_site var/lib/argoveil-verif root/invitations_donnees \
        etc/caddy etc/systemd/system/argoveil-chef.service etc/systemd/system/argoveil-site.service \
        etc/systemd/system/argoveil-site.service.d etc/systemd/system/argoveil-site-maj.service \
        etc/systemd/system/argoveil-site-maj.timer etc/systemd/system/argoveil-verif.service \

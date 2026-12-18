@@ -26,16 +26,17 @@ AllowCancelDuringInstall=no
 Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
 
 [Messages]
-fr.WelcomeLabel2=Argoveil regarde des tutoriels pour toi, vérifie ce qu'ils disent et range le tout dans ta base.%n%nAu premier lancement, Argoveil te proposera d'installer le moteur vidéo : 11 à 18 Go à télécharger (17 à 24 Go une fois installé) ; garde au moins 25 Go libres.%n%nIl te faut une carte graphique NVIDIA avec au moins 6 Go de mémoire. Tu ne connais pas ta carte graphique ? Continue : Argoveil la vérifie tout seul avant de télécharger le moteur.
+fr.WelcomeLabel2=Argoveil regarde des tutoriels pour toi, vérifie ce qu'ils disent et range le tout dans ta base.%n%nAu premier lancement, Argoveil te proposera d'installer le moteur vidéo : 11 à 18 Go à télécharger (17 à 24 Go une fois installé) ; garde au moins 25 Go libres.%n%nL'analyse des vidéos demande une carte graphique NVIDIA avec au moins 6 Go de mémoire. Sans elle, Argoveil propose la version légère. Tu ne connais pas ta carte graphique ? Continue : Argoveil la regarde au premier lancement, sans rien envoyer sur internet.%n%nArgoveil travaille seulement quand sa fenêtre est ouverte.
 fr.FinishedLabel=Argoveil est installé. Ta base reste sur ton PC : une mise à jour ou une désinstallation n'y touche pas. Tu peux la sauvegarder à tout moment dans l'onglet « Réglages ».
 
 [Tasks]
 Name: "bureau"; Description: "Mettre une icône sur le bureau"
-Name: "demarrage"; Description: "Lancer Argoveil quand Windows démarre (il travaille sans ouvrir sa fenêtre)"
 
 [InstallDelete]
 ; restes d'une copie coupée
 Type: files; Name: "{app}\is-*.tmp"
+; avant la 0.9.0 : lancement caché au démarrage de Windows ; Argoveil ne travaille plus que fenêtre ouverte
+Type: files; Name: "{userstartup}\Argoveil.lnk"
 Type: filesandordirs; Name: "{app}\docs"
 ; les fichiers d'une ancienne version ne doivent pas rester mélangés aux nouveaux ; « donnees » n'est jamais touché
 Type: filesandordirs; Name: "{app}\app"
@@ -50,9 +51,10 @@ Source: "argoveil.ico"; DestDir: "{app}"; Flags: ignoreversion
 [Icons]
 Name: "{autoprograms}\Argoveil"; Filename: "{app}\python\pythonw.exe"; Parameters: "-X utf8 ""{app}\app\serveur.py"""; WorkingDir: "{app}"; IconFilename: "{app}\argoveil.ico"
 Name: "{autodesktop}\Argoveil"; Filename: "{app}\python\pythonw.exe"; Parameters: "-X utf8 ""{app}\app\serveur.py"""; WorkingDir: "{app}"; IconFilename: "{app}\argoveil.ico"; Tasks: bureau
-Name: "{userstartup}\Argoveil"; Filename: "{app}\python\pythonw.exe"; Parameters: "-X utf8 ""{app}\app\serveur.py"" --discret"; WorkingDir: "{app}"; IconFilename: "{app}\argoveil.ico"; Tasks: demarrage
 
 [Run]
+; ancienne tâche planifiée « Argoveil » (lancement caché) : retirée à chaque installation ou mise à jour ; absente, rien ne se passe
+Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""Argoveil"" /F"; Flags: runhidden
 Filename: "{app}\python\pythonw.exe"; Parameters: "-X utf8 ""{app}\app\serveur.py"""; WorkingDir: "{app}"; Description: "Ouvrir Argoveil"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]

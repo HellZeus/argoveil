@@ -4,6 +4,7 @@ Seuls partent des liens de pages publiques, la phrase qui prouve le fait et une 
 
   python volontaire.py faire [nombre]   fait jusqu'à [nombre] tâches (1 par défaut), s'arrête si le PC sert à autre chose
   python volontaire.py test             contrôle complet avec un vrai chef local, sans IA ni recherche web"""
+import ctypes
 import json
 import re
 import sys
@@ -16,11 +17,14 @@ from urllib.parse import urlparse
 RACINE = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(RACINE / "cycle"), str(RACINE / "app"), str(RACINE / "chef")]
 import connaissances as C  # noqa: E402
+import machine  # noqa: E402
 import qwen_tri  # noqa: E402
 import qwen_verif  # noqa: E402
+import sens  # noqa: E402
 
 
 LECTURE_MAX = 4_000_000  # un lot de 500 faits (texte 2 000 + note 600 signes chacun) peut dépasser 1 Mo
+CODES_REPONSE = ("confirme", "contredit", "introuvable", "preuve_non_publique")  # liste fermée : le chef refuse tout autre code ; « preuve_non_publique » = des pages trouvées, aucune ne peut partir
 ECHEANCE_S = 120         # durée totale d'un échange, pas seulement d'une lecture
 
 
@@ -30,14 +34,16 @@ class SansRedirection(urllib.request.HTTPRedirectHandler):
 
 
 class Client:
-    def __init__(self, adresse, cle):
+    def __init__(self, adresse, cle, profil="complet"):
         u = urlparse(adresse)
         if u.scheme != "https" and not (u.scheme == "http" and maison(u.hostname)):
             raise ValueError("adresse du chef : https obligatoire hors de la maison")
-        self.adresse, self.cle = adresse.rstrip("/"), cle
+        self.adresse, self.cle, self.profil = adresse.rstrip("/"), cle, profil
         self.ouvreur = urllib.request.build_opener(SansRedirection)
 
     def envoyer(self, chemin, **d):
+        if self.profil != "complet" and chemin in ("/tache", "/etat"):
+            d["profil"] = self.profil  # le chef ne donne qu'un travail de texte à un PC sans carte graphique
         req = urllib.request.Request(self.adresse + chemin, json.dumps(d).encode(),
                                      {"Content-Type": "application/json", "Authorization": f"Bearer {self.cle}"})
         fin, brut = time.monotonic() + ECHEANCE_S, b""
@@ -57,12 +63,44 @@ def maison(hote):
 
 def verifier(serveur, fait):
     """Réponse à envoyer au chef, ou None si la recherche web est en panne (la tâche est alors rendue)."""
-    confs = []  # rempli par chercher_preuves : (lien, niveau, « … Citation : « phrase » »)
-    s = qwen_verif.chercher_preuves(serveur, {**fait, "statut": "non_verifie", "preuve": "", "note": ""}, fait, confs)
+    confs, contre = [], []  # rempli par chercher_preuves : (lien, niveau, « … Citation : « phrase » »), et la page qui contredit vraiment (lien, niveau, note, extrait)
+    qwen_verif.qwen_doc.PDF_PERMIS = False  # tâche venue d'ailleurs : jamais de lecteur de PDF sur un document trouvé sur le web
+    try:
+        s = qwen_verif.chercher_preuves(serveur, {**fait, "statut": "non_verifie", "preuve": "", "note": ""}, fait, confs, contre_out=contre)
+    finally:
+        qwen_verif.qwen_doc.PDF_PERMIS = True
     if s["note"].startswith("Recherche web impossible"):
         return None
-    preuves = [{"url": url, "citation": m[1]} for url, _, note in confs if (m := re.search(r"Citation : « (.*) »$", note, re.S))]
-    return {"preuves": preuves[:4], "conflit": s["statut"] == "conflit", "note": s["note"][:600]}
+    # Ni note libre ni texte de l'IA : un code de la liste fermée CODES_REPONSE. Les citations qui CONFIRMENT (« preuves ») et celles qui CONTREDISENT (« preuves_contre » : seulement la page que
+    # qwen_verif retient en conflit) partent séparément, jamais ensemble. Seule une PAGE (jamais une vidéo) d'un site connu, publication confirmée, peut servir ; « conflit » reste pour les chefs qui ne lisent pas encore « code ».
+    def publiques(liste):
+        return [{"url": C.url_partageable(u), "citation": m[1]} for u, note in liste if (m := re.search(r"Citation : « (.*) »$", note, re.S)) and C.url_partageable(u)
+                and C.page_preuve_confirmee(C.url_partageable(u)) == "public"]  # l'adresse qui part est l'adresse nettoyée : ni fragment ni paramètre inconnu
+    if s["statut"] == "conflit":
+        contre_ok = publiques([(u, note) for u, _, note, *_ in contre])
+        return {"code": "contredit" if contre_ok else "preuve_non_publique" if contre or confs else "introuvable", "preuves": [], "preuves_contre": contre_ok[:1], "conflit": bool(contre_ok)}
+    pour = publiques([(u, note) for u, _, note in confs])
+    return {"code": "confirme" if pour else "preuve_non_publique" if confs else "introuvable", "preuves": pour[:4], "preuves_contre": [], "conflit": False}
+
+
+def sources_publiques(client, reponse):
+    """Même flux que les propositions : chaque citation (confirme ou contre) passe par /source_publique (adresse + empreinte + longueur, jamais le texte) ; le chef relit la page lui-même.
+    Rend la réponse réduite aux pages « publiques », ou None si l'une doit être retentée (« a_retenter ») ou si le chef ne répond pas : la tâche est alors rendue et attend. Une page « refus » ne part pas."""
+    import commune
+    pages = [{"url": p["url"], "empreinte": C.empreinte_passage(p["citation"]), "longueur": len(C.passage_normal(p["citation"]))}
+             for p in (*reponse["preuves"], *reponse["preuves_contre"]) if 20 <= len(C.passage_normal(p["citation"])) <= 2000]
+    try:
+        etats = commune.pages_publiques(client, pages) if pages else {}
+    except OSError:
+        return None
+    cles = {(p["url"], p["empreinte"]): etats.get((p["url"], p["empreinte"])) for p in pages}
+    if "a_retenter" in cles.values():
+        return None
+    garde = lambda l: [p for p in l if cles.get((p["url"], C.empreinte_passage(p["citation"]))) == "publique"]  # noqa: E731
+    pour, contre = garde(reponse["preuves"]), garde(reponse["preuves_contre"])
+    if reponse["code"] == "contredit":
+        return {**reponse, "preuves_contre": contre, "code": "contredit" if contre else "preuve_non_publique", "conflit": bool(contre)}
+    return {**reponse, "preuves": pour, "code": "confirme" if pour else "preuve_non_publique" if reponse["preuves"] else reponse["code"]}
 
 
 def faire_une(client, serveur):
@@ -71,6 +109,8 @@ def faire_une(client, serveur):
     if not t:
         return "rien"
     reponse = verifier(serveur, t["fait"]) if t.get("genre") == "verifier_fait" else None
+    if reponse is not None:
+        reponse = sources_publiques(client, reponse)
     if reponse is None:
         client.envoyer("/rendre", id=t["id"], jeton=t["jeton"])
         return "rendue"
@@ -80,14 +120,28 @@ def faire_une(client, serveur):
 def faire(nombre):
     import garde
     invitation = json.loads((C.donnees() / "chef.json").read_text(encoding="utf-8"))
-    client = Client(invitation["adresse"], invitation["cle"])
+    import commune
+    if not commune.origine_ok(C.donnees(), invitation["adresse"]):  # même contrôle que l'étape « Base commune » : la clé ne part que vers l'adresse officielle
+        print("l'adresse de l'invitation n'est pas celle de la base commune officielle : rien n'est envoyé")
+        return "rien"
+    leger = C.reglages().get("profil") == "potato"  # version légère : Qwen3-4B au processeur, tâches de texte seulement
+    client = Client(invitation["adresse"], invitation["cle"], "potato" if leger else "complet")
+    if leger and not machine.peut_verifier_cpu():
+        print("pas assez de mémoire libre pour vérifier")
+        return "rien"
     if raison := garde.raison_pause(C.reglages()):
         print(f"pause : {raison}")
         return "pause"
     if not client.envoyer("/etat")["pour_toi"]:
         print("rien à faire")  # l'IA n'est pas chargée pour rien
         return "rien"
-    proc, serveur = qwen_tri.demarrer()
+    try:
+        proc, serveur = qwen_tri.demarrer(processeur=leger)
+    except RuntimeError as e:  # modèle absent, ou arrêté au chargement (mémoire plafonnée)
+        print(e)
+        return "rien"
+    if leger:
+        sens_cpu()
     r = "rien"
     try:
         for _ in range(nombre):
@@ -102,6 +156,22 @@ def faire(nombre):
     finally:
         proc.kill()
         proc.wait()
+        if leger:
+            ctypes.WinDLL("kernel32").CloseHandle(proc.job)
+            sens.fermer()
+
+
+def sens_cpu():
+    """Version légère : le juge choisit les passages des pages par le sens, au processeur (comme chef\\vps\\verificateur\\verif_vps.py),
+    au lieu de retomber sur les mots. Sans le modèle de sens, ou s'il ne démarre pas : les mots, comme avant."""
+    if not sens.fichier_modele():
+        return False
+    try:
+        proc, url = sens.demarrer(processeur=True)
+    except (OSError, RuntimeError):
+        return False
+    sens._etat.update(essai=True, url=url, proc=proc)  # sens.serveur() le rend au lieu de chercher une carte graphique ; sens.fermer() l'arrête
+    return True
 
 
 def test():
@@ -117,6 +187,25 @@ def test():
         except ValueError:
             continue
         raise AssertionError(adresse)
+    vrais_sens = sens.fichier_modele, sens.demarrer
+    try:  # version légère : le juge prend le modèle de sens au processeur s'il est là
+        sens.fichier_modele = lambda *a: None
+        assert not sens_cpu()
+        sens.fichier_modele, sens.demarrer = (lambda *a: Path("x")), (lambda processeur=False, **k: (None, "http://127.0.0.1:1") if processeur else 1 / 0)
+        assert sens_cpu() and sens.serveur() == "http://127.0.0.1:1"
+    finally:
+        sens.fichier_modele, sens.demarrer = vrais_sens
+        sens._etat.update(essai=False, url=None, proc=None)
+    # adresse de l'invitation autre que l'officielle : « faire » ne contacte personne
+    import os
+    import tempfile as _t
+    with _t.TemporaryDirectory() as dd:
+        (Path(dd) / "chef.json").write_text(json.dumps({"adresse": "https://pirate.example/chef", "cle": "x" * 20}), encoding="utf-8")
+        garde_env, os.environ["CYCLE_DONNEES"] = os.environ.get("CYCLE_DONNEES"), dd
+        try:
+            assert faire(1) == "rien"
+        finally:
+            os.environ.pop("CYCLE_DONNEES") if garde_env is None else os.environ.update(CYCLE_DONNEES=garde_env)
     assert maison("localhost") and maison("::1") and not maison("172.16." + "0.5") and not maison("::ffff:10.0." + "0.1") and not maison(None)
     import http.server
 
@@ -146,7 +235,17 @@ def test():
         adresse = f"http://127.0.0.1:{s.server_address[1]}"
         try:
             c.importer([{"theme": "minecraft-serveur", "sujet": "Port", "texte": "Le port par défaut est 25565.", "type": "chiffre"}])
-            moi = Client(adresse, c.inviter("ana"))
+            envois_sp = []
+
+            class ClientSP(Client):
+                """/source_publique va au VRAI chef (qui retient l'accord 10 min et l'exige pour /reponse) ; seule la lecture de la page par le chef est simulée (voir lire_page_source_confiance)."""
+                def envoyer(self, chemin, **d):
+                    if chemin == "/source_publique":
+                        envois_sp.append(d)
+                    return super().envoyer(chemin, **d)
+            vrais_lire = K.lire_page_source, K.lire_page_source_confiance
+            K.lire_page_source = K.lire_page_source_confiance = lambda u, apres=None, duree=None: apres(page)  # la page que le chef relit lui-même
+            moi = ClientSP(adresse, c.inviter("ana"))
 
             def code(client, chemin, **x):
                 try:
@@ -155,28 +254,112 @@ def test():
                 except urllib.error.HTTPError as e:
                     e.close()
                     return e.code
-            assert code(Client(adresse, "fausse"), "/tache") == 401 and code(moi, "/rien") == 404
+            assert code(Client(adresse, "fausse"), "/tache") == 401 and code(moi, "/rien") == 403  # route inconnue : hors du rôle
             assert code(moi, "/reponse", id="1", jeton="x", preuves=[]) == 400 and code(moi, "/reponse") == 400
             assert code(moi, "/reponse", id=2**70, jeton="x", preuves=[]) == 400
             assert code(moi, "/reponse", note="x" * 70_000) == 413
+            c.db.execute("UPDATE taches SET besoin='video'")
+            assert Client(adresse, moi.cle, "potato").envoyer("/etat")["pour_toi"] == 0 and moi.envoyer("/etat")["pour_toi"] == 1  # tâche vidéo : pas pour un potato
+            c.db.execute("UPDATE taches SET besoin='texte'")
 
             def panne(*a, **k):
                 raise OSError("recherche en panne")
             C.recherche_web = panne
             assert moi.envoyer("/etat")["pour_toi"] == 1 and "detail_volontaires" not in moi.envoyer("/etat")
             assert faire_une(moi, "") == "rendue" and c.etat()["taches"]["a_faire"] == 1  # panne web : rien n'est conclu
+            # une réponse n'envoie que des pages publiques de sites connus : ni vidéo, ni fiche Modrinth non publiée, ni site inconnu
+            vrai_chercher, vrai_json, jc = qwen_verif.chercher_preuves, C._json_web, "Citation : « une phrase assez longue de la page »"
+            C._json_web = lambda u, delai: (200, {"status": "approved" if u.endswith("/ok") else "unlisted", "slug": u.rsplit("/", 1)[1], "project_type": "mod"})
+            qwen_verif.chercher_preuves = lambda serveur, sortie, f, confs, **k: (confs.extend((u, "officielle", jc) for u in (
+                "https://youtu.be/aaaaaaaaaaa", "https://modrinth.com/mod/lien", "https://modrinth.com/mod/ok/version/1", "https://wiki.interne.test/p", "https://minecraft.wiki/w/%2e%2e/x",
+                "https://modrinth.com/mod/ok", "https://minecraft.wiki/w/Server")), {"statut": "verifie", "note": "ok"})[1]
+            try:
+                r = verifier("", {"texte": "x"})
+                assert [x["url"] for x in r["preuves"]] == ["https://modrinth.com/mod/ok", "https://minecraft.wiki/w/Server"]
+                # 15e tour : plus de note libre ni de texte de l'IA ; un code fermé, les preuves publiques et le drapeau « conflit »
+                assert set(r) == {"code", "preuves", "preuves_contre", "conflit"} and r["code"] == "confirme" and r["preuves_contre"] == [] and r["code"] in CODES_REPONSE and "note" not in r and r["conflit"] is False
+                for statut, urls, attendu in (("probable", [], "introuvable"), ("verifie", ["https://youtu.be/aaaaaaaaaaa", "https://modrinth.com/mod/lien"], "preuve_non_publique")):
+                    qwen_verif.chercher_preuves = lambda serveur, sortie, f, confs, u=urls, st=statut, **k: (confs.extend((x, "officielle", jc + " secret") for x in u), {"statut": st, "note": "NOTE SECRETE https://prive.test/x"})[1]
+                    r = verifier("", {"texte": "x"})
+                    assert r["code"] == attendu and "SECRETE" not in json.dumps(r) and "prive.test" not in json.dumps(r) and set(r) == {"code", "preuves", "preuves_contre", "conflit"}, (attendu, r)
+                # 16e tour, point 2 : « contredit » n'envoie QUE la citation qui contredit (champ preuves_contre), jamais celles qui confirment
+                pour_c, contre_c = "Citation : « le port par défaut est 25565 partout »", "Citation : « le port par défaut est 19132 partout »"
+
+                def conflit(contre_url, confirme_url="https://minecraft.wiki/w/Server", statut="conflit"):
+                    def f(serveur, sortie, fait, confs, contre_out=None, **k):
+                        confs.append((confirme_url, "officielle", "Qwen : oui. " + pour_c))
+                        contre_out.append((contre_url, "officielle", "non. " + contre_c, "extrait secret"))
+                        return {"statut": statut, "note": "En conflit. NOTE SECRETE"}
+                    return f
+                qwen_verif.chercher_preuves = conflit("https://geysermc.org/w/Contre")
+                r = verifier("", {"texte": "x"})
+                assert r == {"code": "contredit", "preuves": [], "preuves_contre": [{"url": "https://geysermc.org/w/Contre", "citation": "le port par défaut est 19132 partout"}], "conflit": True}, r
+                assert "25565" not in json.dumps(r) and "SECRETE" not in json.dumps(r)  # ni la citation qui confirme, ni la note
+                for contre_url in ("https://modrinth.com/mod/lien", "https://youtu.be/aaaaaaaaaaa", "https://wiki.interne.test/p"):  # contradiction pas publique : rien ne part
+                    qwen_verif.chercher_preuves = conflit(contre_url)
+                    r = verifier("", {"texte": "x"})
+                    assert r == {"code": "preuve_non_publique", "preuves": [], "preuves_contre": [], "conflit": False}, (contre_url, r)
+                qwen_verif.chercher_preuves = lambda serveur, sortie, f, confs, **k: {"statut": "conflit", "note": "?"}
+                assert verifier("", {"texte": "x"})["code"] == "introuvable"
+                # point 1 : chaque citation passe par /source_publique (adresse + empreinte + longueur) ; « a_retenter » = la tâche attend ; « refus » = ne part pas
+                appels = []
+
+                class Faux:
+                    def __init__(self, publiques=(), retenter=(), panne=False):
+                        self.publiques, self.retenter, self.panne = publiques, retenter, panne
+
+                    def envoyer(self, chemin, **d):
+                        appels.append((chemin, d))
+                        if self.panne:
+                            raise urllib.error.URLError("chef injoignable")
+                        return {"publiques": [p["url"] for p in d["pages"] if p["url"] in self.publiques], "a_retenter": [p["url"] for p in d["pages"] if p["url"] in self.retenter]}
+                A, B = {"url": "https://minecraft.wiki/w/Server", "citation": "le port par défaut est 25565 partout"}, {"url": "https://geysermc.org/w/Server", "citation": "le port par défaut est 25565 ici"}
+                C_ = {"url": "https://geysermc.org/w/Contre", "citation": "le port par défaut est 19132 partout"}
+                pos = {"code": "confirme", "preuves": [A, B], "preuves_contre": [], "conflit": False}
+                neg = {"code": "contredit", "preuves": [], "preuves_contre": [C_], "conflit": True}
+                r = sources_publiques(Faux(publiques=(A["url"],)), pos)
+                assert r["preuves"] == [A] and r["code"] == "confirme" and r["conflit"] is False  # B refusée : ne part pas
+                chemin, d = appels[-1]
+                assert chemin == "/source_publique" and all(set(p) == {"url", "empreinte", "longueur"} for p in d["pages"]) and "texte" not in json.dumps(d) and "25565" not in json.dumps(d)  # jamais la citation elle-même
+                assert sources_publiques(Faux(), pos) == {**pos, "preuves": [], "code": "preuve_non_publique"}
+                assert sources_publiques(Faux(publiques=(A["url"],), retenter=(B["url"],)), pos) is None and sources_publiques(Faux(panne=True), pos) is None  # à retenter ou chef muet : la tâche attend
+                assert sources_publiques(Faux(publiques=(C_["url"],)), neg) == neg and sources_publiques(Faux(), neg) == {**neg, "preuves_contre": [], "code": "preuve_non_publique", "conflit": False}
+                assert sources_publiques(Faux(retenter=(C_["url"],)), neg) is None
+                # 17e tour : une réponse n'envoie ni fragment ni paramètre inconnu, ni à /source_publique ni dans la preuve
+                qwen_verif.chercher_preuves = lambda serveur, sortie, f, confs, **k: (confs.append(("https://minecraft.wiki/w/Server?jeton=zzz#secret", "officielle", "Qwen : oui. " + pour_c)), {"statut": "verifie", "note": ""})[1]
+                r = verifier("", {"texte": "x"})
+                assert r["preuves"] == [{"url": "https://minecraft.wiki/w/Server", "citation": "le port par défaut est 25565 partout"}] and "zzz" not in json.dumps(r) and "secret" not in json.dumps(r)
+                appels.clear()
+                sources_publiques(Faux(publiques=("https://minecraft.wiki/w/Server",)), r)
+                assert "zzz" not in json.dumps(appels) and "#" not in json.dumps(appels)
+                vide = {"code": "introuvable", "preuves": [], "preuves_contre": [], "conflit": False}
+                n_appels = len(appels)
+                assert sources_publiques(Faux(), vide) == vide and len(appels) == n_appels  # rien à prouver : aucun appel
+            finally:
+                qwen_verif.chercher_preuves, C._json_web = vrai_chercher, vrai_json
             C.recherche_web = lambda *a, **k: [{"url": "https://minecraft.wiki/w/Server"}]
-            qwen_verif.qwen_doc.telecharger = lambda url: page
+            pdf_vus = []  # PDF_PERMIS pendant la lecture d'une page : faux pour une tâche de la base commune, vrai ensuite
+            qwen_verif.qwen_doc.telecharger = lambda url: pdf_vus.append(qwen_verif.qwen_doc.PDF_PERMIS) or page
             qwen_tri.brut = lambda *a, **k: json.dumps({"verdict": "confirme", "citation": phrase, "raison": "écrit", "elements": []})
+            class ClientRefus(Client):
+                def envoyer(self, chemin, **d):
+                    if chemin == "/source_publique":
+                        raise urllib.error.URLError("403 : route fermée")
+                    return super().envoyer(chemin, **d)
+            assert faire_une(ClientRefus(adresse, moi.cle), "") == "rendue"  # chef qui ne répond pas à /source_publique (403, ancien chef) : aucune citation ne part, la tâche est rendue
             assert faire_une(moi, "") == "recu" and faire_une(moi, "") == "rien"
+            assert envois_sp and all(set(p) == {"url", "empreinte", "longueur"} for d in envois_sp for p in d["pages"])
+            assert pdf_vus and not any(pdf_vus) and qwen_verif.qwen_doc.PDF_PERMIS
             assert c.controler_une(lambda url: page)
             assert moi.envoyer("/etat")["pour_toi"] == 0 and faire_une(moi, "") == "rien" and not c.validee()  # jamais ses propres faits
-            autre = Client(adresse, c.inviter("bob"))
+            autre = ClientSP(adresse, c.inviter("bob"))
+            C.recherche_web = lambda *a, **k: [{"url": "https://geysermc.org/w/Server"}]  # deux sources de confiance : deux sites différents
             assert faire_une(autre, "") == "recu" and c.controler_une(lambda url: page)
             f = c.validee()[0]
-            assert f["statut"] == "verifie" and f["preuve"] == "https://minecraft.wiki/w/Server" and phrase in f["note"], f
+            assert f["statut"] == "verifie" and f["preuve"] in ("https://minecraft.wiki/w/Server", "https://geysermc.org/w/Server") and phrase in f["note"], f
         finally:
             C.recherche_web, qwen_verif.qwen_doc.telecharger, qwen_tri.brut = vrais
+            K.lire_page_source, K.lire_page_source_confiance = vrais_lire
             s.shutdown()
             s.server_close()
             c.db.close()

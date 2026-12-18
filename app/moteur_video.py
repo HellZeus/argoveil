@@ -14,6 +14,7 @@ import tempfile
 import time
 import zipfile
 from pathlib import Path
+from string import ascii_letters
 
 ICI = Path(__file__).resolve().parent
 SOURCE = ICI.parent / "moteur" / "yt2md"
@@ -24,6 +25,8 @@ PROVISOIRE_GO = 11  # bibliothèques installées (6), archives et vidéos en cou
 MARQUE = "argoveil_moteur.json"
 ETAPES = "etapes.json"  # posé dès le début : ce dossier est à nous
 REFUS = "Windows refuse de créer le dossier"
+RACINES_LOCALES = tuple(lettre + ":\\" for lettre in ascii_letters)
+RESERVE = getattr(os.path, "isreserved", None) or (lambda n: Path(n).is_reserved())  # Python 3.13+ : os.path.isreserved ; Path.is_reserved retiré en 3.15
 
 
 class Arret(Exception):
@@ -97,13 +100,23 @@ def telechargement_go(modeles):
     return round((sum(octets(m) for m in modeles.values()) + sum(f["taille"] for f in li["programmes"] + li["bibliotheques"])) / 1e9, 1)
 
 
+def _code_gere(code):
+    dossier, _ = lire_dossier(code)
+    if dossier is not None:
+        marque = dossier / MARQUE
+        if not marque.is_symlink() and marque.is_file():
+            return dossier
+    return None
+
+
 def gere(code):
     """Vrai si ce moteur a été installé par Argoveil (et pas par la personne)."""
-    return bool(code) and (Path(code) / MARQUE).is_file()
+    return _code_gere(code) is not None
 
 
 def a_mettre_a_jour(code):
-    return gere(code) and (lire(Path(code) / MARQUE, {}) or {}).get("signature") != signature()
+    code = _code_gere(code)
+    return code is not None and (lire(code / MARQUE, {}) or {}).get("signature") != signature()
 
 
 def lier(proc):
@@ -117,7 +130,19 @@ def lier(proc):
 
 def taille_go(dossier):
     """Place déjà prise par une installation commencée."""
-    return sum(p.stat().st_size for p in Path(dossier).rglob("*") if p.is_file()) / 2**30 if Path(dossier).exists() else 0
+    dossier, _ = lire_dossier(dossier)
+    return _taille_go(dossier) if dossier is not None and _dossier_moteur(dossier) else 0
+
+
+def _taille_go(dossier):
+    total = 0
+    for racine, sous_dossiers, fichiers in os.walk(dossier):
+        sous_dossiers[:] = [n for n in sous_dossiers if os.path.realpath(os.path.join(racine, n)) == os.path.join(racine, n)]
+        for nom in fichiers:
+            p = Path(racine) / nom
+            if not p.is_symlink() and p.is_file():
+                total += p.stat().st_size
+    return total / 2**30
 
 
 def copier_code(code):
@@ -204,12 +229,15 @@ print(json.dumps({"carte": torch.cuda.is_available() and torch.cuda.get_device_n
 def lire_dossier(texte, proteges=()):
     """Dossier écrit par la personne : (chemin, None) ou (None, raison en clair)."""
     texte = str(texte).strip().strip('"').replace("/", "\\").rstrip("\\")
-    if not re.fullmatch(r"[A-Za-z]:(\\[^\\:*?\"<>|]+)+", texte) or any(n != n.strip(" ") or n.endswith(".") for n in texte[3:].split("\\")):
+    if not re.fullmatch(r"[A-Za-z]:(\\[^\\:*?\"<>|\x00-\x1f]+)+", texte) or any(
+        n != n.strip(" ") or n.endswith(".") or RESERVE(n) for n in texte[3:].split("\\")
+    ):
         return None, "Écris un chemin complet, par exemple D:\\Outils\\Argoveil_moteur."
-    d = Path(os.path.realpath(texte))  # un lien ne doit pas cacher le vrai dossier
-    if str(d).startswith("\\") or d == Path(d.anchor):
+    chemin = os.path.realpath(texte)  # un lien ne doit pas cacher le vrai dossier
+    if not chemin.startswith(RACINES_LOCALES) or chemin in RACINES_LOCALES:
         return None, "Choisis un dossier sur un disque de cet ordinateur, pas sur le réseau."
-    for p in map(lambda p: Path(os.path.realpath(p)), proteges):
+    d = Path(chemin)
+    for p in map(lambda p: Path(os.path.realpath(p)), (ICI.parent, *proteges)):
         if d.is_relative_to(p) or p.is_relative_to(d):
             return None, "Choisis un dossier séparé d'Argoveil et de ta base."
     return d, None
@@ -219,11 +247,20 @@ def dossier_repli():
     return Path(os.environ.get("LOCALAPPDATA", "C:\\")) / "Argoveil_moteur"
 
 
+def _dossier_moteur(dossier):
+    etapes = dossier / ETAPES
+    return not etapes.is_symlink() and (lire(etapes, {}) or {}).get("dossier") == "moteur Argoveil"
+
+
 def verifier_avant(dossier, modeles, systeme=None):
     """Raison en clair pour laquelle on ne peut pas installer ici, ou None."""
-    dossier = Path(dossier)
+    dossier, raison = lire_dossier(dossier)
+    return raison if raison else _verifier_avant(dossier, modeles, systeme)
+
+
+def _verifier_avant(dossier, modeles, systeme=None):
     try:
-        if dossier.exists() and any(dossier.iterdir()) and (lire(dossier / ETAPES, {}) or {}).get("dossier") != "moteur Argoveil":
+        if dossier.exists() and any(dossier.iterdir()) and not _dossier_moteur(dossier):
             return f"Le dossier {dossier} existe déjà et contient autre chose. Renomme-le, ou choisis un autre disque."
         if len(str(dossier)) > 60:
             return "Choisis un dossier au nom plus court : Windows limite la longueur des chemins."
@@ -239,7 +276,7 @@ def verifier_avant(dossier, modeles, systeme=None):
             essai.flush()
     except OSError:
         return f"{REFUS} {dossier}. Choisis un autre dossier ci-dessous."
-    deja, libre, voulu = taille_go(dossier), shutil.disk_usage(dossier).free / 2**30, place_go(modeles)
+    deja, libre, voulu = _taille_go(dossier), shutil.disk_usage(dossier).free / 2**30, place_go(modeles)
     if libre + deja < voulu:
         return f"Pas assez de place : il faut {voulu} Go, il reste {libre:.0f} Go sur ce disque."
     return None
@@ -254,12 +291,16 @@ def _programmes(code):
 
 def fichiers_manquants(code, modele_gguf=""):
     """Vérifie la présence des fichiers du moteur installé par Argoveil."""
-    if not gere(code):
+    code = _code_gere(code)
+    if code is None:
         return []
-    code = Path(code)
     modeles = code / "models" / "native-vision" / "models"
     catalogue = lire(ICI / "catalogue.json", []) or []
-    ids = (lire(code / MARQUE, {}) or {}).get("modeles", {}).copy()
+    marque = lire(code / MARQUE, {}) or {}
+    ids = marque.get("modeles", {}).copy()
+    if marque.get("profil") == "potato":  # version légère : ni python, ni vidéo, ni modèle vision
+        return [p for p in (code / "models" / "native-vision" / "bin" / "llama-server.exe", *(modeles / m["id"] / f["nom"] for m in catalogue
+                if m["id"] in ids.values() for f in m["fichiers"])) if not p.is_file()]
     fichiers = [*_programmes(code), code / ".venv" / "Scripts" / "python.exe", code / "worker" / "runtime.py"]
     if modele_gguf:
         modele = modeles / modele_gguf
@@ -275,11 +316,13 @@ def fichiers_manquants(code, modele_gguf=""):
 def installer(dossier, modeles, telecharger, dire=lambda texte, fait, total: None, arret=lambda: False, controle=True,
               verifier_adresses=None):
     """Installe ou répare. dire(texte, octets_faits, octets_en_tout). Renvoie les réglages à enregistrer."""
-    dossier = Path(dossier)
+    dossier, raison = lire_dossier(dossier)
+    if raison:
+        raise RuntimeError(raison)
     code, tel = dossier / "code", dossier / "telechargements"
     nv = code / "models" / "native-vision"
     li, tmp = liste(), tel / "tmp"
-    raison = verifier_avant(dossier, modeles)
+    raison = _verifier_avant(dossier, modeles)
     if raison:
         raise RuntimeError(raison)
     if not (dossier / ETAPES).is_file():
@@ -362,6 +405,36 @@ def installer(dossier, modeles, telecharger, dire=lambda texte, fait, total: Non
     return {"yt2md": str(code), "dossier_modeles": str(nv / "models"), "disque": dossier.drive[:1], "modele_gguf": f"{vue['id']}/{gguf}", "modele": vue["id"]}
 
 
+def installer_potato(dossier, telecharger, dire=lambda texte, fait, total: None, arret=lambda: False, verifier=False):
+    """Version légère (sans carte graphique) : llama.cpp pour le processeur et le petit modèle de sens, rien d'autre ;
+    avec verifier=True (assez de mémoire) aussi Qwen3-4B, pour vérifier des faits au processeur. Renvoie les réglages à enregistrer."""
+    dossier, raison = lire_dossier(dossier)
+    if raison:
+        raise RuntimeError(raison)
+    code, tel = dossier / "code", dossier / "telechargements"
+    nv = code / "models" / "native-vision"
+    sens = next(m for m in lire(ICI / "catalogue.json") if m["role"] == "sens")
+    modeles = {"sens": sens, "classement": next(m for m in lire(ICI / "catalogue.json") if m["role"] == "classement"), **({"verif": next(m for m in lire(ICI / "catalogue.json") if m["role"] == "verif_cpu")} if verifier else {})}
+    raison = _verifier_avant(dossier, modeles)
+    if raison:
+        raise RuntimeError(raison)
+    if not (dossier / ETAPES).is_file():
+        _ecrire(dossier / ETAPES, {"dossier": "moteur Argoveil"})
+    lots = [("Programme", {"id": "programmes", "fichiers": liste()["potato"]}, tel), *((f"IA : {m['nom']}", m, nv / "models") for m in modeles.values())]
+    total, avant = sum(octets(e) for _, e, _ in lots), 0
+    for nom, entree, ou in lots:
+        def avance(fait, _total, nom=nom, avant=avant):
+            if arret():
+                raise Arret
+            dire(f"Téléchargement — {nom}", avant + fait, total)
+        telecharger(entree, str(ou), avance=avance)
+        avant += octets(entree)
+    _extraire(tel / "programmes" / "llama.zip", nv / "bin")
+    _ecrire(code / MARQUE, {"signature": signature(), "profil": "potato", "modeles": {k: m["id"] for k, m in modeles.items()}})
+    shutil.rmtree(tel, ignore_errors=True)
+    return {"yt2md": str(code), "dossier_modeles": str(nv / "models"), "disque": dossier.drive[:1], "profil": "potato"}
+
+
 def test():
     from unittest.mock import patch
     cat = lire(ICI / "catalogue.json")
@@ -369,6 +442,7 @@ def test():
     assert ch(4) == {} and ch(11)["vue"] == "qwen3.5-9b-q4km" and "sens" in ch(11)
     assert ch(8)["vue"] == "qwen3.5-9b-q3km" and ch(8)["son"] == "qwen3-asr-1.7b" and "sens" not in ch(8)
     assert ch(6)["vue"] == "qwen3.5-4b-q4km" and ch(6)["son"] == "qwen3-asr-0.6b" and ch(5.9) == ch(6)
+    assert [f["nom"] for f in liste()["potato"]] == ["llama.zip"] and "cuda" not in liste()["potato"][0]["url"]  # version légère : llama.cpp processeur
     for lot in liste().values():
         assert all(f["url"].startswith("https://") and len(f["sha256"]) == 64 and f["taille"] > 0 for f in lot)
     for m in choisir(24, cat).values():  # les gros fichiers des modèles ont une empreinte
@@ -387,6 +461,8 @@ def test():
         assert lire_dossier("d:/Outils/Moteur/")[0] == Path("D:/Outils/Moteur") and lire_dossier(str(d / "x" / "y"), [d / "x"])[0] is None
         for mauvais in ("", "D:", "D:\\", "Moteur", "\\\\serveur\\x", "D:\\a\\..\\b", "D:\\a:b", str(d)):
             assert lire_dossier(mauvais, [d / "donnees"])[0] is None, mauvais
+        assert lire_dossier(str(ICI.parent / "moteur"))[0] is None
+        assert lire_dossier(r"D:\Outils\NUL.txt")[0] is None
         (d / "perso").mkdir(), (d / "perso" / "photo.jpg").write_text("x"), (d / "perso" / ETAPES).write_text('{"autre": 1}')
         assert "autre chose" in verifier_avant(d / "perso", choisir(6, cat))
         z = d / "a.zip"
@@ -412,6 +488,24 @@ def test():
         modele.parent.mkdir(parents=True)
         modele.touch()
         assert modele not in fichiers_manquants(d / "code")
+        sens = next(m for m in cat if m["role"] == "sens")  # version légère : une archive de llama.cpp + le modèle de sens, rien d'autre
+        _ecrire(d / "pc" / "code" / MARQUE, {"signature": signature(), "profil": "potato", "modeles": {"sens": sens["id"]}})
+        assert len(fichiers_manquants(d / "pc" / "code")) == 2
+        def faux(entree, ou, avance):  # « télécharge » sans Internet : une archive avec llama-server.exe, un fichier de modèle
+            for f in entree["fichiers"]:
+                cible = Path(ou) / ("" if entree["id"] == "programmes" else entree["id"]) / ("programmes" if entree["id"] == "programmes" else "") / f["nom"]
+                cible.parent.mkdir(parents=True, exist_ok=True)
+                if f["nom"].endswith(".zip"):
+                    with zipfile.ZipFile(cible, "w") as z:
+                        z.writestr("llama-server.exe", "x")
+                else:
+                    cible.touch()
+        essai = d.drive + "/argoveil_essai_potato"
+        try:
+            r = installer_potato(essai, faux)
+            assert r["profil"] == "potato" and not fichiers_manquants(Path(essai) / "code") and not (Path(essai) / "telechargements").exists()
+        finally:
+            shutil.rmtree(essai, ignore_errors=True)
         def coupe(entree, ou, avance):
             avance(1, 2)
         try:

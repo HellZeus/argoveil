@@ -38,9 +38,9 @@ Le moteur vidéo a besoin d’un petit composant gratuit de Microsoft, déjà pr
 
 ## Après l’installation
 
-- Argoveil se lance tout seul quand Windows démarre, sans ouvrir sa fenêtre (tu peux décocher cette case à l’installation).
+- Argoveil travaille seulement quand sa fenêtre est ouverte. Tu peux la réduire ; si tu la fermes, il se met en pause et reprend à sa réouverture.
 - Pour le rouvrir : l’icône **Argoveil** dans le menu Démarrer.
-- Tu peux réduire ou fermer la page web. Argoveil continue de travailler en arrière-plan tant que ton PC reste allumé. Pour mettre les analyses en pause, utilise **Pause**. Pour interrompre le téléchargement du moteur, clique sur **Arrêter**.
+- Pour mettre les analyses en pause, clique sur le petit bouton en haut à droite (« Travail en cours » / « En pause »). Pour interrompre le téléchargement du moteur, clique sur **Arrêter**.
 - Quand tu joues, il se met en pause tout seul.
 
 ## Toujours bloqué ?

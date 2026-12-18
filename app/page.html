@@ -35,7 +35,7 @@
   main > div { display:grid; gap:16px; } main > div > * { min-width:0; }
   .carte { background:linear-gradient(180deg,var(--carte2),var(--carte)); border-radius:var(--rayon); box-shadow:0 0 0 1px var(--bord),0 8px 28px #0008; padding:20px; }
   .carte.hl { box-shadow:0 0 0 1.5px var(--accent),0 0 26px #FFB54733; }
-  .carte h2 { font-size:14px; text-transform:uppercase; letter-spacing:.08em; color:var(--accent2); margin:0 0 10px; }
+  .carte h2 { font-size:16px; color:var(--accent2); margin:0 0 10px; }
   .etat { padding:6px 14px; border-radius:99px; border:1.5px solid currentColor; font-weight:700; font-size:14px; background:#ffffff0d; color:var(--bleu); }
   .etat.travail { color:var(--vert); } .etat.pause { color:var(--orange); }
   .voyant { display:flex; align-items:center; gap:12px; font-size:19px; font-weight:700; padding:12px 18px; border-radius:var(--rayon); border:2px solid var(--bord); background:var(--carte2); color:var(--gris); }
@@ -45,9 +45,9 @@
   .barre { height:10px; background:var(--bord); border-radius:5px; overflow:hidden; margin-top:8px; }
   .barre i { display:block; height:100%; background:var(--accent); width:0; transition:width .6s; }
   .gros { font-size:20px; font-weight:700; }
-  .erreur { overflow-wrap:anywhere; }
-  .detail { color:var(--gris); font-size:14px; margin-top:4px; }
-  .lignes { font-size:14px; color:#CDD3EE; margin-top:8px; }
+  .erreur { overflow-wrap:anywhere; font-size:16px; }
+  .detail { color:var(--gris); font-size:16px; margin-top:4px; }
+  .lignes { font-size:16px; color:#CDD3EE; margin-top:8px; }
   .lignes div { margin-bottom:6px; overflow-wrap:anywhere; }
   .grille { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; }
   .etapes { display:grid; grid-template-columns:repeat(5,1fr); gap:10px; }
@@ -85,6 +85,9 @@
   .disque.grise label { color:var(--gris); cursor:not-allowed; }
   .ligneR { display:flex; gap:10px; flex-wrap:wrap; align-items:end; }
   .ligneR > div { flex:1; min-width:150px; } .ligneR > .large { flex:4; min-width:min(100%,260px); } .ligneR label { margin-top:0; }
+  #formA { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 10px; align-items:center; }
+  #formA label, #formAAide { grid-column:1 / -1; margin:0; }
+  @media (max-width:560px) { #formA { grid-template-columns:minmax(0,1fr); } }
   .fait { border-top:1px solid var(--bord); padding:14px 0; overflow-wrap:anywhere; }
   .fait h3 { font-size:17px; margin:0 0 4px; display:inline; } .fait p { margin:6px 0; max-width:72ch; }
   .badge { display:inline-block; padding:1px 11px; border-radius:99px; border:1.5px solid currentColor; font-size:14px; font-weight:700; margin-right:8px; background:#ffffff0d; color:var(--gris); }
@@ -101,27 +104,50 @@
   ol.pasapas { padding-left:24px; margin:8px 0; } .pasapas li { margin:8px 0; }
   pre { margin:8px 0; padding:12px 16px; background:var(--fond); border:1px solid var(--bord); border-radius:14px; white-space:pre-wrap; overflow-wrap:anywhere; font:14px/1.5 Consolas,"Cascadia Mono",monospace; }
   /* Ciel du savoir */
-  #appli:has(main > div:not(.cache) > .savoir-intro) { max-width:1432px; }
+  #appli:has(main > div:not(.cache) > .savoir-intro) { max-width:none; }
   .savoir-intro p { margin:6px 0 0; color:#CDD3EE; }
-  .savoir-vue { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; align-items:start; }
-  #ciel { position:relative; min-width:0; padding:0; overflow:hidden;
-    background:radial-gradient(ellipse at 48% 46%,#1C254C 0%,#111832 59%,#0B1020 100%); }
+  main.savoir-site { padding-block-start:8px; }
+  main.savoir-site > div { gap:8px; }
+  .savoir-vue {
+    --bord-ciel:1px solid rgba(148,163,184,.16);
+    --fond-ciel:rgba(10,14,26,.82);
+    --marge-ciel:12px;
+    --droite-ciel:0px;
+    position:relative; display:grid; grid-template-columns:minmax(0,1fr); gap:16px;
+  }
+  #ciel {
+    position:relative; display:flex; flex-direction:column; min-width:0; padding:0; margin-inline:-16px;
+    overflow:hidden; border-radius:0; box-shadow:none;
+    background:radial-gradient(ellipse at center,#101830 0%,#070a14 100%);
+  }
   #toile { position:absolute; inset:0; display:block; width:100%; height:100%; touch-action:pan-y; cursor:grab; }
   #toile:focus-visible { outline-offset:-4px; }
   #toile.vise { cursor:pointer; }
   #toile.prise { cursor:grabbing; }
-  .ciel-tete, .ciel-pied { position:relative; z-index:1; padding:16px 20px; }
-  .ciel-tete { background:linear-gradient(#131A33,#131A3300); }
-  .ciel-espace { height:clamp(400px,calc(100vh - 412px),700px); pointer-events:none; }
+  .ciel-tete, .ciel-pied, .savoir-liste {
+    z-index:1; background:var(--fond-ciel); border:var(--bord-ciel); border-radius:16px; box-shadow:none;
+    margin-inline:var(--marge-ciel) calc(var(--droite-ciel) + var(--marge-ciel));
+  }
+  .ciel-tete, .ciel-pied { position:relative; flex:none; padding:10px 12px; }
+  .ciel-tete { margin-top:var(--marge-ciel); padding-block:5px; }
+  .ciel-pied { margin-bottom:var(--marge-ciel); }
+  .ciel-espace {
+    position:relative; flex:none;
+    height:max(240px,calc(100vh - var(--haut-ciel,270px) - 8px));
+    height:max(240px,calc(100dvh - var(--haut-ciel,270px) - 8px));
+    margin-inline-end:var(--droite-ciel);
+  }
   #formR .ciel-barre { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:8px; }
+  #formR .ciel-barre :is(input,button) { height:44px; min-height:44px; padding-block:0; }
   #rQ { min-width:0; }
-  #rFiltres { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; max-width:480px; }
-  #rFiltres[hidden], #cEffacer[hidden], #etoile[hidden] { display:none; }
+  #rFiltres { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; max-width:480px; padding-bottom:6px; }
+  #rFiltres[hidden], #cEffacer[hidden], #etoile[hidden], #cDetail:empty { display:none; }
   #rFiltres label { margin:10px 0 4px; }
   #rFiltres select { min-width:0; }
-  #ciel .haut { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; margin-top:10px; }
-  #cNombre { font-size:clamp(18px,2.1vw,25px); line-height:1.25; overflow-wrap:anywhere; }
-  #cDetail { flex-basis:100%; margin:0; color:#CDD3EE; }
+  #rFiltres > :is(#cDetail,.ciel-boutons) { grid-column:1 / -1; }
+  #ciel .haut { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; }
+  #cNombre { font-size:13px; line-height:18px; overflow-wrap:anywhere; }
+  #cDetail { margin:0; color:#CDD3EE; }
   .ciel-boutons { display:flex; flex-wrap:wrap; gap:6px; } .ciel-boutons[hidden] { display:none; }
   .ciel-boutons button { min-height:36px; padding:4px 12px; font-size:14px; }
   .ciel-boutons button[aria-pressed=true] { background:var(--carte2); box-shadow:inset 0 0 0 1.5px #FFE0A4; }
@@ -131,8 +157,10 @@
   #ciel .outils { display:flex; gap:6px; }
   #ciel .outils button { min-width:44px; padding:6px 12px; }
   #cLegende { display:flex; flex-wrap:wrap; gap:2px 14px; font-size:14px; color:#CDD3EE; }
-  #cLegende i { display:inline-block; width:10px; height:10px; margin-right:6px; border-radius:50%; background:#DFE5FF; vertical-align:middle; }
-  #cLegende .sur { box-shadow:0 0 8px #fff; } #cLegende .moyen { width:7px; height:7px; opacity:.8; } #cLegende .doute { width:5px; height:5px; opacity:.5; }
+  #cLegende i { display:inline-block; width:9px; height:9px; margin-right:6px; border-radius:50%; background:#DFE5FF; vertical-align:middle; }
+  #cLegende .sur { background:radial-gradient(circle,#fff 32%,#8798cb 38%); }
+  #cLegende .moyen { opacity:.85; }
+  #cLegende .doute { opacity:.7; }
   .savoir-liste { display:block; min-width:0; border-radius:var(--rayon); padding:10px; } .savoir-liste[hidden] { display:none; }
   .savoir-liste ul { list-style:none; margin:0; padding:0; }
   .savoir-liste button { display:grid; grid-template-columns:14px minmax(0,1fr) auto; gap:10px; align-items:center; width:100%; padding:6px 10px; border:0; border-radius:12px; text-align:left; font-size:15px; font-weight:400; line-height:1.25; }
@@ -141,8 +169,8 @@
   .savoir-liste i { width:12px; height:12px; border-radius:50%; background:var(--c); box-shadow:0 0 10px var(--c); }
   .savoir-liste span { color:var(--gris); font-size:14px; font-weight:400; font-variant-numeric:tabular-nums; }
   .savoir-liste .vide { opacity:.5; }
-  .savoir-liste ul ul { margin:2px 0 8px 16px; padding-left:6px; border-left:1.5px solid var(--bord); }
-  .savoir-liste ul ul button { min-height:36px; font-size:14px; grid-template-columns:minmax(0,1fr) auto; }
+  .savoir-liste ul + ul { margin-top:2px; }
+  .savoir-liste ul + ul button { font-size:14px; grid-template-columns:minmax(0,1fr) auto; }
   #bulle { position:absolute; z-index:2; max-width:min(260px,calc(100% - 16px)); padding:8px 12px; border-radius:12px;
     background:#131A33; border:1px solid var(--accent); font-size:14px; line-height:1.35; overflow-wrap:anywhere; pointer-events:none; }
   #bulle small { display:block; color:var(--gris); font-size:14px; }
@@ -167,31 +195,65 @@
     border-radius:99px; font-weight:600; text-decoration:none; }
   .fait .actions a.video { color:#CDD3EE; border-color:var(--bord); }
   .fait .actions a:hover { background:#ffffff0d; text-decoration:underline; }
-  @media (min-width:581px) { #appli:has(nav) .ciel-espace { height:clamp(370px,calc(100vh - 468px),700px); } }
-  @media (min-width:860px) {
-    .savoir-vue:has(.savoir-liste:not([hidden])) { grid-template-columns:232px minmax(0,1fr); }
-    .savoir-liste { position:relative; align-self:stretch; }
-    #sujets { position:absolute; inset:10px; overflow-y:auto; }
-    .savoir-cote { grid-column:1 / -1; }
+  .ciel-pied { padding-top:10px; }
+  .savoir-liste { border-radius:16px; }
+  .savoir-liste .vide { opacity:1; }
+  .savoir-liste .vide i { opacity:.45; }
+  .savoir-liste { flex:none; margin-top:6px; padding:3px; }
+  .savoir-liste ul {
+    display:flex; gap:6px; overflow-x:auto; overscroll-behavior-inline:contain; padding:2px 3px 4px;
   }
-  @media (min-width:1100px) {
-    .savoir-vue.cote:has(.savoir-liste), .savoir-vue:has(.savoir-liste):has(#etoile:not([hidden])) { grid-template-columns:232px minmax(0,1fr) minmax(290px,30%); }
-    .savoir-vue.cote .savoir-cote, .savoir-vue:has(#etoile:not([hidden])) .savoir-cote { grid-column:auto; position:relative; align-self:stretch; min-height:100%; }
-    .savoir-vue.cote .savoir-defile, .savoir-vue:has(#etoile:not([hidden])) .savoir-defile { position:absolute; inset:0; overflow-y:auto; }
+  .savoir-liste li { flex:none; }
+  .savoir-liste button { white-space:nowrap; }
+  @media (width >= 1100px) {
+    .savoir-vue:is(.cote,:has(#etoile:not([hidden]))) { --droite-ciel:clamp(280px,26vw,380px); }
+    .savoir-vue:is(.cote,:has(#etoile:not([hidden]))) .savoir-cote {
+      position:absolute; z-index:2; inset:var(--marge-ciel) -4px var(--marge-ciel) auto;
+      width:calc(var(--droite-ciel) - var(--marge-ciel));
+    }
+    .savoir-vue:is(.cote,:has(#etoile:not([hidden]))) .savoir-defile {
+      position:absolute; inset:0; overflow-y:auto; overscroll-behavior:contain;
+      border:var(--bord-ciel); border-radius:16px; background:var(--fond-ciel);
+    }
+    .savoir-vue:is(.cote,:has(#etoile:not([hidden]))) .savoir-defile > .carte {
+      background:none; box-shadow:none;
+    }
   }
-  @media (max-width:859px) {
-    .savoir-liste { order:1; padding:6px; } .savoir-cote { order:2; }
-    .savoir-liste ul, .savoir-liste ul ul { display:flex; gap:6px; overflow-x:auto; padding:2px 2px 8px; margin:0; border:0; } .savoir-liste ul + ul { margin-top:6px; }
-    .savoir-liste li { flex:none; } .savoir-liste button, .savoir-liste ul button { display:flex; width:auto; min-height:44px; white-space:nowrap; border:1px solid var(--bord); border-radius:99px; padding:6px 14px; }
+  @media (width < 768px) {
+    .savoir-vue { --marge-ciel:8px; }
+    .ciel-tete, .ciel-pied { padding-inline:8px; }
+    .savoir-liste ul {
+      padding-inline-end:24px;
+      scrollbar-width:none;
+      mask-image:linear-gradient(to right,#000 calc(100% - 24px),transparent);
+    }
+    .savoir-liste ul::-webkit-scrollbar { display:none; }
+    .savoir-liste button {
+      display:flex; width:auto; min-height:44px; align-items:center; white-space:nowrap;
+      border:1px solid var(--bord); border-radius:999px; padding:4px 12px;
+    }
+    #ciel button, #ciel select { min-width:44px; min-height:44px; }
+    #cMoins, #cPlus { width:44px; }
+    #formR .ciel-barre { gap:6px; }
+    #formR .ciel-barre button, #cEffacer, #rQ { padding-inline:8px; }
+    .savoir-cote { min-width:0; }
+  }
+  label, summary, .voyant small, .choix small, .disque small { font-size:16px; }
+  #menuPlus summary { min-height:44px; padding:8px 12px; }
+  #menuPlus:has([aria-current=page]) summary { color:var(--accent); }
+  #menuPlus button { display:block; width:100%; text-align:start; }
+  #cVoir { display:none; }
+  #rFaits li + li { margin-top:8px; }
+  #rFaits summary { color:var(--texte); font-weight:700; }
+  #suiviVideos { overflow-wrap:anywhere; }
+  @media (width < 768px) {
+    #cVoir { display:inline-block; }
+    #ciel:not(.carte-ouverte) > :is(.ciel-espace, .ciel-pied) { display:none; }
+    #ciel.carte-ouverte + .savoir-cote #rFaits { display:none; }
   }
   @media (max-width:580px) {
-    .ciel-tete, .ciel-pied { padding-left:10px; padding-right:10px; }
-    .ciel-espace { height:max(340px,44vh); height:max(340px,44svh); }
-    #formR .ciel-barre { gap:6px; }
-    #formR .ciel-barre button, #cEffacer { padding-inline:10px; }
-    #rQ { padding-inline:10px; }
+    #rFiltres { grid-template-columns:minmax(0,1fr); }
     #rFiltres select { width:100%; }
-    #rFiltres > div:nth-child(n+2) { grid-column:1 / -1; }
   }
   @media (max-width:560px) { h1 { font-size:25px; } .carte { padding:16px; } nav button { padding:6px 11px; } }
   @media (prefers-reduced-motion:reduce) { *, *::before { animation:none !important; transition:none !important; } }
@@ -237,36 +299,36 @@
 <div id="appli" class="cache">
   <header>
     <p class="marque"><img src="/logo.png" alt="">Argoveil</p>
-    <span id="etat" class="etat" role="status">…</span>
-    <button id="bPause" class="second">Pause</button>
-    <button id="bReprendre" class="cache">Reprendre</button>
+    <button id="etat" class="etat second" type="button" aria-live="polite" disabled>Pas encore prêt</button>
     <button id="bAide" class="second" title="Revoir l'explication" onclick="montrerTuto(0)">Aide</button>
   </header>
   <section id="majBloc" class="carte hl cache" role="status" style="margin-bottom:16px"></section>
-  <nav aria-label="Menu principal">
+  <nav id="menuPrincipal" aria-label="Menu principal">
     <button aria-current="page" data-onglet="accueil">Accueil</button>
     <button data-onglet="demander">Demander</button>
     <button data-onglet="savoir">Savoir</button>
-    <button data-onglet="monia">Mon IA</button>
+    <button data-onglet="monia" data-plus>Mon IA</button>
     <button data-onglet="videos">Vidéos et documents</button>
-    <button data-onglet="skills">Consignes IA</button>
-    <button data-onglet="buts">Mes sujets</button>
-    <button data-onglet="reglages">Réglages</button>
+    <button data-onglet="skills" data-plus>Consignes IA</button>
+    <button data-onglet="buts" data-plus>Mes sujets</button>
+    <button data-onglet="reglages" data-plus>Réglages</button>
+    <details id="menuPlus" hidden><summary>Plus</summary></details>
   </nav>
   <main>
     <div data-page="accueil">
       <h1>Bonjour. Que veux-tu faire ?</h1>
-      <form id="conseilAccueil" class="ligneR"><div class="large">
-        <label for="conseilQuestionAccueil">Que veux-tu savoir ou choisir ?</label>
-        <input id="conseilQuestionAccueil" type="text" maxlength="300" autocomplete="off" required
-               placeholder="Par exemple : quelle peinture pour ma salle de bain ?" aria-describedby="conseilAccueilAide">
-        <p id="conseilAccueilAide" class="detail">Pose une question : Argoveil cherche sur le web et te répond en 1 à 3 minutes.</p>
-      </div><button>Demander</button></form>
-      <div class="voyant" data-voyant role="status"></div>
-      <form id="formA" class="ligneR cache" role="search"><div class="large"><label for="aQ">Chercher dans ma base</label>
-        <input id="aQ" type="text" maxlength="300" autocomplete="off" placeholder="Par exemple : couper les silences" aria-describedby="formAAide">
-        <p id="formAAide" class="detail">Retrouve une information déjà apprise dans tes vidéos et tes documents.</p>
-      </div><button>Chercher</button></form>
+      <form id="formA" role="search">
+        <label for="aQ">Que veux-tu savoir ou choisir ?</label>
+        <input id="aQ" type="text" maxlength="300" autocomplete="off" required
+               placeholder="Par exemple : quelle peinture pour ma salle de bain ?" aria-describedby="formAAide">
+        <button type="submit">Chercher</button>
+        <p id="formAAide" class="detail">Argoveil cherche d’abord dans ta base (et dans la base commune si tu l’as choisie). S’il n’y a rien de bon, il te propose de lancer une recherche.</p>
+      </form>
+      <section id="reponseA" class="carte cache" aria-live="polite"></section>
+      <section class="carte" aria-labelledby="titreMaintenant">
+        <h2 id="titreMaintenant">En ce moment</h2>
+        <p id="maintenant" role="status">…</p>
+      </section>
       <section class="carte hl cache" id="moteurBloc" data-moteur aria-live="polite"></section>
       <section class="carte hl cache" id="premiereVideo" aria-labelledby="titrePremiereVideo">
         <h2 id="titrePremiereVideo">Ajoute ta première vidéo</h2>
@@ -277,14 +339,16 @@
         <div id="etatPremiereVideo" class="detail" role="status"></div>
       </section>
       <section class="carte hl cache" id="demandeCommune" role="status"></section>
-      <section class="carte hl"><h2>En ce moment</h2>
-        <div id="suiviPremiereVideo" class="detail" role="status"></div>
-        <div class="gros" id="maintenant">…</div><div class="detail" id="raison"></div>
+      <div id="suiviPremiereVideo" class="detail" role="status"></div>
+      <details class="carte"><summary><h2>Détails du travail</h2></summary>
+        <p class="detail">Argoveil travaille seulement quand sa fenêtre est ouverte. Tu peux la réduire.</p>
         <div id="enCours"></div>
-      </section>
-      <section class="carte"><h2>Ma base</h2><div class="grille" id="base"></div></section>
-      <section class="carte"><h2>Le travail, étape par étape</h2><div class="etapes" id="cycle"></div><details id="autres"><summary>Autres tâches</summary><div class="etapes" id="cycle2"></div></details></section>
-      <details class="carte"><summary><h2>Journal</h2></summary><div class="lignes" id="journal"></div></details>
+        <div class="etapes" id="cycle"></div>
+        <details id="autres"><summary>Autres tâches</summary><div class="etapes" id="cycle2"></div></details>
+        <h3>Ma base</h3><div class="grille" id="base"></div>
+        <details><summary>Journal</summary><div class="lignes" id="journal"></div></details>
+        <div class="voyant" data-voyant role="status"></div>
+      </details>
     </div>
     <div data-page="demander" class="cache">
       <h1>Demander</h1>
@@ -322,7 +386,6 @@
         <p>Chaque étoile est un fait, avec sa source. Un trait relie deux faits proches. Choisis une catégorie ou écris quelques mots.</p>
       </div>
       <div class="savoir-vue">
-        <nav class="carte savoir-liste" aria-label="Catégories du ciel" hidden><div id="sujets"></div></nav>
         <section class="carte" id="ciel" aria-label="Constellation des connaissances">
           <div class="ciel-tete">
             <form id="formR" role="search">
@@ -336,24 +399,27 @@
                 <div><label for="rStatut">Fiabilité</label><select id="rStatut"><option value="">Toutes</option></select></div>
                 <div><label for="rCategorie">Catégorie</label><select id="rCategorie"><option value="">Toutes</option></select></div>
                 <div><label for="rTheme">But</label><select id="rTheme"><option value="">Tous</option></select></div>
+                <p class="detail" id="cDetail"></p>
+                <div class="ciel-boutons" id="cBoutons" role="group" aria-label="N’allumer que certaines étoiles" hidden></div>
               </div>
             </form>
             <div class="haut">
               <b id="cNombre" role="status"></b>
               <button type="button" class="second" id="cEffacer" hidden>Effacer</button>
-              <p class="detail" id="cDetail"></p>
-              <div class="ciel-boutons" id="cBoutons" role="group" aria-label="N’allumer que certaines étoiles" hidden></div>
+              <button type="button" class="second" id="cVoir" aria-expanded="false" aria-controls="cCarte">Voir la carte</button>
             </div>
             <p id="rBilan" class="detail" role="status"></p>
           </div>
-          <p class="sr" id="cAide">Utilise les flèches pour te déplacer et les touches plus et moins pour zoomer. La liste des catégories est juste avant le ciel. Choisir une catégorie affiche ses faits.</p>
-          <canvas id="toile" tabindex="0" role="img" aria-label="Carte des catégories" aria-describedby="cAide"></canvas>
-          <div class="ciel-espace" aria-hidden="true"></div>
+          <nav class="savoir-liste" aria-label="Catégories du ciel" hidden><div id="sujets"></div></nav>
+          <p class="sr" id="cAide">Utilise les flèches pour te déplacer et les touches plus et moins pour zoomer. La liste des catégories précède la carte. Choisir une catégorie affiche ses faits.</p>
+          <div class="ciel-espace" id="cCarte">
+            <canvas id="toile" tabindex="0" role="img" aria-label="Carte des catégories" aria-describedby="cAide"></canvas>
+            <div id="bulle" class="cache" aria-hidden="true"></div>
+          </div>
           <div class="ciel-pied">
             <div class="legende" id="cLegende"><span><i class="sur"></i>Vérifié</span><span><i class="moyen"></i>Probable ou vu en vidéo</span><span><i class="doute"></i>Pas sûr</span></div>
             <div class="outils"><button type="button" class="second" id="cMoins" aria-label="Reculer">−</button><button type="button" class="second" id="cPlus" aria-label="Approcher">+</button><button type="button" class="second" id="cTout">Tout voir</button></div>
           </div>
-          <div id="bulle" class="cache" aria-hidden="true"></div>
         </section>
         <div class="savoir-cote"><div class="savoir-defile">
         <section class="carte" id="etoile" aria-labelledby="etoileTitre" hidden>
@@ -373,10 +439,6 @@
         <div class="choix" role="radiogroup" aria-label="Quelle IA utilises-tu ?" id="choixIA"></div>
         <div id="ficheIA"></div>
       </section>
-      <section class="carte"><h2>Essayer</h2>
-        <p>Ouvre une nouvelle conversation dans ton IA, puis colle cette question. Le voyant devient vert dès qu'elle lit ta base.</p>
-        <pre id="essaiQ">Regarde d'abord dans ma base Argoveil : qu'est-ce que tu y trouves sur les outils d'IA ? Dis-moi si la base ne sait pas.</pre>
-        <button class="second" data-copier="essaiQ">Copier la question</button></section>
       <section class="carte"><h2>Ce que ton IA a cherché</h2><div id="lectures"></div></section>
       <section class="carte"><h2>Ce que ton IA a demandé d’apprendre</h2>
         <p class="detail">Quand ta base ne sait pas, ton IA peut demander à Argoveil de chercher, si tu es d’accord : il regarde des vidéos courtes, vérifie, puis range la réponse. 10 vidéos au plus par demande. Des mots-clés partent sur internet, jamais la question entière.</p>
@@ -394,12 +456,25 @@
         <textarea id="liens" rows="5"></textarea>
         <div style="margin-top:10px"><button onclick="ajouter()">Ajouter à la file</button> <span id="ajoutOk" class="detail" role="status"></span></div>
         <p class="detail">Le logiciel cherche aussi des vidéos tout seul pour tes sujets.</p>
+        <h3 id="titreSuiviVideos" tabindex="-1">Suivi des vidéos</h3>
+        <div id="suiviVideos"></div>
+        <section id="faitsVideo" class="cache" aria-labelledby="titreFaitsVideo">
+          <h3 id="titreFaitsVideo" tabindex="-1">Faits de la vidéo</h3>
+          <div id="contenuFaitsVideo" aria-live="polite"></div>
+        </section>
       </section>
       <section class="carte" id="docAjout" aria-labelledby="docTitre"><h2 id="docTitre">Ajouter un document</h2>
         <p class="detail" id="docAide">Choisis un sujet, puis choisis ou dépose un ou plusieurs fichiers ici. Word (.docx), Excel (.xlsx), PowerPoint (.pptx), PDF ou texte (.txt, .md). 10 Mo au plus par fichier.</p>
         <p class="detail">Une copie reste sur ton ordinateur. Après la lecture par l’IA du PC, retrouve les informations et leurs citations dans « Savoir ».</p>
         <label for="docSujet">Sujet du document</label>
-        <select id="docSujet" aria-describedby="docAide" required><option value="">Ajoute d’abord un sujet dans « Mes sujets »</option></select>
+        <select id="docSujet" aria-describedby="docAide" required><option value="">Crée d’abord un sujet ici</option></select>
+        <details id="docNouveauSujet">
+          <summary>Créer un sujet ici</summary>
+          <form id="docFormSujet" class="ligneR"><div class="large">
+            <label for="docNomSujet">Nom du sujet</label>
+            <input id="docNomSujet" type="text" maxlength="40" required>
+          </div><button>Créer le sujet</button></form>
+        </details>
         <label for="docFichiers">Fichiers à ajouter</label>
         <input id="docFichiers" type="file" accept=".docx,.xlsx,.pptx,.pdf,.txt,.md" multiple disabled
                aria-describedby="docAide" style="display:block;width:100%;min-height:44px;font:inherit">
@@ -517,27 +592,28 @@ function afficherArret(texte = '') {
 
 /* ---------- Tuto du premier lancement ---------- */
 const ECRANS = [
-  ['Ce que fait ce logiciel', `<p>Il apprend à ta place, pendant que ton ordinateur ne sert pas.</p><ol>
+  ['Ce que fait ce logiciel', `<p>Il apprend à ta place, pendant que sa fenêtre est ouverte (tu peux la réduire).</p><ol>
     <li><b>Il regarde des vidéos</b> de tutoriels sur les sujets que tu choisis : il écrit ce qui est dit et décrit ce qu'on voit.</li>
     <li><b>Il en tire des faits</b> : commandes, réglages, astuces, chiffres.</li>
     <li><b>Il vérifie chaque fait sur le web</b> : « Vérifié » s'il trouve une source officielle (ou deux sources reconnues), « Probable » s'il n'en trouve qu'une, « Montré en vidéo » pour ce qui se montre (construction, décor).</li>
     <li><b>Il range tout dans ta base</b>, que tu peux consulter et réutiliser.</li></ol>`],
-  ['Ce qu’il utilise', `<ul><li><b>Ta carte graphique</b>, seulement quand tu ne t'en sers pas (voir l'écran suivant).</li>
+  ['Ce qu’il utilise', `<ul><li><b>Ta carte graphique</b> (version complète) ou <b>ton processeur</b> (version légère), seulement quand tu ne t'en sers pas, et seulement quand la fenêtre d’Argoveil est ouverte.</li>
     <li><b>Internet</b>, pour télécharger les vidéos et lire des pages web.</li>
-    <li><b>De la place sur le disque</b> : 11 à 18 Go à télécharger (17 à 24 Go une fois installé) ; garde au moins 25 Go libres.</li>
+    <li><b>De la place sur le disque</b> : version complète, 11 à 18 Go à télécharger (garde au moins 25 Go libres) ; version légère, 1,3 à 3,8 Go.</li>
     <li><b>Ton IA locale</b> tourne sur ton ordinateur. Elle n’a pas besoin d’être connectée à Internet pour analyser tes vidéos.</li></ul>`],
   ['Il s’efface quand tu joues', `<p>Dès que tu lances un jeu, qu'un programme passe en plein écran ou prend la carte graphique, <b>tout s'arrête en quelques secondes</b>.</p>
     <p>Rien n'est perdu : chaque étape garde où elle en était (vidéo téléchargée, phrases écrites, images décrites, faits vérifiés) et <b>reprend au même endroit</b>, jamais depuis le début.</p>
     <p>Tu choisis à la fin du guide ou dans <b>Réglages</b> : reprise toute seule après le délai prévu, ou une question « Je peux reprendre ? ».</p>`],
   ['Ce qui reste sur ton PC', `<ul><li>Argoveil lit seulement les documents que tu ajoutes. Les fichiers, leurs noms et ce qu’il en tire restent sur ton ordinateur.</li>
-    <li>Pour vérifier un fait, son texte est envoyé à un moteur de recherche public. Pour chercher une vidéo, quelques mots-clés partent sur YouTube et ce moteur, jamais une question entière. Le reste ne part pas sans ton accord. Pour recevoir la base commune, seul part le numéro du dernier fait déjà reçu (choix « Seulement ma base » : rien du tout). Tes faits ne partent que si tu as une invitation et que tu les coches toi-même dans la liste.</li>
+    <li>Pour vérifier un fait, son texte est envoyé à un moteur de recherche public. Pour chercher une vidéo, quelques mots-clés partent sur YouTube et ce moteur, jamais une question entière. Le reste ne part pas sans ton accord. Avec « Garder chez moi », rien ne part vers la base commune. Avec « Base commune », seule la phrase publique qui prouve un fait part, avec l’adresse de sa page, et seulement si cette page est sur un site public connu (jamais tes documents, tes sujets, ni ce qui contient une donnée privée : e-mail, téléphone, adresse du réseau local, chemin de dossier, jeton, vidéo non publique). Les liens sont nettoyés avant l’envoi.</li>
     <li>Il ne supprime rien en dehors de son propre dossier.</li></ul>`],
   ['Comment suivre', `<p>La page <b>Accueil</b> montre l'étape en cours, ce qu'elle fait en ce moment, ce qui reste, et ta base.</p>
-    <p>Le bouton <b>Pause</b> arrête tout quand tu veux. Le bouton <b>Aide</b> réaffiche cette explication.</p>
+    <p>Le petit bouton en haut à droite (« Travail en cours » ou « En pause ») arrête tout ou reprend, quand tu veux. Le bouton <b>Aide</b> réaffiche cette explication.</p>
+    <p><b>Argoveil travaille seulement quand sa fenêtre est ouverte.</b> Tu peux la réduire ; si tu la fermes, tout s’arrête et reprend à sa réouverture.</p>
     <p>La page <b>Mon IA</b> te permet de brancher une autre IA à ta base, pour qu'elle la lise avant de te répondre.</p>`],
 ];
 let positionAide = 0;
-const NB = ECRANS.length, TOTAL = NB + 2;
+const NB = ECRANS.length, TOTAL = NB + 4;  // puis : ton PC (version), ta base, le moteur, tes choix
 let tick = null, msgBanc = '';
 const arretBanc = () => { clearInterval(tick); tick = null; };
 const pas = (n, titre) => `<div class="pas">Étape ${n + 1} sur ${E.reglages.premier_lancement_fait ? TOTAL - 1 : TOTAL}</div><h2>${titre}</h2>`;
@@ -552,7 +628,9 @@ function montrerTuto(n) {
     $('tuto').innerHTML = `${pas(n, titre)}${html}
       <div class="boutons"><button class="second" ${n ? '' : 'disabled'} onclick="montrerTuto(${n - 1})">Retour</button>
       <button onclick="montrerTuto(${n + 1})">Suivant</button></div>`;
-  } else if (n === NB) montrerMoteur();
+  } else if (n === NB) montrerPC();
+  else if (n === NB + 1) montrerBase();
+  else if (n === NB + 2) montrerMoteur();
   else montrerChoix();
   if (aide) $('tuto').insertAdjacentHTML('afterbegin', `<button class="second" onclick="fermerTuto()">Fermer l'aide</button>`);
   scrollTo(0, 0);
@@ -566,14 +644,66 @@ function fermerTuto() {
   maj();
 }
 
+/* ----- Ton PC (mesure, rien ne part sur internet) et choix de la version ; ta base ou la base commune ----- */
+function formVersion(p, r) {
+  const capable = !p.mesure || p.capable, actuel = r.profil || (capable ? 'complet' : 'potato');
+  const opt = (v, titre, texte) => `<label><input type="radio" name="version" value="${v}" ${actuel === v ? 'checked' : ''}> <b>${titre}</b><small>${texte}</small></label>`;
+  return `<label>Quelle version ?</label><div class="choix">${capable ? opt('complet', 'Complète : analyse de tes vidéos, et tout ce que fait la légère',
+      'Ton PC regarde les vidéos de tes sujets, en tire des faits et les vérifie sur le web. Il cherche aussi dans ta base et vérifie des faits : c’est les deux à la fois. Télécharge 11 à 18 Go. Demande ta carte graphique NVIDIA, quand tu ne joues pas.') : ''}
+    ${opt('potato', 'Légère : recherche et vérification, sans analyse de vidéos',
+      'Tu cherches dans ta base, par les mots et par le sens. Ton PC peut vérifier des faits au processeur, lentement. Pas d’analyse de vidéos. Télécharge 1,3 Go, plus 2,5 Go pour vérifier si tu choisis la base commune. Demande peu à la machine.')}</div>
+    ${capable ? '' : `<p class="detail">Seulement la version légère : ${esc(p.raison)} Tu ne pourras pas analyser tes propres vidéos ; le reste marche.</p>`}`;
+}
+function formBase(r) {
+  return `<div class="choix">
+    <label><input type="radio" name="communeChoix" value="chez_moi" ${r.commune_choix === 'chez_moi' ? 'checked' : ''}> <b>Garder chez moi</b>
+      <small>Tu fais grandir ta propre base. Rien n’est partagé. Tu n’as pas accès à la base commune.</small></label>
+    <label><input type="radio" name="communeChoix" value="commune" ${r.commune_choix === 'commune' ? 'checked' : ''}> <b>Base commune</b>
+      <small>Tu as accès aux faits vérifiés par tout le monde. En échange : 1) les faits vérifiés que ton PC trouve, dans tes vidéos et tes recherches, sont partagés (jamais tes documents, ni ce qui contient une donnée privée : adresse e-mail, dossier personnel, nom de ton compte Windows ou de ton PC) ; 2) ton PC aide de temps en temps à vérifier les faits des autres, quand la fenêtre d’Argoveil est ouverte. Pas d’accès sans la faire grandir.</small></label></div>`;
+}
+function dessinerPC() {
+  const p = E.pc, z = $('tPC');
+  if (!z || z.dataset.fait) return;
+  if (!p.mesure && !p.erreur) { z.innerHTML = '<p role="status">Je regarde ton PC…</p>'; return; }
+  z.dataset.fait = '1';  // une seule fois : la personne choisit sans que la liste bouge
+  z.innerHTML = (p.mesure ? `<ul><li>Processeur : ${esc(p.processeur)} (${p.coeurs} cœurs)</li><li>Mémoire : ${p.memoire_go ?? '?'} Go</li>
+      <li>Carte graphique : ${esc(p.carte || 'aucune carte NVIDIA utilisable')}</li><li>Disques : ${p.disques.map(d => `${esc(d.lettre)}: ${Math.round(d.libre_go)} Go libres`).join(', ')}</li></ul>`
+      : '<p>Je n’ai pas pu tout mesurer. Choisis ; la version légère marche partout.</p>') + formVersion(p, E.reglages);
+}
+function montrerPC() {
+  $('formReglages').innerHTML = '';  // mêmes noms de champs : un seul formulaire à la fois
+  $('tuto').innerHTML = pas(NB, 'Ton PC') + `<p>Pour te proposer la bonne version, Argoveil regarde <b>ta carte graphique, ta mémoire, ton processeur et la place sur tes disques</b>. Rien ne part sur internet.</p>
+    <div id="tPC" aria-live="polite"></div><p id="tPCErreur" class="erreur" role="alert"></p>
+    <div class="boutons"><button class="second" onclick="montrerTuto(${NB - 1})">Retour</button><button onclick="choisirVersion()">Suivant</button></div>`;
+  dessinerPC();
+  tick = setInterval(async () => { try { await api('/etat'); } catch { return; } dessinerPC(); }, 1000);
+}
+async function choisirVersion() {
+  const v = coche1('version');
+  if (!v) { $('tPCErreur').textContent = 'Attends la fin de la mesure, puis choisis une version.'; return; }
+  try { await api('/reglages', {profil: v}); } catch { $('tPCErreur').textContent = MSG_RESEAU; return; }
+  montrerTuto(NB + 1);
+}
+function montrerBase() {
+  $('formReglages').innerHTML = '';
+  $('tuto').innerHTML = pas(NB + 1, 'Ta base, ou la base commune ?') + formBase(E.reglages) + `<p class="detail">Tu pourras changer d’avis dans Réglages.</p><p id="tBaseErreur" class="erreur" role="alert"></p>
+    <div class="boutons"><button class="second" onclick="montrerTuto(${NB})">Retour</button><button onclick="choisirBase()">Suivant</button></div>`;
+}
+async function choisirBase() {
+  const c = coche1('communeChoix');
+  if (!c) { $('tBaseErreur').textContent = 'Choisis l’une des deux.'; return; }
+  try { await api('/reglages', {commune_choix: c}); } catch { $('tBaseErreur').textContent = MSG_RESEAU; return; }
+  montrerTuto(NB + 2);
+}
+
 /* ----- Moteur vidéo : même bloc dans le tuto et sur l'accueil ----- */
 let msgMoteur = '', disqueMoteur = '', cheminMoteur = null;  // null = pas encore touché : on reprend le dossier déjà commencé
 function montrerMoteur() {
-  const suite = E.reglages.premier_lancement_fait ? 'fermerTuto()' : `montrerTuto(${NB + 1})`;
-  $('tuto').innerHTML = pas(NB, 'Le moteur vidéo') + `<p>C'est lui qui regarde les vidéos. Il s'installe une seule fois, dans un seul dossier, sans rien changer à Windows.</p>
+  const suite = E.reglages.premier_lancement_fait ? 'fermerTuto()' : `montrerTuto(${NB + 3})`;
+  $('tuto').innerHTML = pas(NB + 2, 'Le moteur') + `<p>C'est lui qui fait le travail : la version complète regarde les vidéos, la légère cherche et vérifie. Il s'installe une seule fois, dans un seul dossier, sans rien changer à Windows.</p>
     <div id="tMoteur" data-moteur aria-live="polite"></div>
-    <p class="detail">Tu peux réduire ou fermer cette page web. Argoveil continue de travailler en arrière-plan tant que ton PC reste allumé. Pour mettre les analyses en pause, utilise le bouton Pause. Pour interrompre le téléchargement du moteur, clique sur Arrêter.</p>
-    <div class="boutons"><button class="second" onclick="montrerTuto(${NB - 1})">Retour</button><button id="tSuite" class="second" onclick="${suite}">Continuer</button></div>`;
+    <p class="detail">Argoveil travaille seulement quand sa fenêtre est ouverte : tu peux la réduire. Pour mettre en pause, clique sur le bouton en haut à droite. Pour interrompre le téléchargement du moteur, clique sur Arrêter.</p>
+    <div class="boutons"><button class="second" onclick="montrerTuto(${NB + 1})">Retour</button><button id="tSuite" class="second" onclick="${suite}">Continuer</button></div>`;
   memo.tMoteur = null; dessinerMoteur('tMoteur');
   tick = setInterval(async () => {
     try { await api('/etat'); afficherArret(); }
@@ -584,12 +714,17 @@ function montrerMoteur() {
 function dessinerMoteur(id) {
   const m = E.moteur, pret = m.installe && m.a_jour && !m.a_reparer;
   if (id === 'tMoteur') $('tSuite').textContent = m.etat === 'inactif' && !m.installe && !m.bloque_gpu ? 'Installer plus tard' : 'Continuer';
-  if (id === 'moteurBloc') $(id).classList.toggle('cache', pret && m.etat !== 'en_cours');
+  if (id === 'moteurBloc') {
+    const masquer = pret && m.etat !== 'en_cours';
+    $(id).classList.toggle('cache', masquer);
+    $('maintenant').closest('section').classList.toggle('cache', !masquer);
+  }
   const disques = E.banc.disques, ok = disques.filter(d => d.ok);
   if (!ok.some(d => d.lettre === disqueMoteur)) disqueMoteur = (ok.slice().sort((x, y) => y.libre_go - x.libre_go)[0] || {}).lettre || '';
   const chemin = cheminMoteur ?? m.dossier;
   const err = msgMoteur || (m.etat === 'erreur' || m.etat === 'arrete' ? m.texte : '');
-  let h = id === 'moteurBloc' ? `<h2>${m.a_reparer ? 'Moteur vidéo à réparer' : m.installe ? 'Moteur vidéo à mettre à jour' : 'Il manque le moteur vidéo'}</h2>` : '';
+  const nomM = m.potato ? 'la version légère' : 'le moteur vidéo';
+  let h = id === 'moteurBloc' ? `<h2>${m.a_reparer ? 'Moteur vidéo à réparer' : m.installe ? 'Moteur vidéo à mettre à jour' : 'Il manque ' + nomM}</h2>` : '';
   if (m.etat === 'en_cours') {
     const pc = m.total ? Math.min(100, 100 * m.fait / m.total) : 0;
     h += `<div class="gros">${esc(nomIALocale(m.texte))}</div><div class="detail">${m.total ? `${go(m.fait)} / ${go(m.total)} Go` : ''}</div>
@@ -597,21 +732,21 @@ function dessinerMoteur(id) {
       <div class="actions"><button class="second" data-agir="arreter">Arrêter</button></div>`;
   } else if (m.a_reparer) h += `<p class="erreur">Un fichier du moteur manque (souvent l'antivirus). Clique sur Réparer pour le remettre.</p>
     <div class="actions"><button data-agir="installer">Réparer</button></div>`;
-  else if (pret) h += '<p class="ok">Le moteur vidéo est prêt.</p>';
+  else if (pret) h += `<p class="ok">${m.potato ? 'La version légère est prête.' : 'Le moteur vidéo est prêt.'}</p>`;
   else if (!m.mesure) h += '<p>Je regarde ta carte graphique…</p>';
   else if (m.bloque_gpu) h += `<p class="erreur">${esc(m.message_gpu)}</p>
     <div class="actions"><button disabled>${m.installe ? 'Mettre à jour' : 'Installer le moteur vidéo'}</button></div>`;
   else {
     if (m.message_gpu) h += `<p class="detail">${esc(m.message_gpu)}</p>`;
     if (m.carte && !m.message_gpu) h += `<p>Ta carte : <b>${esc(m.carte.nom)}</b> (${m.carte.vram_go} Go). Argoveil a choisi une IA qui tient dedans et comprend le son et les images.</p>`;
-    h += `<p class="detail">IA choisie : ${esc(nomIALocale(m.ia))}.</p>`;
+    if (m.ia) h += `<details><summary>Détails techniques</summary><p class="detail">IA choisie : ${esc(nomIALocale(m.ia))}.</p></details>`;
     if (!m.installe) h += `<p class="detail">11 à 18 Go à télécharger (17 à 24 Go une fois installé) ; garde au moins 25 Go libres.</p>
       <p class="detail">Pour ta carte, compte environ ${Math.round(m.telechargement_go * 1000 / E.banc.estimation.debit_mo_s / 60)} min avec une connexion rapide. Ça peut prendre plus longtemps en ADSL ou en 4G. Tu peux arrêter et reprendre plus tard.</p>`
       + (ok.length ? `<label for="${id}D">Où l'installer</label><select id="${id}D" data-disque>${disques.map(d => `<option value="${esc(d.lettre)}" ${d.ok ? '' : 'disabled'} ${d.lettre === disqueMoteur ? 'selected' : ''}>${esc(d.lettre)}: — ${Math.round(d.libre_go)} Go libres${d.ok ? '' : ' (pas assez)'}</option>`).join('')}</select>`
         : `<p class="erreur">Aucun disque n'a ${m.place_go} Go libres. Fais de la place, puis rouvre Argoveil.</p>`);
     if (!m.installe && (ok.length || m.message_gpu)) h += `<details ${chemin ? 'open' : ''}><summary>Choisir un autre dossier</summary><label for="${id}C">Chemin complet d'un dossier vide ou nouveau</label>
       <input type="text" id="${id}C" data-chemin maxlength="60" placeholder="D:\\Outils\\Argoveil_moteur"><p class="detail">Laisse vide pour le disque choisi plus haut. Court et sans accent.</p></details>`;
-    if (m.installe || ok.length || m.message_gpu) h += `<div class="actions"><button data-agir="installer">${m.installe ? 'Mettre à jour' : err || m.etat !== 'inactif' ? 'Reprendre' : 'Installer le moteur vidéo'}</button></div>`;
+    if (m.installe || ok.length || m.message_gpu) h += `<div class="actions"><button data-agir="installer">${m.installe ? 'Mettre à jour' : err || m.etat !== 'inactif' ? 'Reprendre' : m.potato ? 'Installer la version légère' : 'Installer le moteur vidéo'}</button></div>`;
   }
   if (err) h += `<p class="erreur" role="alert">${esc(nomIALocale(err))}</p>`;
   const avant = $(id).querySelector('[data-chemin]'); poser(id, h);
@@ -670,9 +805,8 @@ async function lancerBanc(p) { msgBanc = ''; await api('/banc/lancer', {}); msgB
 async function changer(p) { await api('/banc/changer', {modele: $(p + 'Chg').value}); msgBanc = E.erreur || ''; majBancBloc(p); }
 async function telecharger(p) { msgBanc = ''; await api('/banc/telecharger', {}); msgBanc = E.erreur || ''; majBancBloc(p); }
 const coche = (r, n, v) => r[n] === v ? 'checked' : '';
-const ETAT_COMMUNE = () => E.commune_ouverte ? '' : ' Il faut d’abord une invitation (plus bas, « Rejoindre une base commune ») : sans elle, rien ne part.';
-/* ---------- Base commune : invitation, faits à partager (la personne voit et accepte ce qui part) ---------- */
-let COMMUNE = null, partageVu = 30;
+/* ---------- Base commune : état, et invitation collée à la main (elle remplace l'inscription automatique) ---------- */
+let COMMUNE = null;
 async function chargerCommune() {
   try { COMMUNE = await lireJSON('/commune'); } catch { COMMUNE = null; }
   dessinerBlocCommune();
@@ -680,31 +814,27 @@ async function chargerCommune() {
 function dessinerBlocCommune(message = '') {
   const c = COMMUNE, b = $('communeBloc'), msg = `<p id="communeMsg" class="detail" role="status">${esc(message)}</p>`;
   if (!c) { b.innerHTML = `<h2>La base commune</h2><p class="detail">${MSG_RESEAU}</p>`; return; }
-  if (!c.reliee) {
-    b.innerHTML = `<h2>Rejoindre une base commune</h2>
-      <p class="detail">Une base commune se rejoint sur invitation. Colle ici tout le contenu du fichier d’invitation que tu as reçu. Il contient une clé : ne le montre à personne.</p>
+  const etat = c.choix !== 'commune' ? 'Tu as choisi « Garder chez moi » (ou pas encore choisi) : rien n’est partagé et la base commune n’est pas lue. Pour changer : Réglages.'
+    : !c.publique && !c.reliee ? 'La base commune n’est pas encore en ligne.'
+    : `${c.reliee ? `Reliée à ${esc(c.hote)}.` : 'Inscription au prochain passage.'} ${c.recus} fait(s) validé(s) par d’autres personnes sont dans ta recherche et pour ton IA. Tes faits vérifiés partent tout seuls, seulement si leur source est une page ou une vidéo publique (jamais tes documents, tes données privées ni une vidéo non répertoriée ou privée)${c.en_file ? ` : ${c.en_file} au prochain passage` : ''}.${c.gardes ? ` ${c.gardes} fait(s) gardé(s) chez toi : source pas publique ou donnée privée (voir plus bas).` : ''} Ton PC aide à vérifier, fenêtre ouverte.${c.mode ? ' ' + esc(c.mode) + '.' : ''}`;
+  b.innerHTML = `<h2>La base commune</h2><p class="detail">${etat}${c.erreur ? ' <b>' + esc(c.erreur) + '</b>' : ''}</p>${msg}
+    <details><summary>J’ai reçu une invitation</summary>
+      <p class="detail">Colle ici tout le contenu du fichier d’invitation. Il contient une clé : ne le montre à personne. Elle remplace l’inscription automatique.</p>
       <label for="invTexte">Invitation</label><textarea id="invTexte" rows="3" spellcheck="false" autocomplete="off"></textarea>
-      <div class="actions"><button onclick="envoyerInvitation()">Rejoindre</button></div>
-      <p class="detail">${!c.publique ? 'La base commune n’est pas encore en ligne.' : E.reglages.commune_lire === false ? 'Tu as choisi « Seulement ma base » : la base commune n’est pas lue.' : `Sans invitation, tu reçois déjà la base commune : ${c.recus} fait(s) validé(s) dans ta recherche et pour ton IA.${c.erreur ? ' <b>' + esc(c.erreur) + '</b>' : ''}`}</p>${msg}`;
-    return;
-  }
-  const n = c.a_partager.length, liste = c.a_partager.slice(0, partageVu);
-  b.innerHTML = `<h2>Partager avec la base commune</h2>
-    <p class="detail">Reliée à ${esc(c.hote)}. ${c.recus} fait(s) validé(s) par d’autres personnes sont dans ta recherche et pour ton IA.${c.en_file ? ` ${c.en_file} fait(s) partent au prochain passage.` : ''}${c.erreur ? ' <b>' + esc(c.erreur) + '</b>' : ''}</p>
-    ${n ? `<p>Tes faits vérifiés pas encore partagés : <b>${n}</b>. Pour chacun, seuls partent le fait, sa vidéo et sa source. Rien de tes documents, de tes sujets ni de tes réglages. D’autres personnes le revérifient avant qu’il entre dans la base commune.</p>
-      <div class="actions"><button class="second" onclick="cocherPartage(true)">Tout cocher</button><button class="second" onclick="cocherPartage(false)">Tout décocher</button></div>
-      <ul class="partage" id="listePartage">${liste.map(f => `<li><label><input type="checkbox" value="${esc(f.id)}" checked> <b>${esc(f.sujet)}</b> : ${esc(f.texte)}</label>
-        <div class="detail">${f.citation ? 'Phrase qui le prouve : « ' + esc(f.citation) + ' »' : ''}</div>
-        <div class="actions">${lien(f.preuve, 'Voir la preuve')}${lien(f.video, 'Voir la vidéo', 'video')}</div></li>`).join('')}</ul>
-      <div class="actions"><button onclick="partagerCoches()">Partager les ${liste.length} faits affichés qui sont cochés</button>
-        ${n > liste.length ? `<button class="second" onclick="partageVu += 30; dessinerBlocCommune()">Voir 30 de plus (${n - liste.length} restants)</button>` : ''}
-        ${n > liste.length ? `<button class="second" onclick="toutPartager()">Tout partager (${n})</button>` : ''}</div>`
-      : '<p class="detail">Tous tes faits vérifiés ont déjà été vus. Les nouveaux apparaîtront ici.</p>'}
-    ${msg}
-    <details><summary>Quitter la base commune</summary><p class="detail">Ton ordinateur n’aide plus et ne partage plus rien. Les faits déjà reçus restent dans ta recherche. Pour revenir, il faudra recoller l’invitation.</p>
-      <button class="second" onclick="retirerInvitation()">Quitter la base commune</button></details>`;
+      <div class="actions"><button onclick="envoyerInvitation()">Enregistrer l’invitation</button>${c.reliee ? '<button class="second" onclick="retirerInvitation()">Oublier la clé</button>' : ''}</div></details>
+    ${c.choix === 'commune' ? `<details ontoggle="if (this.open) voirPartages()"><summary>Voir ce qui a été partagé</summary>
+      <p class="detail">Les derniers faits partis vers la base commune, tels qu’ils sont partis (liens nettoyés), puis ceux gardés chez toi avec la raison. Lecture seule.</p><div id="partagesListe" aria-live="polite"></div></details>` : ''}`;
 }
-function cocherPartage(oui) { document.querySelectorAll('#listePartage input').forEach(x => { x.checked = oui; }); }
+async function voirPartages() {
+  const z = $('partagesListe');
+  z.textContent = 'Chargement…';
+  let p;
+  try { p = await lireJSON('/commune/partages'); } catch { z.textContent = MSG_RESEAU; return; }
+  const ligne = f => `<li><b>${esc(f.sujet || '')}</b> ${esc(f.texte || '')}${f.source ? ` <small>Source : ${esc(f.source)}</small>` : ''}${f.date ? ` <small>(${esc(f.date)})</small>` : ''}</li>`;
+  z.innerHTML = (p.envoyes.length ? `<ul>${p.envoyes.map(ligne).join('')}</ul>` : '<p class="detail">Rien n’est encore parti.</p>')
+    + (p.en_file.length ? `<p class="detail">Partiront au prochain passage :</p><ul>${p.en_file.map(ligne).join('')}</ul>` : '')
+    + (p.gardes.length ? `<p class="detail">Gardés chez toi, ils ne partent pas :</p><ul>${p.gardes.map(g => `<li><b>${esc(g.sujet || '')}</b> ${esc(g.texte || '')} <small>Gardé chez toi : ${esc(g.raison || 'source pas publique')}</small></li>`).join('')}</ul>` : '');
+}
 async function actionCommune(chemin, corps, ok) {
   let message;
   try { await api(chemin, corps); message = E.erreur || ok; } catch { message = MSG_RESEAU; }
@@ -715,19 +845,9 @@ async function actionCommune(chemin, corps, ok) {
 function envoyerInvitation() {
   const texte = $('invTexte').value.trim();
   if (!texte) { $('communeMsg').textContent = 'Colle d’abord le contenu du fichier d’invitation.'; $('invTexte').focus(); return; }
-  actionCommune('/commune/invitation', {texte}, 'Base commune rejointe.');
+  actionCommune('/commune/invitation', {texte}, 'Invitation enregistrée.');
 }
-function retirerInvitation() { actionCommune('/commune/invitation', {retirer: true}, 'Tu as quitté la base commune.'); }
-function partagerCoches() {
-  const cases = [...document.querySelectorAll('#listePartage input')];
-  actionCommune('/commune/partager', {oui: cases.filter(x => x.checked).map(x => x.value), non: cases.filter(x => !x.checked).map(x => x.value)},
-    'C’est noté : les faits cochés partent au prochain passage, les autres ne te seront plus proposés.');
-}
-function toutPartager() {
-  const n = COMMUNE.a_partager.length;
-  if (!confirm(`Partager tes ${n} faits vérifiés ? Pour chacun partent seulement le fait, sa vidéo et sa source. D’autres personnes les revérifient.`)) return;
-  actionCommune('/commune/partager', {oui: COMMUNE.a_partager.map(f => f.id), non: []}, `C’est noté : ${n} faits partent au prochain passage.`);
-}
+function retirerInvitation() { actionCommune('/commune/invitation', {retirer: true}, 'Clé oubliée. Avec « Base commune », Argoveil se réinscrit tout seul.'); }
 function ligneSujet(r, k = '', simple = false) {
   const place = r.pauses.includes(k) ? 'pause' : r.priorites.includes(k) ? 'priorite' : '';
   return `<fieldset class="sujet"><legend class="sr">${k ? 'Sujet ' + esc(k) : 'Nouveau sujet'}</legend>
@@ -745,33 +865,29 @@ function formButs(r, simple = false) {
     <button id="ajouterSujet" type="button" class="second" onclick="$('mesSujets').insertAdjacentHTML('beforeend', ligneSujet(E.reglages, '', ${simple})); $('mesSujets').lastElementChild.querySelector('input').focus()">Ajouter un sujet</button>
     <details class="${simple ? 'cache' : ''}" style="margin-top:12px"><summary>À quoi servent l’ordre et l’actualité ?</summary>
       <p class="detail">En priorité : ce sujet, puis tes vidéos, passent avant les autres sujets. En pause : le sujet attend, rien n’est perdu. Retirer un sujet garde ses faits dans ta base.</p>
-      <p class="detail">Actualité : des mots séparés par des virgules. Ils partent chaque jour vers un moteur de recherche sur internet, n’y mets rien de privé.</p></details>
-    <h2 style="margin-top:26px">La base commune</h2>
-    <p class="detail">Quelle base ta recherche et ton IA utilisent-elles ?</p>
-    <div class="choix"><label><input type="radio" name="communeLire" value="oui" ${r.commune_lire !== false ? 'checked' : ''}> <b>Ma base + la base commune</b>
-      <small>Tes faits, plus ceux que d’autres personnes ont vérifiés. Pour la recevoir, rien de toi ne part : seulement le numéro du dernier fait déjà reçu.</small></label>
-      <label><input type="radio" name="communeLire" value="non" ${r.commune_lire === false ? 'checked' : ''}> <b>Seulement ma base</b>
-      <small>Seulement les faits que ton ordinateur a trouvés et vérifiés. Argoveil ne contacte pas la base commune.</small></label></div>
-    <div class="choix"><label><input type="checkbox" id="aideCommune" ${r.base !== 'ma_base' ? 'checked' : ''}> <b>J’aide la base commune</b>
-      <small>Tes sujets et tes vidéos passent toujours d’abord. Quand ils sont finis, ton ordinateur aide à vérifier des faits pour tout le monde. Tu peux décocher quand tu veux.${ETAT_COMMUNE()}</small></label></div>`;
+      <p class="detail">Actualité : des mots séparés par des virgules. Ils partent chaque jour vers un moteur de recherche sur internet, n’y mets rien de privé.</p></details>`;
 }
-/* La personne n'aide pas, et ses propres vidéos sont finies : on lui redemande, une fois par mois au plus. */
+/* Pas encore répondu (installé avant la 0.9.0) : on pose la question sur l'accueil, jusqu'à la réponse. */
 function dessinerCommune() {
-  const r = E.reglages, vu = Date.parse(r.commune_demandee || 0) || 0;
-  const montrer = r.base === 'ma_base' && E.etat === 'rien à faire' && !E.file.a_faire && Date.now() - vu > 30 * 864e5;
+  const montrer = !E.reglages.commune_choix;
   $('demandeCommune').classList.toggle('cache', !montrer);
-  if (montrer) poser('demandeCommune', `<h2>Tes vidéos sont finies</h2><p>Veux-tu quand même aider la base commune pendant que ton ordinateur est libre ?${ETAT_COMMUNE()}</p>
-    <div class="actions"><button data-commune="les_deux">Oui, j’aide</button><button class="second" data-commune="ma_base">Pas maintenant</button></div>`);
+  if (montrer) poser('demandeCommune', `<h2>Ta base, ou la base commune ?</h2>
+    <p>« Garder chez moi » : tu fais grandir ta propre base, rien n’est partagé, et tu n’as pas accès à la base commune.</p>
+    <p>« Base commune » : tu as accès aux faits vérifiés par tout le monde. En échange, tes faits vérifiés dont la source est publique sont partagés (jamais tes documents, tes données privées ni une vidéo non répertoriée ou privée : ils restent chez toi) et ton PC aide de temps en temps à vérifier, fenêtre ouverte. Pas d’accès sans la faire grandir.</p>
+    <div class="actions"><button data-commune="commune">Base commune</button><button class="second" data-commune="chez_moi">Garder chez moi</button></div>
+    <p class="detail">Tu pourras changer d’avis dans Réglages.</p>`);
 }
 $('demandeCommune').onclick = e => { const b = e.target.closest('[data-commune]');
-  if (b) api('/reglages', {base: b.dataset.commune, commune_demandee: new Date().toISOString().slice(0, 10)}).then(dessiner); };
+  if (b) api('/reglages', {commune_choix: b.dataset.commune}).then(dessiner); };
 function formReprise(r, simple = false) {
   return `<label>Quand tu as fini de jouer…</label><div class="choix">
       <label><input type="radio" name="reprise" value="auto" ${coche(r, 'reprise','auto')}> Reprendre tout seul<small>${simple ? `après ${r.delai_reprise_min} min sans jeu` : 'après le délai ci-dessous sans jeu'}</small></label>
       <label><input type="radio" name="reprise" value="demander" ${coche(r, 'reprise','demander')}> Me demander d'abord<small>un bouton « Reprendre » apparaît</small></label></div>`;
 }
 function formReglages(r) {
-  return `${formReprise(r)}
+  return `<h2>Version</h2>${formVersion(E.pc, r)}
+    <h2 style="margin-top:22px">Ta base, ou la base commune ?</h2>${formBase(r)}
+    <h2 style="margin-top:22px">Quand travailler</h2><p class="detail">Argoveil travaille seulement quand sa fenêtre est ouverte. Tu peux la réduire.</p>${formReprise(r)}
     <label for="delai">Délai avant de reprendre (minutes)</label><input id="delai" type="number" min="0" max="120" value="${r.delai_reprise_min}">
     <label>Heures où il peut travailler</label><div class="ligneS">
       <label for="hDebut">De<input id="hDebut" type="time" value="${r.heures.debut}"></label>
@@ -785,29 +901,30 @@ function formReglages(r) {
       <input id="yt2md" type="text" value="${esc(r.yt2md)}"></details>`;
 }
 const coche1 = n => (document.querySelector(`input[name=${n}]:checked`) || {}).value;
+const cleSujet = nom => nom.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 function lireButs() {
   const buts = {}, pauses = [], priorites = [], veille = {};
   document.querySelectorAll('#mesSujets .sujet').forEach(l => {
     const v = c => l.querySelector(c).value.trim();
-    const k = v('.sNom').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const k = cleSujet(v('.sNom'));
     if (!k) return;
     buts[k] = v('.sBut') || v('.sNom');
     if (v('.sPlace') === 'pause') pauses.push(k);
     if (v('.sPlace') === 'priorite') priorites.push(k);
     if (v('.sSuivi')) veille[k] = v('.sSuivi');
   });
-  return {base: $('aideCommune').checked ? 'les_deux' : 'ma_base', commune_lire: coche1('communeLire') !== 'non', buts, pauses, priorites, veille};
+  return {buts, pauses, priorites, veille};
 }
 function lireReglages() {
-  return {reprise: coche1('reprise'), delai_reprise_min: +$('delai').value || 0,
+  return {profil: coche1('version'), commune_choix: coche1('communeChoix'), reprise: coche1('reprise'), delai_reprise_min: +$('delai').value || 0,
     heures: {debut: $('hDebut').value || '00:00', fin: $('hFin').value || '23:59'},
     pause_programmes: $('progs').value.split('\n').map(x => x.trim()).filter(Boolean), ...($('yt2md').value !== $('yt2md').defaultValue ? {yt2md: $('yt2md').value.trim()} : {}), maj: $('rMaj').checked};
 }
 function montrerChoix() {
   $('formButs').innerHTML = '';  // mêmes noms de champs : un seul formulaire à la fois
-  $('tuto').innerHTML = `${pas(NB + 1, 'Tes choix')}${formButs(E.reglages, true)}${formReprise(E.reglages, true)}
+  $('tuto').innerHTML = `${pas(NB + 3, 'Tes choix')}${formButs(E.reglages, true)}${formReprise(E.reglages, true)}
     <p id="choixErreur" class="erreur" role="alert"></p>
-    <div class="boutons"><button class="second" onclick="montrerTuto(${NB})">Retour</button><button onclick="finirTuto(this)">Démarrer</button></div>`;
+    <div class="boutons"><button class="second" onclick="montrerTuto(${NB + 2})">Retour</button><button onclick="finirTuto(this)">Démarrer</button></div>`;
 }
 async function finirTuto(bouton) {
   const c = lireButs(), info = $('choixErreur');
@@ -831,34 +948,77 @@ async function finirTuto(bouton) {
 }
 
 /* ---------- Fenêtre principale ---------- */
+function montrerCarte(ouverte) {
+  $('ciel').classList.toggle('carte-ouverte', ouverte);
+  $('cVoir').setAttribute('aria-expanded', String(ouverte));
+  $('cVoir').textContent = ouverte ? 'Voir les résultats' : 'Voir la carte';
+}
+$('cVoir').onclick = () => montrerCarte($('cVoir').getAttribute('aria-expanded') === 'false');
+
+const menuPrincipal = $('menuPrincipal'), menuPlus = $('menuPlus');
+const onglets = [...menuPrincipal.querySelectorAll('[data-onglet]')];
+const menuEtroit = matchMedia('(width < 768px)');
+function adapterMenu() {
+  for (const b of onglets.filter(b => b.hasAttribute('data-plus'))) {
+    if (menuEtroit.matches) menuPlus.append(b);
+  }
+  if (!menuEtroit.matches) onglets.forEach(b => menuPlus.before(b));
+  menuPlus.hidden = !menuEtroit.matches;
+}
+menuEtroit.addEventListener('change', adapterMenu);
+adapterMenu();
+
 function ouvrir(o) {
-  document.querySelectorAll('nav button').forEach(x => x.dataset.onglet === o ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current'));
+  onglets.forEach(x => x.dataset.onglet === o ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current'));
   document.querySelectorAll('[data-page]').forEach(p => p.classList.toggle('cache', p.dataset.page !== o));
+  menuPlus.open = false;
   scrollTo(0, 0);
-  if (o === 'savoir') { chargerCiel(); chercher(); $('rQ').focus({preventScroll: true}); }
-  if (o === 'demander') { dessinerConseils(); $('conseilQuestion').focus({preventScroll: true}); }
+  if (o === 'savoir') { montrerCarte(false); chargerCiel(); chercher(); }
+  if (o === 'demander') dessinerConseils();
   if (o === 'monia') ficheIA();
-  if (o === 'skills') { $('titreSkills').focus({preventScroll: true}); ouvrirSkills(); }
-  if (o === 'videos') actualiserDocuments();
+  if (o === 'skills') ouvrirSkills();
+  if (o === 'videos') { actualiserDocuments(); maj(); }
   if (o === 'buts') { $('formButs').innerHTML = formButs(E.reglages); chargerCommune(); }
   if (o === 'reglages') {
     $('formReglages').innerHTML = formReglages(E.reglages);
     if (!sauvegardeEnCours) agirSauvegarde('liste');
   }
+  const titre = document.querySelector('main > [data-page]:not(.cache) h1');
+  titre.tabIndex = -1;
+  titre.focus({preventScroll: true});
 }
-document.querySelectorAll('nav button').forEach(b => b.onclick = () => ouvrir(b.dataset.onglet));
-$('formA').onsubmit = e => { e.preventDefault(); $('rQ').value = $('aQ').value; $('rStatut').value = $('rTheme').value = $('rCategorie').value = ''; CIEL.sous = null; ouvrir('savoir'); };
-$('conseilAccueil').onsubmit = e => {
+onglets.forEach(b => b.onclick = () => ouvrir(b.dataset.onglet));
+/* Une seule recherche : ta base + la base commune (si tu y as accès), mêlées avec leur provenance ; sinon, une recherche à lancer. */
+const PROVENANCE = f => f.commune ? 'Base commune' : String(f.id || '').startsWith('D') ? 'Mes documents' : 'Ma base';
+$('formA').onsubmit = async e => {
   e.preventDefault();
-  const champ = $('conseilQuestionAccueil');
-  champ.value = champ.value.trim();
+  const champ = $('aQ'), q = champ.value.trim(), zone = $('reponseA');
+  champ.value = q;
   if (!champ.reportValidity()) return;
-  $('conseilQuestion').value = champ.value;
-  ouvrir('demander');
-  $('conseilForm').requestSubmit();
+  zone.classList.remove('cache');
+  zone.innerHTML = '<p role="status">Je cherche dans ta base…</p>';
+  let r;
+  try { r = await lireJSON('/chercher?' + new URLSearchParams({q, maxi: 8})); } catch { zone.innerHTML = `<p class="erreur">${MSG_RESEAU}</p>`; return; }
+  const bons = r.faits.filter(f => ['verifie', 'probable', 'montre'].includes(f.statut));
+  const commune = E.reglages.commune_choix === 'commune';
+  zone.innerHTML = (bons.length ? `<h2>Dans ${commune ? 'ta base et la base commune' : 'ta base'}</h2>` + bons.map(f => `
+    <div class="detail">${esc(PROVENANCE(f))}</div>${carteFait(f)}`).join('')
+      : `<p>Rien de bon dans ${commune ? 'ta base ni dans la base commune' : 'ta base'} pour l’instant.</p>`)
+    + `<div class="actions">${bons.length ? '<button type="button" class="second" data-voir>Voir tout dans « Savoir »</button>' : ''}
+      <button type="button" ${bons.length ? 'class="second"' : ''} data-lancer>${commune ? 'Lancer une recherche pour le groupe' : 'Lancer une recherche'}</button></div>
+    <p class="detail">${commune ? 'Argoveil cherche sur le web et te répond en 1 à 3 minutes. Ce qu’il vérifie rejoint aussi la base commune.'
+      : 'Argoveil cherche sur le web et te répond en 1 à 3 minutes. La base commune répondrait peut-être : elle s’ouvre si tu choisis de la faire grandir (<a href="#reglages">Réglages</a>).'}</p>`;
 };
-$('bPause').onclick = () => api('/pause', {}).then(dessiner);
-$('bReprendre').onclick = () => api('/reprendre', {}).then(dessiner);
+$('reponseA').onclick = e => {
+  if (e.target.closest('a[href="#reglages"]')) {
+    e.preventDefault();
+    ouvrir('reglages');
+    return;
+  }
+  if (e.target.closest('[data-voir]')) { $('rQ').value = $('aQ').value; $('rStatut').value = $('rTheme').value = $('rCategorie').value = ''; CIEL.sous = null; ouvrir('savoir'); }
+  if (e.target.closest('[data-lancer]')) { $('conseilQuestion').value = $('aQ').value; ouvrir('demander'); $('conseilForm').requestSubmit(); }
+};
+$('etat').onclick = () => api($('etat').dataset.action || '/pause', {}).then(dessiner);
 function lienVideo(texte) {
   const lien = /^(?:www\.)?(?:youtube\.com|youtu\.be)\//i.test(texte) ? 'https://' + texte : texte;
   return /^https?:\/\//i.test(lien) && URL.canParse(lien) ? new URL(lien) : null;
@@ -869,14 +1029,70 @@ async function ajouter() {
   const liens = texte.split(/\s+/).map(lienVideo);
   if (liens.includes(null)) { info.textContent = 'Vérifie tes liens vidéo, puis réessaie.'; champ.focus(); return; }
   try {
-    const retour = await api('/ajouter', {liens: liens.map(url => url.href).join('\n')});
+    const retour = await api('/ajouter', {liens: liens.map(url => url.href).join('\n'), suivi: true});
     if (retour.erreur) { info.textContent = retour.erreur; return; }
     champ.value = '';
-    info.textContent = `${retour.file.a_faire} vidéo(s) à faire`;
+    dessinerVideos(retour);
+    info.textContent = 'Liens reçus. Retrouve leur état dans le suivi.';
   } catch {
     info.textContent = MSG_RESEAU;
   }
 }
+
+function dessinerVideos(e) {
+  if (!e.videos) return;
+  const actif = e.video.vivante && e.etat === 'travail' && e.etape.startsWith('Analyse') ? e.video.id : '';
+  const noms = {a_faire: 'En attente', fini: 'Terminée', erreurs: 'Échec'};
+  const idFocus = document.activeElement?.closest('#suiviVideos [data-video]')?.dataset.video;
+  poser('suiviVideos', e.videos.length ? '<ul>' + e.videos.map(v => `
+    <li class="fait" data-video="${esc(v.id)}">${lien(v.url, v.url)}
+      <p class="detail">${v.etat === 'a_faire' && v.id === actif ? 'En cours' : noms[v.etat]}</p>
+      ${v.etat === 'fini' ? '<a href="#faitsVideo" data-faits-video>Voir les faits</a>' : ''}
+      ${v.etat === 'erreurs' ? '<button type="button" class="second" data-reessayer-video>Réessayer</button>' : ''}
+    </li>`).join('') + '</ul>' : '<p class="detail">Aucune vidéo dans le suivi.</p>');
+  if (idFocus && !$('suiviVideos').contains(document.activeElement)) {
+    const ligne = $('suiviVideos').querySelector(`[data-video="${CSS.escape(idFocus)}"]`);
+    (ligne?.querySelector('a') || $('titreSuiviVideos')).focus({preventScroll: true});
+  }
+}
+
+let numFaitsVideo = 0;
+$('suiviVideos').onclick = async e => {
+  const action = e.target.closest('[data-faits-video], [data-reessayer-video]');
+  if (!action) return;
+  const ligne = action.closest('[data-video]');
+  if (action.hasAttribute('data-reessayer-video')) {
+    action.disabled = true;
+    try {
+      const r = await api('/ajouter', {liens: ligne.querySelector('a').textContent, suivi: true});
+      if (r.erreur) { $('ajoutOk').textContent = r.erreur; return; }
+      const avaitFocus = document.activeElement === action || document.activeElement === document.body;
+      dessinerVideos(r);
+      if (avaitFocus && document.activeElement === document.body) {
+        $('suiviVideos').querySelector(`[data-video="${CSS.escape(ligne.dataset.video)}"] a`)?.focus({preventScroll: true});
+      }
+      $('ajoutOk').textContent = 'Vidéo remise dans la file.';
+    } catch {
+      $('ajoutOk').textContent = MSG_RESEAU;
+    } finally {
+      action.disabled = false;
+    }
+    return;
+  }
+  e.preventDefault();
+  const n = ++numFaitsVideo, contenu = $('contenuFaitsVideo');
+  $('faitsVideo').classList.remove('cache');
+  contenu.textContent = 'Chargement des faits…';
+  $('titreFaitsVideo').focus();
+  try {
+    const r = await lireJSON('/chercher?' + new URLSearchParams({video: ligne.dataset.video}));
+    if (n === numFaitsVideo) {
+      contenu.innerHTML = r.faits.map(f => carteFait(f)).join('') || '<p>Aucun fait disponible pour cette vidéo pour le moment.</p>';
+    }
+  } catch {
+    if (n === numFaitsVideo) contenu.textContent = 'La recherche des faits a échoué. Réessaie.';
+  }
+};
 
 $('formPremiereVideo').onsubmit = async e => {
   e.preventDefault();
@@ -905,15 +1121,37 @@ $('formPremiereVideo').onsubmit = async e => {
   }
 };
 
-function sujetsDocuments() {
-  const select = $('docSujet'), choisi = select.value;
+function sujetsDocuments(choisi = $('docSujet').value) {
+  const select = $('docSujet');
   const sujets = Object.keys(E.reglages.buts || {}).filter(k => E.reglages.buts[k]).sort();
-  const options = '<option value="">' + (sujets.length ? 'Choisis un sujet' : 'Ajoute d’abord un sujet dans « Mes sujets »') + '</option>'
+  const options = '<option value="">' + (sujets.length ? 'Choisis un sujet' : 'Crée d’abord un sujet ici') + '</option>'
     + sujets.map(k => `<option value="${esc(k)}">${esc(nomTheme(k))}</option>`).join('');
   poser('docSujet', options);
   select.value = sujets.includes(choisi) ? choisi : sujets.length === 1 ? sujets[0] : '';
   $('docFichiers').disabled = !select.value;
 }
+
+$('docFormSujet').onsubmit = async e => {
+  e.preventDefault();
+  const champ = $('docNomSujet'), bouton = e.submitter, info = $('docEtat');
+  const nom = champ.value.trim(), sujet = cleSujet(nom);
+  if (!sujet) { info.textContent = 'Donne un nom au sujet avec des lettres ou des chiffres.'; champ.focus(); return; }
+  if (bouton.disabled) return;
+  bouton.disabled = true;
+  try {
+    const r = await api('/sujet-document', {nom, sujet});
+    if (r.erreur) { info.textContent = r.erreur; return; }
+    sujetsDocuments(sujet);
+    champ.value = '';
+    $('docNouveauSujet').open = false;
+    $('docSujet').focus();
+    info.textContent = 'Sujet sélectionné. Tu peux choisir tes fichiers.';
+  } catch {
+    info.textContent = MSG_RESEAU;
+  } finally {
+    bouton.disabled = false;
+  }
+};
 
 let importDocuments = false;
 async function ajouterDocuments(fichiers) {
@@ -1162,7 +1400,7 @@ C'est ma base de connaissances Argoveil, sur cet ordinateur. Le connecteur lit l
 Avant de l'ajouter, explique-moi en mots simples ce que ça change, puis attends mon Oui. Ne modifie pas mes autres connecteurs.`;
 const IAS = {
   agent: ['Claude Code, Codex ou Cursor', 'Une IA qui peut agir sur ton ordinateur.', messageIA,
-    ['Copie ce message et colle-le dans ton IA.', 'Elle t’explique ce qu’elle va faire. Réponds Oui si ça te va.', 'Ouvre une nouvelle conversation.']],
+    ['Copie ce message et colle-le dans ton IA.', 'Elle t’explique ce qu’elle va faire. Réponds Oui si ça te va.', 'Attends qu’elle confirme l’ajout du connecteur.']],
   claude: ['Claude (application de discussion)', 'L’application installée sur ton ordinateur, pas le site.', c => JSON.stringify({mcpServers: {argoveil: {command: c.commande, args: c.args}}}, null, 2),
     ['Dans Claude : Paramètres, puis Développeur, puis « Modifier la config ». Le fichier claude_desktop_config.json s’affiche.',
      'S’il est vide, colle ce texte dedans et enregistre. S’il contient déjà quelque chose, n’efface rien : donne les deux textes à Claude et demande-lui de les réunir.', 'Ferme Claude complètement, puis rouvre-le.']],
@@ -1171,12 +1409,43 @@ const IAS = {
   site: ['Une IA sur un site web', 'ChatGPT ou Claude dans le navigateur.', null, ['Pas encore possible : un site ne peut pas lire une base rangée sur ton ordinateur. Utilise l’application installée, ou cherche toi-même dans l’onglet Savoir.']],
 };
 $('choixIA').innerHTML = Object.entries(IAS).map(([k, [nom, sous]], i) => `<label><input type="radio" name="monIA" value="${k}" ${i ? '' : 'checked'} autocomplete="off"> <b>${nom}</b><small>${sous}</small></label>`).join('');
-function ficheIA() {
-  const [, , texte, pas] = IAS[document.querySelector('input[name=monIA]:checked').value];
-  $('ficheIA').innerHTML = texte ? `<ol class="pasapas">${pas.map(p => `<li>${p}</li>`).join('')}</ol><pre id="texteIA">${esc(texte(E.connexion))}</pre><button data-copier="texteIA">Copier</button>`
-    : `<p class="info">${pas[0]}</p>`;
+let etapeIA = 0, essaiDepuis = null;
+function suiviEssaiIA() {
+  const info = $('etatEssaiIA');
+  if (!info) return;
+  const texte = E.connexion.nombre > essaiDepuis
+    ? 'Lecture réussie. Ton IA a interrogé ta base.'
+    : 'En attente de la lecture de ta base…';
+  if (info.textContent !== texte) info.textContent = texte;
 }
-$('choixIA').onchange = ficheIA;
+function ficheIA() {
+  const type = document.querySelector('input[name=monIA]:checked').value;
+  const [, , texte, pas] = IAS[type];
+  if (!texte) { $('ficheIA').innerHTML = `<p class="info">${pas[0]}</p>`; return; }
+  const essai = etapeIA === pas.length;
+  const copier = etapeIA === (type === 'agent' ? 0 : 1);
+  $('ficheIA').innerHTML = `<h3 id="titreEtapeIA" tabindex="-1">Étape ${etapeIA + 1} sur ${pas.length + 1}${essai ? ' · Premier essai' : ''}</h3>
+    ${essai ? `<p>Ouvre une nouvelle conversation dans ton IA, puis colle cette question.</p>
+      <pre id="essaiQ">Regarde d'abord dans ma base Argoveil : qu'est-ce que tu y trouves sur les outils d'IA ? Dis-moi si la base ne sait pas.</pre>
+      <button type="button" class="second" data-copier="essaiQ">Copier la question</button>
+      <p id="etatEssaiIA" role="status"></p>` : `<p>${pas[etapeIA]}</p>`}
+    ${copier ? `<pre id="texteIA">${esc(texte(E.connexion))}</pre><button type="button" data-copier="texteIA">Copier</button>` : ''}
+    <div class="actions">
+      ${etapeIA ? '<button type="button" class="second" data-etape-ia="-1">Précédent</button>' : ''}
+      ${essai ? '' : '<button type="button" class="second" data-etape-ia="1">Suivant</button>'}
+    </div>`;
+  suiviEssaiIA();
+}
+$('choixIA').onchange = () => { etapeIA = 0; essaiDepuis = null; ficheIA(); };
+$('ficheIA').onclick = e => {
+  const b = e.target.closest('[data-etape-ia]');
+  if (!b) return;
+  etapeIA += Number(b.dataset.etapeIa);
+  const [, , , pas] = IAS[document.querySelector('input[name=monIA]:checked').value];
+  if (etapeIA === pas.length) essaiDepuis = E.connexion.nombre;
+  ficheIA();
+  $('titreEtapeIA').focus();
+};
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-copier]'); if (!b) return;
   const nom = b.dataset.nom ||= b.textContent, zone = $(b.dataset.copier);
@@ -1185,6 +1454,7 @@ document.addEventListener('click', async e => {
   setTimeout(() => { b.textContent = nom; }, 2500);
 });
 function dessinerIA() {
+  suiviEssaiIA();
   const c = E.connexion, r = c.reliee, n = c.nombre;
   document.querySelectorAll('[data-voyant]').forEach((v, i) => {
     v.classList.toggle('oui', !!r);
@@ -1233,15 +1503,31 @@ function dessiner() {
   dessinerConseils();
   dessinerCommune();
   dessinerMoteur('moteurBloc');
-  const classe = e.etat === 'travail' ? 'travail' : e.etat === 'pause' ? 'pause' : 'attente';
-  $('etat').className = 'etat ' + classe;
-  $('etat').textContent = e.etat === 'travail' ? '● Au travail' : e.etat === 'pause' ? '⏸ En pause' : e.etat.charAt(0).toUpperCase() + e.etat.slice(1);
-  $('bPause').classList.toggle('cache', e.pause_main);
-  $('bReprendre').classList.toggle('cache', !(e.pause_main || e.etat.startsWith('attente de ton accord')));
+  const boutonEtat = $('etat');
+  const pret = e.moteur.installe && !e.moteur.a_reparer;
+  const enPause = e.pause_main || e.etat === 'pause' || e.etat.startsWith('attente de ton accord') || e.etat.startsWith('en pause');
+  boutonEtat.disabled = !pret;
+  boutonEtat.className = 'etat second' + (pret ? (enPause ? ' pause' : ' travail') : '');
+  boutonEtat.textContent = pret ? (enPause ? '⏸ En pause' : '● Travail en cours') : 'Pas encore prêt';
+  boutonEtat.title = pret ? (enPause ? 'Cliquer pour reprendre' : 'Cliquer pour mettre en pause') : '';
+  boutonEtat.setAttribute('aria-label', [boutonEtat.textContent, boutonEtat.title].filter(Boolean).join('. '));
+  boutonEtat.dataset.action = enPause ? '/reprendre' : '/pause';
   const cle = Object.keys(ETAPES).find(k => ETAPES[k] === e.etape);
-  $('maintenant').textContent = e.etat === 'pause' ? 'En pause' : NOMS[cle] || e.etape || (e.etat === 'rien à faire' ? 'Rien à faire pour le moment' : e.etat);
-  $('raison').textContent = e.raison ? `Pourquoi : ${nomIALocale(e.raison)}. Tout reprendra où ça en était.` : '';
   const v = e.video, a = e.avancement || {};
+  const analyse = e.etat === 'travail' && e.etape.startsWith('Analyse');
+  const travail = e.etat === 'travail'
+    ? (analyse && v.vivante && v.titre ? `Analyse de « ${v.titre} »` : NOMS[cle] || e.etape)
+    : (e.etat === 'rien à faire' ? 'Rien à faire pour le moment' : e.etat);
+  const videos = Math.max(0, e.file.a_faire - (analyse && v.vivante && v.id && e.videos?.some(x => x.id === v.id && x.etat === 'a_faire') ? 1 : 0));
+  const reste = [
+    videos ? `${fr(videos)} vidéo${pluriel(videos)} dans la file` : '',
+    ...[['tri', 'à trier'], ['verif', 'à vérifier'], ['pages', 'pages à lire'], ['documents', 'documents à lire'], ['questions', 'demandes de ton IA']].map(([k, mot]) =>
+      e.restes[k] ? `${fr(e.restes[k])} ${mot}` : '')
+  ].filter(Boolean);
+  const resume = [travail.charAt(0).toUpperCase() + travail.slice(1), e.raison && nomIALocale(e.raison),
+    reste.length && `en attente (${reste.join(', ')})`].filter(Boolean).join(' · ');
+  if ($('maintenant').textContent !== resume) $('maintenant').textContent = resume;
+  dessinerVideos(e);
   let html = '';
   if (v.vivante && e.etape.startsWith('Analyse')) {
     const pc = v.total ? 100 * v.fait / v.total : 0;
@@ -1272,7 +1558,6 @@ function dessiner() {
   if (autre && memo.autre !== autre) $('autres').open = true;
   memo.autre = autre;
   const b = e.faits;
-  $('formA').classList.toggle('cache', !Object.values(b).some(n => n > 0));
   $('base').innerHTML = [['Vérifié', b.verifie], ['Probable', b.probable], ['Montré en vidéo', b.montre], ['En conflit', b.conflit], ['Non vérifié', b.non_verifie], ['Faux', b.faux]]
     .map(([t, n]) => `<div class="chiffre"><b>${n || 0}</b><small>${t}</small></div>`).join('');
   majBancBloc('r');
@@ -1283,7 +1568,7 @@ async function maj() {
   if (majEnCours || sauvegardeEnCours) return;
   majEnCours = true;
   try {
-    try { await api('/etat'); }
+    try { await api($('suiviVideos').closest('[data-page]').classList.contains('cache') ? '/etat' : '/etat?videos=1'); }
     catch (e) {
       $('etat').textContent = 'Logiciel arrêté';
       afficherArret(E.maj && E.maj.installe ? 'Mise à jour en cours : Argoveil se rouvre tout seul dans une nouvelle fenêtre. Tu peux fermer celle-ci.'
@@ -1302,6 +1587,8 @@ async function maj() {
 }
 $('blocR').innerHTML = bancBloc('r');
 maj(); setInterval(() => { if ($('tuto').classList.contains('cache')) maj(); }, 2000);
+// signal de vie : sans lui pendant 90 s (fenêtre fermée), Argoveil met son travail en pause et relâche son modèle
+setInterval(() => fetch('/vie', {method: 'POST', body: '{}'}).catch(() => {}), 20000);
 </script>
 </body>
 </html>

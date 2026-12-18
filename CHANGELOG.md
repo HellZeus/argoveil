@@ -2,6 +2,33 @@
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.0 — 18/12/2026
+
+### Nouveautés
+- **Premier lancement guidé** : Argoveil regarde ton PC (carte graphique, mémoire, processeur, place sur les disques), sans rien envoyer sur internet, et te propose la version **Complète** (analyse de vidéos, et tout ce que fait la légère) ou **Légère** (recherche et vérification, sans vidéos). Un PC trop faible n'a que la légère, avec la raison. Puis tu choisis **Garder chez moi** ou **Base commune**. Les deux choix se changent dans Réglages.
+- **Version légère** pour un PC sans carte graphique : elle lit et cherche dans la base commune (par les mots et par le sens, au processeur) et peut aider à vérifier des faits (lent, environ 10 minutes par fait, à partir de 4 Go de mémoire libre). L'IA de vérification (Qwen3-4B, 2,5 Go) se télécharge quand tu choisis la base commune.
+- **Base commune qui grandit avec toi** : avec « Base commune », Argoveil s'inscrit tout seul, partage tes faits vérifiés et aide à vérifier. Avec « Garder chez moi », rien ne part et la base commune n'est pas lue. Les tâches sont réparties selon la machine (texte ou vidéo).
+- **Voir ce qui a été partagé** (lecture seule) : les derniers faits envoyés, et ceux qui partiront au prochain passage, avec la raison de ceux qui restent chez toi.
+- **Écran plus simple** : un petit bouton « Travail en cours » / « En pause » en haut à droite, et une seule barre de recherche qui cherche dans ta base et dans la base commune en montrant d'où vient chaque fait.
+- **Argoveil ne travaille que fenêtre ouverte** (tu peux la réduire). Fenêtre fermée depuis 90 s : pause, et le modèle est relâché. Plus de lancement caché au démarrage de Windows.
+- **Moins de pertes** : l'envoi à la base commune ne perd et ne double aucun fait ; si le serveur est restauré, ton PC repart proprement de zéro ; la synchronisation ne manque plus aucun fait validé.
+
+### Sécurité et vie privée
+- **Rien de privé ne part.** Un fait n'est partagé que si sa source est une page ou une vidéo **publique**, relue sans connexion, avec la phrase exacte qui justifie le fait. Restent chez toi : vidéos non répertoriées ou privées, documents, liens de partage, liens locaux ou avec jeton, et tout fait qui contient e-mail, téléphone, adresse privée, chemin personnel, jeton ou nom de compte. Seuls des sites publics connus sont acceptés (sites officiels, YouTube, wikis, dépôts GitHub/GitLab sur une branche ou une étiquette). Les liens sont nettoyés.
+- **Invitation modifiée refusée** : l'adresse doit être celle de `app\version.json`.
+- **Pas de PDF** pour les tâches de la base commune. Ta base personnelle ne change pas.
+- **Moteur d'IA local protégé** par une clé aléatoire, avec plafond de mémoire ; s'il ne peut pas être verrouillé, il ne démarre pas.
+- **Serveur de la base commune, plus aucune lecture sans clé** (cela vaut aussi pour les PC en 0.8.x : ils ne reçoivent plus la base commune sans clé, mais leur mise à jour par GitHub continue de marcher).
+- **Une personne = une voix** : plusieurs clés d'un même réseau comptent pour une seule ; un fait n'est validé qu'avec deux preuves de deux sites différents et l'avis d'un vérificateur de confiance. Les avis donnés sur le site ne décident plus rien.
+- **Un faux fait ne passe plus** : le serveur relit lui-même chaque source et chaque preuve, retrouve la citation exacte, refuse les vidéos comme seule preuve, les fiches non publiées et les adresses non canoniques. Plafonds par clé, par réseau et global contre la saturation, délai de 30 jours, expiration des propositions non traitées.
+- **Serveur durci** : le chef et le site tournent sur deux comptes séparés (un site compromis ne lit ni la base ni les clés), services verrouillés, administration de Caddy coupée, SSH réservé à ton adresse, fail2ban.
+
+### À savoir pour les hébergeurs du serveur commun
+- **Caddy 2.8 ou plus est nécessaire** : l'installateur remplace le Caddy d'Ubuntu (2.6.2) par celui du dépôt officiel de Caddy (clé signée). Il n'écrase la configuration active que si `caddy validate` réussit.
+- **Les migrations sont automatiques** au premier démarrage du chef (rôles des clés, numéros de publication, adresses, anciennes propositions relues, identifiant de génération). Une clé sans rôle connu reçoit `verifier` : donne `tout` à l'invitation du propriétaire (`chef.py … role NOM tout`).
+- **Faire une sauvegarde avant** et suivre `chef/vps/README.md`, « Migration d'un serveur déjà installé (0.8.9 → 0.9.0) » (retour arrière inclus). Après toute restauration de sauvegarde : `chef.py DOSSIER generation nouvelle`.
+- Détails techniques de chaque contrôle : `docs/TECHNIQUE.md`.
+
 ## 0.8.9 (17 décembre 2026)
 
 - **Base commune plus sûre** (audit de sécurité fait avec Codex et Gemini) : le serveur limite les connexions, les clés fausses et les lectures en rafale ; une page de preuve lente ne peut plus bloquer les validations ; seuls les champs publics sortent, sans donnée privée.

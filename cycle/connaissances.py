@@ -14,6 +14,7 @@ import time
 from collections import defaultdict
 from datetime import date, datetime
 from pathlib import Path
+from urllib.parse import urlparse
 
 TYPES = {"outil", "astuce", "chiffre", "avis", "pub"}
 STATUTS = {"verifie": "Vérifié", "probable": "Probable (une seule source moyenne)",
@@ -107,6 +108,214 @@ def ytdlp():
     return _env("CYCLE_YT2MD") / ".venv" / "Scripts" / "yt-dlp.exe"
 
 
+def passage_normal(texte):
+    """Texte ramené à une forme commune au PC et au chef : NFKC, minuscules, espaces réunis (sert à l'empreinte d'un passage)."""
+    import unicodedata
+    return " ".join(unicodedata.normalize("NFKC", str(texte)).casefold().split())
+
+
+def empreinte_passage(texte):
+    """Empreinte (sha256 hexadécimal) d'un passage normalisé : le PC l'envoie AVANT le texte, le chef la cherche dans la page qu'il lit lui-même."""
+    import hashlib
+    return hashlib.sha256(passage_normal(texte).encode("utf-8")).hexdigest()
+
+
+def contient_empreinte(page, empreinte, longueur, signes_max=300_000, fenetres_max=150_000):
+    """Vrai si la page (texte) contient un passage normalisé de « longueur » caractères dont l'empreinte vaut « empreinte ». Coût borné : la page est coupée
+    APRÈS normalisation (signes_max) et seules les fenêtres qui commencent au début d'un mot sont essayées (fenetres_max au plus : ~0,4 s au pire)."""
+    import hashlib
+    import unicodedata
+    morceaux, total, brut = [], 0, str(page)
+    for k in range(0, len(brut), 10_000):  # par morceaux, arrêt au plafond : une page piégée (un signe qui en donne 18 en NFKC) ne gonfle pas sans fin
+        m = unicodedata.normalize("NFKC", brut[k:k + 10_000]).casefold()
+        morceaux.append(m)
+        if (total := total + len(m)) >= 2 * signes_max:
+            break
+    t = " ".join("".join(morceaux).split())[:signes_max]
+    if not isinstance(longueur, int) or not 20 <= longueur <= 2000 or longueur > len(t) or not isinstance(empreinte, str):
+        return False
+    debuts = (i for i in range(len(t) - longueur + 1) if i == 0 or t[i - 1] == " ")
+    for n, i in enumerate(debuts):
+        if n >= fenetres_max:
+            return False
+        if hashlib.sha256(t[i:i + longueur].encode("utf-8")).hexdigest() == empreinte:
+            return True
+    return False
+
+
+HOTES_YOUTUBE = ("youtube.com", "youtu.be", "youtube-nocookie.com")
+
+
+_GITHUB_RESERVES = {"settings", "orgs", "users", "notifications", "login", "sponsors", "marketplace", "features", "pricing", "topics", "search", "enterprise", "about", "new",
+                    "account", "organizations", "apps", "codespaces", "collections", "explore", "trending", "security", "team", "site", "readme", "customer-stories"}
+_GITLAB_RESERVES = {"users", "snippets", "explore", "dashboard", "admin", "profile", "-", "help", "api", "oauth", "groups", "search"}
+
+
+_MODRINTH_PROJETS = {"mod", "plugin", "datapack", "modpack", "resourcepack", "shader", "project"}
+_HANGAR_RESERVES = {"api", "admin", "authors", "new", "pages", "organizations", "staff", "linked-accounts", "settings", "user", "users"}
+
+
+_SHA = re.compile(r"[0-9a-fA-F]{7,64}")  # 64 : dépôts git en SHA-256
+_INTERDITS_DEPOT = {"commit", "commits", "pull", "pulls", "merge_requests", "compare", "snippets"}
+
+
+def _depot_public(hote, segments):
+    """GitHub / GitLab : SEULEMENT /OWNER/REPO, et /OWNER/REPO/blob|tree/<branche ou étiquette>/… (GitLab : /GROUPE[/SOUS-GROUPE]/REPO[/-/blob|tree/<branche ou étiquette>/…]). Refusés : commit(s) n'importe où, pull,
+    merge_requests, compare, extraits, tout segment qui est un SHA (7 à 40 signes hexadécimaux) après le dépôt, tout autre sous-chemin (issues, wiki, releases, actions…), profils et réglages."""
+    reserves = _GITHUB_RESERVES if hote == "github.com" else _GITLAB_RESERVES
+    if len(segments) < 2 or segments[0].lower() in reserves:
+        return False
+    if hote == "github.com":
+        reste = segments[2:]
+        if not reste:
+            return True
+    else:
+        i = segments.index("-") if "-" in segments else len(segments)
+        # GitLab : aucun SHA (7 à 40 hexadécimaux) n'importe où après le premier segment ; blob, tree, raw, blame, commit(s), merge_requests, compare seulement derrière « - » (forme /-/ seule acceptée)
+        if i < 2 or any(_SHA.fullmatch(x) for x in segments[1:]) or (_INTERDITS_DEPOT | {"blob", "tree", "raw", "blame"}) & set(segments[1:i]):
+            return False
+        if i == len(segments):
+            return True
+        reste = segments[i + 1:]
+    return len(reste) >= 2 and reste[0] in ("blob", "tree") and not (_INTERDITS_DEPOT & set(segments[2:])) and not any(_SHA.fullmatch(x) for x in reste[1:])
+
+
+def normaliser_url(url):
+    """(hôte, segments du chemin, chemin) normalisés UNE seule fois, ou None si l'adresse est douteuse : pas http(s), identifiant ou port étrange, caractère de contrôle, antislash, hôte en minuscules sans point final
+    (ASCII seulement, étiquettes IDNA valides), chemin décodé une fois (%2e → « . »), refus des segments « . » et « .. », des « // », d'un « / » ou « \\ » codé et d'un double codage. Tout contrôle de domaine et de fiche part de là."""
+    from urllib.parse import unquote
+    s = str(url)
+    if any(ord(c) < 33 or c == "\\" for c in s):
+        return None
+    try:
+        p = urlparse(s)
+        hote, port = (p.hostname or "").lower().rstrip("."), p.port
+        if not hote.isascii():
+            return None  # un nom en lettres non latines (ou pleine chasse) qui se ramènerait à un site connu : refusé, jamais deviné
+        hote = hote.encode("idna").decode("ascii")
+    except (ValueError, UnicodeError):
+        return None
+    if p.scheme not in ("http", "https") or not hote or ".." in hote or p.username or p.password or port not in (None, 80, 443) or re.search(r"%(?:2f|5c)", p.path, re.I):
+        return None
+    chemin = unquote(p.path)
+    if "%" in chemin or "\\" in chemin or "//" in chemin:
+        return None
+    segments = [x for x in chemin.split("/") if x]
+    if any(x in (".", "..") for x in segments):
+        return None
+    return hote.removeprefix("www."), segments, "/" + "/".join(segments)
+
+
+_ID_YOUTUBE = re.compile(r"[A-Za-z0-9_-]{11}")
+_TITRE_WIKI = re.compile(r"[\w().,':/-]{1,100}")
+
+
+def url_partageable(url):
+    """L'adresse telle qu'elle peut partir (étape /source_publique, /proposer, /reponse), RECONSTRUITE depuis des identifiants publics au lieu de recopier les valeurs reçues : normalisée (voir normaliser_url),
+    site connu (domaine_public_connu), sans fragment, sans requête. YouTube : toujours https://www.youtube.com/watch?v=ID (ID = exactement 11 signes [A-Za-z0-9_-], sinon None), jamais de « t » (le temps est retiré).
+    wikipedia.org (une langue : fr.wikipedia.org) et minecraft.wiki : « oldid » (chiffres) → https://hôte/index.php?oldid=N ; sinon le TITRE seul (chemin /wiki/TITRE ou /w/TITRE, ou index.php?title=TITRE ; lettres, chiffres, _ ( ) . , ' : - /,
+    100 signes au plus, espaces → « _ ») → adresse reconstruite sur le chemin fixe du site (wikipedia /wiki/TITRE, minecraft.wiki /w/TITRE), jamais le chemin d'origine ; chemin hors forme connue ou titre invalide = None. Autres sites : aucune requête.
+    None si l'adresse est douteuse, hors des sites connus, ou si l'identifiant lui-même est invalide."""
+    from urllib.parse import parse_qsl, quote, urlencode
+    if not domaine_public_connu(url) or not (n := normaliser_url(url)):
+        return None
+    p = urlparse(str(url))
+    if p.port not in (None, {"http": 80, "https": 443}[p.scheme]):
+        return None
+    hote, segments, _ = n
+    q = {}
+    for k, v in parse_qsl(p.query):
+        q.setdefault(k, v)
+    if hote in HOTES_YOUTUBE or hote.endswith(".youtube.com") or hote.endswith(".youtube-nocookie.com"):
+        if hote == "youtu.be":
+            ident = segments[0] if len(segments) == 1 else ""
+        elif segments == ["watch"]:
+            ident = q.get("v", "")
+        else:
+            ident = segments[1] if len(segments) == 2 and segments[0] in ("shorts", "embed", "live", "v") else ""
+        if not _ID_YOUTUBE.fullmatch(ident):
+            return None
+        return f"https://www.youtube.com/watch?v={ident}"
+    base = f"{p.scheme}://{(p.hostname or '').rstrip('.')}"
+    mc = hote == "minecraft.wiki" or hote.endswith(".minecraft.wiki")
+    if mc or hote == "wikipedia.org" or hote.endswith(".wikipedia.org"):
+        if not mc and not re.fullmatch(r"[a-z]{2,3}(-[a-z]{2,8})?\.wikipedia\.org", hote):
+            return None  # wikipedia : une langue, sinon refus
+        if not (len(segments) >= 2 and segments[0] in ("wiki", "w") or segments in (["w", "index.php"], ["index.php"], ["wiki", "index.php"])):
+            return None  # forme du chemin contrôlée AVANT oldid : un chemin inconnu est refusé même avec oldid
+        if re.fullmatch(r"[0-9]{1,12}", q.get("oldid", "")):
+            return f"{base}/index.php?oldid={q['oldid']}"  # une version précise : adresse reconstruite, le titre et le chemin reçus ne servent plus
+        # JAMAIS le chemin d'origine : l'adresse est reconstruite depuis le titre seul, sur un chemin fixe par site (wikipedia /wiki/TITRE, minecraft.wiki /w/TITRE) ; tout chemin hors forme connue = refus
+        if len(segments) >= 2 and segments[0] in ("wiki", "w") or segments in (["w", "index.php"], ["index.php"], ["wiki", "index.php"]):
+            titre = q.get("title", "") or "/".join(segments[1:])  # le paramètre title (s'il y est) prime sur le chemin, comme le chef ; sans lui, le titre du chemin
+            if segments[-1] == "index.php" and not q.get("title"):
+                return None
+        else:
+            return None
+        titre = titre.strip().replace(" ", "_")
+        if not _TITRE_WIKI.fullmatch(titre) or "__" in titre or titre.startswith("/") or "//" in titre:
+            return None
+        return f"{base}/{'w' if mc else 'wiki'}/{quote(titre, safe="()',:/")}"
+    return base + p.path
+
+
+def domaine_public_connu(url):
+    """Vrai seulement si l'adresse est sur un site public CONNU : OFFICIELLES, RECONNUES (dont *.wikipedia.org), les docs d'OFFICIELLES_OUTILS ou YouTube. Sous-domaine exact ou suffixe « .domaine »,
+    http(s) sans identifiant ni port étrange. Sur GitHub et GitLab seulement un dépôt ou sa documentation (jamais gist.github.com, *.githubusercontent.com ni un profil, des réglages, des extraits).
+    Aucun appel réseau : c'est la porte d'entrée du partage automatique (un wiki d'entreprise ouvert sans connexion n'y figure pas). Les réglages restent côté PC et chef."""
+    if not (n := normaliser_url(url)):
+        return False
+    hote, segments, chemin = n
+    fin = lambda d: hote == d or hote.endswith("." + d)  # noqa: E731
+    if fin("githubusercontent.com") or hote in ("gist.github.com", "gist.gitlab.com"):
+        return False
+    if hote in ("github.com", "gitlab.com"):
+        return _depot_public(hote, segments)
+    if fin("github.com") or fin("gitlab.com"):
+        return False  # docs.github.com, pages… : pas dans la liste
+    for d in ("modrinth.com", "hangar.papermc.io", "create.roblox.com", "papermc.io"):
+        if fin(d) and hote != d and not (d == "papermc.io" and hote in ("docs.papermc.io", "hangar.papermc.io")):
+            return False  # api., cdn., hangarcdn.… : jamais un sous-domaine imprévu de ces sites (contenus de membres, fiches par lien)
+    if hote == "create.roblox.com":
+        return segments[:1] == ["docs"]  # la documentation seulement : la boutique et les pages de créateurs peuvent ne se voir que par le lien
+    if hote == "modrinth.com":
+        return segments[:1] == ["news"] or len(segments) == 2 and segments[0] in _MODRINTH_PROJETS  # SEULE la fiche canonique /type/slug (ni /version, /changelog, /gallery…)
+    if hote == "hangar.papermc.io":
+        return len(segments) == 2 and segments[0].lower() not in _HANGAR_RESERVES  # SEULE la fiche /auteur/projet
+    if any(fin(d) for d in (*OFFICIELLES, *RECONNUES, *HOTES_YOUTUBE)):
+        return True
+    for debut, _mots in OFFICIELLES_OUTILS:  # docs d'un outil : l'adresse commence par le chemin listé (sous-domaine accepté)
+        h, _, chemin2 = debut.partition("/")
+        if fin(h) and (not chemin2.strip("/") or chemin.startswith("/" + chemin2)):
+            return True
+    return False
+
+
+def lien_youtube(u):
+    """Vrai pour un lien http(s) vers YouTube (seuls ces liens sont passés à yt-dlp pour la visibilité)."""
+    try:
+        p = urlparse(u if isinstance(u, str) else "")
+        hote = (p.hostname or "").lower()
+    except ValueError:
+        return False
+    return p.scheme in ("http", "https") and any(hote == h or hote.endswith("." + h) for h in HOTES_YOUTUBE)
+
+
+def visibilite_video(url, delai=25):
+    """« availability » de yt-dlp pour une vidéo YouTube (public, unlisted, private, needs_auth…), en lecture seule (--skip-download), avec le yt-dlp livré.
+    Vide si la vidéo est inconnue, si yt-dlp échoue ou dépasse le délai : jamais un « public » supposé."""
+    if not lien_youtube(url):
+        return ""
+    try:
+        s = subprocess.run([str(ytdlp()), "--ignore-config", "--no-warnings", "--no-playlist", "--skip-download", "--ignore-no-formats-error", "--print", "availability", "--", url],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=delai, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, RuntimeError, subprocess.SubprocessError):
+        return ""
+    lignes = (s.stdout or "").strip().splitlines()
+    mot = lignes[0].strip().lower() if lignes else ""
+    return mot if s.returncode == 0 and re.fullmatch(r"[a-z_]{2,20}", mot) else ""
+
+
 def buts():
     return reglages().get("buts") or {}
 
@@ -184,6 +393,103 @@ def prive(f):
     source = f.get("source") if isinstance(f, dict) else None
     return isinstance(f, dict) and (f.get("statut") == "document_prive"
                                     or (isinstance(source, dict) and source.get("document_prive")))
+
+
+def textes_publics(base, faits):
+    """{id: texte public} : pour chaque fait de « faits » déjà présent dans la base commune reçue (base\\commune.jsonl, celle que commune.telecharger rapatrie) et non privé, le texte TEL QU'IL Y FIGURE
+    (jamais le sujet ni le texte écrits chez la personne). Son texte, ou une phrase de sa note (la citation partie), y figure à l'identique (casse et ponctuation mises de côté, 20 signes au moins)."""
+    norme = lambda t: re.sub(r"\W+", " ", str(t).lower()).strip()  # noqa: E731 — même règle que commune.norme
+    publics = {n: f["texte"] for f in lire(Path(base) / "commune.jsonl") if isinstance(f, dict) and isinstance(f.get("texte"), str) and len(n := norme(f["texte"])) >= 20}
+    if not publics:
+        return {}
+    sortie = {}
+    for f in faits:
+        if f.get("id") and not prive(f):
+            for t in [f.get("texte"), *re.findall(r"« (.*?) »", str(f.get("note") or ""), re.S)]:
+                if (n := norme(t)) in publics and len(n) >= 20:
+                    sortie[f["id"]] = publics[n]
+                    break
+    return sortie
+
+
+def ids_publics(base, faits):
+    """Ids des faits de « faits » déjà présents dans la base commune reçue (base\\commune.jsonl, celle que commune.telecharger rapatrie) et non privés : leur texte, ou une phrase de leur note
+    (la citation qui est partie), y figure à l'identique (casse et ponctuation mises de côté, 20 signes au moins). Seuls ces faits peuvent nommer un sous-sujet du ciel : tout ce qui sert
+    au nom doit déjà être public."""
+    return set(textes_publics(base, faits))
+
+
+def _json_web(url, delai):
+    """(code HTTP, JSON) d'une page de catalogue (adresse fixe https) ; (0, None) si le réseau ou la réponse échoue."""
+    import urllib.error
+    import urllib.request
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Argoveil (verification de publication)", "Accept": "application/json"}), timeout=delai) as r:
+            return r.status, json.loads(r.read(1_000_000).decode("utf-8", "replace"))
+    except urllib.error.HTTPError as e:
+        return e.code, None
+    except (OSError, ValueError):
+        return 0, None
+
+
+def page_preuve_confirmee(url, delai=15):
+    """« public » seulement si l'adresse peut servir de PREUVE de page : pas YouTube (une vidéo n'est jamais une preuve), site connu (domaine_public_connu), publication confirmée. « refus » ou vide sinon (voir publication_confirmee)."""
+    return "refus" if lien_youtube(url) else publication_confirmee(url, delai)
+
+
+def destination_ok(depart, arrivee, delai=15):
+    """Une adresse d'un site connu qui renvoie ailleurs (autre fiche, autre chemin, autre site) n'est lue comme telle que si la DESTINATION repasse domaine_public_connu + publication_confirmee ;
+    exactement la même adresse : rien à revérifier. Un départ hors des sites connus n'est pas concerné ici."""
+    if not domaine_public_connu(depart) or str(arrivee).partition("#")[0] == str(depart).partition("#")[0]:
+        return True
+    return url_partageable(arrivee) is not None and page_preuve_confirmee(arrivee, delai) == "public"  # dès que l'adresse change (requête, http→https compris) : l'URL COMPLÈTE repasse les deux contrôles ; url_partageable écarte ce que le partage refuse
+
+
+def _meme_fiche(hote, segments, data):
+    """La fiche que le catalogue a rendue est bien celle de l'adresse : Modrinth = type de projet + identifiant ou slug ; Hangar = propriétaire + slug (casse mise de côté). Le slug seul ne suffit pas."""
+    bas = lambda x: str(x or "").lower()  # noqa: E731
+    if hote == "hangar.papermc.io":
+        ns = data.get("namespace") if isinstance(data.get("namespace"), dict) else {}
+        return bas(ns.get("owner")) == bas(segments[0]) and bas(ns.get("slug")) == bas(segments[1])
+    types = {"mod": ("mod",), "plugin": ("mod",), "datapack": ("mod",), "modpack": ("modpack",), "resourcepack": ("resourcepack",), "shader": ("shader",), "project": None}
+    attendu = types.get(segments[0])
+    return (attendu is None or data.get("project_type") in attendu) and bas(segments[1]) in (bas(data.get("slug")), bas(data.get("id")))
+
+
+def publication_confirmee(url, delai=15):
+    """« public » si le site CONFIRME que la page est publiée pour tout le monde, « refus » s'il dit le contraire (fiche non répertoriée, privée, en attente, introuvable), vide si on ne peut pas savoir
+    (réseau, réponse illisible : le fait attend). À appeler AVANT tout envoi, même d'une adresse. Modrinth : API des projets, état « approved » ; Hangar : API des projets, visibilité « public » ;
+    YouTube : yt-dlp, disponibilité « public » (une vidéo non répertoriée n'est pas publique). Les autres sites de la liste n'ont pas de page « avec le lien seulement » (documentations, wikis, dépôts publics)."""
+    from urllib.parse import quote
+    if lien_youtube(url):
+        v = visibilite_video(url, delai)
+        return "public" if v == "public" else "refus" if v else ""
+    if not domaine_public_connu(url):  # hôte et chemin normalisés une fois : tout ce qui n'est pas la fiche canonique d'un site connu est refusé
+        return "refus"
+    hote, segments, _ = normaliser_url(url)
+    if hote == "modrinth.com" and segments[0] != "news":
+        code, data = _json_web(f"https://api.modrinth.com/v2/project/{quote(segments[1], safe='')}", delai)
+        champ, bon = "status", "approved"
+    elif hote == "hangar.papermc.io":
+        code, data = _json_web(f"https://hangar.papermc.io/api/v1/projects/{quote(segments[1], safe='')}", delai)
+        champ, bon = "visibility", "public"
+    else:
+        return "public"
+    if code == 404:
+        return "refus"
+    if code != 200 or not isinstance(data, dict):
+        return ""
+    return "public" if data.get(champ) == bon and _meme_fiche(hote, segments, data) else "refus"
+
+
+MARQUE_NOMS = "publics-1"   # ciel_places.json dont les exemples, les mots et les noms des sous-sujets viennent seulement de faits publics
+EXEMPLES_MIN = 3            # faits publics au moins pour qu'un sous-sujet reçoive un nom de l'IA (ou des mots)
+
+
+def signature_publics(ids):
+    """Empreinte courte d'un ensemble d'ids : le ciel sait si les faits publics ont changé depuis le dernier calcul des noms."""
+    import hashlib
+    return hashlib.sha1("\n".join(sorted(ids)).encode()).hexdigest()[:16]
 
 
 def lire(fichier):

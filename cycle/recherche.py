@@ -159,7 +159,7 @@ def createur_de(fait, cache):
     if m:
         return "tt:" + m[1], m[1]
     v = s["video"]
-    if "youtube.com" in url and v in cache and cache[v][0] != "?":
+    if C.lien_youtube(url) and v in cache and cache[v][0] != "?":
         return "yt:" + cache[v][0], cache[v][1]
     return None
 
@@ -257,7 +257,7 @@ def a_parcourir(faits=None, cache=None):
 def ids_youtube_inconnus():
     cache = lire_cache()
     return [f["source"]["video"] for f in C.lire(C.base() / "faits.jsonl")
-            if "youtube.com" in f["source"].get("url", "") and chaine_a_resoudre(cache.get(f["source"]["video"]))]
+            if C.lien_youtube(f["source"].get("url", "")) and chaine_a_resoudre(cache.get(f["source"]["video"]))]
 
 
 # ---------- (b) manques sans page ----------
@@ -316,7 +316,7 @@ def passage_recherche():
     """Un passage de recherche. Renvoie le nombre de vidéos mises en file."""
     reparer()
     faits = C.lire(C.base() / "faits.jsonl")
-    cache = resoudre(sorted({f["source"]["video"] for f in faits if "youtube.com" in f["source"].get("url", "")}), RESOLUS_PAR_PASSE)
+    cache = resoudre(sorted({f["source"]["video"] for f in faits if C.lien_youtube(f["source"].get("url", ""))}), RESOLUS_PAR_PASSE)
     chaines = a_parcourir(faits, cache)
     tous = C.lire(C.manques_fichier())
     manques = a_chercher(tous)[:MANQUES_PAR_PASSE]
