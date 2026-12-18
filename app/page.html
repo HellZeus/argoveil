@@ -2111,9 +2111,10 @@ function formVersion(p, r) {
     ${opt('potato', t('v.legere'), t('v.legereP'))}</div>
     ${capable ? '' : `<p class="detail">${t('v.seulLegere', {raison: esc(p.raison)})}</p>`}`;
 }
-function formAnalyse(r, off = '') {  // off : raison (ce PC ne peut pas analyser de vidéos) ; les choix sont alors grisés
-  const opt = (v, titre, texte) => `<label${off ? ' class="grise"' : ''}><input type="radio" name="analyse" value="${v}" ${(r.analyse || 'qwen') === v ? 'checked' : ''} ${off ? 'disabled' : ''}> <b>${titre}</b><small>${texte}</small></label>`;
-  return `<label>${t('an.titre')}</label>${off ? `<p class="detail">${t('pasPossible', {raison: esc(off)})}</p>` : ''}<div class="choix">${opt('qwen', t('an.qwen'), t('an.qwenP'))}
+function formAnalyse(r, off = '') {  // off : raison (ce PC ne peut pas analyser de vidéos) ; ChatGPT seul reste possible : il vérifie les faits sans IA locale
+  const choisi = off && r.analyse === 'astra' ? 'qwen' : r.analyse || 'qwen';
+  const opt = (v, titre, texte) => `<label${off && v === 'astra' ? ' class="grise"' : ''}><input type="radio" name="analyse" value="${v}" ${choisi === v ? 'checked' : ''} ${off && v === 'astra' ? 'disabled' : ''}> <b>${titre}</b><small>${texte}${off && v === 'astra' ? ' ' + t('pasPossible', {raison: esc(off)}) : ''}</small></label>`;
+  return `<label>${t('an.titre')}</label><div class="choix">${opt('qwen', t('an.qwen'), t('an.qwenP'))}
     ${opt('astra', t('an.astra'), t('an.astraP'))}
     ${opt('astra_seul', t('an.astraSeul'), t('an.astraSeulP'))}</div>`;
 }

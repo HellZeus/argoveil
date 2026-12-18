@@ -552,7 +552,8 @@ def fil_moteur(t, dossier, modeles, note=""):
         dire = lambda texte, fait, total: m.update(texte=note + texte, fait=fait, total=total)  # noqa: E731
         if modeles is None:  # version légère (potato)
             t.regler(**V.installer_potato(dossier, telecharger, dire=dire, arret=lambda: m["arret"],
-                                          verifier=MODS["machine"].peut_verifier_cpu() and t.reglages()["commune_choix"] == "commune"))
+                                          verifier=MODS["machine"].peut_verifier_cpu() and t.reglages()["commune_choix"] == "commune"
+                                          and t.reglages().get("analyse") != "astra_seul"))
             fin = {"etat": "fini", "texte": "La version légère est prête."}
             t.noter("version légère installée")
             return
@@ -781,7 +782,7 @@ def telecharger_verif_cpu(t):
     """Version légère + « Base commune » : l'IA qui vérifie au processeur (Qwen3-4B, rôle verif_cpu) se télécharge dès que la personne
     accepte d'aider, même après l'installation. Rend vrai si le téléchargement part."""
     r = t.reglages()
-    if (r["profil"] != "potato" or r["commune_choix"] != "commune" or not r["yt2md"] or "telechargement" not in MODS or "machine" not in MODS
+    if (r["profil"] != "potato" or r.get("analyse") == "astra_seul" or r["commune_choix"] != "commune" or not r["yt2md"] or "telechargement" not in MODS or "machine" not in MODS
             or S["moteur"]["etat"] == "en_cours" or S.get("verif_cpu") or not manque_sens(r, ("verif_cpu",)) or not MODS["machine"].peut_verifier_cpu()):
         return False
     S["verif_cpu"] = True
@@ -1948,6 +1949,7 @@ def test_moteur(d):
         try:
             r = {"profil": "potato", "commune_choix": "chez_moi", "yt2md": tmp}
             assert not telecharger_verif_cpu(FauxT(r)) and manque_sens(r, ("verif_cpu",))
+            assert not telecharger_verif_cpu(FauxT({**r, "commune_choix": "commune", "analyse": "astra_seul"}))  # ChatGPT vérifie : rien à télécharger
             t = FauxT({**r, "commune_choix": "commune"})
             assert telecharger_verif_cpu(t)
             time.sleep(0.3)

@@ -951,13 +951,16 @@ def passage(aider=None):
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:  # serveur d'avant la carte (403) ou carte illisible : l'ancienne reste, le passage continue
             if isinstance(e, urllib.error.HTTPError) and e.code == 401:
                 raise
-        leger = C.reglages().get("profil") == "potato"
+        seul = astra_texte.choisi()  # « ChatGPT seul » vérifie sans IA locale : la version légère aide aussi, sans modèle ni mémoire à prévoir
+        leger = C.reglages().get("profil") == "potato" and not seul
         cpu = leger and bool(V.machine.peut_verifier_cpu() and V.qwen_tri.fichier_cpu())  # version légère : assez de mémoire et Qwen3-4B téléchargé
         aide = cpu or not leger  # l'aide fait partie du choix « Base commune »
         if leger:  # dit à la personne ce que fait sa machine (champ « mode » de commune_etat.json, et ligne « en cours » de l'étape)
             mode = MODE_CPU if aide else MODE_LECTURE
             noter_etat(d, mode=mode)
             suivi.en_cours(mode)
+        elif lire_etat(d).get("mode"):
+            noter_etat(d, mode="")  # phrase d'un ancien réglage
         try:
             r = (aider or V.faire)(TACHES) if aide else "rien"
         except astra_texte.Erreur as e:  # « Astra seul » sans quota : le partage est fait, l'aide attend
@@ -1082,6 +1085,13 @@ def test():
             noter_etat(d, prochain=0)
             passage(aider=lambda n: "rien")
             assert lire_etat(d)["mode"] == MODE_CPU
+            # « ChatGPT seul » : la version légère aide sans mémoire ni modèle local
+            V.machine.peut_verifier_cpu, V.qwen_tri.fichier_cpu = (lambda: False), (lambda: None)
+            (d / "reglages.json").write_text(regl(profil="potato", commune_choix="commune", analyse="astra_seul"), encoding="utf-8")
+            aides = []
+            noter_etat(d, prochain=0)
+            passage(aider=lambda n: aides.append(n) or "rien")
+            assert aides == [TACHES] and lire_etat(d)["mode"] == ""
         finally:
             sens.empreintes_cpu, V.machine.peut_verifier_cpu, V.qwen_tri.fichier_cpu = vraies, v_mem, v_fichier
             (d / "reglages.json").write_text(regl(commune_choix="commune"), encoding="utf-8")

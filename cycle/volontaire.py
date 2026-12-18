@@ -125,11 +125,12 @@ def faire(nombre):
         print("l'adresse de l'invitation n'est pas celle de la base commune officielle : rien n'est envoyé")
         return "rien"
     r = C.reglages()
-    leger = r.get("profil") == "potato"  # version légère : Qwen3-4B au processeur, tâches de texte seulement
-    if not leger and r.get("analyse") != "astra_seul" and not (r.get("yt2md") and (r.get("banc") or {}).get("fait")):
+    petit, seul = r.get("profil") == "potato", r.get("analyse") == "astra_seul"  # version légère : tâches de texte seulement
+    leger = petit and not seul  # Qwen3-4B au processeur ; « ChatGPT seul » n'a besoin d'aucun modèle
+    if not petit and not seul and not (r.get("yt2md") and (r.get("banc") or {}).get("fait")):
         print("moteur pas encore installé")  # nouvelle installation : elle lit déjà la base, elle aidera ensuite
         return "rien"
-    client = Client(invitation["adresse"], invitation["cle"], "potato" if leger else "complet")
+    client = Client(invitation["adresse"], invitation["cle"], "potato" if petit else "complet")
     if leger and not machine.peut_verifier_cpu():
         print("pas assez de mémoire libre pour vérifier")
         return "rien"
@@ -144,7 +145,7 @@ def faire(nombre):
     except RuntimeError as e:  # modèle absent, ou arrêté au chargement (mémoire plafonnée)
         print(e)
         return "rien"
-    if leger:
+    if petit:
         sens_cpu()
     r = "rien"
     try:
@@ -162,6 +163,7 @@ def faire(nombre):
         proc.wait()
         if leger:
             ctypes.WinDLL("kernel32").CloseHandle(proc.job)
+        if petit:
             sens.fermer()
 
 

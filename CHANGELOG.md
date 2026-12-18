@@ -4,6 +4,12 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.16 — 18/12/2026
+
+- **ChatGPT seul aide vraiment sans IA locale** : un PC sans grosse carte graphique (version légère) attendait quand même l'IA locale, et n'aidait jamais la base commune. ChatGPT vérifie maintenant les faits à sa place, et les 2,5 Go de l'IA locale ne sont plus téléchargés.
+- **ChatGPT seul aide dès la première ouverture** : vérifier un fait s'arrêtait sur une erreur tant que le moteur n'était pas installé.
+- **Choix possible sur tous les PC** : au premier lancement, « ChatGPT seul » peut être choisi même si le PC ne peut pas analyser de vidéos.
+
 ## 0.9.15 — 18/12/2026
 
 - **Fermer la fenêtre ferme vraiment Argoveil** : le programme et son modèle s'arrêtent complètement en 30 secondes environ. Avant, il restait en pause en fond. Réduire la fenêtre ne l'arrête pas.

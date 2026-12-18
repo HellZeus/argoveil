@@ -4,6 +4,12 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.16 — 18/12/2026
+
+- **ChatGPT only really helps without a local AI**: a PC without a large graphics card (light version) still waited for the local AI and never helped the shared base. ChatGPT now checks the facts instead, and the 2.5 GB local AI is no longer downloaded.
+- **ChatGPT only helps from the first launch**: checking a fact stopped with an error until the engine was installed.
+- **Available on every PC**: at first launch, “ChatGPT only” can be chosen even if the PC cannot analyze videos.
+
 ## 0.9.15 — 18/12/2026
 
 - **Closing the window really closes Argoveil**: the program and its model stop completely within about 30 seconds. Before, it stayed paused in the background. Minimizing the window does not stop it.

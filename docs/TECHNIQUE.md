@@ -386,6 +386,12 @@ Voir `installateur/README.md`.
 - **0.9.15** : `maj.fenetre_ouverte` réveille `maj.veiller` à chaque ouverture (10 minutes au moins entre deux demandes) ; une version plus récente remplace celle déjà téléchargée.
 - **Limite** : un navigateur peut ralentir les minuteries d'une fenêtre réduite ; le seuil de 90 s laisse de la marge, non vérifié sur toutes les versions d'Edge.
 
+## « ChatGPT seul » en version légère (version 0.9.16)
+
+- `commune.passage` et `volontaire.faire` : `analyse = astra_seul` avec le profil `potato` aide par Codex, sans Qwen3-4B ni contrôle de mémoire ; le profil envoyé au chef reste « potato » (tâches de texte).
+- `sens.fichier_modele` rend `None` sans moteur installé (`CYCLE_YT2MD` vide) : les passages sont choisis par les mots.
+- `telecharger_verif_cpu` et `installer_potato` ne prennent pas Qwen3-4B avec ce réglage.
+
 ## Premier lancement et écran (version 0.9.0, en préparation)
 
 - `/etat` ajoute `pc` (`pc_public` : processeur, cœurs, mémoire, carte, disques, `capable`, `raison`), mesuré par `app/machine.py` sur le PC. Tuto : écrans « Ton PC » (choix de version → `profil`) et « Ta base, ou la base commune ? » (→ `commune_choix`) avant le moteur. Version « les deux » = Complète (elle fait aussi tout ce que fait la légère).

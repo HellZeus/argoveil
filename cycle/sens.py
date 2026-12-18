@@ -37,7 +37,10 @@ _notes, _verrou_notes, _demande = {}, threading.Lock(), [0]  # derniers classeme
 
 
 def fichier_modele(nv=None, dossier=DOSSIER, nom=MODELE):
-    modeles = (nv or C.nv()) / "models"
+    try:
+        modeles = (nv or C.nv()) / "models"
+    except RuntimeError:  # moteur pas encore installé (« ChatGPT seul » vérifie déjà) : pas de modèle, donc les mots
+        return None
     return next((p for p in (modeles / dossier / nom, modeles / nom) if p.is_file()), None)
 
 
@@ -318,6 +321,9 @@ class Index:
 
 
 def test():
+    from unittest.mock import patch as sans
+    with sans.object(C, "nv", side_effect=RuntimeError("moteur absent")):
+        assert fichier_modele() is None  # moteur pas encore installé : jamais une panne
     """Le plafond de mémoire du job Windows : places des champs, puis un vrai programme qui dépasse le plafond échoue, sans plafond il passe."""
     assert ctypes.sizeof(_Limites) == 144 and _Limites.drapeaux.offset == 16 and _Limites.memoire_job.offset == 120
     code = "x = bytearray(400 * 2**20); x[::4096] = b'1' * len(x[::4096]); print('ok')"
