@@ -4,6 +4,12 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.13 — 18/12/2026
+
+- **Vidéos par Astra, moins de quota** : la réflexion passe en basse. Sur la vidéo d'essai, presque autant de faits (25 contre 26) pour moins de la moitié de la lecture.
+- **Vidéos perdues** : la réponse d'Astra a maintenant une forme imposée. Une réponse mal écrite pouvait faire perdre l'analyse.
+- **Astra ne voit que la vidéo** : Codex ne peut plus lancer de commandes sur le PC ni chercher sur le web pendant une analyse. Il allait lire ses propres historiques pour connaître le quota.
+
 ## 0.9.12 — 18/12/2026
 
 - **Base commune tout de suite** : sur une nouvelle installation, la base commune est lue dès qu'elle est choisie, sans attendre le moteur vidéo ni l'essai de vitesse.

@@ -123,8 +123,7 @@ def appeler(texte, modele, lancer=subprocess.run, codex=None):
         vide, forme, reponse = Path(d) / "vide", Path(d) / "forme.json", Path(d) / "reponse.json"
         vide.mkdir()  # Codex ne voit qu'un dossier vide
         forme.write_text(json.dumps(FORME), encoding="utf-8")
-        cmd = [*astra.commande(codex, vide, reponse, "low", modele)[:-1], "-c", 'web_search="disabled"', "-c", "features.shell_tool=false",
-               "-c", "features.unified_exec=false", "--output-schema", str(forme), "-"]
+        cmd = astra.commande(codex, vide, reponse, forme, modele)
         try:
             r = lancer(cmd, input=texte, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900, creationflags=astra.SANS_FENETRE)
         except (OSError, subprocess.SubprocessError) as e:

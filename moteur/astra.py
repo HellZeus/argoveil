@@ -120,9 +120,22 @@ def consigne(buts):
     return CONSIGNE.replace("@BUTS@", liste).replace("@THEMES@", "|".join([*buts, "divers"]))
 
 
-def commande(codex, dossier, reponse, effort="medium", modele=None):
+def _objet(**proprietes):
+    return {"type": "object", "additionalProperties": False, "required": list(proprietes), "properties": proprietes}
+
+
+_TEXTE = {"type": "string"}
+# Forme imposée : sans elle, une réponse sur deux n'était pas du JSON lisible lors de l'essai du 18/12/2026, et la vidéo était perdue.
+FORME = _objet(faits={"type": "array", "items": _objet(**{k: _TEXTE for k in CLES_FAIT}, vu={"type": "string", "enum": ["dit", "montre", "les_deux"]})},
+               notions={"type": "array", "items": _objet(**{k: _TEXTE for k in CLES_NOTION})}, lue={"type": "boolean"})
+
+
+def commande(codex, dossier, reponse, forme, modele=None):
+    """Réflexion basse (une vidéo : presque autant de faits qu'en moyenne, environ 20 % de lecture en moins). Aucune commande ni recherche web :
+    Codex ne voit que ce qu'on lui donne (il allait lire ses propres historiques sur le PC). forme : le fichier du schéma JSON exigé."""
     return [codex, "exec", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "-s", "read-only",
-            "-c", "project_doc_max_bytes=0", "-c", 'windows.sandbox="elevated"', "-c", f'model_reasoning_effort="{effort}"',
+            "-c", "project_doc_max_bytes=0", "-c", 'windows.sandbox="elevated"', "-c", 'model_reasoning_effort="low"', "-c", 'web_search="disabled"',
+            "-c", "features.shell_tool=false", "-c", "features.unified_exec=false", "--output-schema", str(forme),
             "-m", modele or MODELE, "-C", str(dossier), "-o", str(reponse), "--json", "-"]
 
 
@@ -168,9 +181,10 @@ def analyser(video, travail, buts, lancer=subprocess.run, codex=None):
             os.link(video, dossier / "video" / "video.mp4")
         except OSError:
             shutil.copyfile(video, dossier / "video" / "video.mp4")
-        reponse = dossier / "reponse.md"
+        reponse, forme = dossier / "reponse.md", dossier / "forme.json"
+        forme.write_text(json.dumps(FORME), encoding="utf-8")
         try:
-            r = lancer(commande(codex, dossier / "video", reponse), input=consigne(buts), capture_output=True, text=True,
+            r = lancer(commande(codex, dossier / "video", reponse, forme), input=consigne(buts), capture_output=True, text=True,
                        encoding="utf-8", errors="replace", timeout=3600, creationflags=SANS_FENETRE)
         except (OSError, subprocess.SubprocessError) as e:
             raise erreur_codex(str(e)) from None
@@ -204,6 +218,7 @@ def test():
         assert [(f["minutage"], f["astra"]) for f in faits] == [("01:04", "montre")] and notions[0]["notion"] == "Aikar flags"
         cmd, consigne_, fichiers = vus[-1]
         assert fichiers == ["video.mp4"] and cmd[cmd.index("-m") + 1] == MODELE and cmd[-1] == "-" and 'windows.sandbox="elevated"' in cmd
+        assert 'model_reasoning_effort="low"' in cmd and "features.shell_tool=false" in cmd and "--output-schema" in cmd
         assert "- srv : serveur" in consigne_ and "srv|divers" in consigne_ and not (Path(d) / "astra").exists() and video.exists()
         for lancer, attendu, cause in ((faux(None, 1, "ERROR: You've hit your usage limit."), "quota", "attendre"), (faux(None, 1, "401 Unauthorized"), "connecté", "attendre"),
                                        (faux("pas de json"), "illisible", "video"), (faux('{"faits": [], "lue": false}'), "pas pu lire", "video"),

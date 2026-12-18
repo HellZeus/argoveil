@@ -4,6 +4,12 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.13 — 18/12/2026
+
+- **Videos by Astra, less quota**: reasoning is now set to low. On the test video, almost as many facts (25 against 26) for less than half the reading.
+- **Lost videos**: Astra's answer now has an enforced format. A badly written answer could lose the analysis.
+- **Astra only sees the video**: Codex can no longer run commands on the PC or search the web during an analysis. It used to read its own history to find out the quota.
+
 ## 0.9.12 — 18/12/2026
 
 - **Shared base right away**: on a new installation, the shared base is read as soon as it is chosen, without waiting for the video engine or the speed test.
