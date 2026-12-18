@@ -438,6 +438,7 @@ def main():
             break
         statut("Astra", identifier)
         try:
+            astra.verifier_pret()  # la même part du quota reste à la personne ; en dessous, Qwen prend la suite du lot
             par_astra(identifier, json.loads((interm / f"{identifier}.json").read_text(encoding="utf-8")))
             a_decrire.remove(identifier)
             termines += 1
@@ -609,6 +610,7 @@ def test_astra():
             regrouper = lambda i: (LOT / "a.wav", [], [], 9000)  # noqa: E731
             retranscrire = lambda engine, i, audio, end: ([{"startMs": 4000, "endMs": 6000, "text": "Installez Java 21."}], [])  # noqa: E731
             rapport = faux_rapport
+            astra.verifier_pret = lambda: None
             astra.analyser = lambda video, travail, buts: ([{"theme": "srv", "texte": "Inventé : Paper tourne sans Java.", "minutage": "01:04", "astra": "dit"}], [])
             IDS, TOTAL = ["v"], 1
             main()
@@ -624,6 +626,14 @@ def test_astra():
             main()
             bilan = json.loads((LOT / "bilan_lot.json").read_text(encoding="utf-8"))
             assert appels == [1] and vus == ["w", "x"] and "Codex introuvable" in bilan["astra"] and not bilan["erreurs"], (appels, vus, bilan)
+            # quota sous la part gardée : Astra n'est pas appelé, Qwen prend la vidéo
+            def reserve():
+                raise astra.Erreur("il reste 15 % de ton quota ChatGPT, gardés pour toi", "attendre", 99)
+            ASTRA.clear()
+            astra.verifier_pret, IDS, TOTAL = reserve, ["y"], 1
+            main()
+            bilan = json.loads((LOT / "bilan_lot.json").read_text(encoding="utf-8"))
+            assert appels == [1] and vus == ["w", "x", "y"] and "reste 15 %" in bilan["astra"] and "astra_attente" not in bilan, (appels, vus, bilan)
             # « astra_seul » : jamais Qwen. Une vidéo illisible est mise de côté et la suite continue ; une panne ou le quota arrête le lot.
             ASTRA.clear()
             ERREURS.clear()

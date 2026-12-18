@@ -4,6 +4,10 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.14 — 18/12/2026
+
+- **Quota also kept in “Astra + Qwen” mode**: before each video, Argoveil checks the ChatGPT quota. If 20% or less is left (5 hours or week), or if the quota cannot be read, Qwen watches the video instead of Astra.
+
 ## 0.9.13 — 18/12/2026
 
 - **Videos by Astra, less quota**: reasoning is now set to low. On the test video, almost as many facts (25 against 26) for less than half the reading.

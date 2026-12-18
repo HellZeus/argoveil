@@ -4,6 +4,10 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.14 — 18/12/2026
+
+- **Quota gardé aussi en mode « Astra + Qwen »** : avant chaque vidéo, Argoveil regarde le quota ChatGPT. S'il reste 20 % ou moins (5 heures ou semaine), ou si le quota est illisible, Qwen regarde la vidéo à la place d'Astra.
+
 ## 0.9.13 — 18/12/2026
 
 - **Vidéos par Astra, moins de quota** : la réflexion passe en basse. Sur la vidéo d'essai, presque autant de faits (25 contre 26) pour moins de la moitié de la lecture.
