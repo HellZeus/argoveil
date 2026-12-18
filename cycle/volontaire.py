@@ -46,11 +46,11 @@ class SansRedirection(urllib.request.HTTPRedirectHandler):
 
 
 class Client:
-    def __init__(self, adresse, cle, profil="complet"):
+    def __init__(self, adresse, cle, profil="complet", delai=30):
         u = urlparse(adresse)
         if u.scheme != "https" and not (u.scheme == "http" and maison(u.hostname)):
             raise ValueError("adresse du chef : https obligatoire hors de la maison")
-        self.adresse, self.cle, self.profil = adresse.rstrip("/"), cle, profil
+        self.adresse, self.cle, self.profil, self.delai = adresse.rstrip("/"), cle, profil, delai
         self.ouvreur = urllib.request.build_opener(SansRedirection)
 
     def envoyer(self, chemin, **d):
@@ -59,7 +59,7 @@ class Client:
         req = urllib.request.Request(self.adresse + chemin, json.dumps(d).encode(),
                                      {"Content-Type": "application/json", "Authorization": f"Bearer {self.cle}"})
         fin, brut = time.monotonic() + ECHEANCE_S, b""
-        with self.ouvreur.open(req, timeout=30) as r:
+        with self.ouvreur.open(req, timeout=self.delai) as r:
             while len(brut) <= LECTURE_MAX and (bloc := r.read1(65536)):
                 brut += bloc
                 if time.monotonic() > fin:  # un chef qui goutte-à-goutte ne bloque pas le passage (seuil vérifié à chaque bloc)
@@ -153,6 +153,7 @@ def faire(nombre):
         print(f"pause : {pause}")
         return "pause"
     if not client.envoyer("/etat")["pour_toi"]:
+        raison["code"] = "rien"
         print("rien à faire")  # l'IA n'est pas chargée pour rien
         return "rien"
     try:
@@ -172,6 +173,8 @@ def faire(nombre):
                 return "pause"
             r = faire_une(client, serveur)
             print(r, flush=True)
+            if r == "rien" and not client.envoyer("/etat")["pour_toi"]:  # vraiment plus rien (et pas la limite du jour) : commune.a_faire regarde chaque minute
+                raison["code"] = "rien"
             if r in ("rien", "rendue"):
                 return r
         return r

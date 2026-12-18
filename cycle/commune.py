@@ -67,7 +67,8 @@ CLES_SOURCE_PRIVEES = ("document_prive", "prive", "private", "non_repertoriee", 
 CLES_VISIBILITE = ("availability", "visibilite", "confidentialite", "privacy_status")  # toute valeur renseignée autre que « public » écarte le fait
 JOURNAL_MAX = 200  # derniers faits envoyés gardés pour « Voir ce qui a été partagé »
 GARDES_MAX = 5000   # faits gardés chez la personne, montrés avec leur raison
-ATTENTE_S = 600   # rien à faire chez le chef : on repasse dans 10 minutes
+ATTENTE_S = 600   # rien à faire chez le chef : passage complet dans 10 minutes
+REGARD_S = 60     # entre-temps, une petite question au chef chaque minute : dès qu'un fait attend, on repasse
 REPRISE_S = 7 * 86_400  # les faits gardés faute de page confirmée sont retentés une fois par semaine
 RAISONS_REPRISES = ("pas lisible depuis internet", "source pas publique")
 TACHES = 5        # tâches de vérification par passage, puis la main revient aux sujets de la personne
@@ -399,6 +400,19 @@ def noter_etat(donnees, **valeurs):
     C.ecrire_atomique(Path(donnees) / "commune_etat.json", json.dumps({**lire_etat(donnees), **valeurs}, ensure_ascii=False))
 
 
+def travail_pret(donnees, reglages):
+    """Le chef a-t-il un fait pour ce PC ? Une seule petite question, sans charger d'IA ; pas de réponse = non."""
+    import volontaire as V
+    try:
+        inv = invitation(donnees)
+        if not inv or not origine_ok(donnees, inv["adresse"]):
+            return False
+        profil = "potato" if (reglages or {}).get("profil") == "potato" else "complet"
+        return V.Client(inv["adresse"], inv["cle"], profil, delai=5).envoyer("/etat")["pour_toi"] > 0
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
 def a_faire(donnees, reglages):
     """Vrai si l'étape « Base commune » doit passer maintenant (seulement avec le choix « Base commune »)."""
     if not lire_commune(donnees) or not (invitation(donnees) or adresse_publique()):
@@ -406,6 +420,11 @@ def a_faire(donnees, reglages):
     etat = lire_etat(donnees)
     attente = time.time() < float(etat.get("prochain", 0) or 0)
     envois = (Path(donnees) / "commune_a_envoyer.jsonl").is_file() and time.time() >= float(etat.get("prochain_envoi", 0) or 0)  # un fait resté en file attend de plus en plus longtemps
+    if attente and not envois and etat.get("attend") == "rien" and time.time() >= float(etat.get("regard", 0) or 0):
+        noter_etat(donnees, regard=time.time() + REGARD_S)
+        if travail_pret(donnees, reglages):
+            noter_etat(donnees, prochain=0, attend="")
+            return True
     return envois or not attente
 
 
@@ -985,7 +1004,9 @@ def passage(aider=None):
             raise
         dire_raison(client, V.raison["code"] or (r if r in ("rien", "rendue") else "aide"))
         suivi.fait(f"aide à la vérification : {r}")
-        noter_etat(d, prochain=time.time() + (ATTENTE_S if r in ("rien", "pause", None) else 0), erreur="", dernier=time.time())
+        fin = time.time()  # « pause » : le travailleur ne relance rien tant qu'elle dure, puis on repasse vite
+        noter_etat(d, prochain=fin + {"rien": ATTENTE_S, None: ATTENTE_S, "pause": REGARD_S}.get(r, 0), attend=V.raison["code"] if V.raison["code"] == "rien" else "",
+                   regard=fin + REGARD_S, erreur="", dernier=fin)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:  # chef éteint ou réseau coupé : on réessaie plus tard, rien n'est perdu
         if isinstance(e, urllib.error.HTTPError) and e.code == 401 and jeter_cle_membre(d, e):
             return suivi.fin()  # clé membre expirée : jetée, nouvelle inscription au passage suivant
@@ -1053,6 +1074,16 @@ def test():
         passage(aider=lambda n: "rien")
         assert not (d / "commune_a_envoyer.jsonl").exists() and chef.etat()["taches"]["a_relire_source"] == 1 and not a_faire(d, {})  # preuve à relire (d abord relue par le chef)
         assert chef.donner("pc") is None  # son propre fait ne lui revient pas
+        # rien pour lui : une petite question par minute, et il repasse dès qu'un fait attend ; bloqué pour une autre raison, il ne demande pas
+        noter_etat(d, attend="rien", regard=0)
+        assert not a_faire(d, {}) and lire_etat(d)["regard"] > time.time() + REGARD_S - 10
+        chef.importer([{**f1, "texte": "Un fait qui attend."}])
+        assert not a_faire(d, {})  # moins d'une minute après
+        noter_etat(d, attend="", regard=0)
+        assert not a_faire(d, {})
+        noter_etat(d, attend="rien")
+        assert a_faire(d, {}) and lire_etat(d)["prochain"] == 0 and lire_etat(d)["attend"] == ""
+        chef.db.execute("DELETE FROM taches WHERE id=(SELECT MAX(id) FROM taches)")
         chef.db.execute("UPDATE taches SET etat='valide', resultat=?", (json.dumps({**f1, "id": "X", "texte": "Validé par d'autres."}),))
         noter_etat(d, prochain=0)
         passage(aider=lambda n: "recu")

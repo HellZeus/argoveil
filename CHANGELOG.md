@@ -4,6 +4,10 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.21 — 19/12/2026
+
+- **Un PC qui n'a rien à vérifier reprend bien plus vite.** Il demandait du travail toutes les 10 minutes. Il regarde maintenant chaque minute, sans charger d'IA, et reprend dès qu'un fait l'attend.
+
 ## 0.9.20 — 19/12/2026
 
 - **On sait enfin pourquoi un PC n'aide pas la base commune.** Argoveil dit au serveur s'il peut aider, et sinon pourquoi : quota trop bas, Codex absent, en pause… Il envoie seulement cette raison et sa version, jamais le nom d'un jeu, d'un fichier ou d'un compte.
