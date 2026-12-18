@@ -67,8 +67,9 @@ def pourcents(t):
     return {n.replace(",", ".") + " %" for n in re.findall(r"(\d+(?:[.,]\d+)?)\s*(?:%|pour ?cent|per ?cent)", str(t), re.I)}
 
 
-def consigne():
-    b = C.buts()
+def consigne(video=""):
+    commune = C.videos_communes().get(video)
+    b = {commune["theme"]: commune["but"]} if commune else C.buts()
     liste = "\n".join(f"- {t} : {but}" for t, but in b.items()) or "- (aucun but précisé)"
     return CONSIGNE.replace("@BUTS@", liste).replace("@THEMES@", "|".join([*b, "divers"]))
 
@@ -249,7 +250,7 @@ def trier_paquet(serveur, maxi=40):
         if not par_astra:  # analyse de Qwen : lue par Qwen
             faits, notions = [], []
             for i in range(0, len(texte), MORCEAU):
-                f, no = demander(serveur, texte[i:i + MORCEAU])
+                f, no = demander(serveur, texte[i:i + MORCEAU], consigne(md.stem))
                 faits += f
                 notions += no
         # analyse d'Astra : jamais Qwen (lot trié sans serveur) ; un TITRE_ECRAN venu de la description YouTube est ignoré
@@ -257,7 +258,7 @@ def trier_paquet(serveur, maxi=40):
         for i in range(0, len(ecran), MORCEAU_ECRAN):
             deja = "\n".join(f"- {str(f['texte'])[:300]}" for f in faits[:40])
             f, no = demander(serveur, f"# Analyse vidéo {md.stem}\n\nFaits déjà connus de cette vidéo :\n{deja}\n\n"
-                                      f"{TITRE_ECRAN}\n{ecran[i:i + MORCEAU_ECRAN]}", consigne() + EN_PLUS)
+                                      f"{TITRE_ECRAN}\n{ecran[i:i + MORCEAU_ECRAN]}", consigne(md.stem) + EN_PLUS)
             faits += f
             notions += no
         # visibilité de la vidéo (availability de yt-dlp), notée avec ses faits : seule « public » laisse un fait partir vers la base commune

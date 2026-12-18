@@ -868,10 +868,44 @@ def jeter_cle_membre(donnees, e):
     return True
 
 
+def video_commune(client, d):
+    """Liste de vidéos commune : rend celle qui est finie, puis en prend une, seulement si la file de la personne est vide. Rend une phrase pour le suivi."""
+    fiche, file = Path(d) / "commune_video.json", Path(d) / "file"
+    ou = lambda i: next((e for e in ("a_faire", "fini", "erreurs") if (file / e / f"{i}.txt").is_file()), "")  # noqa: E731
+    try:
+        v = json.loads(fiche.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        v = None
+    if v:
+        if (etat := ou(v["id"])) == "a_faire":
+            return "analyse en attente ou en cours"
+        client.envoyer("/video_finie", id=v["id"], jeton=v["jeton"], ok=etat == "fini")
+        fiche.unlink()
+    if any((file / "a_faire").glob("*.txt")):
+        return "pas maintenant, tes vidéos passent d'abord"
+    v = client.envoyer("/video")["video"]
+    if not v:
+        return "aucune à analyser"
+    if not (re.fullmatch(r"[-\w]{11}", v["id"], re.A) and re.fullmatch(r"[a-z0-9-]{1,60}", v["theme"]) and 0 < len(v["but"]) <= 200 and isinstance(v["jeton"], str)):
+        raise ValueError("vidéo illisible")
+    lien = f"https://www.youtube.com/watch?v={v['id']}"
+    if etat := ou(v["id"]):  # déjà faite (ou ratée) ici
+        client.envoyer("/video_finie", id=v["id"], jeton=v["jeton"], ok=etat == "fini")
+        return "déjà analysée ici"
+    if C.visibilite_video(lien) != "public":
+        client.envoyer("/video_finie", id=v["id"], jeton=v["jeton"], ok=False)
+        return "pas visible par tout le monde, rendue"
+    C.ecrire_atomique(Path(d) / "commune_videos.json", json.dumps({**C.videos_communes(), v["id"]: {"theme": v["theme"], "but": " ".join(v["but"].split())}}, ensure_ascii=False))
+    C.ecrire_atomique(fiche, json.dumps({"id": v["id"], "jeton": v["jeton"]}))
+    C.ecrire_atomique(file / "a_faire" / f"{v['id']}.txt", lien + "\n")  # en dernier : elle n'est analysée que si tout le reste est noté
+    return f"{v['id']} ajoutée à la file"
+
+
 def passage(aider=None):
     import volontaire as V
     d = C.donnees()
     suivi = C.Suivi("commune", 3)
+    n_envoyes = 0
     if not lire_commune(d):  # « Garder chez moi » : aucun contact
         return suivi.fin()
     if not invitation(d):
@@ -894,10 +928,11 @@ def passage(aider=None):
         partager(d, propres, [f["id"] for f in partir], [], dispo)  # le choix « Base commune » vaut accord : seuls les faits à source prouvée publique et sans donnée privée partent
         if time.time() >= float(lire_etat(d).get("prochain_envoi", 0) or 0):
             try:
-                suivi.fait(f"{envoyer(client, d, dispo)} fait(s) partagé(s)")
+                n_envoyes = envoyer(client, d, dispo)
+                suivi.fait(f"{n_envoyes} fait(s) partagé(s)")
             finally:  # aussi après une erreur réseau ou HTTP : la file restée là attend de plus en plus longtemps (10 min, 20, 40… un jour au plus), jamais de boucle
                 if (d / "commune_a_envoyer.jsonl").is_file():
-                    essais = int(lire_etat(d).get("essais_file", 0) or 0) + 1
+                    essais = 1 if n_envoyes else int(lire_etat(d).get("essais_file", 0) or 0) + 1  # la file avance : elle ne ralentit pas
                     noter_etat(d, essais_file=essais, prochain_envoi=time.time() + min(ATTENTE_S * 2 ** (essais - 1), 86_400))
                 else:
                     noter_etat(d, essais_file=0, prochain_envoi=0)
@@ -915,6 +950,11 @@ def passage(aider=None):
             suivi.en_cours(mode)
         r = (aider or V.faire)(TACHES) if aide else "rien"
         suivi.fait(f"aide à la vérification : {r}")
+        if not leger and C.reglages().get("commune_videos") is True:  # case cochée par la personne
+            try:
+                suivi.fait(f"vidéo commune : {video_commune(client, d)}")
+            except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:  # serveur plus ancien, ou panne : le reste du passage compte quand même
+                suivi.fait(f"vidéo commune : pas possible pour l'instant ({type(e).__name__})")
         noter_etat(d, prochain=time.time() + (ATTENTE_S if r in ("rien", "pause", None) else 0), erreur="", dernier=time.time())
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:  # chef éteint ou réseau coupé : on réessaie plus tard, rien n'est perdu
         if isinstance(e, urllib.error.HTTPError) and e.code == 401 and jeter_cle_membre(d, e):
@@ -988,6 +1028,37 @@ def test():
         passage(aider=lambda n: "recu")
         assert [f["id"] for f in faits(d, propres)] == ["C1"] and faits(d, [{"texte": "validé par d'autres"}]) == []
         assert lire_etat(d)["prochain"] <= time.time() and lire_etat(d)["depuis"] == 1
+        # liste de vidéos commune : seulement case cochée et file vide ; rendue une fois finie ; triée avec son but à elle
+        import qwen_tri
+        file = d / "file"
+        for e in ("a_faire", "fini", "erreurs"):
+            (file / e).mkdir(parents=True, exist_ok=True)
+        assert chef.ajouter_videos([f"https://youtu.be/video00000{n} | minecraft | gérer un serveur" for n in (1, 2, 3)], lambda u: "public")[0] == 3
+        etats = lambda: dict(chef.db.execute("SELECT id, etat FROM videos").fetchall())  # noqa: E731
+        passer = lambda: (noter_etat(d, prochain=0), passage(aider=lambda n: "rien"))  # noqa: E731
+        passer()
+        assert set(etats().values()) == {"a_faire"}  # case pas cochée : rien
+        (d / "reglages.json").write_text(regl(commune_choix="commune", commune_videos=True, buts={"cuisine": "faire du pain"}), encoding="utf-8")
+        (file / "a_faire" / "perso.txt").write_text("https://exemple.org/v", encoding="utf-8")
+        passer()
+        assert set(etats().values()) == {"a_faire"}  # les vidéos de la personne d'abord
+        (file / "a_faire" / "perso.txt").unlink()
+        passer()
+        v1 = file / "a_faire" / "video000001.txt"
+        assert v1.read_text(encoding="utf-8").strip() == "https://www.youtube.com/watch?v=video000001" and etats()["video000001"] == "en_cours"
+        assert "gérer un serveur" in qwen_tri.consigne("video000001") and "pain" not in qwen_tri.consigne("video000001") and "pain" in qwen_tri.consigne("autre")
+        passer()
+        assert etats() == {"video000001": "en_cours", "video000002": "a_faire", "video000003": "a_faire"}  # une à la fois
+        os.replace(v1, file / "fini" / v1.name)
+        passer()
+        assert etats()["video000001"] == "faite" and etats()["video000002"] == "en_cours"
+        os.replace(file / "a_faire" / "video000002.txt", file / "erreurs" / "video000002.txt")
+        C.visibilite_video = lambda u, delai=25: "private"
+        passer()
+        assert etats() == {"video000001": "faite", "video000002": "a_faire", "video000003": "a_faire"} and not any((file / "a_faire").glob("*.txt"))  # ratée, puis privée : rendues
+        assert chef.db.execute("SELECT COUNT(*) FROM videos_prises WHERE echec=1").fetchone()[0] == 2
+        C.visibilite_video = lambda u, delai=25: "public"
+        (d / "reglages.json").write_text(regl(commune_choix="commune"), encoding="utf-8")
         # sans invitation : « Garder chez moi » = aucun contact ; « Base commune » = inscription toute seule (clé « membre »), puis lecture avec la clé
         garde, adresse_publique = adresse_publique, lambda: f"http://127.0.0.1:{serveur.server_address[1]}"
         try:

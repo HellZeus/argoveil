@@ -14,6 +14,7 @@ Pas d'IA ici, seulement SQLite et la bibliothèque standard.
   python chef.py <dossier> preuves <faits.jsonl> <volontaire>   ses preuves pour ses faits déjà là : relues, elles comptent comme 1er avis
   python chef.py <dossier> votes <votes.jsonl> [accuse.json]  note les avis donnés à la main sur le site (une indication pour l'équipe, jamais un avis du chef) ; écrit l'accusé de réception du lot
   python chef.py <dossier> ranger <faits.jsonl>               donne leur catégorie aux faits qui n'en ont pas
+  python chef.py DOSSIER videos [FICHIER]  liste de vidéos commune : ajoute les lignes « lien YouTube | sujet | but », puis dit où elle en est
   python chef.py <dossier> relancer                            remet en file les tâches que personne n'a pu faire (anciennes « abandon » comprises)
   python chef.py <dossier> generation [nouvelle]               identifiant du curseur de publication ; « nouvelle » le change (à faire après toute restauration de sauvegarde)
   python chef.py <dossier> limite <nom> <n>                    accorde n envois par jour à ce volontaire (300 sinon)
@@ -115,6 +116,9 @@ TOUTES_CONFIANCE_PAR_MINUTE = 1000
 LECTURES_SIMULTANEES = 6      # /validee en même temps, clés inscrites (une seule par clé)
 LECTURES_CONFIANCE = 2        # idem, réserve des clés de confiance
 EN_TETE_PROXY = "X-Argoveil-Proxy"  # posé par Caddy (secret) : sans lui, X-Forwarded-For n'est jamais cru
+VIDEO_PRET_S = 2 * 86400       # une vidéo commune prêtée et pas rendue repart à un autre (le PC peut être éteint un jour)
+VIDEOS_PAR_JOUR = 5           # vidéos communes par jour et par clé
+VIDEO_ECHECS_MAX = 3          # échecs de groupes réseau différents : la vidéo est écartée (gardée, plus donnée)
 GROUPES_ABANDON = 3           # groupes réseau différents qui doivent avoir rendu une tâche pour qu'elle passe à l'équipe
 CHAMPS_PUBLICS = ("n", "pub", "id", "theme", "sujet", "texte", "type", "statut", "preuve", "note", "source", "date", "verifie_le", "version", "projet", "categorie")
 SCHEMA = """
@@ -135,6 +139,9 @@ CREATE TABLE IF NOT EXISTS inscriptions(jour TEXT NOT NULL, adresse TEXT NOT NUL
 CREATE TABLE IF NOT EXISTS prises(tache INTEGER, volontaire TEXT, groupe TEXT, rendu INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(tache, volontaire));
 CREATE TABLE IF NOT EXISTS rendus(volontaire TEXT NOT NULL, quand REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS votes_site(nom TEXT NOT NULL, tache INTEGER NOT NULL, sens TEXT NOT NULL, quand REAL NOT NULL, PRIMARY KEY(nom, tache));
+CREATE TABLE IF NOT EXISTS videos(id TEXT PRIMARY KEY, theme TEXT NOT NULL, but TEXT NOT NULL, etat TEXT NOT NULL DEFAULT 'a_faire',
+  volontaire TEXT, jeton TEXT, echeance REAL);
+CREATE TABLE IF NOT EXISTS videos_prises(video TEXT, volontaire TEXT, groupe TEXT, quand REAL, echec INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(video, volontaire));
 CREATE TABLE IF NOT EXISTS meta(cle TEXT PRIMARY KEY, valeur TEXT NOT NULL);
 """
 # Inscription automatique (/inscrire, sans clé) : un nom tiré au hasard, rôle « membre » (vérifier + proposer)
@@ -147,7 +154,7 @@ INACTIVITE_S = 30 * 86400
 PREAVIS_S = 7 * 86400
 REFUS_MAX, PIEGES_RATES_MAX = 3, 2  # au-delà, une clé inscrite est écartée (retirée) : ses avis ne comptent plus
 ROUTES_VERIF = ("/etat", "/tache", "/rendre", "/reponse", "/validee", "/source_publique")  # /source_publique : le vérificateur passe par l'empreinte avant toute citation
-TOUTES_ROUTES = (*ROUTES_VERIF, "/proposer")
+TOUTES_ROUTES = (*ROUTES_VERIF, "/proposer", "/video", "/video_finie")  # liste de vidéos commune : jamais le vérificateur du serveur (pas de carte graphique)
 # Le rôle est dans la base, avec la clé : une clé sans rôle connu n'ouvre aucune route (403). « tout » = invitation du propriétaire.
 CHEMINS = {"verifier": ROUTES_VERIF, "membre": TOUTES_ROUTES, "tout": TOUTES_ROUTES}
 REGLAGES_CHEF = {"inscription": True}  # aucune lecture sans clé depuis la 0.9.0 (décision du 18/12/2026), même pour les PC 0.8.x
@@ -1467,6 +1474,58 @@ class Chef:
                        (json.dumps(reponse, ensure_ascii=False), id_))  # le compteur des 30 jours attend l'avis contrôlé (controler_une)
         return "recu"
 
+    # --- liste de vidéos commune : remplie par le propriétaire seulement (commande « videos FICHIER »), prêtée une par une aux PC qui ont une carte graphique ---
+    def ajouter_videos(self, lignes, dispo=None):
+        """Lignes « lien YouTube | sujet | but ». Rend (ajoutées, déjà là, refusées). Une vidéo que le serveur sait non publique est refusée ;
+        s'il n'a pas pu la voir, elle entre : le PC qui la prend refait toujours ce contrôle."""
+        dispo, n, deja, refusees = dispo or functools.partial(disponibilite_video, confiance=True), 0, 0, []
+        for ligne in lignes:
+            if not ligne.strip() or ligne.startswith("#"):
+                continue
+            lien, theme, but = ([x.strip() for x in ligne.split("|")] + ["", ""])[:3]
+            m = re.search(r"(?:[?&]v=|youtu\.be/|shorts/)([-\w]{11})(?![-\w])", lien, re.A)
+            if not m or not C.lien_youtube(lien) or not re.fullmatch(r"[a-z0-9-]{1,60}", theme) or not 0 < len(but) <= 200:
+                refusees.append(ligne.strip())
+                continue
+            if self.db.execute("SELECT 1 FROM videos WHERE id=?", (m[1],)).fetchone():
+                deja += 1
+            elif dispo(f"https://www.youtube.com/watch?v={m[1]}") not in ("public", None):
+                refusees.append(ligne.strip())
+            else:
+                with self.ecrire() as db:
+                    n += db.execute("INSERT OR IGNORE INTO videos(id, theme, but) VALUES(?,?,?)", (m[1], theme, but)).rowcount
+        return n, deja, refusees
+
+    def donner_video(self, nom, maintenant=None):
+        """Une vidéo à analyser, ou None. La même tant qu'elle n'est pas rendue ; jamais une que ce PC a déjà ratée."""
+        t0 = maintenant or time.time()
+        with self.ecrire() as db:
+            db.execute("UPDATE videos SET etat='a_faire', volontaire=NULL, jeton=NULL WHERE etat='en_cours' AND echeance<?", (t0,))
+            v = db.execute("SELECT * FROM videos WHERE etat='en_cours' AND volontaire=?", (nom,)).fetchone()
+            if v:
+                return {k: v[k] for k in ("id", "theme", "but", "jeton")}
+            if db.execute("SELECT COUNT(*) FROM videos_prises WHERE volontaire=? AND quand>?", (nom, t0 - 86400)).fetchone()[0] >= VIDEOS_PAR_JOUR:
+                return None
+            v = db.execute("SELECT * FROM videos WHERE etat='a_faire' AND id NOT IN (SELECT video FROM videos_prises WHERE volontaire=? AND echec=1) ORDER BY rowid LIMIT 1", (nom,)).fetchone()
+            if not v:
+                return None
+            jeton = secrets.token_urlsafe(16)
+            db.execute("UPDATE videos SET etat='en_cours', volontaire=?, jeton=?, echeance=? WHERE id=?", (nom, jeton, t0 + VIDEO_PRET_S, v["id"]))
+            db.execute("INSERT OR REPLACE INTO videos_prises(video, volontaire, groupe, quand) VALUES(?,?,?,?)", (v["id"], nom, self.groupe(db, nom), t0))
+            return {"id": v["id"], "theme": v["theme"], "but": v["but"], "jeton": jeton}
+
+    def finir_video(self, nom, id_, jeton, ok):
+        """Analysée (ok) ou ratée. Faux si le prêt n'est plus à ce PC.
+        shortcut: « analysée » est cru sur parole (les faits, eux, passent par la vérification habituelle), à contrôler si des clés vident la liste."""
+        with self.ecrire() as db:
+            if not db.execute("SELECT 1 FROM videos WHERE id=? AND volontaire=? AND jeton=? AND etat='en_cours'", (id_, nom, jeton)).fetchone():
+                return False
+            if not ok:
+                db.execute("UPDATE videos_prises SET echec=1 WHERE video=? AND volontaire=?", (id_, nom))
+            echecs = db.execute("SELECT COUNT(DISTINCT groupe) FROM videos_prises WHERE video=? AND echec=1", (id_,)).fetchone()[0]
+            db.execute("UPDATE videos SET etat=?, volontaire=NULL, jeton=NULL WHERE id=?", ("faite" if ok else "ecartee" if echecs >= VIDEO_ECHECS_MAX else "a_faire", id_))
+            return True
+
     def rendre(self, nom, id_, jeton, maintenant=None):
         """Le volontaire ne peut pas la faire maintenant (recherche web en panne…) : elle repart tout de suite. Compte dans son plafond du jour."""
         with self.ecrire() as db:
@@ -2242,6 +2301,12 @@ def serveur(chef, ip="127.0.0.1", port=PORT, secret_proxy=None):
                         with verrou_lecture:
                             en_lecture.discard(nom)
                             lectures[membre].release()
+                if self.path == "/video":
+                    return self.repondre(200, {"video": chef.donner_video(nom)})
+                if self.path == "/video_finie":
+                    if not (isinstance(d["id"], str) and isinstance(d["jeton"], str) and type(d["ok"]) is bool):
+                        raise ValueError("vidéo mal désignée")
+                    return self.repondre(200, {"notee": chef.finir_video(nom, d["id"], d["jeton"], d["ok"])})
                 if self.path not in ("/reponse", "/rendre"):
                     return self.repondre(404, {"erreur": "inconnu"})
                 id_, jeton = d["id"], d["jeton"]
@@ -5000,6 +5065,56 @@ def test_inscription():
         d.cleanup()
 
 
+def test_videos():
+    """Liste de vidéos commune : ajout, prêt unique, prêt expiré, échecs, plafond du jour, routes et rôles."""
+    import tempfile
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        c = Chef(Path(d) / "chef")
+        cles = {n: c.inviter(n) for n in ("ana", "bob", "cle", "dan")}
+        lien = lambda n: f"https://www.youtube.com/watch?v=video{n:06d}"  # noqa: E731
+        vue = lambda u: "unlisted" if "000003" in u else None if "000002" in u else "public"  # noqa: E731
+        lignes = [f"{lien(n)} | minecraft | gérer un serveur" for n in (1, 1, 2, 3)]
+        n, deja, refusees = c.ajouter_videos(["# note", "", *lignes, f"{lien(4)} | Mauvais Sujet | but", f"{lien(4)} | sujet", "https://exemple.org/?v=video000004 | sujet | but"], vue)
+        assert (n, deja, len(refusees)) == (2, 1, 4), (n, deja, refusees)
+        a = c.donner_video("ana", 1000.0)
+        assert a["id"] == "video000001" and a["but"] == "gérer un serveur" and c.donner_video("ana", 1001.0) == a  # la même tant qu'elle n'est pas rendue
+        b = c.donner_video("bob", 1000.0)
+        assert b["id"] == "video000002" and c.donner_video("cle", 1000.0) is None  # jamais deux PC sur la même vidéo
+        assert not c.finir_video("bob", a["id"], a["jeton"], True) and not c.finir_video("ana", a["id"], "faux", True)
+        assert c.finir_video("ana", a["id"], a["jeton"], True) and not c.finir_video("ana", a["id"], a["jeton"], True)
+        tard = 1001.0 + VIDEO_PRET_S
+        x = c.donner_video("cle", tard)
+        assert x["id"] == b["id"] and x["jeton"] != b["jeton"] and not c.finir_video("bob", b["id"], b["jeton"], True)  # prêt expiré : repartie à un autre
+        assert c.finir_video("cle", x["id"], x["jeton"], False) and c.donner_video("cle", tard) is None  # ratée : plus jamais à ce PC
+        for nom in ("ana", "dan"):
+            v = c.donner_video(nom, tard)
+            assert v["id"] == b["id"] and c.finir_video(nom, v["id"], v["jeton"], False)
+        assert dict(c.db.execute("SELECT id, etat FROM videos").fetchall()) == {"video000001": "faite", "video000002": "ecartee"}
+        assert c.ajouter_videos([f"{lien(n)} | minecraft | gérer un serveur" for n in range(10, 20)], vue)[0] == 10
+        for _ in range(VIDEOS_PAR_JOUR):
+            v = c.donner_video("bob", tard + 90_000)
+            assert c.finir_video("bob", v["id"], v["jeton"], True)
+        assert c.donner_video("bob", tard + 90_000) is None and c.donner_video("bob", tard + 200_000)
+        s = serveur(c, "127.0.0.1", 0)
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+
+        def poster(nom, chemin, **corps):
+            req = urllib.request.Request(f"http://127.0.0.1:{s.server_address[1]}{chemin}", json.dumps(corps).encode(), {"Authorization": f"Bearer {cles[nom]}"})
+            try:
+                with urllib.request.urlopen(req, timeout=10) as r:
+                    return r.status, json.loads(r.read())
+            except urllib.error.HTTPError as e:
+                return e.code, None
+        v = poster("dan", "/video")[1]["video"]
+        assert poster("dan", "/video_finie", id=v["id"], jeton=v["jeton"], ok="oui")[0] == 400
+        assert poster("dan", "/video_finie", id=v["id"], jeton=v["jeton"], ok=True) == (200, {"notee": True})
+        c.role("dan", "verifier")
+        assert poster("dan", "/video")[0] == 403
+        s.shutdown()
+        s.server_close()
+        c.db.close()
+
+
 def lire_votes(p):
     """Avis déposés par le compte du site : un fichier ordinaire (ni lien, ni tube) ; on lit au plus VOTES_OCTETS_MAX octets et VOTES_MAX lignes.
     Une ligne mal formée (JSON cassé, trop imbriqué) est sautée seule : un mauvais fichier ne fait jamais échouer le chef."""
@@ -5038,6 +5153,7 @@ def dernier_seq(votes, differes=()):
 def main(args):
     if args == ["test"]:
         Chef.proposer = _avec_preuve(Chef.proposer)  # essai seulement : voir _avec_preuve
+        test_videos()
         test_partage()
         test_profil()
         test_inscription()
@@ -5105,6 +5221,11 @@ def main(args):
         print(f"{reste[0]} : {reste[1]}" if chef.role(reste[0], reste[1]) else "volontaire inconnu")
     elif ordre == "generation" and len(reste) <= 1 and reste in ([], ["nouvelle"]):
         print(chef.nouvelle_generation() if reste else chef.generation())
+    elif ordre == "videos" and len(reste) <= 1:  # sans fichier : où en est la liste
+        if reste:
+            n, deja, refusees = chef.ajouter_videos(Path(reste[0]).read_text(encoding="utf-8-sig").splitlines())
+            print(f"{n} vidéo(s) ajoutée(s), {deja} déjà dans la liste, {len(refusees)} refusée(s)", *refusees, sep="\n  ")
+        print(json.dumps(dict(chef.db.execute("SELECT etat, COUNT(*) FROM videos GROUP BY etat").fetchall()), ensure_ascii=False))
     elif ordre == "relancer":
         print(f"{chef.relancer()} tâche(s) remise(s) en file")
     else:

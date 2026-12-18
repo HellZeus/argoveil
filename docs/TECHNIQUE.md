@@ -267,6 +267,16 @@ Voir `installateur/README.md`.
 - `app/version.json` : « depot » donne l'adresse du dépôt public (propriétaire/nom) ; la fouille l'accepte à cet endroit seulement ; `maj.py` lit la dernière version publiée et ne propose qu'un `.exe` de ce dépôt, avec son empreinte.
 - **Annuler** : remettre « depot » à vide (plus aucune demande ne part) ; la licence d'une version déjà publiée ne se retire pas.
 
+## Liste de vidéos commune (18/12/2026, en essai, branche `liste-videos`)
+
+- **Quoi** : une liste de vidéos YouTube publiques, gardée par le serveur, analysée une par une par les PC qui aident (carte graphique, case cochée).
+- **Pourquoi** : sans elle, chaque PC n'analyse que ses propres vidéos ; un PC sans sujet à lui ne fait pas grandir la base.
+- **Remplir** : `python chef.py DOSSIER videos FICHIER`, une ligne par vidéo `lien YouTube | sujet | but`. Sans fichier : où en est la liste. Seul le propriétaire du serveur la remplit, aucun PC ne peut y ajouter.
+- **Serveur** : tables `videos` et `videos_prises` ; routes `/video` et `/video_finie` (clés « membre » et « tout », jamais « verifier »). Prêt de 2 jours, 5 vidéos par jour et par clé, jamais deux fois à un PC qui l'a ratée, écartée après l'échec de 3 groupes réseau.
+- **PC** : `commune.video_commune` (étape « Base commune ») ; réglage `commune_videos`, faux par défaut. Prend une vidéo seulement si la file de la personne est vide, recontrôle qu'elle est publique, la rend une fois finie. `commune_videos.json` garde son sujet et son but : le tri et la vérification utilisent ce but-là. Les faits suivent ensuite le chemin habituel (filtre privé, `/proposer`, vérification par d'autres).
+- **Limite** : « analysée » est cru sur parole ; les faits, eux, sont vérifiés comme les autres.
+- **Annuler** : décocher la case sur le PC ; côté serveur, une liste vide ne donne rien. Les deux tables peuvent rester.
+
 ## Base commune (17/12/2026, version 0.8.0)
 - **Chef** (`chef/chef.py`, le serveur de la base, hors installateur) : `POST /proposer {faits}` (100 au plus par envoi, 3 000 par jour et par personne ; un fait avec une adresse e-mail, une adresse privée, un dossier `C:\Users` ou une clé est refusé ; seuls thème, sujet, texte, type et source vidéo sont gardés) ; `POST /validee {depuis}` rend les faits validés après ce numéro, 500 par envoi, avec leur numéro `n`. La table `proposes` empêche de donner un fait à vérifier à la personne qui l'a proposé.
 - **PC** : `cycle/commune.py` et l'étape `commune` de `cycle_local.py`, en dernier dans `travailleur.prochaine_etape` (si `chef.json` existe et que l'attente de 10 min est passée, ou qu'une file d'envoi attend). Un passage : envoie `commune_a_envoyer.jsonl`, ajoute les faits validés à `base/commune.jsonl` (curseur `depuis` dans `commune_etat.json`), puis 5 tâches de vérification si `base` = `les_deux` (`cycle/volontaire.py`, déplacé de `chef/` pour être installé).

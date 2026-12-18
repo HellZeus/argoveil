@@ -320,6 +320,15 @@ def buts():
     return reglages().get("buts") or {}
 
 
+def videos_communes():
+    """Vidéos prises dans la liste commune : {id: {"theme", "but"}}. Elles sont triées avec leur but à elles, pas ceux de la personne."""
+    try:
+        d = json.loads((donnees() / "commune_videos.json").read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
 def but_du_theme(theme):
     """Le but du thème (reglages.json) ; "" si le thème n'a pas de but : il est alors ignoré."""
     for nom, but in buts().items():

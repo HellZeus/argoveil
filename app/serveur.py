@@ -1143,7 +1143,8 @@ def fabrique(t):
             if self.path == "/reglages":
                 if corps.get("commune_choix", "commune") not in ("commune", "chez_moi") or corps.get("profil", "potato") not in ("potato", "complet") \
                         or corps.get("analyse", "qwen") not in ("qwen", "astra") or corps.get("reprise", "auto") not in ("auto", "demander") \
-                        or corps.get("langue", "fr") not in ("fr", "en"):
+                        or corps.get("langue", "fr") not in ("fr", "en") \
+                        or type(corps.get("commune_videos", False)) is not bool:
                     return self.envoyer(json.dumps({**etat(t), "erreur": "Choix inconnu."}, ensure_ascii=False).encode("utf-8"))
                 avant = t.reglages()["commune_choix"]
                 t.regler(**{k: v for k, v in corps.items() if k in T.DEFAUT})
@@ -1547,6 +1548,7 @@ def test():
         assert envoi({"commune_choix": "pirate"})["erreur"] and envoi({"profil": "gpu"})["erreur"] and lire("/commune")["choix"] == ""
         assert envoi({"commune_choix": "chez_moi"})["reglages"]["commune_choix"] == "chez_moi" and "a_partager" not in lire("/commune")
         # étape « Comment veux-tu utiliser Argoveil ? » : un seul envoi, relu ensuite ; valeur inconnue refusée sans rien changer
+        assert envoi({"commune_videos": "oui"})["erreur"] and envoi({"commune_videos": True})["reglages"]["commune_videos"] is True and envoi({"commune_videos": False})["reglages"]["commune_videos"] is False
         assert envoi({"analyse": "gpt"})["erreur"] and envoi({"reprise": "jamais"})["erreur"]
         # langue (0.9.2) : « en » enregistrée et relue, « de » refusée, une erreur connue sort en anglais, le français reste le défaut
         assert lire("/etat")["reglages"]["langue"] == "fr" and envoi({"langue": "de"})["erreur"] and lire("/etat")["reglages"]["langue"] == "fr"

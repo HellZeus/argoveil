@@ -43,6 +43,7 @@ def langue_windows():
 DEFAUT = {"langue": langue_windows(), "premier_lancement_fait": False, "base": "les_deux", "commune_lire": True, "commune_demandee": "",
           "buts": {}, "pauses": [], "priorites": [], "veille": {}, "reprise": "auto", "delai_reprise_min": 5,
           "commune_choix": "",  # « commune » (accès en échange du partage et de l'aide) ou « chez_moi » ; vide = pas encore répondu = chez moi
+          "commune_videos": False,  # case « analyser aussi des vidéos de la liste commune » (carte graphique) : jamais sans l'accord de la personne
           "pause_programmes": [], "heures": {"debut": "00:00", "fin": "23:59"}, "yt2md": "", "profil": "",  # profil : « potato » (sans carte graphique) ou « complet » ; vide = mesuré une fois puis gardé
           "modele_gguf": "Qwen3.5-9B-Q4_K_M.gguf",
           "analyse": "qwen",  # moteur d'analyse des vidéos : « qwen » (sur ce PC) ou « astra » (Codex de la personne, la vidéo part chez OpenAI)
