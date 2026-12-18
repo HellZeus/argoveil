@@ -601,15 +601,16 @@ const TEXTES = {fr: {
   "a.webSeul": "Argoveil cherche sur le web et te répond en 1 à 3 minutes. La base commune répondrait peut-être : elle s’ouvre si tu choisis de la faire grandir (<a href=\"#reglages\">Réglages</a>).",
   "aide": "Aide",
   "aide.title": "Revoir l'explication",
-  "an.astra": "GPT-6.3 Astra par Codex",
-  "an.astraP": "Utilise ton application Codex et ton abonnement ChatGPT. Voit l’image et le son. Environ 4 % de ton quota de 5 h par vidéo de 7 min. La vidéo est envoyée à OpenAI. Si Codex manque, n’est pas connecté ou n’a plus de quota, la vidéo est analysée avec Qwen.",
-  "an.astraSeul": "GPT-6.3 Astra seul",
-  "an.astraSeulP": "Comme au-dessus, mais jamais Qwen pour regarder une vidéo. Si Codex manque, n’est pas connecté ou s’il reste 20 % de ton quota, les vidéos attendent et repartent toutes seules. Ce qui est dit est écrit sur ton PC, et les faits sont vérifiés par Qwen.",
-  "an.attente": "Les vidéos attendent Astra : {raison}. Nouvel essai à {h}.",
+  "an.astra": "Astra + Qwen",
+  "an.astraP": "GPT-6.3 Astra regarde tes vidéos, par ton application Codex et ton abonnement ChatGPT. Qwen fait le reste sur ton PC. Environ 4 % de ton quota de 5 h par vidéo de 7 min. La vidéo est envoyée à OpenAI. Si Codex manque, n’est pas connecté ou n’a plus de quota, Qwen regarde la vidéo à sa place.",
+  "an.astraSeul": "ChatGPT seul (Astra)",
+  "an.astraSeulP": "Ton abonnement ChatGPT fait tout par Codex, jamais Qwen : GPT-6.3 Astra regarde les vidéos, GPT-6.2 Sol juge les preuves, GPT-6 Luna fait les petites tâches et les mots à chercher sur le web. Les vidéos, les faits et les pages lues sont envoyés à OpenAI. Il garde 20 % de ton quota pour toi, et 50 % pour le travail de fond. En dessous, il attend et repart tout seul. Le son est écrit et la recherche se fait toujours sur ton PC.",
+  "an.attente": "Tes vidéos et tes demandes attendent Astra : {raison}. Nouvel essai à {h}.",
+  "an.attenteFond": "Le travail de fond attend Astra : {raison}. Nouvel essai à {h}.",
   "an.par": "Analysée par {ia}",
-  "an.qwen": "Qwen sur ce PC",
-  "an.qwenP": "Gratuit, illimité. Rien ne sort de ton PC.",
-  "an.titre": "Moteur d'analyse des vidéos (version complète)",
+  "an.qwen": "Qwen seul",
+  "an.qwenP": "Tout se fait sur ton PC. Gratuit, illimité. Rien n’est envoyé à une IA en ligne.",
+  "an.titre": "Quelle IA travaille ?",
   "analyser": "Analyser",
   "arret.arrete": "Argoveil est arrêté. Rouvre l’icône Argoveil dans le menu Démarrer pour reprendre.",
   "arret.jeton": "Ferme cette fenêtre et rouvre Argoveil depuis le menu Démarrer.",
@@ -1316,15 +1317,16 @@ en: {
   "a.webSeul": "Argoveil searches the web and answers you in 1 to 3 minutes. The shared base might have the answer: it opens if you choose to help it grow (<a href=\"#reglages\">Settings</a>).",
   "aide": "Help",
   "aide.title": "See the explanation again",
-  "an.astra": "GPT-6.3 Astra through Codex",
-  "an.astraP": "Uses your Codex app and your ChatGPT subscription. Sees the picture and hears the sound. About 4% of your 5-hour quota per 7-minute video. The video is sent to OpenAI. If Codex is missing, not signed in or out of quota, the video is analyzed with Qwen.",
-  "an.astraSeul": "GPT-6.3 Astra only",
-  "an.astraSeulP": "Same as above, but Qwen never watches a video. If Codex is missing, not signed in, or 20% of your quota is left, videos wait and start again on their own. Speech is transcribed on your PC, and facts are checked by Qwen.",
-  "an.attente": "Videos are waiting for Astra: {raison}. Next try at {h}.",
+  "an.astra": "Astra + Qwen",
+  "an.astraP": "GPT-6.3 Astra watches your videos, through your Codex app and your ChatGPT subscription. Qwen does the rest on your PC. About 4% of your 5-hour quota per 7-minute video. The video is sent to OpenAI. If Codex is missing, not signed in or out of quota, Qwen watches the video instead.",
+  "an.astraSeul": "ChatGPT only (Astra)",
+  "an.astraSeulP": "Your ChatGPT subscription does everything through Codex, never Qwen: GPT-6.3 Astra watches the videos, GPT-6.2 Sol judges the evidence, GPT-6 Luna does the small tasks and picks the words to search for on the web. Videos, facts and the pages read are sent to OpenAI. It keeps 20% of your quota for you, and 50% when doing background work. Below that, it waits and starts again on its own. Speech is still transcribed and search still runs on your PC.",
+  "an.attente": "Your videos and requests are waiting for Astra: {raison}. Next try at {h}.",
+  "an.attenteFond": "The background work is waiting for Astra: {raison}. Next try at {h}.",
   "an.par": "Analyzed by {ia}",
-  "an.qwen": "Qwen on this PC",
-  "an.qwenP": "Free, unlimited. Nothing leaves your PC.",
-  "an.titre": "Video analysis engine (full version)",
+  "an.qwen": "Qwen only",
+  "an.qwenP": "Everything runs on your PC. Free, unlimited. Nothing is sent to an online AI.",
+  "an.titre": "Which AI does the work?",
   "analyser": "Analyze",
   "arret.arrete": "Argoveil is stopped. Reopen the Argoveil icon from the Start menu to continue.",
   "arret.jeton": "Close this window and reopen Argoveil from the Start menu.",
@@ -2519,13 +2521,13 @@ async function ajouter() {
   }
 }
 
-const attenteAstra = e => e.astra ? t('an.attente', {raison: e.astra.texte, h: new Date(e.astra.reprise * 1000).toLocaleTimeString(LANGUE, {hour: '2-digit', minute: '2-digit'})}) : '';
+const attenteAstra = e => e.astra ? t(e.astra.pour === 'texte' ? 'an.attenteFond' : 'an.attente', {raison: e.astra.texte, h: new Date(e.astra.reprise * 1000).toLocaleTimeString(LANGUE, {hour: '2-digit', minute: '2-digit'})}) : '';
 function dessinerVideos(e) {
   if (!e.videos) return;
   const actif = e.video.vivante && e.etat === 'travail' && e.etape.startsWith('Analyse') ? e.video.id : '';
   const noms = {a_faire: t('v.attente'), fini: t('v.terminee'), erreurs: t('v.echec')};
   const idFocus = document.activeElement?.closest('#suiviVideos [data-video]')?.dataset.video;
-  poser('suiviVideos', (e.astra ? `<p class="detail" role="status">${esc(attenteAstra(e))}</p>` : '') + (e.videos.length ? '<ul>' + e.videos.map(v => `
+  poser('suiviVideos', (e.astra?.pour === 'video' ? `<p class="detail" role="status">${esc(attenteAstra(e))}</p>` : '') + (e.videos.length ? '<ul>' + e.videos.map(v => `
     <li class="fait" data-video="${esc(v.id)}">${lien(v.url, v.url)}
       <p class="detail">${v.etat === 'a_faire' && v.id === actif ? t('v.enCours') : noms[v.etat]}${v.etat === 'fini' ? ' · ' + t('an.par', {ia: v.astra ? 'Astra' : 'Qwen'}) : ''}</p>
       ${v.etat === 'fini' ? `<a href="#faitsVideo" data-faits-video>${t('v.voirFaits')}</a>` : ''}
@@ -2951,7 +2953,9 @@ const ligneClaire = l => l.replace(/\[([a-z_]+)\]/, (_, c) => `[${c === 'hors_bu
 // noms d'étapes envoyés par le serveur (protocole, en français) ; l'affichage passe par t('etape.<cle>')
 const ETAPES = {conseils: 'Je cherche ta réponse', tri: 'Tri par Qwen', verif: 'Vérification par Qwen', pages: 'Pages web', documents: 'Lecture des documents', questions: 'Demandes de ton IA', veille: 'Actualité du jour', approfondir: 'Recherche poussée', recherche: 'Recherche de vidéos', depots: 'Suivi des projets GitHub', revoir: 'Revérification des vieux faits', ciel: 'Ciel du savoir', commune: 'Base commune'};
 const NOMS = {tri: 'Tri par ton IA locale', verif: 'Vérification par ton IA locale', depots: 'Suivi de logiciels'};
-const nomIALocale = texte => String(texte ?? '').replace(/\bQwen\b(?![\d.-])/gi, t('et.iaLocale'));
+const toutAstra = () => E?.reglages?.analyse === 'astra_seul';
+const nomEtape = cle => toutAstra() ? t('etape.' + cle).replace(t('et.iaLocale'), 'ChatGPT') : t('etape.' + cle);
+const nomIALocale = texte => String(texte ?? '').replace(/\bQwen\b(?![\d.-])/gi, toutAstra() ? 'ChatGPT' : t('et.iaLocale'));
 /* États du travailleur (protocole, en français) → texte affiché dans la langue choisie ; inconnu : tel quel. */
 const ETATS = [[/^rien à faire$/, 'et.rien'], [/^démarrage$/, 'et.demarrage'], [/^attente du premier lancement$/, 'et.premier'], [/^en pause : la fenêtre d'Argoveil est fermée$/, 'et.fenetreFermee'],
   [/^installation du moteur$/, 'et.installation'], [/^banc d'essai en cours$/, 'et.banc'], [/^pause$/, 'et.pause'], [/^attente de ton accord pour reprendre$/, 'et.accord'],
@@ -3005,7 +3009,7 @@ function dessiner() {
   const v = e.video, a = e.avancement || {};
   const analyse = e.etat === 'travail' && e.etape.startsWith('Analyse');
   const travail = e.etat === 'travail'
-    ? (analyse && v.vivante && v.titre ? t('et.analyseDe', {titre: v.titre}) : cle ? t('etape.' + cle) : e.etape)
+    ? (analyse && v.vivante && v.titre ? t('et.analyseDe', {titre: v.titre}) : cle ? nomEtape(cle) : e.etape)
     : etatAffiche(e.etat);
   const videos = Math.max(0, e.file.a_faire - (analyse && v.vivante && v.id && e.videos?.some(x => x.id === v.id && x.etat === 'a_faire') ? 1 : 0));
   const reste = [

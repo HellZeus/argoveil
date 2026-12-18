@@ -382,6 +382,8 @@ Dans le doute, réponds "oui". Réponds en JSON : {"sujet_de_la_page": "quelques
 SUJET_FORME = {"type": "json_object", "schema": {"type": "object", "required": ["sujet_de_la_page", "meme_sujet"], "properties": {
     "sujet_de_la_page": {"type": "string", "maxLength": 120}, "meme_sujet": {"enum": ["oui", "non"]}}}}
 
+qwen_tri.astra_texte.petites(SUJET)
+
 
 def bon_sujet(serveur, m, url, texte):
     """Exemple : « Coupe auto » (montage) avait ramené le manuel d'un coupé Mercedes."""

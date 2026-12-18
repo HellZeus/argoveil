@@ -102,7 +102,7 @@ def quota(codex, delai=40):
     return []
 
 
-def verifier_pret(codex=None, lire=quota):
+def verifier_pret(codex=None, lire=quota, part=GARDE):
     """« astra_seul » : lève Erreur (cause « attendre ») si Codex manque ou si le quota entame la part gardée. Quota illisible = on attend, jamais au hasard."""
     codex = codex or trouver_codex()
     if not codex:
@@ -110,7 +110,7 @@ def verifier_pret(codex=None, lire=quota):
     limites = lire(codex)
     if not limites:
         raise Erreur("quota ChatGPT illisible (ouvre Codex et vérifie que tu es connecté)", "attendre")
-    basses = [(reste, retour) for reste, retour in limites if reste <= GARDE]
+    basses = [(reste, retour) for reste, retour in limites if reste <= part]
     if basses:
         raise Erreur(f"il reste {min(b[0] for b in basses)} % de ton quota ChatGPT, gardés pour toi", "attendre", max(b[1] for b in basses))
 
@@ -120,10 +120,10 @@ def consigne(buts):
     return CONSIGNE.replace("@BUTS@", liste).replace("@THEMES@", "|".join([*buts, "divers"]))
 
 
-def commande(codex, dossier, reponse):
+def commande(codex, dossier, reponse, effort="medium", modele=None):
     return [codex, "exec", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "-s", "read-only",
-            "-c", "project_doc_max_bytes=0", "-c", 'windows.sandbox="elevated"', "-c", 'model_reasoning_effort="medium"',
-            "-m", MODELE, "-C", str(dossier), "-o", str(reponse), "--json", "-"]
+            "-c", "project_doc_max_bytes=0", "-c", 'windows.sandbox="elevated"', "-c", f'model_reasoning_effort="{effort}"',
+            "-m", modele or MODELE, "-C", str(dossier), "-o", str(reponse), "--json", "-"]
 
 
 def erreur_codex(texte):

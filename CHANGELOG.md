@@ -4,6 +4,12 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.12 — 18/12/2026
+
+- **Base commune tout de suite** : sur une nouvelle installation, la base commune est lue dès qu'elle est choisie, sans attendre le moteur vidéo ni l'essai de vitesse.
+- **Trois façons de travailler** : « Astra + Qwen », « Qwen seul » ou « ChatGPT seul (Astra) ». Avec la troisième, l'abonnement ChatGPT fait les vidéos, les vérifications et l'aide à la base commune, jamais Qwen.
+- **Quota ménagé** : chaque tâche a son modèle (Astra pour les vidéos, Sol pour juger les preuves, Luna pour les petites tâches), les demandes partent par paquets, et une part du quota reste toujours à la personne. Sans quota, le travail attend et repart tout seul.
+
 ## 0.9.11 — 18/12/2026
 
 - **Base commune, faits bloqués** : un fait dont la phrase est bien sur la page n'est plus refusé pour une apostrophe ou un tiret écrit autrement. La phrase part maintenant telle que la page l'écrit. Les vérifications en profitent aussi.

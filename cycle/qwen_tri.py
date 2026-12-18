@@ -15,6 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import astra_texte  # noqa: E402
 import connaissances as C  # noqa: E402
 import sens  # noqa: E402
 
@@ -75,11 +76,14 @@ def consigne():
 
 def paralleles():
     """Demandes envoyées à la fois au même serveur : 2 si la carte est assez grande (tri environ 2 fois plus rapide), sinon 1."""
+    if astra_texte.choisi():
+        return astra_texte.PARALLELES  # leurs demandes partent ensemble, en un seul appel
     return 2 if C.grande_carte() else 1
 
 
 def en_parallele(fonction, choses):
     """Résultats dans l'ordre, au fur et à mesure. Après un arrêt ou une erreur, rien de nouveau n'est lancé."""
+    fonction = astra_texte.actif(fonction)
     with ThreadPoolExecutor(paralleles()) as ex:
         attente, suite = deque(), iter(choses)
         try:
@@ -110,7 +114,10 @@ def fichier_cpu():
 
 def demarrer(processeur=False):
     """Lance llama-server sur un port libre ; renvoie (processus, url). Arrêt : proc.kill().
-    processeur=True : version légère, Qwen3-4B au processeur seulement, priorité basse, mémoire plafonnée (le job est fermé avec le processus)."""
+    processeur=True : version légère, Qwen3-4B au processeur seulement, priorité basse, mémoire plafonnée (le job est fermé avec le processus).
+    Réglage « astra_seul » : aucun modèle lancé, l'adresse « astra » (voir brut)."""
+    if not processeur and astra_texte.choisi():
+        return astra_texte.demarrer()
     modele = MODELE_CPU if processeur else C.reglages().get("modele_gguf") or MODELE_SECOURS
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -160,7 +167,9 @@ LIMITE = {"type": "json_object", "schema": {"type": "object", "required": ["fait
 
 
 def brut(url, texte, consigne_, forme=None):
-    """Réponse JSON brute de Qwen (texte) ; réutilisée par qwen_doc et qwen_verif."""
+    """Réponse JSON brute de Qwen (texte), ou d'Astra ; réutilisée par qwen_doc et qwen_verif."""
+    if url == astra_texte.URL:
+        return astra_texte.brut(texte, consigne_, forme, consigne_ in astra_texte.FILTREES)
     corps = {"messages": [{"role": "system", "content": consigne_}, {"role": "user", "content": texte}],
              "temperature": 0.2, "response_format": forme or {"type": "json_object"}, "max_tokens": 3000}
     with C.ouvrir_local(sens.requete(url, "/v1/chat/completions", corps), timeout=600) as r:

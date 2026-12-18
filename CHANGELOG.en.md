@@ -4,6 +4,12 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.12 — 18/12/2026
+
+- **Shared base right away**: on a new installation, the shared base is read as soon as it is chosen, without waiting for the video engine or the speed test.
+- **Three ways to work**: “Astra + Qwen”, “Qwen only” or “ChatGPT only (Astra)”. With the third, the ChatGPT subscription does the videos, the checks and the help for the shared base, never Qwen.
+- **Careful with the quota**: each task has its own model (Astra for videos, Sol to judge evidence, Luna for small tasks), requests are sent in batches, and part of the quota is always left to the person. Without quota, the work waits and starts again on its own.
+
 ## 0.9.11 — 18/12/2026
 
 - **Shared base, blocked facts**: a fact whose sentence really is on the page is no longer refused because an apostrophe or a dash is written differently. The sentence is now sent exactly as the page writes it. Reviews benefit too.

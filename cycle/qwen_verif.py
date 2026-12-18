@@ -139,6 +139,10 @@ def passage_sens(texte, fait):
         return passage(texte, fait)
 
 
+def nom_ia(serveur):
+    return "ChatGPT" if serveur == qwen_tri.astra_texte.URL else "Qwen"
+
+
 def juger(reponse, extrait, fait=""):
     """(statut, citation, raison) à partir de la réponse JSON de Qwen ; la citation doit être dans l'extrait.
     « confirme » refusé si Qwen marque un élément absent, ou si un chiffre du fait manque dans la page."""
@@ -328,7 +332,7 @@ def chercher_preuves(serveur, sortie, f, confs, pages=None, maxi_pages=3, sauf=f
             continue
         statut, citation, raison = juger(reponse, extrait, sortie["texte"])
         if statut == "verifie":
-            confs.append((url, C.niveau(url, f), f"Qwen : {raison} Citation : « {citation[:300]} »"))
+            confs.append((url, C.niveau(url, f), f"{nom_ia(serveur)} : {raison} Citation : « {citation[:300]} »"))
             # on s'arrête dès « Vérifié », sauf si la page suivante est de niveau égal ou supérieur (elle pourrait contredire)
             if conclure(dict(sortie), confs)["statut"] == "verifie" and (
                     i + 1 == len(pages) or RANG[C.niveau(pages[i + 1], f)] > min(RANG[c[1]] for c in confs)):
@@ -336,7 +340,7 @@ def chercher_preuves(serveur, sortie, f, confs, pages=None, maxi_pages=3, sauf=f
             continue
         if statut == "contredit":  # « conflit » seulement si une source fiable confirme (voir conclure)
             contres.append((url, C.niveau(url, f), f"{raison} Citation : « {citation[:200]} »", extrait))
-            raisons.append(f"{url} : Qwen pense que la page contredit : {raison} Citation : « {citation[:200]} »")
+            raisons.append(f"{url} : {nom_ia(serveur)} pense que la page contredit : {raison} Citation : « {citation[:200]} »")
             continue
         raisons.append(f"{url} : {raison or 'rien sur ce fait'}")
     return trancher(serveur, sortie, confs, raisons, contres, contre_out)
@@ -613,7 +617,7 @@ def version_actuelle(serveur, f, notees, nouveau=None, anciens=(), lectures=None
                     continue
                 fait = {**{k: f[k] for k in ("theme", "sujet", "type")}, "texte": texte, "statut": "verifie", "preuve": url,
                         "source": {"video": f"doc_{qwen_doc.nom_fichier(f['sujet'])}", "url": url, "minutage": ""},
-                        "note": f"[officielle] {url} : Qwen : {raison} Citation : « {citation[:300]} »"[:600]}
+                        "note": f"[officielle] {url} : {nom_ia(serveur)} : {raison} Citation : « {citation[:300]} »"[:600]}
                 C.valider(fait)
             q = f"ANCIEN : {f['sujet']} : {f['texte']}\n\nNOUVEAU : {fait['sujet']} : {fait['texte']}"
             if not all(json.loads(qwen_tri.brut(serveur, q, CONSIGNE_VERSION)).get("verdict") == "remplace" for _ in range(2)):
@@ -863,6 +867,12 @@ def importer(lot, noms):
         shutil.rmtree(cible)
     os.replace(lot, cible)  # lot_en_cours disparaît : le prochain passage prépare un nouveau lot
     return len(faits) + len(hors_but) + len(ecartes)
+
+
+# « Astra seul » : le modèle de ChatGPT de chaque tâche (voir astra_texte) ; les autres consignes restent à Astra
+qwen_tri.astra_texte.petites(BUT_CONSIGNE, A_VERIFIER_CONSIGNE, *CONSIGNES_VIDE, REQUETES_CONSIGNE)
+qwen_tri.astra_texte.juges(CONSIGNE, DANS_VIDEO_CONSIGNE, CONSIGNE_DOUBLON)
+qwen_tri.astra_texte.FILTREES.add(CONSIGNE)
 
 
 def test():

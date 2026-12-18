@@ -22,6 +22,7 @@ from pathlib import Path
 from urllib.parse import parse_qsl, unquote, urlencode, urlparse, urlunparse
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1] / "chef")]
+import astra_texte  # noqa: E402
 import carte  # noqa: E402
 import categories as A  # noqa: E402
 import connaissances as C  # noqa: E402
@@ -957,7 +958,11 @@ def passage(aider=None):
             mode = MODE_CPU if aide else MODE_LECTURE
             noter_etat(d, mode=mode)
             suivi.en_cours(mode)
-        r = (aider or V.faire)(TACHES) if aide else "rien"
+        try:
+            r = (aider or V.faire)(TACHES) if aide else "rien"
+        except astra_texte.Erreur as e:  # « Astra seul » sans quota : le partage est fait, l'aide attend
+            astra_texte.noter_attente(e)
+            r = "rien"
         suivi.fait(f"aide à la vérification : {r}")
         noter_etat(d, prochain=time.time() + (ATTENTE_S if r in ("rien", "pause", None) else 0), erreur="", dernier=time.time())
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:  # chef éteint ou réseau coupé : on réessaie plus tard, rien n'est perdu

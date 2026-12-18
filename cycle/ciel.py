@@ -20,6 +20,7 @@ Dans « jeu », écris le jeu vidéo dont parle le groupe (Minecraft, Roblox…)
 Choisis un sujet différent de tous les titres déjà pris. Un synonyme, un pluriel ou des mots dans un autre ordre comptent comme le même titre.
 Évite le nom de la catégorie seule. Si tu ne trouves pas de nom différent, rends un nom vide.
 Réponds avec un objet JSON qui contient les clés « jeu » et « nom »."""
+qwen_tri.astra_texte.petites(CONSIGNE, A.CONSIGNE)
 FORME = {"type": "json_object", "schema": {"type": "object", "required": ["jeu", "nom"], "properties": {"jeu": {"type": "string", "maxLength": 20}, "nom": {"type": "string", "maxLength": 34}}}}
 
 

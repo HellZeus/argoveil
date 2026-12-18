@@ -25,6 +25,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import astra_texte  # noqa: E402
 import ciel  # noqa: E402
 import commune  # noqa: E402
 import connaissances as C  # noqa: E402
@@ -1151,6 +1152,11 @@ if __name__ == "__main__":
     elif cmd == "a_faire":
         print(json.dumps(a_faire()))
     elif cmd:
-        lancer(cmd)
+        if cmd in astra_texte.URGENTES:
+            astra_texte.garde["part"] = astra_texte.astra.GARDE
+        try:
+            lancer(cmd)
+        except astra_texte.Erreur as e:  # « Astra seul » : ce n'est pas une panne, l'étape reprendra où elle en était
+            astra_texte.noter_attente(e)
     else:
         print(__doc__)

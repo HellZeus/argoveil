@@ -126,7 +126,7 @@ def faire(nombre):
         return "rien"
     r = C.reglages()
     leger = r.get("profil") == "potato"  # version légère : Qwen3-4B au processeur, tâches de texte seulement
-    if not leger and not (r.get("yt2md") and (r.get("banc") or {}).get("fait")):
+    if not leger and r.get("analyse") != "astra_seul" and not (r.get("yt2md") and (r.get("banc") or {}).get("fait")):
         print("moteur pas encore installé")  # nouvelle installation : elle lit déjà la base, elle aidera ensuite
         return "rien"
     client = Client(invitation["adresse"], invitation["cle"], "potato" if leger else "complet")
