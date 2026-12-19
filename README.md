@@ -8,7 +8,7 @@ Français | [English](README.en.md)
 
 Gratuit, open source (GPL-3.0), sans compte, sur ton PC.
 
-**[Télécharger (Windows)](../../releases/latest)** · [Comment ça marche](#comment-ça-marche) · [Installer](#installer) · [Tes données](#tes-données)
+**[Télécharger (Windows)](../../releases/latest)** · [Comment ça marche](#comment-ça-marche) · [Installer](#installer) · [Tes données](#tes-données) · [Discuter](../../discussions)
 
 </div>
 
@@ -87,6 +87,12 @@ Avec un abonnement ChatGPT et l’application Codex, tu peux aussi laisser ChatG
 **La base commune, seulement si tu la choisis :**
 - **Garder chez moi** : rien n’est partagé, et tu ne lis pas la base commune.
 - **Base commune** : tes faits vérifiés sont partagés tout seuls avec leur source publique, ton PC aide à vérifier ceux des autres, et tu profites des leurs. Tes documents, tes sujets et tes questions n’y vont jamais. Dans Réglages, tu vois ce qui est parti et tu peux changer d’avis.
+
+## Une idée, une question ?
+
+- **Discuter, proposer une idée, demander de l’aide** : les [Discussions](../../discussions), en français ou en anglais.
+- **Quelque chose ne marche pas** : dans Argoveil, **Réglages**, **Signaler un problème** (sans compte), ou un [ticket](../../issues/new/choose).
+- **Une faille de sécurité** : en privé, comme expliqué dans [SECURITY.md](SECURITY.md).
 
 ## Où on en est
 

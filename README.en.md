@@ -8,7 +8,7 @@
 
 Free, open source (GPL-3.0), no account, on your PC.
 
-**[Download (Windows)](../../releases/latest)** · [How it works](#how-it-works) · [Install](#install) · [Your data](#your-data)
+**[Download (Windows)](../../releases/latest)** · [How it works](#how-it-works) · [Install](#install) · [Your data](#your-data) · [Discuss](../../discussions)
 
 </div>
 
@@ -87,6 +87,12 @@ With a ChatGPT subscription and the Codex app, you can also let ChatGPT watch th
 **The shared base, only if you choose it:**
 - **Keep it at home**: nothing is shared, and you do not read the shared base.
 - **Shared base**: your verified facts are shared automatically with their public source, your PC helps check other people’s, and you benefit from theirs. Your documents, topics and questions never go there. In Settings, you can see what was sent and change your mind.
+
+## An idea, a question?
+
+- **Chat, suggest an idea, ask for help**: the [Discussions](../../discussions), in English or French.
+- **Something does not work**: in Argoveil, **Settings**, **Report a problem** (no account needed), or an [issue](../../issues/new/choose).
+- **A security flaw**: privately, as explained in [SECURITY.md](SECURITY.md) (in French).
 
 ## Where we are
 

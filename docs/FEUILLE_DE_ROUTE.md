@@ -40,7 +40,7 @@ Deux bases : **validée** (pour tout le monde) et **à valider** (à part, bien 
 
 Depuis la 0.8.9, une preuve dont la page redirige vers un autre site est refusée (on ne peut plus faire passer une page quelconque pour officielle).
 
-- [x] Chef d'orchestre, première étape : une tâche part, revient, est contrôlée (15/12/2026, voir `chef/README.md`). Validation par d'autres personnes, pièges et décisions de l'équipe : faits aussi. Reste : la fenêtre, les vidéos, un essai avec l'IA.
+- [x] Chef d'orchestre, première étape : une tâche part, revient, est contrôlée (15/12/2026, voir `chef/README.md`). Validation par d'autres personnes, pièges et décisions de l'équipe : faits aussi. La base commune est en service, avec les vidéos partagées et la vérification par l'IA des volontaires.
 
 On ne valide jamais ses propres informations. Valider celles des autres compte comme une contribution.
 
@@ -55,6 +55,5 @@ On ne valide jamais ses propres informations. Valider celles des autres compte c
 ## Décidé
 - **Nom** (17/12/2026) : on garde « Argoveil ». Registre mondial des marques (WIPO) : trois anciens dépôts du même mot, en chimie, tous expirés ; aucun dépôt en cours.
 - **Licence** (17/12/2026) : GPL-3.0 (fichier `LICENSE`). Le dépôt devient public.
-
-## Pas encore décidé
-Langues, hébergement de la base commune.
+- **Langues** : français et anglais.
+- **Hébergement de la base commune** : un serveur loué, en service.

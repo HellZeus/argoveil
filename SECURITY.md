@@ -17,6 +17,6 @@ Seule la dernière version publiée reçoit les corrections. Argoveil se met à 
 
 ## Ce qui est protégé
 
-- Argoveil travaille sur ton ordinateur. Ta base personnelle n'est jamais envoyée.
+- Argoveil travaille sur ton ordinateur. Tes documents, tes sujets et tes questions ne vont jamais dans la base commune. Tes faits vérifiés y sont partagés seulement si tu choisis « Base commune » ; avec « Garder chez moi », rien n'est partagé. Ce qui part sur internet pour chercher et vérifier est expliqué dans le [README](README.md#tes-données).
 - La base commune n'accepte que des vérifications relues par le serveur. Les clés des volontaires ne servent qu'à vérifier, et le serveur n'en garde que l'empreinte.
 - Chaque version passe une fouille automatique avant publication (pas de clé, de mot de passe ni de donnée personnelle dans le code).
