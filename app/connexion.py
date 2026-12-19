@@ -244,7 +244,7 @@ def conseil_texte(donnees, a):
     q = next((q for q in fiches if q.get("id") == ident), None)
     action = actions_conseils(boite).get(ident)
     if q is None or action == "effacer":
-        return "Cette demande est introuvable. Son numéro apparaît dans la page Demander une fois la question enregistrée."
+        return "Cette demande est introuvable. Son numéro apparaît dans la page Demander conseil une fois la question enregistrée."
     if action == "arreter" or q["etat"] == "arretee":
         return f"{ident} — Recherche arrêtée."
     lignes = [ident]

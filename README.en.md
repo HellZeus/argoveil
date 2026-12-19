@@ -80,7 +80,7 @@ With a ChatGPT subscription and the Codex app, you can also let ChatGPT watch th
 **What stays with you:** your base, your topics, your questions, and the documents you add (Word, Excel, PowerPoint, PDF, text).
 
 **What goes online:**
-- To check a piece of information, its text is sent to a public search engine (Keenable). In **Ask**, these are searches drawn from your question: do not put a name or address in it.
+- To check a piece of information, its text is sent to a public search engine (Keenable). In **Get advice**, these are searches drawn from your question: do not put a name or address in it.
 - To find videos, a few keywords go to YouTube and to that search engine.
 - If you choose ChatGPT or connect an **online AI**, it receives what you give it to process.
 

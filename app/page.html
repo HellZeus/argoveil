@@ -42,7 +42,8 @@
   .carte { background:var(--carte); border:1px solid var(--filet); border-radius:var(--rayon); padding:20px 24px; }
   .carte.hl { border-color:var(--accent); }
   .carte h2 { font-size:20px; font-weight:600; color:var(--texte); margin:0 0 10px; }
-  .etat { padding:6px 14px; border-radius:var(--rayon); border:1.5px solid currentColor; font-weight:700; font-size:14px; background:none; color:var(--gris); }
+  .etat { display:flex; align-items:center; gap:8px; font-weight:700; font-size:15px; color:var(--gris); }
+  .etat::before { content:""; width:10px; height:10px; border-radius:50%; background:currentColor; flex:none; }
   .etat.travail { color:var(--vert); } .etat.pause { color:var(--orange); }
   .voyant { display:flex; align-items:center; gap:12px; font-size:19px; font-weight:700; padding:12px 18px; border-radius:var(--rayon); border:2px solid var(--bord); background:var(--carte2); color:var(--gris); }
   .voyant::before { content:""; width:20px; height:20px; border-radius:50%; border:3px solid currentColor; flex:none; }
@@ -100,7 +101,7 @@
   .champ input[type=text] { flex:1; min-width:0; border:0; background:none; }
   .champ button { flex:none; }
   /* Accueil : la coupole, puis le travail en cours et le ciel de la personne */
-  .dome { position:relative; display:grid; align-items:center; min-height:clamp(340px,60vh,620px); margin:-20px calc(-1*var(--marge)) 0; padding:72px var(--marge) 24px; border-bottom:1px solid var(--filet); overflow:hidden; }
+  .dome { position:relative; display:grid; align-items:center; min-height:clamp(300px,50vh,560px); margin:-20px calc(-1*var(--marge)) 0; padding:72px var(--marge) 24px; border-bottom:1px solid var(--filet); overflow:hidden; }
   .dome svg { position:absolute; top:0; left:50%; width:max(100%,1300px); height:100%; transform:translateX(-50%); pointer-events:none; }
   .dome > div { position:relative; width:100%; max-width:700px; margin:0 auto; text-align:center; }
   .dome h1 { font-size:clamp(28px,4vw,44px); margin:0 0 24px; }
@@ -111,7 +112,7 @@
   .accueil-bas { display:grid; grid-template-columns:minmax(0,1.55fr) minmax(0,1fr); }
   .accueil-bas > div { padding:8px var(--marge) 12px 0; } .accueil-bas > section { padding:8px 0 12px var(--marge); border-left:1px solid var(--filet); }
   .accueil-bas h2 { font-size:22px; font-weight:600; margin:0 0 8px; } .accueil-bas p { margin:0 0 12px; } #maintenant { overflow-wrap:anywhere; } #barreMaintenant { margin:0 0 14px; }
-  #premiereVideo { margin-top:20px; } #premiereVideo label { margin:0 0 8px; font:16px var(--corps); color:var(--gris); }
+  #premiereVideo { margin-bottom:24px; }
   #tonCiel { display:grid; grid-template-columns:auto minmax(0,1fr); gap:7px 18px; align-items:baseline; margin:0 0 14px; }
   #tonCiel dt { font:500 26px var(--titre); text-align:right; font-variant-numeric:tabular-nums; } #tonCiel dd { margin:0; color:var(--gris); }
   @media (width < 768px) { .accueil-bas { grid-template-columns:minmax(0,1fr); } .accueil-bas > div { padding:8px 0 20px; } .accueil-bas > section { padding:20px 0 16px; border-left:0; border-top:1px solid var(--filet); } }
@@ -194,6 +195,7 @@
   .badge:has(svg) { display:inline-flex; align-items:center; gap:6px; }
   .badge:has(svg)::before { content:none !important; }
   .badge svg { width:14px; height:14px; flex:none; }
+  .voirTexte { margin-top:12px; }
   .fait .actions { margin:12px 0 0; }
   .fait .actions a { display:inline-flex; align-items:center; min-height:44px; padding:6px 14px; border:1px solid var(--accent);
     border-color:var(--bord); border-radius:var(--rayon); color:var(--texte); font:600 15px var(--titre); text-decoration:none; }
@@ -224,6 +226,12 @@
   #cVoir { display:none; }
   #rFaits li > details > summary { padding:13px 0; color:var(--texte); font-size:17px; font-weight:600; list-style:none; } #rFaits summary .badge { display:flex; margin-top:3px; }
   #rFaits summary:hover { color:var(--accent); }
+  #rFaits li > details > summary { display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:14px; align-items:center; }
+  #rFaits summary::after { content:""; grid-column:2; grid-row:1 / span 3; width:9px; height:9px; margin-right:4px; border:solid var(--gris); border-width:0 2px 2px 0; transform:rotate(45deg); transition:transform .2s; }
+  #rFaits details[open] > summary::after { transform:rotate(225deg); }
+  #rFaits summary > :not(:first-child) { grid-column:1; }
+  #rFaits .debut { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--gris); font-size:15px; font-weight:400; margin-top:2px; }
+  #rFaits details[open] .debut { display:none; }
   #suiviVideos { overflow-wrap:anywhere; }
   @media (width < 768px) {
     #cVoir { display:inline-block; }
@@ -236,7 +244,7 @@
   }
   @media (width < 900px) { header nav { order:3; flex:1 0 100%; gap:0 20px; } header > .marque { flex:1; } }
   @media (max-width:1000px) { header { gap:12px 20px; } header nav { gap:0 18px; } }
-  @media (max-width:560px) { :root { --marge:16px; } h1 { font-size:25px; } .carte { padding:16px; } header { gap:8px 10px; } header > button { padding:6px 10px; font-size:14px; } header nav { gap:0 14px; } nav button, #menuPlus summary { font-size:15px; } #menuPlus > div { inset-inline:auto 0; } .dome { padding-top:40px; } }
+  @media (max-width:560px) { :root { --marge:16px; } h1 { font-size:25px; } .carte { padding:16px; } header { gap:8px 10px; } header > button { padding:6px 10px; font-size:14px; } header nav { gap:0 8px; } nav button, #menuPlus summary { font-size:14px; } #menuPlus > div { inset-inline:auto 0; } .dome { padding-top:40px; } header > .etat { order:2; flex:1 0 100%; } }
   @media (prefers-reduced-motion:reduce) { *, *::before { animation:none !important; transition:none !important; } }
   [data-page=demander], [data-page=skills] { overflow-wrap:anywhere; }
   [data-page=demander] progress { width:100%; accent-color:var(--accent); }
@@ -282,7 +290,7 @@
     <p class="marque"><img src="/logo.png" alt="">Argoveil</p>
     <nav id="menuPrincipal" aria-label="Menu principal" data-t-aria-label="nav.label">
       <button aria-current="page" data-onglet="accueil" data-t="nav.accueil">Accueil</button>
-      <button data-onglet="demander" data-t="nav.demander">Demander</button>
+      <button data-onglet="demander" data-t="nav.demander">Demander conseil</button>
       <button data-onglet="savoir" data-t="nav.savoir">Savoir</button>
       <button data-onglet="reglages" data-t="nav.reglages">Réglages</button>
       <details id="menuPlus"><summary data-t="nav.plus">Plus</summary>
@@ -293,7 +301,8 @@
           <button data-onglet="skills" data-t="nav.skills">Consignes IA</button>
         </div></details>
     </nav>
-    <button id="etat" class="etat second" type="button" aria-live="polite" disabled data-t="etat.pasPret">Pas encore prêt</button>
+    <span id="etat" class="etat" role="status" data-t="etat.pasPret">Pas encore prêt</span>
+    <button id="bPause" class="second" type="button" disabled data-t="etat.pause">Pause</button>
     <button id="bAide" class="second" title="Revoir l'explication" data-t-title="aide.title" onclick="montrerTuto(0)" data-t="aide">Aide</button>
   </header>
   <section id="majBloc" class="carte hl cache" role="status" style="margin-bottom:16px"></section>
@@ -317,18 +326,19 @@
       <section class="carte hl cache" id="demandeCommune" role="status"></section>
       <div class="accueil-bas">
         <div>
+          <section class="cache" id="premiereVideo" aria-labelledby="titreAjouterVideo">
+            <h2 id="titreAjouterVideo" data-t="a.ajouterVideo">Ajouter une vidéo</h2>
+            <form id="formPremiereVideo">
+              <label class="sr" for="lienPremiereVideo" id="titrePremiereVideo"></label>
+              <div class="champ"><input id="lienPremiereVideo" type="text" inputmode="url" required placeholder="Colle un lien YouTube" data-t-placeholder="a.colleYoutube">
+                <button class="second" data-t="analyser">Analyser</button></div></form>
+            <div id="etatPremiereVideo" class="detail" role="status"></div>
+          </section>
           <section aria-labelledby="titreMaintenant">
             <h2 id="titreMaintenant" data-t="a.maintenant">En ce moment</h2>
             <p id="maintenant" role="status">…</p>
             <div class="barre cache" id="barreMaintenant"><i></i></div>
             <div id="pourquoi"></div>
-          </section>
-          <section class="cache" id="premiereVideo">
-            <form id="formPremiereVideo">
-              <label for="lienPremiereVideo" id="titrePremiereVideo"></label>
-              <div class="champ"><input id="lienPremiereVideo" type="text" inputmode="url" required placeholder="Colle un lien YouTube" data-t-placeholder="a.colleYoutube">
-                <button class="second" data-t="analyser">Analyser</button></div></form>
-            <div id="etatPremiereVideo" class="detail" role="status"></div>
           </section>
         </div>
         <section aria-labelledby="titreTonCiel">
@@ -350,7 +360,8 @@
       </details>
     </div>
     <div data-page="demander" class="cache">
-      <h1 data-t="nav.demander">Demander</h1>
+      <div><h1 data-t="nav.demander">Demander conseil</h1>
+      <p class="detail" data-t="d.sousTitre">Argoveil cherche sur le web et écrit un conseil en 1 à 3 minutes.</p></div>
       <form id="conseilForm" class="carte">
         <div class="ligneR"><div class="large">
           <label for="conseilQuestion" data-t="a.question">Que veux-tu savoir ou choisir ?</label>
@@ -580,8 +591,9 @@
 /* Langue de l'interface (0.9.2) : dictionnaire unique fr/en ; t('cle', {var: valeur}) remplace {var}. Pas d'échappement HTML ici. */
 const TEXTES = {fr: {
   "a": " à ",
-  "a.aideCommune": "Dans tes {n} faits, puis dans la base commune. Rien de bon ? Argoveil te propose une recherche.",
+  "a.aideCommune": "Réponse immédiate, tirée de tes {n} faits déjà rangés, puis de la base commune. Rien de bon ? Argoveil te propose de chercher sur le web.",
   "a.autreVideo": "Ajoute une vidéo à la suite",
+  "a.ajouterVideo": "Ajouter une vidéo",
   "a.tonCiel": "Ton ciel",
   "a.faitsRanges": "faits rangés",
   "a.faitsVerifies": "vérifiés sur le web",
@@ -589,7 +601,7 @@ const TEXTES = {fr: {
   "s.niveauSujet": "Sujet",
   "s.niveauEtoile": "Étoile",
   "savoir.voirA": "Voir à {m}",
-  "a.aide": "Dans tes {n} faits. Rien de bon ? Argoveil te propose une recherche.",
+  "a.aide": "Réponse immédiate, tirée de tes {n} faits déjà rangés. Rien de bon ? Argoveil te propose de chercher sur le web.",
   "a.autres": "Autres tâches",
   "a.bonjour": "Que veux-tu savoir ?",
   "a.colleYoutube": "Colle un lien YouTube",
@@ -739,6 +751,7 @@ const TEXTES = {fr: {
   "d.exemples": "Exemples de questions",
   "d.mesDemandes": "Mes demandes",
   "d.pause": "Argoveil est en pause : ta question attend.",
+  "d.sousTitre": "Argoveil cherche sur le web et écrit un conseil en 1 à 3 minutes.",
   "dc.changer": "Tu pourras changer d’avis dans Réglages.",
   "dc.chezMoi": "« Garder chez moi » : tu fais grandir ta propre base, rien n’est partagé, et tu n’as pas accès à la base commune.",
   "dc.commune": "« Base commune » : tu as accès aux faits vérifiés par tout le monde. En échange, tes faits vérifiés dont la source est publique sont partagés (jamais tes documents, tes données privées ni une vidéo non répertoriée ou privée : ils restent chez toi) et ton PC aide de temps en temps à vérifier, fenêtre ouverte. Pas d’accès sans la faire grandir.",
@@ -857,12 +870,26 @@ const TEXTES = {fr: {
   "etape.tri": "Tri par ton IA locale",
   "etape.veille": "Actualité du jour",
   "etape.verif": "Vérification par ton IA locale",
-  "etat.aJour": "✓ À jour",
+  "etat.aJour": "À jour",
   "etat.attend": "En attente",
-  "etat.cliquerPause": "Cliquer pour mettre en pause",
-  "etat.cliquerReprendre": "Cliquer pour reprendre",
-  "etat.enPause": "⏸ En pause",
+  "etat.enPause": "En pause",
   "etat.pasPret": "Pas encore prêt",
+  "etat.pause": "Pause",
+  "etat.analyse": "Analyse une vidéo",
+  "etat.travaille": "Travaille",
+  "etat.fait.conseils": "Cherche ta réponse",
+  "etat.fait.tri": "Trie des faits",
+  "etat.fait.verif": "Vérifie des faits",
+  "etat.fait.pages": "Lit des pages web",
+  "etat.fait.documents": "Lit des documents",
+  "etat.fait.questions": "Répond à ton IA",
+  "etat.fait.veille": "Lit l’actualité",
+  "etat.fait.approfondir": "Cherche plus loin",
+  "etat.fait.recherche": "Cherche des vidéos",
+  "etat.fait.depots": "Suit des logiciels",
+  "etat.fait.revoir": "Revérifie de vieux faits",
+  "etat.fait.ciel": "Met le ciel à jour",
+  "etat.fait.commune": "Met la base commune à jour",
   "w.accord": "Argoveil attend ton accord pour continuer.",
   "w.banc": "Argoveil doit d’abord essayer les modèles sur ton PC pour choisir le bon.",
   "w.heures": "Argoveil travaille seulement pendant les heures que tu as choisies.",
@@ -882,12 +909,11 @@ const TEXTES = {fr: {
   "ap.refus": ", {r} non retenus",
   "ap.rien": "Tu n’as pas encore partagé de fait. Les faits vérifiés que ton PC trouve partiront tout seuls.",
   "ap.detail": "Voir les derniers faits partagés",
-  "etat.travail": "● Travail en cours",
   "fermer": "Fermer",
   "fermerAide": "Fermer l'aide",
   "go": "Go",
   "ia.agent": "Claude Code, Codex ou Cursor",
-  "ia.agent1": "Copie ce message et colle-le dans ton IA.",
+  "ia.agent1": "Donne ce message à ton IA.",
   "ia.agent2": "Elle t’explique ce qu’elle va faire. Réponds Oui si ça te va.",
   "ia.agent3": "Attends qu’elle confirme l’ajout du connecteur.",
   "ia.agentP": "Une IA qui peut agir sur ton ordinateur.",
@@ -898,7 +924,7 @@ const TEXTES = {fr: {
   "ia.autre1": "Cherche « MCP » ou « connecteurs » dans les réglages de ton IA.",
   "ia.autre2": "Ajoute un connecteur local avec ce texte.",
   "ia.autre3": "Redémarre ton IA.",
-  "ia.autreP": "Toute application qui accepte un connecteur MCP local.",
+  "ia.autreP": "Toute autre application d’IA qui permet d’ajouter un outil.",
   "ia.brancher": "Brancher",
   "ia.claude": "Claude (application de discussion)",
   "ia.claude1": "Dans Claude : Paramètres, puis Développeur, puis « Modifier la config ». Le fichier claude_desktop_config.json s’affiche.",
@@ -908,6 +934,11 @@ const TEXTES = {fr: {
   "ia.contact1": "Dernier contact {quand} · {n} recherche",
   "ia.contactN": "Dernier contact {quand} · {n} recherches",
   "ia.copierQuestion": "Copier la question",
+  "ia.pasBesoin": "Tu n’as pas besoin de comprendre ce texte : copie-le et colle-le dans ton IA.",
+  "ia.pasBesoinTexte": "Tu n’as pas besoin de comprendre ce texte : copie-le et colle-le comme indiqué ci-dessus.",
+  "ia.copierMessage": "Copier le message",
+  "ia.copierTexte": "Copier le texte",
+  "ia.voirTexte": "Voir le texte",
   "ia.faitProche": "{n} fait proche",
   "ia.faitsProches": "{n} faits proches",
   "ia.jourHeure": "le {j}/{m}/{a} à {h}",
@@ -998,7 +1029,7 @@ const TEXTES = {fr: {
   "mo.titre": "Le moteur",
   "nav.accueil": "Accueil",
   "nav.buts": "Mes sujets",
-  "nav.demander": "Demander",
+  "nav.demander": "Demander conseil",
   "nav.label": "Menu principal",
   "nav.monia": "Mon IA",
   "nav.plus": "Plus",
@@ -1143,6 +1174,8 @@ const TEXTES = {fr: {
   "savoir.cielErreur": "Le ciel ne se charge pas. Tu peux toujours chercher.",
   "savoir.cielVide": "Ciel vide",
   "savoir.citation": "Citation",
+  "savoir.confirmePar": "Confirmé par {site} : « {citation} »",
+  "savoir.detailControle": "Détail du contrôle",
   "savoir.classement": "Je mets les réponses les plus utiles en premier.",
   "savoir.dePlus": "{n} de plus en 7 jours",
   "savoir.divers": "divers",
@@ -1297,7 +1330,7 @@ const TEXTES = {fr: {
   "tuto.3.titre": "Il s’efface quand tu joues",
   "tuto.4.html": "<ul><li>Argoveil lit seulement les documents que tu ajoutes. Les fichiers, leurs noms et ce qu’il en tire restent sur ton ordinateur.</li>\n    <li>Pour vérifier un fait, son texte est envoyé à un moteur de recherche public. Pour chercher une vidéo, quelques mots-clés partent sur YouTube et ce moteur, jamais une question entière. Le reste ne part pas sans ton accord. Avec « Garder chez moi », rien ne part vers la base commune. Avec « Base commune », seule la phrase publique qui prouve un fait part, avec l’adresse de sa page, et seulement si cette page est sur un site public connu (jamais tes documents, tes sujets, ni ce qui contient une donnée privée : e-mail, téléphone, adresse du réseau local, chemin de dossier, jeton, vidéo non publique). Les liens sont nettoyés avant l’envoi.</li>\n    <li>Il ne supprime rien en dehors de son propre dossier.</li></ul>",
   "tuto.4.titre": "Ce qui reste sur ton PC",
-  "tuto.5.html": "<p>La page <b>Accueil</b> montre l'étape en cours, ce qu'elle fait en ce moment, ce qui reste, et ta base.</p>\n    <p>Le petit bouton en haut à droite (« Travail en cours » ou « En pause ») arrête tout ou reprend, quand tu veux. Le bouton <b>Aide</b> réaffiche cette explication.</p>\n    <p><b>Argoveil travaille seulement quand sa fenêtre est ouverte.</b> Tu peux la réduire ; si tu la fermes, tout s’arrête et reprend à sa réouverture.</p>\n    <p>La page <b>Mon IA</b> te permet de brancher une autre IA à ta base, pour qu'elle la lise avant de te répondre.</p>",
+  "tuto.5.html": "<p>La page <b>Accueil</b> montre l'étape en cours, ce qu'elle fait en ce moment, ce qui reste, et ta base.</p>\n    <p>Le texte en haut à droite dit ce qu'Argoveil fait (« Vérifie des faits », « À jour », « En pause »). Le bouton <b>Pause</b> à côté arrête tout, <b>Reprendre</b> relance, quand tu veux. Le bouton <b>Aide</b> réaffiche cette explication.</p>\n    <p><b>Argoveil travaille seulement quand sa fenêtre est ouverte.</b> Tu peux la réduire ; si tu la fermes, tout s’arrête et reprend à sa réouverture.</p>\n    <p>La page <b>Mon IA</b> te permet de brancher une autre IA à ta base, pour qu'elle la lise avant de te répondre.</p>",
   "tuto.5.titre": "Comment suivre",
   "tuto.etape": "Étape {n} sur {total}",
   "u.ceQue": "Ce que tu veux (plusieurs cases possibles)",
@@ -1342,8 +1375,9 @@ const TEXTES = {fr: {
   "v.voirFaits": "Voir les faits"},
 en: {
   "a": " to ",
-  "a.aideCommune": "In your {n} facts, then in the shared base. Nothing good? Argoveil offers to search.",
+  "a.aideCommune": "Instant answer, taken from your {n} stored facts, then from the shared base. Nothing good? Argoveil offers to search the web.",
   "a.autreVideo": "Add another video to the queue",
+  "a.ajouterVideo": "Add a video",
   "a.tonCiel": "Your sky",
   "a.faitsRanges": "facts stored",
   "a.faitsVerifies": "verified on the web",
@@ -1351,7 +1385,7 @@ en: {
   "s.niveauSujet": "Topic",
   "s.niveauEtoile": "Star",
   "savoir.voirA": "Watch at {m}",
-  "a.aide": "In your {n} facts. Nothing good? Argoveil offers to search.",
+  "a.aide": "Instant answer, taken from the {n} facts already stored. Nothing good? Argoveil offers to search the web.",
   "a.autres": "Other tasks",
   "a.bonjour": "What do you want to know?",
   "a.colleYoutube": "Paste a YouTube link",
@@ -1501,6 +1535,7 @@ en: {
   "d.exemples": "Example questions",
   "d.mesDemandes": "My requests",
   "d.pause": "Argoveil is paused: your question is waiting.",
+  "d.sousTitre": "Argoveil searches the web and writes you advice in 1 to 3 minutes.",
   "dc.changer": "You can change your mind in Settings.",
   "dc.chezMoi": "“Keep it at home”: you grow your own base, nothing is shared, and you don't have access to the shared base.",
   "dc.commune": "“Shared base”: you get access to facts verified by everyone. In return, your verified facts with a public source are shared (never your documents, your private data, or an unlisted or private video: they stay at home) and your PC now and then helps check facts while the window is open. No access without helping it grow.",
@@ -1619,12 +1654,26 @@ en: {
   "etape.tri": "Sorting by your local AI",
   "etape.veille": "Today's news",
   "etape.verif": "Checking by your local AI",
-  "etat.aJour": "✓ Up to date",
+  "etat.aJour": "Up to date",
   "etat.attend": "Waiting",
-  "etat.cliquerPause": "Click to pause",
-  "etat.cliquerReprendre": "Click to resume",
-  "etat.enPause": "⏸ Paused",
+  "etat.enPause": "Paused",
   "etat.pasPret": "Not ready yet",
+  "etat.pause": "Pause",
+  "etat.analyse": "Analyzing a video",
+  "etat.travaille": "Working",
+  "etat.fait.conseils": "Looking for your answer",
+  "etat.fait.tri": "Sorting facts",
+  "etat.fait.verif": "Checking facts",
+  "etat.fait.pages": "Reading web pages",
+  "etat.fait.documents": "Reading documents",
+  "etat.fait.questions": "Answering your AI",
+  "etat.fait.veille": "Reading the news",
+  "etat.fait.approfondir": "Searching deeper",
+  "etat.fait.recherche": "Looking for videos",
+  "etat.fait.depots": "Tracking software",
+  "etat.fait.revoir": "Rechecking old facts",
+  "etat.fait.ciel": "Updating the sky",
+  "etat.fait.commune": "Updating the shared base",
   "w.accord": "Argoveil is waiting for your OK to continue.",
   "w.banc": "Argoveil first needs to try the models on your PC to pick the right one.",
   "w.heures": "Argoveil only works during the hours you chose.",
@@ -1644,12 +1693,11 @@ en: {
   "ap.refus": ", {r} not kept",
   "ap.rien": "You have not shared any fact yet. The verified facts your PC finds will be sent by themselves.",
   "ap.detail": "See the latest shared facts",
-  "etat.travail": "● Working",
   "fermer": "Close",
   "fermerAide": "Close help",
   "go": "GB",
   "ia.agent": "Claude Code, Codex or Cursor",
-  "ia.agent1": "Copy this message and paste it into your AI.",
+  "ia.agent1": "Give this message to your AI.",
   "ia.agent2": "It explains what it will do. Answer Yes if that's fine with you.",
   "ia.agent3": "Wait until it confirms the connector was added.",
   "ia.agentP": "An AI that can act on your computer.",
@@ -1660,7 +1708,7 @@ en: {
   "ia.autre1": "Look for “MCP” or “connectors” in your AI's settings.",
   "ia.autre2": "Add a local connector with this text.",
   "ia.autre3": "Restart your AI.",
-  "ia.autreP": "Any app that accepts a local MCP connector.",
+  "ia.autreP": "Any other AI app that lets you add a tool.",
   "ia.brancher": "Connect",
   "ia.claude": "Claude (chat app)",
   "ia.claude1": "In Claude: Settings, then Developer, then “Edit Config”. The file claude_desktop_config.json shows up.",
@@ -1670,6 +1718,11 @@ en: {
   "ia.contact1": "Last contact {quand} · {n} search",
   "ia.contactN": "Last contact {quand} · {n} searches",
   "ia.copierQuestion": "Copy the question",
+  "ia.pasBesoin": "You do not need to understand this text: copy it and paste it into your AI.",
+  "ia.pasBesoinTexte": "You do not need to understand this text: copy it and paste it as described above.",
+  "ia.copierMessage": "Copy the message",
+  "ia.copierTexte": "Copy the text",
+  "ia.voirTexte": "Show the text",
   "ia.faitProche": "{n} related fact",
   "ia.faitsProches": "{n} related facts",
   "ia.jourHeure": "on {a}-{m}-{j} at {h}",
@@ -1760,7 +1813,7 @@ en: {
   "mo.titre": "The engine",
   "nav.accueil": "Home",
   "nav.buts": "My topics",
-  "nav.demander": "Ask",
+  "nav.demander": "Get advice",
   "nav.label": "Main menu",
   "nav.monia": "My AI",
   "nav.plus": "More",
@@ -1905,6 +1958,8 @@ en: {
   "savoir.cielErreur": "The sky will not load. You can still search.",
   "savoir.cielVide": "Empty sky",
   "savoir.citation": "Quote",
+  "savoir.confirmePar": "Confirmed by {site}: “{citation}”",
+  "savoir.detailControle": "Check details",
   "savoir.classement": "I am putting the most useful answers first.",
   "savoir.dePlus": "{n} more in 7 days",
   "savoir.divers": "other",
@@ -2059,7 +2114,7 @@ en: {
   "tuto.3.titre": "It steps aside when you play",
   "tuto.4.html": "<ul><li>Argoveil only reads the documents you add. The files, their names and what it takes from them stay on your computer.</li>\n    <li>To check a fact, its text is sent to a public search engine. To find a video, a few keywords go to YouTube and that engine, never a whole question. Nothing else leaves without your consent. With “Keep it at home”, nothing goes to the shared base. With “Shared base”, only the public sentence that proves a fact goes out, with the address of its page, and only if that page is on a known public site (never your documents, your topics, or anything containing private data: e-mail, phone, local network address, folder path, token, non-public video). Links are cleaned before sending.</li>\n    <li>It deletes nothing outside its own folder.</li></ul>",
   "tuto.4.titre": "What stays on your PC",
-  "tuto.5.html": "<p>The <b>Home</b> page shows the current step, what it is doing right now, what is left, and your base.</p>\n    <p>The small button at the top right (“Working” or “Paused”) stops or resumes everything whenever you want. The <b>Help</b> button shows this explanation again.</p>\n    <p><b>Argoveil only works while its window is open.</b> You can minimize it; if you close it, everything stops and resumes when you reopen it.</p>\n    <p>The <b>My AI</b> page lets you connect another AI to your base, so it reads it before answering you.</p>",
+  "tuto.5.html": "<p>The <b>Home</b> page shows the current step, what it is doing right now, what is left, and your base.</p>\n    <p>The text at the top right says what Argoveil is doing (“Checking facts”, “Up to date”, “Paused”). The <b>Pause</b> button next to it stops everything and <b>Resume</b> starts again, whenever you want. The <b>Help</b> button shows this explanation again.</p>\n    <p><b>Argoveil only works while its window is open.</b> You can minimize it; if you close it, everything stops and resumes when you reopen it.</p>\n    <p>The <b>My AI</b> page lets you connect another AI to your base, so it reads it before answering you.</p>",
   "tuto.5.titre": "How to follow along",
   "tuto.etape": "Step {n} of {total}",
   "u.ceQue": "What you want (you can tick several boxes)",
@@ -2601,7 +2656,7 @@ $('reponseA').onclick = e => {
   if (e.target.closest('[data-voir]')) { CIEL.base = ''; $('rQ').value = $('aQ').value; $('rStatut').value = $('rTheme').value = $('rCategorie').value = ''; CIEL.sous = null; ouvrir('savoir'); }
   if (e.target.closest('[data-lancer]')) { $('conseilQuestion').value = $('aQ').value; ouvrir('demander'); $('conseilForm').requestSubmit(); }
 };
-$('etat').onclick = () => agir($('etat').dataset.action || '/pause');
+$('bPause').onclick = () => agir($('bPause').dataset.action || '/pause');
 /* Pourquoi Argoveil attend, et le seul bouton utile : [phrase, texte du bouton, action]. Une action = une route, ou un endroit de la page (« onglet#bloc »). */
 function pourquoi(e) {
   const s = e.etat, r = e.raison || '';
@@ -3063,7 +3118,8 @@ function ficheIA() {
       <pre id="essaiQ">${t('ia.question')}</pre>
       <button type="button" class="second" data-copier="essaiQ">${t('ia.copierQuestion')}</button>
       <p id="etatEssaiIA" role="status"></p>` : `<p>${pas[etapeIA]}</p>`}
-    ${copier ? `<pre id="texteIA">${esc(texte(E.connexion))}</pre><button type="button" data-copier="texteIA">${t('copier')}</button>` : ''}
+    ${copier ? `<p>${t(type === 'agent' ? 'ia.pasBesoin' : 'ia.pasBesoinTexte')}</p><button type="button" data-copier="texteIA">${t(type === 'agent' ? 'ia.copierMessage' : 'ia.copierTexte')}</button>
+      <details class="voirTexte"><summary>${t('ia.voirTexte')}</summary><pre id="texteIA">${esc(texte(E.connexion))}</pre></details>` : ''}
     <div class="actions">
       ${etapeIA ? `<button type="button" class="second" data-etape-ia="-1">${t('precedent')}</button>` : ''}
       ${essai ? '' : `<button type="button" class="second" data-etape-ia="1">${t('suivant')}</button>`}
@@ -3084,7 +3140,7 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-copier]'); if (!b) return;
   const nom = b.dataset.nom ||= b.textContent, zone = $(b.dataset.copier);
   try { await navigator.clipboard.writeText(zone.textContent); b.textContent = t('copie'); }
-  catch { getSelection().selectAllChildren(zone); b.textContent = t('texteChoisi'); }
+  catch { const d = zone.closest('details'); if (d) d.open = true; getSelection().selectAllChildren(zone); b.textContent = t('texteChoisi'); }
   setTimeout(() => { b.textContent = nom; }, 2500);
 });
 function dessinerIA() {
@@ -3150,16 +3206,17 @@ function dessiner() {
   dessinerConseils();
   dessinerCommune();
   dessinerMoteur('moteurBloc');
-  const boutonEtat = $('etat');
+  const texteEtat = $('etat'), boutonPause = $('bPause');
   const pret = e.moteur.installe && !e.moteur.a_reparer || chatgptSeul();
   const enPause = e.pause_main || e.etat === 'pause' || e.etat.startsWith('attente de ton accord') || e.etat.startsWith('en pause');
-  boutonEtat.disabled = false;
-  boutonEtat.className = 'etat second' + (!pret ? '' : enPause ? ' pause' : e.etat === 'travail' ? ' travail' : '');
-  boutonEtat.textContent = pret ? (enPause ? t('etat.enPause') : e.etat === 'travail' ? t('etat.travail') : e.etat === 'rien à faire' && !e.astra && !e.file.a_faire ? t('etat.aJour') : t('etat.attend')) : e.moteur.etat === 'en_cours' ? t('w.b.moteurEnCours') : t('w.b.moteur');
-  boutonEtat.title = pret ? (enPause ? t('etat.cliquerReprendre') : t('etat.cliquerPause')) : '';
-  boutonEtat.setAttribute('aria-label', [boutonEtat.textContent, boutonEtat.title].filter(Boolean).join('. '));
-  boutonEtat.dataset.action = !pret ? 'accueil#moteurBloc' : enPause ? '/reprendre' : '/pause';
   const cle = Object.keys(ETAPES).find(k => ETAPES[k] === e.etape);
+  const mots = !pret ? t('etat.pasPret') : enPause ? t('etat.enPause') : e.etat === 'travail' ? (e.etape.startsWith('Analyse') ? t('etat.analyse') : cle ? t('etat.fait.' + cle) : t('etat.travaille'))
+    : e.etat === 'rien à faire' && !e.astra && !e.file.a_faire ? t('etat.aJour') : t('etat.attend');
+  texteEtat.className = 'etat' + (!pret ? '' : enPause ? ' pause' : e.etat === 'travail' ? ' travail' : '');
+  if (texteEtat.textContent !== mots) texteEtat.textContent = mots;
+  boutonPause.disabled = false;
+  boutonPause.textContent = !pret ? (e.moteur.etat === 'en_cours' ? t('w.b.moteurEnCours') : t('w.b.moteur')) : enPause ? t('reprendre') : t('etat.pause');
+  boutonPause.dataset.action = !pret ? 'accueil#moteurBloc' : enPause ? '/reprendre' : '/pause';
   const v = e.video, a = e.avancement || {};
   const analyse = e.etat === 'travail' && e.etape.startsWith('Analyse');
   const travail = e.etat === 'travail'
@@ -3225,6 +3282,7 @@ async function maj() {
     try { await api($('suiviVideos').closest('[data-page]').classList.contains('cache') ? '/etat' : '/etat?videos=1'); }
     catch (e) {
       $('etat').textContent = t('arret.logiciel');
+      $('bPause').disabled = true;
       afficherArret(E && E.maj && E.maj.installe ? t('arret.maj') : e.message === 'jeton' ? t('arret.jeton') : t('arret.arrete'));
       return;
     }

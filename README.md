@@ -80,7 +80,7 @@ Avec un abonnement ChatGPT et l’application Codex, tu peux aussi laisser ChatG
 **Ce qui reste chez toi :** ta base, tes sujets, tes questions, et les documents que tu ajoutes (Word, Excel, PowerPoint, PDF, texte).
 
 **Ce qui part sur internet :**
-- Pour vérifier une information, son texte est envoyé à un moteur de recherche public (Keenable). Dans **Demander**, ce sont des recherches tirées de ta question : n’y mets ni nom ni adresse.
+- Pour vérifier une information, son texte est envoyé à un moteur de recherche public (Keenable). Dans **Demander conseil**, ce sont des recherches tirées de ta question : n’y mets ni nom ni adresse.
 - Pour trouver des vidéos, quelques mots-clés partent sur YouTube et sur ce moteur.
 - Si tu choisis ChatGPT ou branches une **IA en ligne**, elle reçoit ce que tu lui donnes à traiter.
 

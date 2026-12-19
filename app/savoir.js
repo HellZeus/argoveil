@@ -68,6 +68,22 @@ const ICONES_STATUT = {
 const nomSource = (url, repli) => /^https?:\/\//i.test(url || '') && URL.canParse(url)
   ? new URL(url).hostname.replace(/^www\./i, '') : repli;
 
+/* Note de contrôle → « Confirmé par SITE : « phrase » », un par source. Seulement pour « Vérifié » et « Probable », et seulement si
+   chaque morceau de la note a la forme [niveau] adresse : … Citation : « … » (cycle/qwen_verif.py, conclure). Sinon null : la phrase
+   savoir.raison.STATUT est affichée à la place, et la note reste lisible en entier dans « Détail du contrôle ». */
+const PREUVE_NOTE = /^\[(?:officielle|reconnue|autre)\] (https?:\/\/\S+) : [^«]*?Citation(?: de la page)? : « ([\s\S]*?) »$/;
+function sourcesConfirmees(note, statut) {
+  if (statut !== 'verifie' && statut !== 'probable') return null;
+  const morceaux = String(note || '').replace(/^Une seule source, pas officielle : /, '').split(/ ; (?=\[(?:officielle|reconnue|autre)\] https?:\/\/)/);
+  const lues = morceaux.map(m => PREUVE_NOTE.exec(m)).map(m => m && {site: nomSource(m[1], ''), citation: m[2]});
+  return lues.every(x => x && x.site) ? lues : null;
+}
+/* Preuve d'un fait en phrases simples ; la note brute est gardée dans un détail. */
+function preuveFait(f, statut) {
+  const note = String(f.note || '').trim(), sources = sourcesConfirmees(note, statut);
+  return (sources ? sources.map(x => `<p class="detail">${esc(t('savoir.confirmePar', x))}</p>`).join('') : `<p class="detail">${esc(t('savoir.raison.' + statut))}</p>`)
+    + (note ? `<details class="controle"><summary>${esc(t('savoir.detailControle'))}</summary><p class="detail">${esc(note)}</p></details>` : '');
+}
 const statutDe = f => (f.source || {}).document_prive || f.statut === 'document_prive' ? 'document_prive' : Object.hasOwn(STATUTS, f.statut) ? f.statut : 'non_verifie';
 function badge(f) {
   const s = statutDe(f);
@@ -83,7 +99,7 @@ function carteFait(f, avecTitre = true) {
   const actions = prive ? '' : moment ? lien(auMoment(s), '▶ ' + t('savoir.voirA', {m: moment}), 'moment') + preuve : preuve + lien(auMoment(s), `${origine} · ${nomSource(s.url, t('savoir.sourceOriginale'))}`);
   return `<article class="fait" data-id="${esc(f.id || '')}">${avecTitre ? `${badge(f)}<h3>${esc(f.sujet)}</h3>` : ''}
     <p>${esc(f.texte)}</p>
-    <p class="detail">${esc(f.note || t('savoir.raison.' + statut))}</p>
+    ${preuveFait(f, statut)}
     <div class="detail">${f.categorie_nom ? esc(f.categorie_nom) + ' · ' : ''}${esc(nomTheme(f.theme))}${s.minutage ? ' · ' + esc(t('savoir.minutage', {minutage: s.minutage})) : ''}${esc(quand(f))}${f.commune ? ' · ' + esc(t('savoir.baseCommune')) : ''}${f.perdu && !f.remplace_par ? ` · <b>${esc(t('savoir.plusConfirme'))}</b>` : ''}${f.par_sens ? ' · ' + esc(t('savoir.memeSens')) : f.proche ? ' · ' + esc(t('savoir.partie')) : ''}</div>
     ${prive ? `<details><summary>${esc(t('savoir.citation'))} · ${esc(s.nom || t('savoir.document'))}</summary><p style="white-space:pre-wrap">${esc(s.citation)}</p></details>` : ''}
     ${actions ? `<div class="actions">${actions}</div>` : ''}
@@ -139,7 +155,7 @@ async function chercher(classer = false) {
       : filtre ? t('savoir.aucunResultat') : t('savoir.aucunFait');
     liste.innerHTML = r.faits.length ?
       `<ol role="list">${r.faits.map((f, i) => `<li data-id="${esc(f.id)}"><details${i ? '' : ' open'}>
-        <summary>${esc(f.sujet || String(f.texte || '').slice(0, 80) || t('savoir.sansTitre'))}${badge(f)}</summary>${carteFait(f, false)}
+        <summary><span>${esc(f.sujet || String(f.texte || '').slice(0, 80) || t('savoir.sansTitre'))}</span>${badge(f)}${f.sujet && f.texte ? `<span class="debut">${esc(f.texte)}</span>` : ''}</summary>${carteFait(f, false)}
       </details></li>`).join('')}</ol>${reste > 0 ? `<button type="button" class="second" id="rSuite">${esc(t('savoir.suite', {n: fr(reste)}))}</button>` : ''}` : '';
     if (r.a_classer && r.total) CIEL.message = t('savoir.classement');
     allumer(avant.categorie !== CIEL.recherche.categorie || avant.sous !== sous);

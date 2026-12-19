@@ -29,5 +29,35 @@ for (const i of [1, 2, 3, 4, 5]) for (const s of ['titre', 'html']) if (!existe(
 ctx.LANGUE = 'en';
 assert.strictEqual(vm.runInContext("LANGUE = 'en'; t('tuto.etape', {n: 2, total: 9})", ctx), 'Step 2 of 9');
 assert.strictEqual(vm.runInContext("LANGUE = 'fr'; t('tuto.etape', {n: 2, total: 9})", ctx), 'Étape 2 sur 9');
+// Preuves en phrase simple (savoir.js, preuveFait) : « Confirmé par » seulement pour une confirmation lue en entier, jamais pour un conflit
+const sav = scripts.find(x => x[0] === 'savoir.js')[1];
+ctx.URL = URL;
+vm.runInContext(sav.match(/^const esc = .*$/m)[0] + sav.slice(sav.indexOf('const nomSource'), sav.indexOf('const statutDe')), ctx);
+const preuve = (f, statut, langue = 'fr') => vm.runInContext(`LANGUE = ${JSON.stringify(langue)}; preuveFait(${JSON.stringify(f)}, ${JSON.stringify(statut)})`, ctx);
+const deux = '[reconnue] https://www.example.org/a : Qwen : ok. Citation : « Attendre 24 h. » ; [officielle] https://docs.test.fr/x : Citation de la page : « Phrase 2. »';
+let h = preuve({note: deux}, 'verifie');
+assert(h.includes('Confirmé par example.org : « Attendre 24 h. »') && h.includes('Confirmé par docs.test.fr : « Phrase 2. »'), 'deux sources reconnues');
+assert(h.includes('Détail du contrôle') && h.includes(deux), 'la note entière reste dans le détail');
+assert(preuve({note: deux}, 'verifie', 'en').includes('Confirmed by example.org: “Attendre 24 h.”'), 'en anglais');
+h = preuve({note: 'Une seule source, pas officielle : [autre] https://blog.fr/z : Citation : « X »'}, 'probable');
+assert(h.includes('Confirmé par blog.fr : « X »'), 'probable, une seule source');
+const conflit = 'En conflit. Confirme [reconnue] https://a.org/x : Citation : « A » ; contredit [officielle] https://b.org/y : Citation : « B »';
+for (const [note, statut] of [[conflit, 'conflit'], [conflit, 'verifie'], [deux, 'conflit'], [deux, 'faux'], [deux, 'non_verifie'], [deux, 'en_attente'], [deux, 'document_prive'], [deux, 'montre']]) {
+  h = preuve({note}, statut);
+  assert(!h.includes('Confirmé par') && h.includes(TEXTES.fr['savoir.raison.' + statut]) && h.includes('Détail du contrôle'), `pas de « Confirmé par » : ${statut}`);
+}
+assert(preuve({note: conflit}, 'conflit').includes('contredit [officielle] https://b.org/y'), 'conflit : rien de perdu');
+h = preuve({note: ''}, 'non_verifie');
+assert(h.includes(TEXTES.fr['savoir.raison.non_verifie']) && !h.includes('<details'), 'note vide : la phrase seule');
+h = preuve({}, 'verifie');
+assert(h.includes(TEXTES.fr['savoir.raison.verifie']) && !h.includes('<details'), 'note absente');
+for (const note of ['Montré en vidéo : à essayer.', 'n’importe quoi', '[reconnue] https://a.org/x : Citation : « coupée', deux + ' ; reste inconnu', '[reconnue] pas-une-adresse : Citation : « A »']) {
+  h = preuve({note}, 'verifie');
+  assert(!h.includes('Confirmé par') && h.includes(TEXTES.fr['savoir.raison.verifie']) && h.includes('Détail du contrôle'), `note inconnue : ${note}`);
+}
+h = preuve({note: '[reconnue] https://a.org/x : Citation : « <img src=x onerror=alert(1)> »'}, 'verifie');
+assert(!h.includes('<img') && h.includes('&lt;img'), 'HTML de la note échappé');
+h = preuve({note: '<script>x</script>'}, 'verifie');
+assert(!h.includes('<script>') && h.includes('&lt;script&gt;'), 'HTML d’une note inconnue échappé');
 if (erreurs.length) { console.error(erreurs.join('\n')); process.exit(1); }
-console.log(`ok : ${Object.keys(TEXTES.fr).length} clés en fr et en, ${scripts.length} scripts sans erreur de syntaxe`);
+console.log(`ok : ${Object.keys(TEXTES.fr).length} clés en fr et en, ${scripts.length} scripts sans erreur de syntaxe, preuves en phrase simple contrôlées`);
