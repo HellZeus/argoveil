@@ -397,6 +397,11 @@ Voir `installateur/README.md`.
 - **0.9.15** : `maj.fenetre_ouverte` réveille `maj.veiller` à chaque ouverture (10 minutes au moins entre deux demandes) ; une version plus récente remplace celle déjà téléchargée.
 - **Limite** : un navigateur peut ralentir les minuteries d'une fenêtre réduite ; le seuil de 90 s laisse de la marge, non vérifié sur toutes les versions d'Edge.
 
+## Mise à jour sans clic (version 0.9.28)
+
+- Réglage `maj_auto` (faux au départ). `maj.attend_auto` : version téléchargée, sortie depuis `DELAI_AUTO` (`published_at` de GitHub), jamais essayée seule ici (`mises_a_jour/essai_auto.txt`). Le travailleur ne lance alors plus d'étape (`ETAT_MAJ`), puis `maj.installer_seul` redemande à GitHub la dernière version, recontrôle l'empreinte et installe comme après un clic. Sans réponse de GitHub, le travail reprend une heure.
+- Retirer une version cassée : supprimer la release ; elle ne s'installe plus seule nulle part.
+
 ## « ChatGPT seul » en version légère (version 0.9.16)
 
 - **0.9.27** : réglage `chercher_videos` (faux au départ) : `recherche` s'ouvre en version légère, et `recherche.sujets_du_jour` cherche une vidéo par sujet et par jour (`base/sujets_cherches.json`).

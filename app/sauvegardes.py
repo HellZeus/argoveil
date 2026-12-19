@@ -49,7 +49,7 @@ PORTABLES = {
     "premier_lancement_fait": bool, "base": str, "commune_lire": bool, "commune_demandee": str, "commune_choix": str, "commune_videos": bool, "chercher_videos": bool,
     "buts": dict, "pauses": list, "priorites": list, "veille": dict,
     "reprise": str, "delai_reprise_min": (int, float), "pause_programmes": list,
-    "heures": dict, "maj": bool, "videos_par_jour": int,
+    "heures": dict, "maj": bool, "maj_auto": bool, "videos_par_jour": int,
 }
 
 

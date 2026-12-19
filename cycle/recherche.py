@@ -304,7 +304,7 @@ def chercher_pour(m, vus):
     return choisir_tiktok(res, vus)
 
 
-# ---------- (c) les sujets eux-mêmes (case « Chercher aussi des vidéos sur mes sujets ») ----------
+# ---------- (c) les sujets eux-mêmes (version complète, ou case « Chercher aussi des vidéos sur mes sujets ») ----------
 def sujets_fichier():
     return C.base() / "sujets_cherches.json"
 
@@ -319,7 +319,8 @@ def sujets_cherches():
 
 def sujets_du_jour():
     """Une vidéo par sujet et par jour : sur une base neuve, les manques et les créateurs fiables n'existent pas encore, rien ne démarrerait."""
-    if C.reglages().get("chercher_videos") is not True:
+    r = C.reglages()
+    if r.get("profil") == "potato" and r.get("chercher_videos") is not True:
         return []
     faits, aujourdhui = sujets_cherches(), date.today().isoformat()
     return [t for t in C.buts() if C.actif(t) and faits.get(t) != aujourdhui]
@@ -409,13 +410,15 @@ def test():
     import tempfile
     from unittest.mock import patch
 
-    with tempfile.TemporaryDirectory() as tmp:  # sujets de la personne : case cochée seulement, une vidéo par sujet et par jour, jamais deux fois la même
+    with tempfile.TemporaryDirectory() as tmp:  # sujets de la personne : version complète, ou case cochée ; une vidéo par sujet et par jour, jamais deux fois la même
         r = Path(tmp) / "r.json"
-        regle = lambda oui: r.write_text(json.dumps({"buts": {"pain": "faire du pain", "velo": "réparer un vélo"}, "pauses": ["velo"], "chercher_videos": oui, "x": "y" * oui}), encoding="utf-8")  # noqa: E731
+        regle = lambda oui: r.write_text(json.dumps({"buts": {"pain": "faire du pain", "velo": "réparer un vélo"}, "pauses": ["velo"], "profil": "complet" if oui is None else "potato", "chercher_videos": bool(oui), "x": "y" * (2 if oui is None else oui)}), encoding="utf-8")  # noqa: E731
         with patch.dict(os.environ, {"CYCLE_DONNEES": tmp, "CYCLE_REGLAGES": str(r), "CYCLE_ANALYSES": str(Path(tmp) / "a"), "CYCLE_YT2MD": str(Path(tmp) / "o" / "code")}), \
                 patch(f"{__name__}._yt", return_value=[json.dumps({"entries": [{"id": f"aaaaaaaaaa{k}", "title": "Pain", "duration": 50} for k in range(3)]})]) as yt:
             regle(False)
             assert reste() == 0
+            regle(None)
+            assert sujets_du_jour() == ["pain"]  # version complète : sans case
             regle(True)
             assert sujets_du_jour() == ["pain"] and reste() == 1 and passage_recherche() == 1 and "faire du pain" in yt.call_args[0][0][-1]
             assert [p.stem for p in dossier_file("a_faire").glob("*.txt")] == ["aaaaaaaaaa0"] and sujets_du_jour() == []

@@ -4,6 +4,12 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.28 — 2026-12-19
+
+- **Argoveil can update itself.** New box in Settings, unticked at first: “Install updates automatically”. Six hours after its release, a new version installs without a click. Argoveil first finishes the current step, installs nothing while a game is running or while paused, then closes and reopens on its own. Your base and settings stay in place. A version withdrawn in the meantime is not installed. If an installation fails, Argoveil does not insist and leaves it to your click.
+- **The old page closes before the installation**, instead of staying on screen until Argoveil comes back.
+- **A brand-new topic starts right away.** The full version now looks for one video a day for each of your topics; before, it waited until it already knew something about them.
+
 ## 0.9.27 — 2026-12-19
 
 - **“ChatGPT only” can now look for videos on its own, even without a graphics card.** New box, unticked at first, under the quota limit: “Also look for videos on my topics”. Every day Argoveil finds at least one video per topic, if YouTube has a new one, and ChatGPT watches it within the limit you chose.

@@ -1241,7 +1241,7 @@ def fabrique(t):
                 if corps.get("commune_choix", "commune") not in ("commune", "chez_moi") or corps.get("profil", "potato") not in ("potato", "complet") \
                         or corps.get("analyse", "qwen") not in ("qwen", "astra", "astra_seul") or corps.get("reprise", "auto") not in ("auto", "demander") \
                         or corps.get("langue", "fr") not in ("fr", "en") \
-                        or any(type(corps.get(k, False)) is not bool for k in ("commune_videos", "chercher_videos")):
+                        or any(type(corps.get(k, False)) is not bool for k in ("commune_videos", "chercher_videos", "maj_auto")):
                     return self.envoyer(json.dumps({**etat(t), "erreur": "Choix inconnu."}, ensure_ascii=False).encode("utf-8"))
                 if any(type(corps.get(k, 50)) is not int or not 0 <= corps.get(k, 50) <= 95 for k in ("quota_fond", "quota_videos")):
                     return self.envoyer(json.dumps({**etat(t), "erreur": QUOTA_FAUX}, ensure_ascii=False).encode("utf-8"))
@@ -1303,7 +1303,13 @@ def fabrique(t):
 def fermer_pour_maj(t):
     """L'installation attend 3 s puis remplace les fichiers : Argoveil s'arrête avant, le script de mise à jour le relance."""
     t.arret.set()
-    threading.Timer(1.5, os._exit, args=(0,)).start()
+
+    def fin():
+        fermer_fenetres(fenetres(titre_fenetre(PORT)))  # l'ancienne page ne reste pas à l'écran pendant l'installation ; la nouvelle s'ouvre après
+        os._exit(0)
+    attente = threading.Timer(2, fin)  # le temps de lire « Installation en cours »
+    attente.daemon = False  # appelé depuis un fil « daemon » : sans cela, Argoveil finit avant d'avoir fermé la fenêtre
+    attente.start()
 
 
 MAJ_PAGE = """<!DOCTYPE html><meta charset="utf-8"><title>Argoveil</title><body style="font-family:system-ui;background:#0f1424;color:#e8ecf8;padding:40px">
@@ -1370,18 +1376,23 @@ def fenetres(titre):
     return trouvees
 
 
+def fermer_fenetres(liste):
+    """Comme un clic sur la croix (WM_CLOSE) ; sans effet sur une fenêtre déjà fermée."""
+    u = ctypes.WinDLL("user32")
+    u.PostMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p]
+    for h in liste:
+        u.PostMessageW(h, 0x0010, None, None)
+
+
 def remplacer_fenetre(instance):
     """Au démarrage : ouvre la fenêtre, puis ferme celles d'avant (leur jeton ne vaut plus rien). Dans cet ordre, Edge ne s'arrête pas entre les deux."""
     anciennes = fenetres(titre_fenetre(instance[0]))
     ouvrir(instance)
-    u = ctypes.WinDLL("user32")
-    u.PostMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p]
     for _ in range(40 if anciennes else 0):  # 10 s au plus pour que la nouvelle soit là
         if set(fenetres(titre_fenetre(instance[0]))) - set(anciennes):
             break
         time.sleep(0.25)
-    for h in anciennes:
-        u.PostMessageW(h, 0x0010, None, None)  # WM_CLOSE : comme un clic sur la croix
+    fermer_fenetres(anciennes)
 
 
 def attendre_fermeture(t, titre, pas=1.0):
@@ -1591,7 +1602,16 @@ def demarrer_seul(donnees, fenetre):
 
     def avis_maj():
         with t.acces:
-            return not B.en_cours(t.donnees) and t.reglages()["maj"]
+            r = t.reglages()
+            return not B.en_cours(t.donnees) and (r["maj"] or r["maj_auto"])
+
+    def maj_seule():
+        return t.reglages()["maj_auto"] is True
+
+    def libre():  # ETAT_MAJ : ni étape, ni jeu, ni pause, ni banc ; et aucun téléchargement de modèle en route
+        return (t.etat == T.ETAT_MAJ and not B.en_cours(t.donnees) and S["moteur"]["etat"] != "en_cours" and not S.get("verif_cpu")
+                and S.get("sens", {}).get("pourcent") is None)
+    t.maj_attend = lambda: maj_seule() and M.attend_auto(t.donnees / "mises_a_jour")
 
     def travailler():
         if "machine" in MODS:
@@ -1601,7 +1621,8 @@ def demarrer_seul(donnees, fenetre):
 
     travail = threading.Thread(target=travailler, daemon=True)
     travail.start()
-    threading.Thread(target=M.veiller, args=(avis_maj, t.donnees / "mises_a_jour", PORT, lambda: T.commune.lire_etat(t.donnees).get("version_publiee", "")), daemon=True).start()
+    threading.Thread(target=M.veiller, args=(avis_maj, t.donnees / "mises_a_jour", PORT, lambda: T.commune.lire_etat(t.donnees).get("version_publiee", "")),
+                     kwargs={"seul": maj_seule, "libre": libre, "fermer": lambda: fermer_pour_maj(t)}, daemon=True).start()
     if fenetre:
         threading.Timer(1, remplacer_fenetre, args=((PORT, jeton),)).start()
 
@@ -1712,6 +1733,7 @@ def test():
         assert envoi({"commune_choix": "chez_moi"})["reglages"]["commune_choix"] == "chez_moi"
         # étape « Comment veux-tu utiliser Argoveil ? » : un seul envoi, relu ensuite ; valeur inconnue refusée sans rien changer
         assert envoi({"chercher_videos": 1})["erreur"] and envoi({"chercher_videos": True})["reglages"]["chercher_videos"] is True and envoi({"chercher_videos": False})["reglages"]["chercher_videos"] is False
+        assert envoi({"maj_auto": "oui"})["erreur"] and envoi({"maj_auto": True})["reglages"]["maj_auto"] is True and envoi({"maj_auto": False})["reglages"]["maj_auto"] is False
         assert envoi({"commune_videos": "oui"})["erreur"] and envoi({"commune_videos": True})["reglages"]["commune_videos"] is True and envoi({"commune_videos": False})["reglages"]["commune_videos"] is False
         assert envoi({"analyse": "gpt"})["erreur"] and envoi({"reprise": "jamais"})["erreur"]
         # langue (0.9.2) : « en » enregistrée et relue, « de » refusée, une erreur connue sort en anglais, le français reste le défaut

@@ -4,6 +4,12 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.28 — 19/12/2026
+
+- **Argoveil peut se mettre à jour tout seul.** Nouvelle case dans les Réglages, décochée au départ : « Installer les mises à jour toutes seules ». Six heures après sa sortie, une nouvelle version s'installe sans clic. Argoveil finit d'abord l'étape en cours, n'installe rien pendant un jeu ou une pause, puis se ferme et se rouvre tout seul. Ta base et tes réglages restent en place. Une version retirée entre-temps n'est pas installée. Si une installation échoue, Argoveil n'insiste pas et te laisse cliquer.
+- **L'ancienne page se ferme avant l'installation**, au lieu de rester à l'écran jusqu'au retour d'Argoveil.
+- **Un sujet tout neuf démarre tout de suite.** La version complète cherche maintenant une vidéo par jour pour chacun de tes sujets ; avant, elle attendait d'avoir déjà des connaissances dessus.
+
 ## 0.9.27 — 19/12/2026
 
 - **« ChatGPT seul » peut chercher des vidéos tout seul, même sans carte graphique.** Nouvelle case, décochée au départ, sous la limite de quota : « Chercher aussi des vidéos sur mes sujets ». Argoveil trouve chaque jour au moins une vidéo par sujet, si YouTube en a une nouvelle, et ChatGPT la regarde dans la limite choisie.

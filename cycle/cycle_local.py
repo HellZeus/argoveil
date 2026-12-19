@@ -759,7 +759,7 @@ def test_recherche(tmp):
     shutil_rmtree = __import__("shutil").rmtree
     shutil_rmtree(C.donnees(), ignore_errors=True)
     C.analyses().mkdir(parents=True)
-    (tmp / "reglages.json").write_text(json.dumps({"buts": {"minecraft-serveur": "gérer un serveur"}, "videos_par_jour": 5}), encoding="utf-8")
+    (tmp / "reglages.json").write_text(json.dumps({"profil": "potato", "buts": {"minecraft-serveur": "gérer un serveur"}, "videos_par_jour": 5}), encoding="utf-8")
     faits = [{"id": f"F{n}", "theme": "minecraft-serveur", "sujet": "Serveur rapide", "texte": "t", "type": "astuce",
               "source": {"video": f"_t{n}", "url": f"https://www.tiktok.com/@bon/video/{n}"}, "statut": "verifie", "preuve": "https://x", "note": ""}
              for n in range(12)]
@@ -806,7 +806,7 @@ def test_recherche(tmp):
             os.replace(p, C.donnees() / "file" / "fini" / p.name)
         assert recherche.dans_la_file() >= set(a) and a_faire()["recherche"] == 0
         # limite par jour atteinte (4 sur 4) : plus rien à chercher même si de nouveaux manques arrivent
-        (tmp / "reglages.json").write_text(json.dumps({"buts": {"minecraft-serveur": "gérer un serveur"}, "videos_par_jour": 4}), encoding="utf-8")
+        (tmp / "reglages.json").write_text(json.dumps({"profil": "potato", "buts": {"minecraft-serveur": "gérer un serveur"}, "videos_par_jour": 4}), encoding="utf-8")
         C.manque("minecraft-serveur", "gamma", "p")
         assert recherche.restant_jour() == 0 and a_faire()["recherche"] == 0
     finally:
