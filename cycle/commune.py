@@ -939,6 +939,39 @@ def dire_raison(client, code):
         pass
 
 
+def video_commune(client, d):
+    """Liste de vidéos commune : rend celle qui est finie, puis en prend une, seulement si la file de la personne est vide. Rend une phrase pour le suivi."""
+    fiche, file = Path(d) / "commune_video.json", Path(d) / "file"
+    ou = lambda i: next((e for e in ("a_faire", "fini", "erreurs") if (file / e / f"{i}.txt").is_file()), "")  # noqa: E731
+    try:
+        v = json.loads(fiche.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        v = None
+    if v:
+        if (etat := ou(v["id"])) == "a_faire":
+            return "analyse en attente ou en cours"
+        client.envoyer("/video_finie", id=v["id"], jeton=v["jeton"], ok=etat == "fini")
+        fiche.unlink()
+    if any((file / "a_faire").glob("*.txt")):
+        return "pas maintenant, tes vidéos passent d'abord"
+    v = client.envoyer("/video")["video"]
+    if not v:
+        return "aucune à analyser"
+    if not (re.fullmatch(r"[-\w]{11}", v["id"], re.A) and re.fullmatch(r"[a-z0-9-]{1,60}", v["theme"]) and 0 < len(v["but"]) <= 200 and isinstance(v["jeton"], str)):
+        raise ValueError("vidéo illisible")
+    lien = f"https://www.youtube.com/watch?v={v['id']}"
+    if etat := ou(v["id"]):  # déjà faite (ou ratée) ici
+        client.envoyer("/video_finie", id=v["id"], jeton=v["jeton"], ok=etat == "fini")
+        return "déjà analysée ici"
+    if C.visibilite_video(lien) != "public":
+        client.envoyer("/video_finie", id=v["id"], jeton=v["jeton"], ok=False)
+        return "pas visible par tout le monde, rendue"
+    C.ecrire_atomique(Path(d) / "commune_videos.json", json.dumps({**C.videos_communes(), v["id"]: {"theme": v["theme"], "but": " ".join(v["but"].split())}}, ensure_ascii=False))
+    C.ecrire_atomique(fiche, json.dumps({"id": v["id"], "jeton": v["jeton"]}))
+    C.ecrire_atomique(file / "a_faire" / f"{v['id']}.txt", lien + "\n")  # en dernier : elle n'est analysée que si tout le reste est noté
+    return f"{v['id']} ajoutée à la file"
+
+
 def passage(aider=None):
     import volontaire as V
     V.raison["code"] = ""
@@ -1011,6 +1044,11 @@ def passage(aider=None):
             raise
         dire_raison(client, V.raison["code"] or (r if r in ("rien", "rendue") else "aide"))
         suivi.fait(f"aide à la vérification : {r}")
+        if C.reglages().get("profil") != "potato" and C.reglages().get("commune_videos") is True:  # case cochée ; la version légère n'analyse aucune vidéo, même avec « ChatGPT seul »
+            try:
+                suivi.fait(f"vidéo commune : {video_commune(client, d)}")
+            except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:  # serveur plus ancien, ou panne : le reste du passage compte quand même
+                suivi.fait(f"vidéo commune : pas possible pour l'instant ({type(e).__name__})")
         fin = time.time()  # « pause » : le travailleur ne relance rien tant qu'elle dure, puis on repasse vite
         noter_etat(d, prochain=fin + {"rien": ATTENTE_S, None: ATTENTE_S, "pause": REGARD_S}.get(r, 0), attend=V.raison["code"] if V.raison["code"] == "rien" else "",
                    regard=fin + REGARD_S, erreur="", dernier=fin)
@@ -1057,6 +1095,7 @@ def test():
         (d / "reglages.json").write_text(regl(commune_choix="commune"), encoding="utf-8")
         os.environ.update(CYCLE_DONNEES=str(d), CYCLE_REGLAGES=str(d / "reglages.json"))
         chef = K.Chef(Path(racine) / "chef")
+        K.VALIDEE_CLE_PAR_MINUTE = 200  # l'essai fait plus de 20 passages dans la même minute
         serveur = K.serveur(chef, "127.0.0.1", 0)
         threading.Thread(target=serveur.serve_forever, daemon=True).start()
         f1 = {"id": "F1", "theme": "minecraft-serveur", "sujet": "Port", "texte": "Le port par défaut est 25565.", "type": "chiffre", "statut": "verifie",
@@ -1096,6 +1135,37 @@ def test():
         passage(aider=lambda n: "recu")
         assert [f["id"] for f in faits(d, propres)] == ["C1"] and faits(d, [{"texte": "validé par d'autres"}]) == []
         assert lire_etat(d)["prochain"] <= time.time() and lire_etat(d)["depuis"] == 1
+        # liste de vidéos commune : seulement case cochée et file vide ; rendue une fois finie ; triée avec son but à elle
+        import qwen_tri
+        file = d / "file"
+        for e in ("a_faire", "fini", "erreurs"):
+            (file / e).mkdir(parents=True, exist_ok=True)
+        assert chef.ajouter_videos([f"https://youtu.be/video00000{n} | minecraft | gérer un serveur" for n in (1, 2, 3)], lambda u: "public")[0] == 3
+        etats = lambda: dict(chef.db.execute("SELECT id, etat FROM videos").fetchall())  # noqa: E731
+        passer = lambda: (noter_etat(d, prochain=0), passage(aider=lambda n: "rien"))  # noqa: E731
+        passer()
+        assert set(etats().values()) == {"a_faire"}  # case pas cochée : rien
+        (d / "reglages.json").write_text(regl(commune_choix="commune", commune_videos=True, buts={"cuisine": "faire du pain"}), encoding="utf-8")
+        (file / "a_faire" / "perso.txt").write_text("https://exemple.org/v", encoding="utf-8")
+        passer()
+        assert set(etats().values()) == {"a_faire"}  # les vidéos de la personne d'abord
+        (file / "a_faire" / "perso.txt").unlink()
+        passer()
+        v1 = file / "a_faire" / "video000001.txt"
+        assert v1.read_text(encoding="utf-8").strip() == "https://www.youtube.com/watch?v=video000001" and etats()["video000001"] == "en_cours"
+        assert "gérer un serveur" in qwen_tri.consigne("video000001") and "pain" not in qwen_tri.consigne("video000001") and "pain" in qwen_tri.consigne("autre")
+        passer()
+        assert etats() == {"video000001": "en_cours", "video000002": "a_faire", "video000003": "a_faire"}  # une à la fois
+        os.replace(v1, file / "fini" / v1.name)
+        passer()
+        assert etats()["video000001"] == "faite" and etats()["video000002"] == "en_cours"
+        os.replace(file / "a_faire" / "video000002.txt", file / "erreurs" / "video000002.txt")
+        C.visibilite_video = lambda u, delai=25: "private"
+        passer()
+        assert etats() == {"video000001": "faite", "video000002": "a_faire", "video000003": "a_faire"} and not any((file / "a_faire").glob("*.txt"))  # ratée, puis privée : rendues
+        assert chef.db.execute("SELECT COUNT(*) FROM videos_prises WHERE echec=1").fetchone()[0] == 2
+        C.visibilite_video = lambda u, delai=25: "public"
+        (d / "reglages.json").write_text(regl(commune_choix="commune"), encoding="utf-8")
         # sans invitation : « Garder chez moi » = aucun contact ; « Base commune » = inscription toute seule (clé « membre »), puis lecture avec la clé
         garde, adresse_publique = adresse_publique, lambda: f"http://127.0.0.1:{serveur.server_address[1]}"
         try:
@@ -1143,10 +1213,12 @@ def test():
             assert lire_etat(d)["mode"] == MODE_CPU
             # « ChatGPT seul » : la version légère aide sans mémoire ni modèle local
             V.machine.peut_verifier_cpu, V.qwen_tri.fichier_cpu = (lambda: False), (lambda: None)
-            (d / "reglages.json").write_text(regl(profil="potato", commune_choix="commune", analyse="astra_seul"), encoding="utf-8")
+            (d / "reglages.json").write_text(regl(profil="potato", commune_choix="commune", analyse="astra_seul", commune_videos=True), encoding="utf-8")
             aides = []
+            assert chef.ajouter_videos(["https://youtu.be/video000009 | minecraft | gérer un serveur"], lambda u: "public")[0] == 1
             noter_etat(d, prochain=0)
             passage(aider=lambda n: aides.append(n) or "rien")
+            assert chef.db.execute("SELECT COUNT(*) FROM videos WHERE etat='en_cours'").fetchone()[0] == 0 and not (d / "commune_video.json").exists()  # version légère : elle n'analyserait jamais la vidéo
             assert aides == [TACHES] and lire_etat(d)["mode"] == ""
         finally:
             sens.empreintes_cpu, V.machine.peut_verifier_cpu, V.qwen_tri.fichier_cpu = vraies, v_mem, v_fichier

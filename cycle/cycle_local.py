@@ -286,8 +286,8 @@ def test():
     qwen_tri.demander = lambda u, t, c=None: (vus.append((t, c)), ([{"theme": "minecraft-serveur", "sujet": "s", "texte": f"fait {len(vus)}"}], []))[1]
     (ana / "ec.md").write_text("# ec\n\n[Vidéo](https://x/ec)\n\n## Texte lu à l'écran\n\n- 00:01 /mm reload\n" + "- 00:02 x\n" * 1500 + "- 00:03 FIN\n\n## Description de la vidéo\n\n- pub\n", encoding="utf-8")
     assert qwen_tri.trier_paquet(None) == 1
-    assert [bool(c) for _, c in vus] == [False, True, True] and "/mm reload" in vus[1][0] and "- fait 1" in vus[1][0] and "- fait 2" in vus[2][0]
-    assert "FIN" in vus[2][0] and not any("- pub" in t for t, c in vus if c) and vus[1][1].endswith(qwen_tri.EN_PLUS)
+    assert ["CETTE FOIS" in (c or "") for _, c in vus] == [False, True, True] and "/mm reload" in vus[1][0] and "- fait 1" in vus[1][0] and "- fait 2" in vus[2][0]
+    assert "FIN" in vus[2][0] and not any("- pub" in t for t, c in vus if "CETTE FOIS" in (c or "")) and vus[1][1].endswith(qwen_tri.EN_PLUS)
     ecran = C.base() / "candidats" / "ec.json"
     assert len(json.loads(ecran.read_text(encoding="utf-8"))["faits"]) == 3 and "availability" not in json.loads(ecran.read_text(encoding="utf-8"))  # pas YouTube : rien à noter
     ecran.unlink()

@@ -318,12 +318,18 @@ def rapport(identifier, audio, workers):
     fenetre(identifier, "Images", audio["duree_ms"], transcript, images, fait=groupes, total=groupes, debut=debut)
 
 
+def buts_de(identifier):
+    """Vidéo de la liste commune : son but à elle (voir connaissances.videos_communes) ; sinon ceux de la personne."""
+    commune = base._json(Path(os.environ.get("CYCLE_DONNEES", "")) / "commune_videos.json").get(identifier)
+    return {commune["theme"]: commune["but"]} if commune else REGLAGES.get("buts") or {}
+
+
 def par_astra(identifier, audio):
     """Astra (Codex) regarde la vidéo et rend ses faits au format du tri : ils vont dans <id>.json, que le tri reprend sans Qwen.
     <id>.md garde seulement la transcription habituelle (et la description) : la vérification « dans la vidéo » s'appuie sur
     cette source indépendante d'Astra, jamais sur ses propres faits."""
     url = base.source_video(identifier)
-    faits, notions = astra.analyser(base.get_short(identifier), LOT, REGLAGES.get("buts") or {})
+    faits, notions = astra.analyser(base.get_short(identifier), LOT, buts_de(identifier))
     lines = [f"# Analyse vidéo {identifier}", "", f"[Vidéo]({url})", "", "## Transcription", ""]
     lines.extend(f"- {mmss(item['startMs'])} {item['text']}" for item in audio["transcription"])
     description = LOT / f"{identifier}.description"
@@ -617,6 +623,10 @@ def test_astra():
             main()
             d, md = json.loads((LOT / "v.json").read_text(encoding="utf-8")), (LOT / "v.md").read_text(encoding="utf-8")
             assert d["moteur"] == "astra" and d["faits"][0]["astra"] == "dit" and "00:04 Installez Java 21." in md and "Inventé" not in md, md
+            avant, os.environ["CYCLE_DONNEES"] = os.environ.get("CYCLE_DONNEES"), tmp
+            (LOT / "commune_videos.json").write_text('{"v": {"theme": "java", "but": "régler Java"}}', encoding="utf-8")
+            assert buts_de("v") == {"java": "régler Java"} and buts_de("w") == {"srv": "serveur"}  # liste commune : jamais les sujets de la personne
+            os.environ.pop("CYCLE_DONNEES") if avant is None else os.environ.update(CYCLE_DONNEES=avant)
             assert not vus and "astra" not in json.loads((LOT / "bilan_lot.json").read_text(encoding="utf-8"))
             appels = []
 

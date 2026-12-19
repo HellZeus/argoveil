@@ -633,6 +633,8 @@ const TEXTES = {fr: {
   "b.chezMoi": "Garder chez moi",
   "b.chezMoiP": "Tu fais grandir ta propre base. Rien n’est partagé. Tu n’as pas accès à la base commune.",
   "b.commune": "Base commune",
+  "b.communeV": "Analyser aussi des vidéos pour la base commune",
+  "b.communeVP": "Seulement avec « Base commune », la version complète, et quand tu n'as plus de vidéo en attente : ton PC télécharge et analyse une vidéo YouTube publique de la liste commune (5 par jour au plus). Les faits trouvés sont rangés chez toi et partagés. Ta carte graphique travaille donc plus souvent ; si ChatGPT analyse tes vidéos, ton quota ChatGPT sert aussi, dans la limite que tu as réglée.",
   "b.communeP": "Tu as accès aux faits vérifiés par tout le monde. En échange : 1) les faits vérifiés que ton PC trouve, dans tes vidéos et tes recherches, sont partagés (jamais tes documents, ni ce qui contient une donnée privée : adresse e-mail, dossier personnel, nom de ton compte Windows ou de ton PC) ; 2) ton PC aide de temps en temps à vérifier les faits des autres, quand la fenêtre d’Argoveil est ouverte ; 3) ton PC dit au serveur s’il peut aider, sinon pourquoi (quota trop bas, Codex absent, en pause…), et sa version d’Argoveil. Pas d’accès sans la faire grandir.",
   "banc.avant": "Avant de lancer : le banc utilise <b>ta carte graphique</b> et le disque <b>{ou}</b>. Ne lance pas de jeu pendant ce temps. Place utilisée : jusqu'à {place} Go sur {ou}.\n       Durée estimée : essais {banc} min, puis téléchargement du modèle choisi environ {tele} min (estimation à {debit} Mo/s). Le logiciel ne travaille pas pendant ce temps.",
   "banc.changer": "Changer",
@@ -1362,6 +1364,8 @@ en: {
   "b.chezMoi": "Keep it at home",
   "b.chezMoiP": "You grow your own base. Nothing is shared. You don't have access to the shared base.",
   "b.commune": "Shared base",
+  "b.communeV": "Also analyze videos for the shared base",
+  "b.communeVP": "Only with “Shared base”, the full version, and when you have no videos waiting: your PC downloads and analyzes a public YouTube video from the shared list (5 a day at most). The facts it finds are stored on your PC and shared. So your graphics card works more often; if ChatGPT analyzes your videos, your ChatGPT quota is used too, within the limit you set.",
   "b.communeP": "You get access to facts verified by everyone. In return: 1) the verified facts your PC finds, in your videos and your searches, are shared (never your documents, nor anything containing private data: e-mail address, personal folder, name of your Windows account or your PC); 2) your PC now and then helps check other people's facts, while the Argoveil window is open; 3) your PC tells the server whether it can help, and if not why (quota too low, Codex missing, paused…), plus its Argoveil version. No access without helping it grow.",
   "banc.avant": "Before you start: the benchmark uses <b>your graphics card</b> and the disk <b>{ou}</b>. Don't start a game in the meantime. Space used: up to {place} GB on {ou}.\n       Estimated time: tests {banc} min, then downloading the chosen model about {tele} min (estimated at {debit} MB/s). The software doesn't work during this time.",
   "banc.changer": "Change",
@@ -2162,7 +2166,8 @@ function formBase(r) {
     <label><input type="radio" name="communeChoix" value="chez_moi" ${r.commune_choix === 'chez_moi' ? 'checked' : ''}> <b>${t('b.chezMoi')}</b>
       <small>${t('b.chezMoiP')}</small></label>
     <label><input type="radio" name="communeChoix" value="commune" ${r.commune_choix === 'commune' ? 'checked' : ''}> <b>${t('b.commune')}</b>
-      <small>${t('b.communeP')}</small></label></div>`;
+      <small>${t('b.communeP')}</small></label>
+    <label><input type="checkbox" id="rCommuneVideos" ${r.commune_videos ? 'checked' : ''}> <b>${t('b.communeV')}</b><small>${t('b.communeVP')}</small></label></div>`;
 }
 function dessinerPC() {
   const p = E.pc, z = $('tPC');
@@ -2194,7 +2199,8 @@ function montrerUsage() {
   $('tuto').innerHTML = pas(NB + 1, t('u.titre')) + `<label>${t('u.ceQue')}</label><div class="choix">
     <label><input type="checkbox" checked disabled> <b>${t('u.chercher')}</b><small>${t('u.chercherP')}</small></label>
     ${caseU('uVideos', videos, t('u.videos'), t('u.videosP'), raison)}
-    ${caseU('uCommune', r.commune_choix === 'commune', t('u.commune'), t('u.communeP'))}</div>
+    ${caseU('uCommune', r.commune_choix === 'commune', t('u.commune'), t('u.communeP'))}
+    ${caseU('uCommuneVideos', r.commune_videos, t('b.communeV'), t('b.communeVP'), raison)}</div>
     <h2 style="margin-top:22px">${t('u.comment')}</h2>${formAnalyse(r, raison)}
     <p class="detail">${t('u.fenetre')}</p>${formReprise(r, true)}
     <p class="detail">${t('u.toutSeChange')}</p><p id="tUsageErreur" class="erreur" role="alert"></p>
@@ -2202,7 +2208,7 @@ function montrerUsage() {
 }
 async function choisirUsage() {
   // partage seulement si la case « Aider la base commune » est cochée ; sinon « chez_moi »
-  const corps = {profil: $('uVideos').checked ? 'complet' : 'potato', commune_choix: $('uCommune').checked ? 'commune' : 'chez_moi',
+  const corps = {profil: $('uVideos').checked ? 'complet' : 'potato', commune_choix: $('uCommune').checked ? 'commune' : 'chez_moi', commune_videos: $('uCommuneVideos').checked,
     analyse: coche1('analyse') || 'qwen', ...lireQuota(), reprise: coche1('reprise') || 'auto'};
   try { const x = await api('/reglages', corps); if (x.erreur) { $('tUsageErreur').textContent = x.erreur; return; } }
   catch { $('tUsageErreur').textContent = t('reseau'); return; }
@@ -2430,7 +2436,7 @@ function lireButs() {
   return {buts, pauses, priorites, veille};
 }
 function lireReglages() {
-  return {langue: $('rLangue').value, profil: coche1('version'), analyse: coche1('analyse'), ...lireQuota(), commune_choix: coche1('communeChoix'), reprise: coche1('reprise'), delai_reprise_min: +$('delai').value || 0,
+  return {langue: $('rLangue').value, profil: coche1('version'), analyse: coche1('analyse'), ...lireQuota(), commune_choix: coche1('communeChoix'), commune_videos: $('rCommuneVideos').checked, reprise: coche1('reprise'), delai_reprise_min: +$('delai').value || 0,
     heures: {debut: $('hDebut').value || '00:00', fin: $('hFin').value || '23:59'},
     pause_programmes: $('progs').value.split('\n').map(x => x.trim()).filter(Boolean), ...($('yt2md').value !== $('yt2md').defaultValue ? {yt2md: $('yt2md').value.trim()} : {}), maj: $('rMaj').checked};
 }

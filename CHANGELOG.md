@@ -4,6 +4,10 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.24 — en préparation
+
+- **Aider aussi avec des vidéos.** Nouvelle case, décochée au départ : quand tu n'as plus de vidéo en attente, ton PC analyse une vidéo publique de la liste commune (5 par jour au plus, version complète seulement).
+
 ## 0.9.23 — 19/12/2026
 
 - **L'aide à la base commune perd beaucoup moins de temps.** Argoveil lisait souvent des pages dont la preuve n'a pas le droit de partir, et tout ce travail était perdu. Il regarde maintenant 20 résultats au lieu de 5 et écarte ces pages avant de les lire. La liste des sites acceptés ne change pas.
