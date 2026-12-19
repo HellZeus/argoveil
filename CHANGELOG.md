@@ -4,6 +4,12 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.32 — 19/12/2026
+
+- **Un petit PC prépare, un modèle fort décide.** L'IA légère des petits PC acceptait trop de faits faux : 25 sur 40 dans nos essais, même avec une seconde lecture. Elle continue de chercher la page et la phrase utiles, mais un fait de la base commune n'est validé ou écarté qu'avec l'avis d'au moins un modèle plus fort, sur carte graphique ou par ChatGPT.
+- **Les faits déjà validés ne changent pas.** Un fait préparé par de petits PC reste proposé aux PC plus puissants ; s'il y en a peu de connectés, il attend un peu plus longtemps.
+- **Si tu aides avec « ChatGPT seul » sans carte graphique, installe cette version.** Les versions d'avant ne disent pas au serveur quel modèle elles emploient : leur avis compte comme celui d'un petit modèle jusqu'à la mise à jour.
+
 ## 0.9.31 — 19/12/2026
 
 - **Un nouveau visage, dans le même esprit.** L'Accueil s'ouvre sous une coupole d'observatoire, avec une seule grande question. Le menu passe en haut, et les lettres sont plus faciles à lire.

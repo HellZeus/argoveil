@@ -4,6 +4,12 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.32 — 2026-12-19
+
+- **A small PC prepares, a strong model decides.** The light AI used by small PCs accepted too many wrong facts: 25 out of 40 in our tests, even with a second reading. It still looks for the useful page and sentence, but a fact in the shared base is only validated or set aside with the opinion of at least one stronger model, on a graphics card or through ChatGPT.
+- **Facts already validated do not change.** A fact prepared by small PCs is still offered to more powerful PCs; if few of them are connected, it waits a little longer.
+- **If you help with “ChatGPT only” and no graphics card, install this version.** Earlier versions do not tell the server which model they use: their opinion counts as a small model's until the update.
+
 ## 0.9.31 — 2026-12-19
 
 - **A new look, same spirit.** Home opens under an observatory dome, with one big question. The menu moves to the top, and the letters are easier to read.
