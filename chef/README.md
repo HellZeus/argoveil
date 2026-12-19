@@ -38,6 +38,10 @@ Le même fait est donné à une autre personne, qui refait la recherche. Rien ne
 - Annuler : les mêmes commandes avec `non`. Les faits déjà validés le restent.
 - Limite : le chef vérifie que la phrase est dans la page et reprend les chiffres et les noms du fait, pas qu'elle a exactement le même sens.
 
+**Annoncer une mise à jour** (à faire une fois la version publiée sur GitHub) :
+- `python chef/chef.py DOSSIER annoncer 0.9.24` : les Argoveil connectés à la base commune vont la chercher tout de suite. Le serveur donne seulement le numéro ; le fichier vient toujours de GitHub, avec son contrôle.
+- Annuler : `annoncer` avec l'ancien numéro.
+
 - Voir les faits à trancher : `python chef/chef.py DOSSIER a_trancher`
 - Décider : `python chef/chef.py DOSSIER trancher 12 valide` (ou `refuse`)
 - Écrire les deux bases, sans nom de volontaire : `python chef/chef.py DOSSIER exporter` (`validee.jsonl` et `a_valider.jsonl`)

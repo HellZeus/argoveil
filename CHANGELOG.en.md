@@ -4,6 +4,10 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.24 — in preparation
+
+- **Updates are announced much sooner.** When a version comes out, the shared base tells the connected Argoveil apps, which fetch it without waiting 6 hours. The file still comes from GitHub, is still checked, and nothing installs without your click. You need to have chosen “Shared base”.
+
 ## 0.9.23 — 19/12/2026
 
 - **Helping the shared base wastes far less time.** Argoveil often read pages whose proof is not allowed to be sent, and all that work was lost. It now looks at 20 results instead of 5 and drops those pages before reading them. The list of accepted sites does not change.
