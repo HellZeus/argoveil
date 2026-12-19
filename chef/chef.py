@@ -1585,7 +1585,7 @@ class Chef:
             return self.db.execute("SELECT 1 FROM videos WHERE id=:v UNION ALL SELECT 1 FROM taches WHERE instr(source, :v) LIMIT 1", {"v": id_}).fetchone() is not None
 
     def sujet_a_completer(self, nom, maintenant=None):
-        """{"theme", "but", "deja"} quand la liste se vide : le sujet du propriétaire qui a le moins de faits validés (une vidéo déjà trouvée compte pour 10). Sinon None.
+        """{"theme", "but", "deja"} quand la liste se vide : le sujet du propriétaire qui a le moins de faits validés (une notion déjà cherchée compte pour 50), jamais deux fois de suite le même s'il y en a d'autres. Sinon None.
         Seulement pour une clé de confiance : ce qu'elle répond choisit les vidéos que tous les PC analysent."""
         t0 = maintenant or time.time()
         with self.verrou, self.ecrire() as db:
@@ -1596,11 +1596,11 @@ class Chef:
                     or un("SELECT COUNT(*) FROM taches WHERE etat='a_faire'") > FAITS_ATTENTE_VIDEOS
                     or un("SELECT COALESCE(MAX(CAST(valeur AS REAL)), 0) FROM meta WHERE cle='videos_manques'") > t0 - MANQUES_PAUSE_S):
                 return None
-            x = db.execute("SELECT theme, but FROM videos v WHERE auto=0 AND rowid=(SELECT MAX(rowid) FROM videos WHERE auto=0 AND theme=v.theme) ORDER BY "
-                           "(SELECT COUNT(*) FROM taches WHERE etat='valide' AND json_extract(fait, '$.theme')=v.theme) + 10*(SELECT COUNT(*) FROM videos WHERE auto=1 AND theme=v.theme), theme LIMIT 1").fetchone()
+            x = db.execute("SELECT theme, but FROM videos v WHERE auto=0 AND rowid=(SELECT MAX(rowid) FROM videos WHERE auto=0 AND theme=v.theme) ORDER BY theme=(SELECT valeur FROM meta WHERE cle='videos_manques_sujet'), "
+                           "(SELECT COUNT(*) FROM taches WHERE etat='valide' AND json_extract(fait, '$.theme')=v.theme) + 50*(SELECT COUNT(*) FROM videos_manques WHERE theme=v.theme), theme LIMIT 1").fetchone()
             if not x:
                 return None
-            db.execute("INSERT OR REPLACE INTO meta VALUES('videos_manques', ?)", (str(t0),))
+            db.execute("INSERT OR REPLACE INTO meta VALUES('videos_manques', ?), ('videos_manques_sujet', ?)", (str(t0), x["theme"]))
             deja = [m["notion"] for m in db.execute("SELECT notion FROM videos_manques WHERE theme=? ORDER BY rowid DESC LIMIT 100", (x["theme"],))]
             return {"theme": x["theme"], "but": x["but"], "deja": deja}
 
@@ -1629,7 +1629,7 @@ class Chef:
         for v in trouves or []:
             id_, duree = v.get("id"), v.get("duration")
             if (not isinstance(id_, str) or not re.fullmatch(r"[-\w]{11}", id_, re.A) or not isinstance(duree, (int, float)) or not VIDEO_DUREE[0] <= duree <= VIDEO_DUREE[1]
-                    or not mots & set(re.findall(r"[^\W_]{4,}", str(v.get("title")).lower())) or self.video_connue(id_)):
+                    or len(mots & set(re.findall(r"[^\W_]{4,}", str(v.get("title")).lower()))) < min(2, len(mots)) or self.video_connue(id_)):
                 continue
             visible = dispo(f"https://www.youtube.com/watch?v={id_}")
             if visible is None:
@@ -5509,8 +5509,8 @@ def test_videos():
                 {"id": "dejavue0000", "title": "Prompt caching", "duration": 300}, {"id": "video000050", "title": "Prompt caching", "duration": 300},
                 {"id": "tropcourte0", "title": "Prompt caching", "duration": 20}, {"id": "troplongue0", "title": "Prompt caching", "duration": 9000},
                 {"id": "endirect000", "title": "Prompt caching", "duration": None}, {"id": "horssujet00", "title": "Cooking bread", "duration": 300},
-                {"id": "privee00000", "title": "Prompt caching", "duration": 300}, {"id": "bonne000000", "title": "Prompt caching and context explained", "duration": 300},
-                {"id": "seconde0000", "title": "Prompt caching and context again", "duration": 300}]
+                {"id": "privee00000", "title": "Prompt caching", "duration": 300}, {"id": "bonne000000", "title": "Prompt caching and context window explained", "duration": 300},
+                {"id": "seconde0000", "title": "Context window again", "duration": 300}]
         voir = lambda u: "private" if "privee" in u else "public"  # noqa: E731
         t0 = time.time()
         while c.chercher_videos(yt, voir, t0):
@@ -5521,8 +5521,8 @@ def test_videos():
             assert c.chercher_videos(yt, voir, t0 + n * (MANQUES_PAUSE_S + 1))
         assert dict(c.db.execute("SELECT notion, etat FROM videos_manques").fetchall()) == {"prompt caching": "trouvee", "context window": "trouvee", "nothing here": "rien"}
         tard = t0 + 9 * MANQUES_PAUSE_S
-        assert c.sujet_a_completer("ana", tard)["theme"] == "minecraft"  # 2 vidéos trouvées pour « ia » : à l'autre sujet
-        assert c.sujet_a_completer("ana", tard + 2 * MANQUES_PAUSE_S)
+        assert c.sujet_a_completer("ana", tard)["theme"] == "minecraft"  # 3 notions cherchées pour « ia » : à l'autre sujet
+        assert c.sujet_a_completer("ana", tard + 2 * MANQUES_PAUSE_S)["theme"] == "ia"  # rien répondu pour « minecraft » : pas redemandé en boucle
         with patch.dict(globals(), FAITS_ATTENTE_VIDEOS=-1):
             assert c.sujet_a_completer("ana", tard + 4 * MANQUES_PAUSE_S) is None  # trop de faits à vérifier : la vérification d'abord
         with patch.dict(globals(), VIDEOS_AUTO_PAR_JOUR=2):
