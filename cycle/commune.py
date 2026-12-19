@@ -1092,10 +1092,15 @@ def passage(aider=None):
             raise
         dire_raison(client, V.raison["code"] or (r if r in ("rien", "rendue") else "aide"))
         suivi.fait(f"aide à la vérification : {r}")
-        if C.reglages().get("profil") != "potato" and C.reglages().get("commune_videos") is True:  # case cochée ; la version légère n'analyse aucune vidéo, même avec « ChatGPT seul »
+        leger = C.reglages().get("profil") == "potato"  # sans carte graphique, seul ChatGPT peut regarder une vidéo (moteur\\leger.py)
+        if (seul or not leger) and C.reglages().get("commune_videos") is True:
             try:
+                if leger:  # yt-dlp d'abord : il sert déjà à contrôler que la vidéo est publique
+                    import leger as L
+                    suivi.en_cours("outils vidéo (210 Mo, une seule fois)")
+                    L.preparer()
                 suivi.fait(f"vidéo commune : {video_commune(client, d)}")
-            except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:  # serveur plus ancien, ou panne : le reste du passage compte quand même
+            except (OSError, ValueError, KeyError, TypeError, AttributeError, RuntimeError) as e:  # serveur plus ancien, ou panne : le reste du passage compte quand même
                 suivi.fait(f"vidéo commune : pas possible pour l'instant ({type(e).__name__})")
         fin = time.time()  # « pause » : le travailleur ne relance rien tant qu'elle dure, puis on repasse vite
         noter_etat(d, prochain=fin + {"rien": ATTENTE_S, None: ATTENTE_S, "pause": REGARD_S}.get(r, 0), attend=V.raison["code"] if V.raison["code"] == "rien" else "",
@@ -1282,8 +1287,19 @@ def test():
             aides = []
             assert chef.ajouter_videos(["https://youtu.be/video000009 | minecraft | gérer un serveur"], lambda u: "public")[0] == 1
             noter_etat(d, prochain=0)
+            import leger
+            vrai_preparer, leger.preparer = leger.preparer, lambda: (_ for _ in ()).throw(OSError("réseau"))
             passage(aider=lambda n: aides.append(n) or "rien")
-            assert chef.db.execute("SELECT COUNT(*) FROM videos WHERE etat='en_cours'").fetchone()[0] == 0 and not (d / "commune_video.json").exists()  # version légère : elle n'analyserait jamais la vidéo
+            assert not (d / "commune_video.json").exists()  # outils pas encore là : aucune vidéo demandée au serveur
+            leger.preparer = lambda: None
+            noter_etat(d, prochain=0)
+            passage(aider=lambda n: "rien")
+            leger.preparer = vrai_preparer
+            assert json.loads((d / "commune_video.json").read_text(encoding="utf-8"))["id"] == "video000009"  # ChatGPT la regardera, sans carte graphique
+            chef.db.execute("DELETE FROM videos")
+            chef.db.execute("DELETE FROM videos_prises")
+            for p in (d / "commune_video.json", d / "commune_videos.json", d / "file" / "a_faire" / "video000009.txt"):
+                p.unlink()
             assert aides == [TACHES] and lire_etat(d)["mode"] == ""
         finally:
             sens.empreintes_cpu, V.machine.peut_verifier_cpu, V.qwen_tri.fichier_cpu = vraies, v_mem, v_fichier

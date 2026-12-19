@@ -4,6 +4,12 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.26 — 19/12/2026
+
+- **« ChatGPT seul » analyse enfin les vidéos sur un PC sans carte graphique.** La version légère les bloquait toujours, même quand ChatGPT faisait tout le travail. Elle prend maintenant tes vidéos et, si tu as coché la case, celles de la base commune. Environ 210 Mo de petits outils se téléchargent tout seuls, une seule fois.
+- **En version légère, « ChatGPT seul » s'occupe aussi de la suite** : trier les faits, les vérifier sur le web et répondre à ton IA, dans la limite de quota que tu as choisie. Argoveil n'y cherche pas de vidéos tout seul.
+- **La recherche de ce qui manque à la base commune est plus précise** : notions mieux choisies, vidéos plus proches du sujet, sujets servis à tour de rôle.
+
 ## 0.9.25 — 19/12/2026
 
 - **Aider aussi avec des vidéos.** Nouvelle case, décochée au départ : quand tu n'as plus de vidéo en attente, ton PC analyse une vidéo publique de la liste commune (5 par jour au plus, version complète seulement). Ce que la vidéo cite sans l'expliquer est ensuite cherché sur des pages web et vérifié, même si tu n'as pas choisi ce sujet.

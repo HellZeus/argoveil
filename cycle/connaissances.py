@@ -9,6 +9,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import threading
 import time
 from collections import defaultdict
@@ -106,6 +107,14 @@ def grande_carte():
 
 def ytdlp():
     return _env("CYCLE_YT2MD") / ".venv" / "Scripts" / "yt-dlp.exe"
+
+
+def commande_ytdlp():
+    """Le yt-dlp du moteur vidéo ; à défaut celui de la version légère (moteur_video.installer_outils), lancé avec le Python d'Argoveil."""
+    exe, lib = ytdlp(), Path(os.environ.get("CYCLE_YT2MD") or ".").parent / "ytdlp"
+    if Path(exe).is_file() or not (lib / "yt_dlp").is_dir():
+        return [str(exe)]
+    return [sys.executable, "-I", "-X", "utf8", "-c", "import sys; sys.path.insert(0, sys.argv.pop(1)); import yt_dlp; yt_dlp.main()", str(lib)]
 
 
 def passage_normal(texte):
@@ -311,7 +320,7 @@ def visibilite_video(url, delai=25):
     if not lien_youtube(url):
         return ""
     try:
-        s = subprocess.run([str(ytdlp()), "--ignore-config", "--no-warnings", "--no-playlist", "--skip-download", "--ignore-no-formats-error", "--print", "availability", "--", url],
+        s = subprocess.run([*commande_ytdlp(), "--ignore-config", "--no-warnings", "--no-playlist", "--skip-download", "--ignore-no-formats-error", "--print", "availability", "--", url],
                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=delai, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except (OSError, RuntimeError, subprocess.SubprocessError):
         return ""

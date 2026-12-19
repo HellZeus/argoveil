@@ -4,6 +4,12 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.26 — 2026-12-19
+
+- **“ChatGPT only” now analyzes videos on a PC without a graphics card.** The light version always blocked them, even when ChatGPT did all the work. It now takes your videos and, if you ticked the box, those of the shared base. About 210 MB of small tools download on their own, once.
+- **In the light version, “ChatGPT only” also does what comes next**: sorting facts, checking them on the web and answering your AI, within the quota limit you chose. Argoveil does not look for videos on its own there.
+- **The search for what the shared base is missing is more precise**: better chosen notions, videos closer to the topic, topics served in turn.
+
 ## 0.9.25 — 19/12/2026
 
 - **Help with videos too.** New box, unticked at first: when you have no videos waiting, your PC analyzes a public video from the shared list (5 a day at most, full version only). What the video mentions without explaining is then looked up on web pages and checked, even if you did not choose that topic.

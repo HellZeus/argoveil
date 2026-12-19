@@ -40,7 +40,7 @@ def ident(url):
 
 def _yt(args, timeout=180):
     """Lignes de sortie de yt-dlp. Lève une erreur si la commande échoue."""
-    commande = [str(C.ytdlp()), "--no-warnings"]
+    commande = [*C.commande_ytdlp(), "--no-warnings"]
     racine = os.environ.get("CYCLE_YT2MD")
     if racine:
         node = Path(racine).parent / "node" / "node.exe"

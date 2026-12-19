@@ -634,7 +634,7 @@ const TEXTES = {fr: {
   "b.chezMoiP": "Tu fais grandir ta propre base. Rien n’est partagé. Tu n’as pas accès à la base commune.",
   "b.commune": "Base commune",
   "b.communeV": "Analyser aussi des vidéos pour la base commune",
-  "b.communeVP": "Seulement avec « Base commune », la version complète, et quand tu n'as plus de vidéo en attente : ton PC télécharge et analyse une vidéo YouTube publique de la liste commune (5 par jour au plus). Les faits trouvés sont rangés chez toi et partagés. Ta carte graphique travaille donc plus souvent ; si ChatGPT analyse tes vidéos, ton quota ChatGPT sert aussi, dans la limite que tu as réglée.",
+  "b.communeVP": "Seulement avec « Base commune », et quand tu n'as plus de vidéo en attente. Il faut la version complète, ou « ChatGPT seul » (il regarde les vidéos même sans carte graphique ; 210 Mo d'outils à télécharger une fois). Ton PC télécharge et analyse une vidéo YouTube publique de la liste commune (5 par jour au plus). Les faits trouvés sont rangés chez toi et partagés. Ta carte graphique travaille donc plus souvent, si tu en as une ; si ChatGPT analyse tes vidéos, ton quota ChatGPT sert aussi, dans la limite que tu as réglée.",
   "b.communeP": "Tu as accès aux faits vérifiés par tout le monde. En échange : 1) les faits vérifiés que ton PC trouve, dans tes vidéos et tes recherches, sont partagés (jamais tes documents, ni ce qui contient une donnée privée : adresse e-mail, dossier personnel, nom de ton compte Windows ou de ton PC) ; 2) ton PC aide de temps en temps à vérifier les faits des autres, quand la fenêtre d’Argoveil est ouverte ; 3) ton PC dit au serveur s’il peut aider, sinon pourquoi (quota trop bas, Codex absent, en pause…), et sa version d’Argoveil. Pas d’accès sans la faire grandir.",
   "banc.avant": "Avant de lancer : le banc utilise <b>ta carte graphique</b> et le disque <b>{ou}</b>. Ne lance pas de jeu pendant ce temps. Place utilisée : jusqu'à {place} Go sur {ou}.\n       Durée estimée : essais {banc} min, puis téléchargement du modèle choisi environ {tele} min (estimation à {debit} Mo/s). Le logiciel ne travaille pas pendant ce temps.",
   "banc.changer": "Changer",
@@ -1299,13 +1299,13 @@ const TEXTES = {fr: {
   "v.enCours": "En cours",
   "v.faits": "Faits de la vidéo",
   "v.legere": "Légère : recherche et vérification, sans analyse de vidéos",
-  "v.legereP": "Tu cherches dans ta base, par les mots et par le sens. Ton PC peut vérifier des faits au processeur, lentement. Pas d’analyse de vidéos. Télécharge 1,3 Go, plus 2,5 Go pour vérifier si tu choisis la base commune. Demande peu à la machine.",
+  "v.legereP": "Tu cherches dans ta base, par les mots et par le sens. Ton PC peut vérifier des faits au processeur, lentement. Pas d’analyse de vidéos, sauf avec « ChatGPT seul ». Télécharge 1,3 Go, plus 2,5 Go pour vérifier si tu choisis la base commune. Demande peu à la machine.",
   "v.parti": "C'est parti : la première analyse prend 10 à 15 minutes.",
   "v.pasPuAjouter": "Je n'ai pas pu ajouter ta vidéo. Réessaie.",
   "v.quelle": "Quelle version ?",
   "v.recus": "Liens reçus. Retrouve leur état dans le suivi.",
   "v.remise": "Vidéo remise dans la file.",
-  "v.seulLegere": "Seulement la version légère : {raison} Tu ne pourras pas analyser tes propres vidéos ; le reste marche.",
+  "v.seulLegere": "Seulement la version légère : {raison} Pour analyser des vidéos, choisis « ChatGPT seul » ; le reste marche.",
   "v.suivi": "Suivi des vidéos",
   "v.terminee": "Terminée",
   "v.toutSeul": "Le logiciel cherche aussi des vidéos tout seul pour tes sujets.",
@@ -1365,7 +1365,7 @@ en: {
   "b.chezMoiP": "You grow your own base. Nothing is shared. You don't have access to the shared base.",
   "b.commune": "Shared base",
   "b.communeV": "Also analyze videos for the shared base",
-  "b.communeVP": "Only with “Shared base”, the full version, and when you have no videos waiting: your PC downloads and analyzes a public YouTube video from the shared list (5 a day at most). The facts it finds are stored on your PC and shared. So your graphics card works more often; if ChatGPT analyzes your videos, your ChatGPT quota is used too, within the limit you set.",
+  "b.communeVP": "Only with “Shared base”, and when you have no videos waiting. It needs the full version, or “ChatGPT only” (it watches videos even without a graphics card; 210 MB of tools to download once). Your PC downloads and analyzes a public YouTube video from the shared list (5 a day at most). The facts it finds are stored on your PC and shared. So your graphics card, if you have one, works more often; if ChatGPT analyzes your videos, your ChatGPT quota is used too, within the limit you set.",
   "b.communeP": "You get access to facts verified by everyone. In return: 1) the verified facts your PC finds, in your videos and your searches, are shared (never your documents, nor anything containing private data: e-mail address, personal folder, name of your Windows account or your PC); 2) your PC now and then helps check other people's facts, while the Argoveil window is open; 3) your PC tells the server whether it can help, and if not why (quota too low, Codex missing, paused…), plus its Argoveil version. No access without helping it grow.",
   "banc.avant": "Before you start: the benchmark uses <b>your graphics card</b> and the disk <b>{ou}</b>. Don't start a game in the meantime. Space used: up to {place} GB on {ou}.\n       Estimated time: tests {banc} min, then downloading the chosen model about {tele} min (estimated at {debit} MB/s). The software doesn't work during this time.",
   "banc.changer": "Change",
@@ -2030,13 +2030,13 @@ en: {
   "v.enCours": "In progress",
   "v.faits": "Facts from the video",
   "v.legere": "Light: search and checking, without video analysis",
-  "v.legereP": "You search your base, by words and by meaning. Your PC can check facts on the processor, slowly. No video analysis. Downloads 1.3 GB, plus 2.5 GB to check facts if you choose the shared base. Light on the machine.",
+  "v.legereP": "You search your base, by words and by meaning. Your PC can check facts on the processor, slowly. No video analysis, except with “ChatGPT only”. Downloads 1.3 GB, plus 2.5 GB to check facts if you choose the shared base. Light on the machine.",
   "v.parti": "Here we go: the first analysis takes 10 to 15 minutes.",
   "v.pasPuAjouter": "I couldn't add your video. Try again.",
   "v.quelle": "Which version?",
   "v.recus": "Links received. Find their status in the tracking list.",
   "v.remise": "Video put back in the queue.",
-  "v.seulLegere": "Light version only: {raison} You won't be able to analyze your own videos; everything else works.",
+  "v.seulLegere": "Light version only: {raison} To analyze videos, choose “ChatGPT only”; everything else works.",
   "v.suivi": "Video tracking",
   "v.terminee": "Done",
   "v.toutSeul": "The software also finds videos on its own for your topics.",
@@ -2200,7 +2200,7 @@ function montrerUsage() {
     <label><input type="checkbox" checked disabled> <b>${t('u.chercher')}</b><small>${t('u.chercherP')}</small></label>
     ${caseU('uVideos', videos, t('u.videos'), t('u.videosP'), raison)}
     ${caseU('uCommune', r.commune_choix === 'commune', t('u.commune'), t('u.communeP'))}
-    ${caseU('uCommuneVideos', r.commune_videos, t('b.communeV'), t('b.communeVP'), raison)}</div>
+    ${caseU('uCommuneVideos', r.commune_videos, t('b.communeV'), t('b.communeVP'))}</div>
     <h2 style="margin-top:22px">${t('u.comment')}</h2>${formAnalyse(r, raison)}
     <p class="detail">${t('u.fenetre')}</p>${formReprise(r, true)}
     <p class="detail">${t('u.toutSeChange')}</p><p id="tUsageErreur" class="erreur" role="alert"></p>

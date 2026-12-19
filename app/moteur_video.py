@@ -435,6 +435,24 @@ def installer_potato(dossier, telecharger, dire=lambda texte, fait, total: None,
     return {"yt2md": str(code), "dossier_modeles": str(nv / "models"), "disque": dossier.drive[:1], "profil": "potato"}
 
 
+def installer_outils(dossier, telecharger):
+    """yt-dlp, node et ffmpeg seuls (environ 210 Mo), pour la version légère en « ChatGPT seul » (moteur\\leger.py). Refait si une version change."""
+    li, dossier = liste(), Path(dossier)
+    fichiers = [f for f in (*li["programmes"], *li["bibliotheques"]) if f["nom"].startswith(("node.exe", "ffmpeg.zip", "yt_dlp"))]
+    marque, sig = dossier / "outils_video.json", hashlib.sha256(json.dumps(fichiers).encode()).hexdigest()[:16]
+    voulus = (dossier / "ffmpeg" / "bin" / "ffmpeg.exe", dossier / "node" / "node.exe", dossier / "ytdlp" / "yt_dlp" / "__init__.py")
+    if (lire(marque, {}) or {}).get("signature") == sig and all(p.is_file() for p in voulus):
+        return
+    tel = dossier / "telechargements_outils"
+    a = Path(telecharger({"id": "outils", "fichiers": fichiers}, str(tel)))
+    _extraire(a / "ffmpeg.zip", dossier / "ffmpeg", lambda n: n.split("/", 1)[1] if n.endswith(("/ffmpeg.exe", "/ffprobe.exe", "/LICENSE")) else None)
+    _extraire(sorted(a.glob("yt_dlp*.whl")), dossier / "ytdlp")
+    (dossier / "node").mkdir(exist_ok=True)
+    shutil.copyfile(a / "node.exe", dossier / "node" / "node.exe")
+    _ecrire(marque, {"signature": sig})
+    shutil.rmtree(tel, ignore_errors=True)
+
+
 def test():
     from unittest.mock import patch
     cat = lire(ICI / "catalogue.json")
@@ -443,6 +461,24 @@ def test():
     assert ch(8)["vue"] == "qwen3.5-9b-q3km" and ch(8)["son"] == "qwen3-asr-1.7b" and "sens" not in ch(8)
     assert ch(6)["vue"] == "qwen3.5-4b-q4km" and ch(6)["son"] == "qwen3-asr-0.6b" and ch(5.9) == ch(6)
     assert [f["nom"] for f in liste()["potato"]] == ["llama.zip"] and "cuda" not in liste()["potato"][0]["url"]  # version légère : llama.cpp processeur
+    with tempfile.TemporaryDirectory() as d:  # petits outils de la version légère : une seule fois, refaits s'il en manque un
+        appels = []
+
+        def faux_tel(entree, ou):
+            appels.append([f["nom"].split("-")[0] for f in entree["fichiers"]])
+            a = Path(ou) / entree["id"]
+            a.mkdir(parents=True)
+            (a / "node.exe").write_bytes(b"n")
+            for nom, dedans in (("ffmpeg.zip", "v/bin/ffmpeg.exe"), ("yt_dlp-1.whl", "yt_dlp/__init__.py"), ("yt_dlp_ejs-1.whl", "yt_dlp_ejs/__init__.py")):
+                with zipfile.ZipFile(a / nom, "w") as z:
+                    z.writestr(dedans, "x")
+            return str(a)
+        for _ in range(2):
+            installer_outils(Path(d) / "o", faux_tel)
+        assert len(appels) == 1 and sorted(appels[0]) == ["ffmpeg.zip", "node.exe", "yt_dlp", "yt_dlp_ejs"], appels
+        (Path(d) / "o" / "node" / "node.exe").unlink()
+        installer_outils(Path(d) / "o", faux_tel)
+        assert len(appels) == 2 and (Path(d) / "o" / "ytdlp" / "yt_dlp_ejs" / "__init__.py").is_file() and not (Path(d) / "o" / "telechargements_outils").exists()
     for lot in liste().values():
         assert all(f["url"].startswith("https://") and len(f["sha256"]) == 64 and f["taille"] > 0 for f in lot)
     for m in choisir(24, cat).values():  # les gros fichiers des modèles ont une empreinte

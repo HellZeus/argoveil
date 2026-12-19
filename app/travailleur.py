@@ -184,6 +184,10 @@ class Travailleur:
                 self.regler(profil="potato")
         return self.profil_mesure
 
+    def leger_chatgpt(self, r):
+        """Version légère + « ChatGPT seul » : ChatGPT fait tout, vidéos comprises, sans carte graphique ni moteur installé."""
+        return r.get("analyse") == "astra_seul" and self.profil(r) == "potato"
+
     def noter(self, texte):
         ligne = f"{datetime.now():%Y-%m-%d %H:%M:%S} {texte}"
         self.journal = (self.journal + [ligne])[-200:]
@@ -201,9 +205,11 @@ class Travailleur:
         return Path(r["yt2md"]) / "cache" / ("argoveil_" + hashlib.sha1(str(self.donnees.resolve()).lower().encode()).hexdigest()[:8])
 
     def env(self, r):
-        e = dict(os.environ)
+        e, travail = dict(os.environ), self.dossier_travail(r)
+        if not r["yt2md"] and self.leger_chatgpt(r):  # rien d'installé : les petits outils vidéo vont ici (moteur\\leger.py)
+            r = {**r, "yt2md": str(self.donnees / "outils_video" / "code")}
         e.update(CYCLE_DONNEES=str(self.donnees), CYCLE_REGLAGES=str(self.chemin_reglages), CYCLE_YT2MD=r["yt2md"],
-                 CYCLE_ANALYSES=str(self.donnees / "analyses"), CYCLE_TRAVAIL=str(self.dossier_travail(r)),
+                 CYCLE_ANALYSES=str(self.donnees / "analyses"), CYCLE_TRAVAIL=str(travail),
                  PYTHONUTF8="1", LLAMA_ARG_CACHE_RAM="0")  # sinon chaque serveur d'IA garde jusqu'à 8 Go d'anciens textes en mémoire
         ff = Path(r["yt2md"] or ".").parent / "ffmpeg" / "bin"  # fourni par l'installation du moteur (moteur_video.py)
         if r["yt2md"] and (ff / "ffmpeg.exe").is_file():
@@ -290,9 +296,10 @@ class Travailleur:
         video_permise, fond_permis = not self.attente_astra(r), not self.attente_astra(r, "texte")  # « Astra seul » sans quota
         if reste and video_permise:
             return nom, [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), cle]
-        if self.profil(r) == "potato":  # sans carte graphique : ni moteur vidéo, ni Qwen, ni ciel ; seulement lire la base commune
+        leger = self.leger_chatgpt(r)
+        if self.profil(r) == "potato" and not leger:  # sans carte graphique : ni moteur vidéo, ni Qwen, ni ciel ; seulement lire la base commune
             return ("Base commune", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "commune"]) if commune.a_faire(self.donnees, r) else None
-        if not r.get("yt2md") or (self.banc_requis and not (r.get("banc") or {}).get("fait")):
+        if not leger and (not r.get("yt2md") or self.banc_requis and not (r.get("banc") or {}).get("fait")):
             return None
         if video_permise and self.skills.en_attente():
             return "Explication d'un skill", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "skills"]
@@ -303,7 +310,9 @@ class Travailleur:
         # Tout le savoir déjà là est fini d'abord (vérifié, approfondi, revu, rangé dans le ciel) ;
         # une nouvelle vidéo, même demandée en premier, seulement ensuite.
         restes = self.restes = self.a_faire_cycle(r)
-        analyse = "Analyse des vidéos", [self.python_moteur(r), "-I", str(RACINE / "moteur" / "lot.py")]
+        if leger:  # le ciel demande la carte graphique ; aucune vidéo cherchée toute seule : seulement celles de la personne et de la liste commune
+            restes.pop("ciel", None), restes.pop("recherche", None)
+        analyse = "Analyse des vidéos", [sys.executable if leger else self.python_moteur(r), "-I", str(RACINE / "moteur" / ("leger.py" if leger else "lot.py"))]
         for cle, nom in (ETAPE_CONSEILS, ("tri", "Tri par Qwen"), ("verif", "Vérification par Qwen"), ("ciel", "Ciel du savoir"), ("veille", "Actualité du jour"),
                          ("documents", "Lecture des documents"), ("pages", "Pages web"), ("questions", "Demandes de ton IA"),
                          ("approfondir", "Recherche poussée"), ("depots", "Suivi des projets GitHub"),
@@ -383,7 +392,7 @@ class Travailleur:
 
     def lancer(self, nom, cmd, r):
         self.etape, self.debut_etape = nom, time.time()
-        cwd = RACINE / ("moteur" if "lot.py" in cmd[-1] else "cycle")
+        cwd = RACINE / ("moteur" if cmd[-1].endswith(("lot.py", "leger.py")) else "cycle")
         commande = [cmd[0], "-I", "-c", ATTENDRE_GROUPE, *cmd[2:]]
         with open(self.donnees / "erreurs.log", "a", encoding="utf-8") as erreurs:
             proc = subprocess.Popen(commande, cwd=cwd, env=self.env(r), creationflags=SANS_FENETRE,
@@ -423,7 +432,7 @@ class Travailleur:
         l'explication, les gros téléchargements du moteur ni le banc d'essai. Vrai si ce tour s'en est occupé."""
         if r["commune_choix"] != "commune" or self.banc_en_cours and not self.installation or not self.fenetre_ouverte():
             return False
-        pret = r["yt2md"] and (self.profil(r) == "potato" or not self.banc_requis or (r["banc"] or {}).get("fait"))
+        pret = self.leger_chatgpt(r) or r["yt2md"] and (self.profil(r) == "potato" or not self.banc_requis or (r["banc"] or {}).get("fait"))
         if pret and r["premier_lancement_fait"] and not self.installation or garde.raison_pause(r, self.pause_main):
             return False  # la marche normale
         if self.proc:
@@ -567,6 +576,14 @@ def test():
         assert t.prochaine_etape({"yt2md": d, "profil": "potato"})[0] == "Base commune"  # potato : ni vidéo ni Qwen, même avec un moteur et des vidéos en attente
         commune.a_faire = lambda *a: False
         assert t.prochaine_etape({"yt2md": "", "profil": "potato"}) is None and t.profil({"profil": "potato"}) == "potato" and t.profil({"profil": "complet"}) == "complet"
+        seul_leger, vrai_reste = {"yt2md": "", "profil": "potato", "analyse": "astra_seul"}, t.a_faire_cycle
+        t.a_faire_cycle = lambda r: {"ciel": 3, "recherche": 2}
+        nom, cmd = t.prochaine_etape(seul_leger)  # petit PC + « ChatGPT seul » : ChatGPT regarde les vidéos, sans moteur installé
+        assert nom == "Analyse des vidéos" and cmd[0] == sys.executable and cmd[-1].endswith("leger.py") and t.leger_chatgpt(seul_leger)
+        assert Path(t.env(seul_leger)["CYCLE_YT2MD"]) == t.donnees / "outils_video" / "code" and Path(t.env(seul_leger)["CYCLE_TRAVAIL"]) == t.dossier_travail(seul_leger) and t.env({**seul_leger, "analyse": "qwen"})["CYCLE_YT2MD"] == ""
+        t.a_faire_cycle = lambda r: {"tri": 1}
+        assert t.prochaine_etape(seul_leger)[0] == "Tri par Qwen"
+        t.a_faire_cycle = vrai_reste
         commune.a_faire = vraie_commune
         assert t.preparer_lot() == ["abcdefghijk"]
         t.ajouter(["https://youtu.be/bbbbbbbbbbb"])

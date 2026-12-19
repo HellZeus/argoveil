@@ -399,6 +399,8 @@ Voir `installateur/README.md`.
 
 ## « ChatGPT seul » en version légère (version 0.9.16)
 
+- **0.9.26** : `travailleur.leger_chatgpt` (profil `potato` + `astra_seul`) ouvre les étapes du cycle, sauf `ciel` et `recherche`. Les vidéos passent par `moteur/leger.py` (yt-dlp, sous-titres YouTube comme preuve indépendante, Astra), jamais par `lot.py`. `moteur_video.installer_outils` pose yt-dlp, node et ffmpeg à côté du moteur léger, ou dans `donnees/outils_video` si rien n'est installé.
+
 - `commune.passage` et `volontaire.faire` : `analyse = astra_seul` avec le profil `potato` aide par Codex, sans Qwen3-4B ni contrôle de mémoire ; le profil envoyé au chef reste « potato » (tâches de texte).
 - `sens.fichier_modele` rend `None` sans moteur installé (`CYCLE_YT2MD` vide) : les passages sont choisis par les mots.
 - `telecharger_verif_cpu` et `installer_potato` ne prennent pas Qwen3-4B avec ce réglage.
