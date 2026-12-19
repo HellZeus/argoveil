@@ -4,6 +4,11 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.29 — 2026-12-19
+
+- **Automatic updates no longer wait six hours.** Before each new task, Argoveil looks for a new version. If there is one, it installs it, reopens, then carries on. The current task always finishes, and nothing installs while a game is running or while paused.
+- **Restoring a backup fails less often.** Windows sometimes refused to move a folder that another program was reading. Argoveil now retries for a few seconds.
+
 ## 0.9.28 — 2026-12-19
 
 - **Argoveil can update itself.** New box in Settings, unticked at first: “Install updates automatically”. Six hours after its release, a new version installs without a click. Argoveil first finishes the current step, installs nothing while a game is running or while paused, then closes and reopens on its own. Your base and settings stay in place. A version withdrawn in the meantime is not installed. If an installation fails, Argoveil does not insist and leaves it to your click.

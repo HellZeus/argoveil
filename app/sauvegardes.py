@@ -170,12 +170,18 @@ def lien_video(url):
     return bool(urlsplit(url).hostname)
 
 
-def deplacer(source, cible):
-    """Renommage sur le même disque. Windows attend la fin de l'écriture."""
+def deplacer(source, cible, essais=100):
+    """Renommage sur le même disque. Windows attend la fin de l'écriture. Il refuse tant qu'un autre programme (antivirus…) lit un fichier
+    du dossier, souvent juste après son écriture : on réessaie, 5 s au plus."""
     k = ctypes.WinDLL("kernel32", use_last_error=True)
     k.MoveFileExW.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint32]
-    if not k.MoveFileExW(str(source), str(cible), 0x8):  # MOVEFILE_WRITE_THROUGH
-        raise ctypes.WinError(ctypes.get_last_error())
+    for n in range(essais):
+        if k.MoveFileExW(str(source), str(cible), 0x8):  # MOVEFILE_WRITE_THROUGH
+            return
+        erreur = ctypes.get_last_error()
+        if erreur not in (5, 32) or n == essais - 1:  # accès refusé, fichier utilisé
+            raise ctypes.WinError(erreur)
+        time.sleep(0.05)
 
 
 def ecrire(p, donnees):
@@ -587,6 +593,20 @@ def test():
                 z.writestr(i, contenu)
         f.seek(0)
         return f
+
+    with tempfile.TemporaryDirectory() as t:  # un autre programme lit un fichier du dossier : le déplacement attend qu'il ait fini
+        a, b = Path(t) / "a", Path(t) / "b"
+        a.mkdir()
+        (a / "x").write_bytes(b"x")
+        lecteur = (a / "x").open("rb")
+        try:
+            deplacer(a, b, essais=2)
+            raise AssertionError("dossier occupé déplacé")
+        except PermissionError:
+            assert a.is_dir() and not b.exists()
+        with patch.object(time, "sleep", lambda s: lecteur.close()):
+            deplacer(a, b)
+        assert (b / "x").is_file() and not a.exists()
 
     with tempfile.TemporaryDirectory() as t:
         d = Path(t)

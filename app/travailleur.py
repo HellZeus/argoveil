@@ -50,7 +50,7 @@ DEFAUT = {"langue": langue_windows(), "premier_lancement_fait": False, "base": "
           "analyse": "qwen",  # moteur d'analyse des vidéos : « qwen » (sur ce PC), « astra » (Codex de la personne, la vidéo part chez OpenAI ; Qwen en secours) ou « astra_seul » (sans secours : la vidéo attend)
           "quota_fond": 50, "quota_videos": 20,  # % du quota ChatGPT où il s'arrête : travail de fond (« astra_seul »), vidéos et demandes de la personne (aussi en mode « astra »)
           # phase 2 (banc d'essai) : jamais de clé ici, elle va dans le coffre de Windows
-          "maj_auto": False,  # installer aussi la nouvelle version sans clic (app\\maj.py, DELAI_AUTO) : jamais sans l'accord de la personne
+          "maj_auto": False,  # installer aussi la nouvelle version sans clic avant une nouvelle tâche (app\\maj.py, avant_tache) : jamais sans l'accord de la personne
           "maj": True,  # avis de mise à jour : une demande par jour à GitHub, sans donnée de la personne
           "ia_reliee": "aucune", "ia_url": "", "ia_modele": "", "disque": "", "dossier_modeles": "", "banc": {"fait": False}}
 
@@ -112,9 +112,6 @@ def vider_groupe(proc):
     k.CloseHandle(groupe)
 
 
-ETAT_MAJ = "mise à jour dans un instant"
-
-
 def choix_ia(r):
     return [r.get(k) for k in ("analyse", "quota_fond", "quota_videos")]
 
@@ -130,7 +127,7 @@ class Travailleur:
         self.pause_main = False
         self.banc_requis = False     # posé par le serveur si le banc d'essai est installé : pas de travail avant qu'il soit fait
         self.banc_en_cours = False   # le banc ou le téléchargement du modèle prend la carte graphique et le disque
-        self.maj_attend = lambda: False  # posé par le serveur : une mise à jour sans clic attend la fin de l'étape en cours
+        self.maj_avant = lambda: False  # posé par le serveur : vrai si une mise à jour sans clic s'installe avant la tâche
         self.installation = False    # le moteur vidéo s'installe : rien d'autre ne tourne
         self.accord = False          # la personne a cliqué « Reprendre » (mode « demander »)
         self.raison, self.libre_depuis, self.etat = "", None, "démarrage"
@@ -399,6 +396,10 @@ class Travailleur:
         self.noter(f"panne : {self.etape} s'est arrêtée {self.echecs[self.etape]} fois de suite (détail dans erreurs.log)")
 
     def lancer(self, nom, cmd, r):
+        if self.maj_avant():
+            self.etape = ""
+            self.noter("mise à jour avant la prochaine tâche")
+            return
         self.etape, self.debut_etape = nom, time.time()
         cwd = RACINE / ("moteur" if cmd[-1].endswith(("lot.py", "leger.py")) else "cycle")
         commande = [cmd[0], "-I", "-c", ATTENDRE_GROUPE, *cmd[2:]]
@@ -438,7 +439,7 @@ class Travailleur:
     def commune_d_abord(self, r):
         """Une nouvelle installation lit la base commune dès que la personne l'a choisie (quelques secondes), sans attendre la fin de
         l'explication, les gros téléchargements du moteur ni le banc d'essai. Vrai si ce tour s'en est occupé."""
-        if r["commune_choix"] != "commune" or self.banc_en_cours and not self.installation or not self.fenetre_ouverte() or not self.proc and self.maj_attend():
+        if r["commune_choix"] != "commune" or self.banc_en_cours and not self.installation or not self.fenetre_ouverte():
             return False
         pret = self.leger_chatgpt(r) or r["yt2md"] and (self.profil(r) == "potato" or not self.banc_requis or (r["banc"] or {}).get("fait"))
         if pret and r["premier_lancement_fait"] and not self.installation or garde.raison_pause(r, self.pause_main):
@@ -525,9 +526,6 @@ class Travailleur:
             self.lire_attente_astra()
             self.ranger_videos()
             self.noter_echec(code)
-        if self.maj_attend():
-            self.etape, self.etat = "", ETAT_MAJ
-            return
         conseil_attend = self.conseils_a_faire()
         if time.time() < self.panne_fin and (self.panne_etape == ETAPE_CONSEILS[1] or not conseil_attend):
             self.etape = ""
@@ -678,21 +676,10 @@ def test():
         assert fini.wait(5) and t.premiere_vie.is_set() and t.fenetre_ouverte()
         t.vie = time.monotonic() - FENETRE_S - 1
         assert not t.fenetre_ouverte()
-        # mise à jour sans clic : l'étape en cours finit, aucune autre ne démarre
-        ecrire_json(t.chemin_reglages, {"premier_lancement_fait": True, "commune_choix": "commune"})
-        t.vie, t.maj_attend = time.monotonic(), lambda: True
-        with simule.object(t, "lancer") as lancer, simule.object(garde, "raison_pause", return_value=""), simule.object(t, "arreter") as arreter:
-            t.proc, t.etape = SimpleNamespace(poll=lambda: None), "Base commune"
-            t.tour()
-            assert t.etat == "travail" and not arreter.called
-            t.proc = None
-            t.tour()
-            assert t.etat == ETAT_MAJ and not lancer.called
-        with simule.object(garde, "raison_pause", return_value="jeu lancé : x"):
-            t.tour()
-            assert t.etat == "pause"  # jamais pendant un jeu
-        t.maj_attend, t.raison, t.vie = (lambda: False), "", None
-        ecrire_json(t.chemin_reglages, {"premier_lancement_fait": True})
+        # mise à jour sans clic : regardée au départ d'une tâche, qui n'est alors pas lancée ; l'étape en cours, elle, n'est jamais coupée
+        with simule.object(t, "maj_avant", return_value=True) as avant, simule.object(subprocess, "Popen") as ouvrir:
+            t.lancer("Base commune", [sys.executable, "-I", "x.py"], t.reglages())
+            assert avant.called and not ouvrir.called and t.proc is None and t.etape == ""
         # bilan d'échec plus vieux que la vidéo remise dans la file : elle reste à faire ; plus récent : elle part en échec
         (t.donnees / "analyses").mkdir(exist_ok=True)
         b, v = t.donnees / "analyses" / "bilan_lot.json", t.file / "a_faire" / "abcdefghijk.txt"

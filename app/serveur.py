@@ -1602,16 +1602,17 @@ def demarrer_seul(donnees, fenetre):
 
     def avis_maj():
         with t.acces:
-            r = t.reglages()
-            return not B.en_cours(t.donnees) and (r["maj"] or r["maj_auto"])
+            return not B.en_cours(t.donnees) and t.reglages()["maj"]
 
-    def maj_seule():
-        return t.reglages()["maj_auto"] is True
-
-    def libre():  # ETAT_MAJ : ni étape, ni jeu, ni pause, ni banc ; et aucun téléchargement de modèle en route
-        return (t.etat == T.ETAT_MAJ and not B.en_cours(t.donnees) and S["moteur"]["etat"] != "en_cours" and not S.get("verif_cpu")
-                and S.get("sens", {}).get("pourcent") is None)
-    t.maj_attend = lambda: maj_seule() and M.attend_auto(t.donnees / "mises_a_jour")
+    def maj_avant():
+        if (t.reglages()["maj_auto"] is not True or B.en_cours(t.donnees) or S["moteur"]["etat"] == "en_cours" or S.get("verif_cpu")
+                or S.get("sens", {}).get("pourcent") is not None):  # un modèle se télécharge : ne pas le couper
+            return False
+        if not M.avant_tache(t.donnees / "mises_a_jour"):
+            return False
+        fermer_pour_maj(t)
+        return True
+    t.maj_avant = maj_avant
 
     def travailler():
         if "machine" in MODS:
@@ -1621,8 +1622,7 @@ def demarrer_seul(donnees, fenetre):
 
     travail = threading.Thread(target=travailler, daemon=True)
     travail.start()
-    threading.Thread(target=M.veiller, args=(avis_maj, t.donnees / "mises_a_jour", PORT, lambda: T.commune.lire_etat(t.donnees).get("version_publiee", "")),
-                     kwargs={"seul": maj_seule, "libre": libre, "fermer": lambda: fermer_pour_maj(t)}, daemon=True).start()
+    threading.Thread(target=M.veiller, args=(avis_maj, t.donnees / "mises_a_jour", PORT, lambda: T.commune.lire_etat(t.donnees).get("version_publiee", "")), daemon=True).start()
     if fenetre:
         threading.Timer(1, remplacer_fenetre, args=((PORT, jeton),)).start()
 

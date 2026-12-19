@@ -1,6 +1,6 @@
 """Mise à jour : regarde à chaque ouverture de la fenêtre, et toutes les 6 heures, la dernière version publiée sur GitHub, la télécharge et la contrôle toute seule,
-puis prévient par une notification Windows. Rien n'est installé sans le clic de la personne, sauf si elle a coché « maj_auto » : la version
-s'installe alors seule, DELAI_AUTO après sa sortie, si elle est toujours publiée. L'installation
+puis prévient par une notification Windows. Rien n'est installé sans le clic de la personne, sauf si elle a coché « maj_auto » : Argoveil regarde
+alors avant chaque nouvelle tâche, et installe la nouvelle version avant de la prendre. L'installation
 se fait sans fenêtre et Argoveil se rouvre tout seul, avec les mêmes données. version.json : « depot » vide = pas encore de version publique, aucune demande ne part.
 Test : python -I maj.py test"""
 import hashlib
@@ -15,17 +15,15 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from datetime import datetime
 from pathlib import Path
 
 ICI = Path(__file__).resolve().parent
 API, SITE = "https://api.github.com", "https://github.com"
 ATTENTE = 6 * 3600
 ENTRE_DEUX = 600  # 10 minutes au moins entre deux demandes, même si la fenêtre est rouverte sans arrêt
-DELAI_AUTO = 6 * 3600  # installation sans clic : le temps de retirer une version cassée avant qu'elle n'arrive partout
 _reveil, _dernier = threading.Event(), {"essai": -ENTRE_DEUX}
 MAXI = 4 * 1024 ** 3  # shortcut: installateur de 4 Go au plus, à revoir si les modèles y entrent un jour
-ETAT = {"version": "", "nouvelle": None, "texte": "", "pourcent": None, "fichier": None, "code": "", "installe": False, "auto_apres": 0.0}
+ETAT = {"version": "", "nouvelle": None, "texte": "", "pourcent": None, "fichier": None, "code": "", "installe": False}
 DETACHE = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0)  # pas DETACHED_PROCESS : PowerShell ne démarre plus
 
 
@@ -51,14 +49,6 @@ def demander(url):
     return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Argoveil", "Accept": "application/vnd.github+json"}), timeout=20)
 
 
-def publiee(texte):
-    """Heure de sortie donnée par GitHub, en secondes ; illisible = maintenant (le délai repart, jamais une installation trop tôt)."""
-    try:
-        return datetime.fromisoformat(str(texte).replace("Z", "+00:00")).timestamp()
-    except ValueError:
-        return time.time()
-
-
 def regarder(depot, version):
     """Renvoie {version, notes, nom, url, empreinte, taille} si une version plus récente et complète est publiée, sinon None."""
     with demander(f"{API}/repos/{depot}/releases/latest") as r:
@@ -69,7 +59,7 @@ def regarder(depot, version):
         e = re.fullmatch(r"sha256:([0-9a-f]{64})", a.get("digest") or "")
         if re.fullmatch(r"[\w.-]+\.exe", a.get("name") or "") and e and str(a.get("browser_download_url")).startswith(f"{SITE}/{depot}/releases/download/"):
             return {"version": str(d["tag_name"]).lstrip("v"), "notes": str(d.get("body") or "")[:1500], "nom": a["name"],
-                    "url": a["browser_download_url"], "empreinte": e[1], "taille": int(a.get("size") or 0), "publiee": publiee(d.get("published_at"))}
+                    "url": a["browser_download_url"], "empreinte": e[1], "taille": int(a.get("size") or 0)}
     return None  # pas de fichier sûr à proposer : on n'annonce rien
 
 
@@ -92,6 +82,37 @@ def telecharger(n, dossier):
         return dossier / n["nom"]
     finally:
         partiel.unlink(missing_ok=True)
+
+
+def derniere(depot):
+    """Numéro de la dernière version, lu dans l'adresse où GitHub renvoie « latest » : sans la limite de 60 demandes par heure de son API."""
+    with urllib.request.urlopen(urllib.request.Request(f"{SITE}/{depot}/releases/latest", headers={"User-Agent": "Argoveil"}, method="HEAD"), timeout=5) as r:
+        return r.geturl().rsplit("/", 1)[-1]
+
+
+def avant_tache(dossier):
+    """Case « maj_auto », juste avant une nouvelle tâche : s'il y a une version plus récente, la télécharge, la contrôle et l'installe. Vrai si l'installation
+    est lancée. Sinon (rien de neuf, pas d'internet, fichier abîmé) la tâche part. Une version n'est essayée seule qu'une fois : ratée, elle attend le clic."""
+    v, essai = ici(), Path(dossier) / "essai_auto.txt"
+    if ETAT["installe"]:
+        return True
+    if not v.get("depot") or ETAT["pourcent"] is not None:
+        return False
+    try:
+        tag = derniere(v["depot"])
+        if rang(tag) <= rang(v["version"]) or essai.is_file() and essai.read_text(encoding="utf-8") == tag:
+            return False
+        n = regarder(v["depot"], v["version"])
+        if not n:
+            return False
+        ETAT.update(nouvelle=n, fichier=None, texte="", pourcent=0)
+        ETAT["fichier"] = str(telecharger(n, dossier))
+        essai.write_text(tag, encoding="utf-8")
+    except (OSError, ValueError):
+        return False
+    finally:
+        ETAT["pourcent"] = None
+    return agir("installer", dossier)
 
 
 def ps(texte):
@@ -159,63 +180,22 @@ def a_regarder(version):
     return rang(version) > rang(connue) and time.monotonic() - _dernier["essai"] > ENTRE_DEUX
 
 
-def essai_auto(dossier):
-    """Fichier qui garde la dernière version installée sans clic : une installation ratée n'est jamais recommencée en boucle."""
-    return Path(dossier) / "essai_auto.txt"
-
-
-def essaye(dossier):
-    try:
-        return essai_auto(dossier).read_text(encoding="utf-8").strip()
-    except OSError:
-        return ""
-
-
-def attend_auto(dossier):
-    """Une version est téléchargée, sortie depuis assez longtemps, jamais essayée seule ici : le travail ne lance plus de nouvelle étape."""
-    n = ETAT["nouvelle"]
-    if not (n and ETAT["fichier"]) or ETAT["installe"] or time.time() < max(n["publiee"] + DELAI_AUTO, ETAT["auto_apres"]):
-        return False
-    return essaye(dossier) != n["version"]
-
-
-def installer_seul(dossier):
-    """Sans clic : la version doit être encore la dernière publiée et le fichier intact. Vrai si l'installation est lancée."""
-    n, v = ETAT["nouvelle"], ici()
-    try:
-        derniere = regarder(v["depot"], v["version"])
-        if not derniere or derniere["empreinte"] != n["empreinte"]:  # retirée, ou remplacée : rien n'est installé, la suivante repart de zéro
-            ETAT.update(nouvelle=None, fichier=None)
-            _reveil.set()
-            return False
-        with open(ETAT["fichier"], "rb") as f:
-            if hashlib.file_digest(f, "sha256").hexdigest() != n["empreinte"]:
-                ETAT.update(nouvelle=None, fichier=None)
-                raise ValueError("fichier changé")
-        essai_auto(dossier).write_text(n["version"], encoding="utf-8")
-    except (OSError, ValueError):
-        ETAT["auto_apres"] = time.time() + 3600  # pas d'internet… : le travail reprend, nouvel essai dans une heure
-        return False
-    return agir("installer", dossier)
-
-
-def veiller(oui, dossier=None, port=None, annonce=lambda: "", seul=lambda: False, libre=lambda: False, fermer=lambda: None):
+def veiller(oui, dossier=None, port=None, annonce=lambda: ""):
     """Tourne en fond : une demande au démarrage, à l'ouverture de la fenêtre, puis toutes les 6 heures, ou dès que la base commune
     annonce une version (« annonce() », lue chaque minute). « oui() » dit si la personne accepte
-    encore cet avis ; « seul() », l'installation sans clic ; « libre() », qu'aucun travail ne tourne. Une version trouvée est téléchargée et contrôlée tout de suite, puis annoncée par une notification (une fois par version)."""
+    encore cet avis. Une version trouvée est téléchargée et contrôlée tout de suite, puis annoncée par une notification (une fois par version)."""
     annoncee = ""
     while True:
         _reveil.clear()
         attente = un_tour(oui, dossier)
         n = ETAT["nouvelle"]
-        if n and ETAT["fichier"] and port and annoncee != n["version"] and not (seul() and n["version"] != essaye(dossier)):
+        if n and ETAT["fichier"] and port and annoncee != n["version"]:
             annoncee = n["version"]
             ETAT["code"] = ETAT["code"] or secrets.token_hex(16)
             notifier(n["version"], f"http://127.0.0.1:{port}/maj/installer?code={ETAT['code']}")
         fin = time.monotonic() + attente
         while not _reveil.wait(min(60, max(0, fin - time.monotonic()))) and time.monotonic() < fin and not a_regarder(annonce()):
-            if seul() and libre() and attend_auto(dossier) and installer_seul(dossier):
-                return fermer()
+            pass
 
 
 def fil(dossier):
@@ -259,6 +239,13 @@ def test():
     contenu, rep = b"installateur" * 1000, {}
 
     class Faux(BaseHTTPRequestHandler):
+        def do_HEAD(self):  # comme GitHub : « latest » renvoie vers l'adresse de la dernière version
+            renvoi = self.path.endswith("/latest") and rep
+            self.send_response(302 if renvoi else 200 if rep else 404)
+            if renvoi:
+                self.send_header("Location", f"/a/b/releases/tag/{rep['tag_name']}")
+            self.end_headers()
+
         def do_GET(self):
             corps = json.dumps(rep).encode() if "/releases/latest" in self.path else contenu
             self.send_response(200 if rep else 404)
@@ -333,35 +320,20 @@ def test():
     assert "'\"-X\" \"utf8\" \"D:\\Mon Argo''veil\\app\\serveur.py\" \"E:\\données\"'" in s_, s_
     ETAT["code"] = "abc"
     assert code_valide("abc") and not code_valide("abd") and not code_valide(None)
-    # installation sans clic : pas avant le délai, une seule fois par version, jamais une version retirée ou un fichier changé
+    # sans clic, avant une tâche : rien de neuf, panne ou fichier changé = la tâche part ; version neuve = installée, une seule fois
     with tempfile.TemporaryDirectory() as d, patch.dict(globals(), ici=lambda: {"version": "0.1", "depot": "a/b"}), patch(f"{__name__}.lancer_ps") as lance:
         d = Path(d)
-
-        def prete(age):
-            rep.clear()
-            rep.update(tag_name="v0.2", assets=[fichier], published_at=datetime.fromtimestamp(time.time() - age).astimezone().isoformat())
-            n = regarder("a/b", "0.1")
-            ETAT.update(nouvelle=n, fichier=str(telecharger(n, d)), installe=False, auto_apres=0.0)
-        prete(DELAI_AUTO - 60)
-        assert not attend_auto(d)
-        prete(DELAI_AUTO + 60)
-        assert attend_auto(d)
-        rep.clear()  # GitHub ne répond pas : le travail reprend, la version reste prête
-        assert not installer_seul(d) and not attend_auto(d) and ETAT["fichier"]
-        prete(DELAI_AUTO + 60)
-        rep.update(tag_name="v0.1")  # version retirée : la dernière publiée est la nôtre
-        assert not installer_seul(d) and ETAT["nouvelle"] is None
-        prete(DELAI_AUTO + 60)
-        Path(ETAT["fichier"]).write_bytes(b"autre")
-        assert not installer_seul(d) and not lance.called
-        prete(DELAI_AUTO + 60)
-        fermetures, occupe = [], [False, True]
-        with patch.object(_reveil, "wait", lambda s: False), patch(f"{__name__}.un_tour", lambda *a: ATTENTE), patch(f"{__name__}.notifier") as avis:
-            veiller(lambda: True, d, 1, seul=lambda: True, libre=lambda: occupe.pop(0), fermer=lambda: fermetures.append(1))
-        assert fermetures == [1] and not occupe and lance.call_count == 1 and ETAT["installe"] and not avis.called
-        prete(DELAI_AUTO + 60)
-        assert not attend_auto(d) and essaye(d) == "0.2"  # déjà essayée : c'est le clic, maintenant
-        assert publiee("illisible") > time.time() - 5
+        ETAT.update(nouvelle=None, fichier=None, installe=False, pourcent=None)
+        rep.clear()
+        assert not avant_tache(d)
+        rep.update(tag_name="v0.1", assets=[fichier])
+        assert not avant_tache(d) and ETAT["nouvelle"] is None
+        rep.update(tag_name="v0.2", assets=[{**fichier, "digest": "sha256:" + "0" * 64}])
+        assert not avant_tache(d) and not lance.called and ETAT["pourcent"] is None
+        rep.update(assets=[fichier])
+        assert avant_tache(d) and lance.call_count == 1 and avant_tache(d) and lance.call_count == 1
+        ETAT.update(installe=False)  # Argoveil rouvert dans l'ancienne version : l'installation a raté, il n'insiste pas
+        assert not avant_tache(d) and lance.call_count == 1
     s.shutdown()
     print("test ok")
 

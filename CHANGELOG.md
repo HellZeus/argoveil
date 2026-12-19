@@ -4,6 +4,11 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.29 — 19/12/2026
+
+- **Les mises à jour toutes seules n'attendent plus six heures.** Avant chaque nouvelle tâche, Argoveil regarde s'il y a une nouvelle version. S'il y en a une, il l'installe, se rouvre, puis continue. La tâche en cours finit toujours, et rien ne s'installe pendant un jeu ou une pause.
+- **Restaurer une sauvegarde échoue moins souvent.** Windows refusait parfois de déplacer un dossier qu'un autre programme était en train de lire. Argoveil réessaie maintenant pendant quelques secondes.
+
 ## 0.9.28 — 19/12/2026
 
 - **Argoveil peut se mettre à jour tout seul.** Nouvelle case dans les Réglages, décochée au départ : « Installer les mises à jour toutes seules ». Six heures après sa sortie, une nouvelle version s'installe sans clic. Argoveil finit d'abord l'étape en cours, n'installe rien pendant un jeu ou une pause, puis se ferme et se rouvre tout seul. Ta base et tes réglages restent en place. Une version retirée entre-temps n'est pas installée. Si une installation échoue, Argoveil n'insiste pas et te laisse cliquer.

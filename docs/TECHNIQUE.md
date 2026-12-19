@@ -397,10 +397,10 @@ Voir `installateur/README.md`.
 - **0.9.15** : `maj.fenetre_ouverte` réveille `maj.veiller` à chaque ouverture (10 minutes au moins entre deux demandes) ; une version plus récente remplace celle déjà téléchargée.
 - **Limite** : un navigateur peut ralentir les minuteries d'une fenêtre réduite ; le seuil de 90 s laisse de la marge, non vérifié sur toutes les versions d'Edge.
 
-## Mise à jour sans clic (version 0.9.28)
+## Mise à jour sans clic (version 0.9.29)
 
-- Réglage `maj_auto` (faux au départ). `maj.attend_auto` : version téléchargée, sortie depuis `DELAI_AUTO` (`published_at` de GitHub), jamais essayée seule ici (`mises_a_jour/essai_auto.txt`). Le travailleur ne lance alors plus d'étape (`ETAT_MAJ`), puis `maj.installer_seul` redemande à GitHub la dernière version, recontrôle l'empreinte et installe comme après un clic. Sans réponse de GitHub, le travail reprend une heure.
-- Retirer une version cassée : supprimer la release ; elle ne s'installe plus seule nulle part.
+- Réglage `maj_auto` (faux au départ). `travailleur.lancer` appelle `maj_avant` avant chaque tâche : `maj.avant_tache` lit le numéro de la dernière version (renvoi de `releases/latest`, hors limite de l'API), puis télécharge, contrôle l'empreinte et installe comme après un clic. Aucun délai. Rien de neuf ou pas d'internet : la tâche part.
+- Une version n'est essayée seule qu'une fois (`mises_a_jour/essai_auto.txt`). Retirer une version cassée : supprimer la release ; les PC déjà servis gardent la leur.
 
 ## « ChatGPT seul » en version légère (version 0.9.16)
 

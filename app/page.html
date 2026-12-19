@@ -833,7 +833,6 @@ const TEXTES = {fr: {
   "et.premier": "attente du premier lancement",
   "et.reprise": "reprise dans {a} min {b} s",
   "et.rien": "Rien à faire pour le moment",
-  "et.maj": "mise à jour dans un instant",
   "et.transcription": "Transcription",
   "et.video": "Vidéo : {titre}",
   "et.videoFile": "{n} vidéo dans la file",
@@ -1065,7 +1064,7 @@ const TEXTES = {fr: {
   "rg.prevenir": "Me prévenir quand une nouvelle version est prête",
   "rg.prevenirP": "Une demande à GitHub à l’ouverture de la fenêtre, puis toutes les 6 heures, ou dès que la base commune annonce une version, sans rien envoyer sur toi. La nouvelle version est téléchargée et contrôlée toute seule, puis une notification Windows te prévient. Rien ne s'installe sans ton clic, sauf si tu coches la case suivante. Version actuelle : {version}.",
   "rg.majAuto": "Installer les mises à jour toutes seules",
-  "rg.majAutoP": "Six heures après sa sortie, une nouvelle version s'installe sans clic. Argoveil finit d'abord ce qu'il fait, et attend si un jeu est lancé ou s'il est en pause. Il se ferme et se rouvre tout seul ; ta base et tes réglages restent en place.",
+  "rg.majAutoP": "Avant chaque nouvelle tâche, Argoveil regarde s'il y a une nouvelle version. S'il y en a une, il l'installe sans clic, puis reprend le travail. La tâche en cours finit toujours, et rien ne s'installe pendant un jeu ou une pause. Il se ferme et se rouvre tout seul ; ta base et tes réglages restent en place.",
   "rg.progs": "Toujours en pause quand ces programmes tournent (un par ligne, ex. obs64.exe)",
   "rg.quand": "Quand travailler",
   "rg.version": "Version",
@@ -1569,7 +1568,6 @@ en: {
   "et.premier": "waiting for the first start",
   "et.reprise": "resuming in {a} min {b} s",
   "et.rien": "Nothing to do right now",
-  "et.maj": "updating in a moment",
   "et.transcription": "Transcription",
   "et.video": "Video: {titre}",
   "et.videoFile": "{n} video in the queue",
@@ -1801,7 +1799,7 @@ en: {
   "rg.prevenir": "Let me know when a new version is ready",
   "rg.prevenirP": "One request to GitHub when the window opens, then every 6 hours, or as soon as the shared base announces a version, without sending anything about you. The new version is downloaded and checked on its own, then a Windows notification lets you know. Nothing installs without your click, unless you tick the next box. Current version: {version}.",
   "rg.majAuto": "Install updates automatically",
-  "rg.majAutoP": "Six hours after its release, a new version installs without a click. Argoveil first finishes what it is doing, and waits if a game is running or if it is paused. It closes and reopens on its own; your base and settings stay in place.",
+  "rg.majAutoP": "Before each new task, Argoveil looks for a new version. If there is one, it installs it without a click, then goes back to work. The current task always finishes, and nothing installs while a game is running or while paused. It closes and reopens on its own; your base and settings stay in place.",
   "rg.progs": "Always pause while these programs are running (one per line, e.g. obs64.exe)",
   "rg.quand": "When to work",
   "rg.version": "Version",
@@ -3034,7 +3032,7 @@ const toutAstra = () => E?.reglages?.analyse === 'astra_seul';
 const nomEtape = cle => toutAstra() ? t('etape.' + cle).replace(t('et.iaLocale'), 'ChatGPT') : t('etape.' + cle);
 const nomIALocale = texte => String(texte ?? '').replace(/\bQwen\b(?![\d.-])/gi, toutAstra() ? 'ChatGPT' : t('et.iaLocale'));
 /* États du travailleur (protocole, en français) → texte affiché dans la langue choisie ; inconnu : tel quel. */
-const ETATS = [[/^rien à faire$/, 'et.rien'], [/^mise à jour dans un instant$/, 'et.maj'], [/^démarrage$/, 'et.demarrage'], [/^attente du premier lancement$/, 'et.premier'], [/^en pause : la fenêtre d'Argoveil est fermée$/, 'et.fenetreFermee'],
+const ETATS = [[/^rien à faire$/, 'et.rien'], [/^démarrage$/, 'et.demarrage'], [/^attente du premier lancement$/, 'et.premier'], [/^en pause : la fenêtre d'Argoveil est fermée$/, 'et.fenetreFermee'],
   [/^installation du moteur$/, 'et.installation'], [/^banc d'essai en cours$/, 'et.banc'], [/^pause$/, 'et.pause'], [/^attente de ton accord pour reprendre$/, 'et.accord'],
   [/^reprise dans (\d+) min (\d+) s$/, 'et.reprise'], [/^en panne, nouvel essai dans (\d+) min \(détail dans erreurs\.log\)$/, 'et.panne'],
   [/^attente du banc d'essai$/, 'et.attenteBanc'], [/^moteur vidéo à installer$/, 'et.moteurAInstaller'],
