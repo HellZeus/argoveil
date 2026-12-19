@@ -301,15 +301,17 @@ def trancher(serveur, sortie, confs, raisons, contres, retenues=None):
     return sortie
 
 
-def chercher_preuves(serveur, sortie, f, confs, pages=None, maxi_pages=3, sauf=frozenset(), lectures=None, contre_out=None):
+def chercher_preuves(serveur, sortie, f, confs, pages=None, maxi_pages=3, sauf=frozenset(), lectures=None, contre_out=None, garder=None):
     """Recherche web écrite ; pages officielles lues d'abord, maxi_pages au plus ; arrêt dès que « Vérifié » est acquis.
     pages : liste d'URL déjà trouvées (recherche poussée) ; sinon une recherche simple.
     sauf : sites à ne pas lire.
-    contre_out (liste, facultatif) : reçoit la page qui contredit vraiment le fait (voir trancher)."""
+    contre_out (liste, facultatif) : reçoit la page qui contredit vraiment le fait (voir trancher).
+    garder (facultatif) : garder(url) dit si la page peut servir ; les autres sont écartées AVANT d'être lues, sur une recherche plus large."""
     if pages is None:
         requete = f"{sortie['sujet']} {sortie['texte'][:200]}"
         try:
-            pages = [r["url"] for r in C.recherche_web(requete, maxi=5, exclure=qwen_doc.VIDEO_SITES) if r.get("url", "").startswith("http")]
+            pages = [r["url"] for r in C.recherche_web(requete, maxi=20 if garder else 5, exclure=qwen_doc.VIDEO_SITES)
+                     if r.get("url", "").startswith("http") and (not garder or garder(r["url"]))]
         except (OSError, ValueError, KeyError, IndexError) as e:
             sortie["note"] = f"Recherche web impossible : {e}"
             return sortie
@@ -325,6 +327,8 @@ def chercher_preuves(serveur, sortie, f, confs, pages=None, maxi_pages=3, sauf=f
         url = lue
         if url != pages[i] and C.source(url, f) in sauf | {C.source(c[0], f) for c in confs}:
             continue  # renvoie vers un site déjà compté ou écarté
+        if garder and not garder(url):
+            continue  # renvoie vers une page qui ne peut pas servir
         try:
             reponse = qwen_tri.brut(serveur, f"Fait : {sortie['texte']}\n\nExtrait de {url} :\n{extrait}", CONSIGNE, JUGEMENT)
         except TimeoutError:  # trop lent sur cette page : la suivante ; un moteur arrêté (autre erreur) remonte toujours

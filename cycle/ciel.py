@@ -55,6 +55,7 @@ def sans_place(faits, classement, p):
 
 def a_rafraichir(p, actifs):
     """Vrai si les exemples et les noms du ciel ne viennent pas encore des seuls faits publics, ou si ces faits ont changé depuis."""
+    actifs = {f["id"]: f for f in actifs}.values()  # un numéro en double : le dernier gagne, comme dans ciel_places.lire (sinon les deux comptes diffèrent toujours et l'étape recommence sans fin)
     return bool(p.get("themes")) and (p.get("noms") != C.MARQUE_NOMS or p.get("publics") != C.signature_publics(C.ids_publics(C.base(), actifs)))
 
 
@@ -156,6 +157,8 @@ def passage():
             suivi.fin()
             return
         p = lire()
+        if a_rafraichir(p, actifs):  # toujours pas à jour : recommencer ne changera rien, le reste du travail passe ; nouvel essai demain
+            C.ecrire_atomique(panne(), str(date.today()))
         suivi.fait("Noms mis à jour")
     a_nommer = sans_nom(p)
     if a_nommer and not panne_du_jour():
@@ -210,6 +213,8 @@ def test():
         assert publics == {f"F{i}" for i in range(6)}
         a_jour = {"themes": [{"nom": "x", "sous": []}], "noms": C.MARQUE_NOMS, "publics": C.signature_publics(publics)}
         assert not a_rafraichir(a_jour, faits) and a_rafraichir({"themes": [{"nom": "x", "sous": []}]}, faits) and a_rafraichir({**a_jour, "publics": "autre"}, faits) and not a_rafraichir({}, faits)
+        double = [faits[0], *faits[1:], {**faits[0], "texte": "Un autre fait, gardé chez la personne", "note": ""}]  # même numéro, deux faits : c'est le dernier qui compte
+        assert a_rafraichir(a_jour, double) and not a_rafraichir({**a_jour, "publics": C.signature_publics(publics - {"F0"})}, double)
     print("test ok")
 
 

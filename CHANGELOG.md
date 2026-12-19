@@ -4,6 +4,12 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.23 — 19/12/2026
+
+- **L'aide à la base commune perd beaucoup moins de temps.** Argoveil lisait souvent des pages dont la preuve n'a pas le droit de partir, et tout ce travail était perdu. Il regarde maintenant 20 résultats au lieu de 5 et écarte ces pages avant de les lire. La liste des sites acceptés ne change pas.
+- **« Ciel du savoir » ne peut plus recommencer sans fin.** Si deux faits portaient le même numéro, l'étape tournait en boucle et retenait le reste du travail.
+- **Serveur : une clé de confiance envoie jusqu'à 500 faits d'un coup**, au lieu de 20. Pour les autres, la limite ne change pas.
+
 ## 0.9.22 — 19/12/2026
 
 - **Les faits partagés ne restent plus bloqués à l'envoi.** Quand le serveur ne peut pas vérifier une vidéo YouTube, le fait part quand même, avec sa page de preuve comme source et sans le lien de la vidéo. Une vidéo privée ou non répertoriée garde toujours le fait chez toi.

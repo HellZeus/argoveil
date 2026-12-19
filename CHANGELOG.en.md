@@ -4,6 +4,12 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.23 — 19/12/2026
+
+- **Helping the shared base wastes far less time.** Argoveil often read pages whose proof is not allowed to be sent, and all that work was lost. It now looks at 20 results instead of 5 and drops those pages before reading them. The list of accepted sites does not change.
+- **“Sky of knowledge” can no longer restart forever.** When two facts had the same number, the step kept looping and held back the rest of the work.
+- **Server: a trusted key can send up to 500 facts at once**, instead of 20. The limit does not change for others.
+
 ## 0.9.22 — 19/12/2026
 
 - **Shared facts no longer get stuck before being sent.** When the server cannot check a YouTube video, the fact is still sent, with its proof page as the source and without the video link. A private or unlisted video still keeps the fact on your PC.

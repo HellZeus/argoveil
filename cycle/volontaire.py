@@ -78,7 +78,7 @@ def verifier(serveur, fait):
     confs, contre = [], []  # rempli par chercher_preuves : (lien, niveau, « … Citation : « phrase » »), et la page qui contredit vraiment (lien, niveau, note, extrait)
     qwen_verif.qwen_doc.PDF_PERMIS = False  # tâche venue d'ailleurs : jamais de lecteur de PDF sur un document trouvé sur le web
     try:
-        s = qwen_verif.chercher_preuves(serveur, {**fait, "statut": "non_verifie", "preuve": "", "note": ""}, fait, confs, contre_out=contre)
+        s = qwen_verif.chercher_preuves(serveur, {**fait, "statut": "non_verifie", "preuve": "", "note": ""}, fait, confs, contre_out=contre, garder=C.url_partageable)  # une page d'un site inconnu ne pourra jamais partir : ne pas la lire
     finally:
         qwen_verif.qwen_doc.PDF_PERMIS = True
     if s["note"].startswith("Recherche web impossible"):
@@ -380,6 +380,18 @@ def test():
                 assert sources_publiques(Faux(), vide) == vide and len(appels) == n_appels  # rien à prouver : aucun appel
             finally:
                 qwen_verif.chercher_preuves, C._json_web = vrai_chercher, vrai_json
+            # les sites dont la preuve ne peut pas partir sont écartés AVANT la lecture ; une page qui renvoie vers eux aussi
+            lus, vrai_lire, vrai_brut = [], qwen_verif.qwen_doc.lire_page, qwen_tri.brut
+            C.recherche_web = lambda *a, maxi=10, **k: [{"url": u} for u in ["https://blog.inconnu.test/%d" % i for i in range(6)] + ["https://minecraft.wiki/w/Renvoi", "https://minecraft.wiki/w/Server"]][:maxi]
+            qwen_verif.qwen_doc.lire_page = lambda u, *a: (lus.append(u), ("texte", "https://blog.inconnu.test/renvoi" if u.endswith("Renvoi") else u))[1]
+            qwen_tri.brut = lambda s, q, *a: (lus.append("IA"), '{"statut": "rien"}')[1]
+            try:
+                assert verifier("", {"texte": "x", "sujet": "s"})["code"] == "introuvable" and lus == ["https://minecraft.wiki/w/Renvoi", "https://minecraft.wiki/w/Server", "IA"], lus
+                lus.clear()
+                qwen_verif.chercher_preuves("", {"texte": "x", "sujet": "s", "note": ""}, {"texte": "x"}, [])  # chez soi : rien ne change, 5 résultats, tous les sites
+                assert [u for u in lus if u != "IA"] == ["https://blog.inconnu.test/%d" % i for i in range(3)], lus
+            finally:
+                qwen_verif.qwen_doc.lire_page, qwen_tri.brut = vrai_lire, vrai_brut
             C.recherche_web = lambda *a, **k: [{"url": "https://minecraft.wiki/w/Server"}]
             pdf_vus = []  # PDF_PERMIS pendant la lecture d'une page : faux pour une tâche de la base commune, vrai ensuite
             qwen_verif.qwen_doc.telecharger = lambda url: pdf_vus.append(qwen_verif.qwen_doc.PDF_PERMIS) or page
