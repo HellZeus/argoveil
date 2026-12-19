@@ -787,7 +787,7 @@ def verifier_paquet(serveur):
         def un(travail, video=video, url=url, stem=stem, dispo=dispo):
             i, f, pareil = travail
             suivi.en_cours(f"{stem} : {str(f.get('sujet', ''))[:80]}")
-            but_f = (C.videos_communes().get(video) or {}).get("but") or C.but_du_theme(theme_propre(f.get("theme")))
+            but_f = C.but_pour(theme_propre(f.get("theme")), d.get("origine") or video)
             if not but_f or not utile(serveur, f.get("texte", ""), f.get("sujet", ""), but_f):
                 return {"hors_but": {**f, "video": video}}
             pareil = pareil or doublon_par_le_sens(serveur, f, index)
@@ -814,8 +814,8 @@ def verifier_paquet(serveur):
         if cle in deja:
             continue
         themes = [theme_propre(f.get("theme")) for f in d.get("faits", [])]
-        theme = max(set(themes), key=themes.count) if themes else "divers"
-        but = "" if video in C.videos_communes() else C.but_du_theme(theme)  # vidéo commune : pas de recherches en plus chez la personne
+        theme = (C.videos_communes().get(video) or {}).get("theme") or (max(set(themes), key=themes.count) if themes else "divers")
+        but = C.but_pour(theme, video)
         manques = []
         for n in d.get("notions", []):
             if but and nb_manques + len(manques) < 5 and utile(serveur, n["notion"], n.get("pourquoi", ""), but):

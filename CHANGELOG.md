@@ -6,7 +6,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 
 ## 0.9.25 — 19/12/2026
 
-- **Aider aussi avec des vidéos.** Nouvelle case, décochée au départ : quand tu n'as plus de vidéo en attente, ton PC analyse une vidéo publique de la liste commune (5 par jour au plus, version complète seulement).
+- **Aider aussi avec des vidéos.** Nouvelle case, décochée au départ : quand tu n'as plus de vidéo en attente, ton PC analyse une vidéo publique de la liste commune (5 par jour au plus, version complète seulement). Ce que la vidéo cite sans l'expliquer est ensuite cherché sur des pages web et vérifié, même si tu n'as pas choisi ce sujet.
 - **La base commune trouve elle-même ses prochaines vidéos.** Quand la liste se vide, un PC de confiance repère ce qui manque au sujet le moins fourni, et le serveur cherche des vidéos publiques jamais vues. Le propriétaire choisit toujours les sujets.
 - **Les vérifications servent plus souvent.** Une seconde preuve venue du même site ne compte pas : les PC de confiance savent maintenant quels sites ont déjà servi et cherchent ailleurs.
 

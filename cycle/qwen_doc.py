@@ -444,7 +444,7 @@ def a_lire(tous=None):
     """Manques à lire : thème avec un but, pas déjà essayés aujourd'hui (erreur réseau)."""
     aujourdhui = datetime.now().date().isoformat()
     return sorted((m for m in (C.lire(C.manques_fichier()) if tous is None else tous)
-                   if m["statut"] in ("ouvert", "doc_a_lire") and m.get("doc_essai") != aujourdhui and C.actif(m["theme"])), key=lambda m: C.rang(m["theme"]))
+                   if m["statut"] in ("ouvert", "doc_a_lire") and m.get("doc_essai") != aujourdhui and C.actif(m["theme"], m.get("source", ""))), key=lambda m: C.rang(m["theme"]))
 
 
 def journal(msg):
@@ -510,7 +510,7 @@ def lire_paquet(demarrer, maxi=15):
         for m in choix:  # les objets de choix sont ceux de tous : on réécrit tous après chaque manque
             suivi.en_cours(f"{m['notion'][:80]}")
             try:
-                url = m.get("url") or chercher_page(m["notion"], sites_du_theme(m["theme"]), C.but_du_theme(m["theme"]))
+                url = m.get("url") or chercher_page(m["notion"], sites_du_theme(m["theme"]), C.but_pour(m["theme"], m.get("source", "")))
                 texte = telecharger(url) if url else ""
                 url = arrivee(url) if url else url
             except (OSError, ValueError, KeyError, IndexError) as e:  # réseau ou blocage : pas de conclusion
@@ -543,7 +543,7 @@ def lire_paquet(demarrer, maxi=15):
                 faits.append({"theme": m["theme"], "sujet": f"{m['notion']} : compatibilité", "texte": phrase, "type": "outil", "minutage": "",
                               "citation": phrase, "source": {"doc": url, "citation": phrase, "page": f"docs/{nom}.txt"}})
                 vus = 1
-            but = C.but_du_theme(m["theme"])
+            but = C.but_pour(m["theme"], m.get("source", ""))
             debut = apres_sommaire(texte) if ".pdf" in url.lower() else 0
             for i in range(debut, min(len(texte), debut + 3 * qwen_tri.MORCEAU), qwen_tri.MORCEAU):
                 f, _ = qwen_tri.demander(url_qwen, f"Notion : {m['notion']}\nBut : {but}\n\n{texte[i:i + qwen_tri.MORCEAU]}", CONSIGNE)
@@ -561,7 +561,7 @@ def lire_paquet(demarrer, maxi=15):
                         journal(f"{nom} : fait rejeté, citation introuvable : {str(x.get('citation'))[:120]!r}")
             if faits:
                 C.ecrire_atomique(C.base() / "candidats" / f"doc_{nom}.json", json.dumps(
-                    {"video": f"doc_{nom_fichier(m['notion'])}", "url": url, "faits": faits, "notions": []}, ensure_ascii=False, indent=1))
+                    {"video": f"doc_{nom_fichier(m['notion'])}", "origine": m.get("source", ""), "url": url, "faits": faits, "notions": []}, ensure_ascii=False, indent=1))
                 m["statut"] = "doc_lue"
                 n += 1
             else:

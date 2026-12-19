@@ -342,6 +342,24 @@ def test():
     qwen_verif.verifier_fait = faux_verifier(99)
     assert qwen_verif.verifier_paquet(None) == 4
     assert vus == [("v2", "s0"), ("v2", "s1")]  # reprise exactement au fait où ça s'était arrêté
+    # vidéo de la liste commune, sujet que la personne n'a pas : ses faits sont vérifiés, ses notions sont cherchées sur des pages, et les faits de ces pages vérifiés aussi
+    ici = os.environ["CYCLE_DONNEES"]
+    os.environ["CYCLE_DONNEES"] = str(tmp / "commune_chemin")
+    try:
+        (C.base() / "candidats").mkdir(parents=True)
+        (C.donnees() / "commune_videos.json").write_text(json.dumps({"vc": {"theme": "ia", "but": "connaître les outils"}}), encoding="utf-8")
+        f_ia = {"theme": "ia", "sujet": "s", "texte": "Un outil.", "type": "outil", "minutage": ""}
+        (C.base() / "candidats" / "vc.json").write_text(json.dumps({"video": "vc", "url": "https://x/vc", "faits": [f_ia], "notions": [{"notion": "prompt caching", "pourquoi": "p"}]}), encoding="utf-8")
+        (C.base() / "candidats" / "vp.json").write_text(json.dumps({"video": "vp", "url": "https://x/vp", "faits": [{**f_ia, "texte": "Autre."}], "notions": [{"notion": "à personne", "pourquoi": "p"}]}), encoding="utf-8")
+        vus.clear()
+        qwen_verif.verifier_paquet(None)
+        assert vus == [("vc", "s")] and [(m["theme"], m["notion"], m["source"]) for m in qwen_doc.a_lire()] == [("ia", "prompt caching", "vc")]
+        (C.base() / "candidats" / "doc_x.json").write_text(json.dumps({"video": "doc_x", "origine": "vc", "url": "https://x/d", "faits": [{**f_ia, "texte": "Lu sur une page."}], "notions": []}), encoding="utf-8")
+        qwen_verif.verifier_paquet(None)
+        assert vus[1:] == [("doc_x", "s")]
+    finally:
+        os.environ["CYCLE_DONNEES"] = ici
+    vus.clear()
     faits = C.lire(C.base() / "faits.jsonl")
     assert [f["id"] for f in faits] == ["F00001", "F00002", "F00003", "F00004"] and not (C.base() / "lots" / "lot_en_cours").exists()
     assert sorted(p.name for p in (cand / "verifies").glob("v*.json")) == ["v1.json", "v2.json"]

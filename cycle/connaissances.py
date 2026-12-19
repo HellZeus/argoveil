@@ -341,6 +341,11 @@ def but_du_theme(theme):
     return ""
 
 
+def but_pour(theme, video=""):
+    """Le but de la vidéo d'origine si elle vient de la liste commune, sinon celui du thème chez la personne."""
+    return (videos_communes().get(video) or {}).get("but") or but_du_theme(theme)
+
+
 def rang(theme):
     """0 = sujet en priorité, 1 = les autres."""
     return 0 if str(theme).startswith(tuple(reglages().get("priorites") or ()) or "\0") else 1
@@ -354,9 +359,9 @@ def en_attente(theme):
     return bool(r.get("priorites")) and rang(theme) == 1 and any((donnees() / "file" / "a_faire").glob("*.txt"))
 
 
-def actif(theme):
-    """Le sujet a un but et n'attend pas."""
-    return bool(but_du_theme(theme)) and not en_attente(theme)
+def actif(theme, video=""):
+    """Le sujet a un but (ou la vidéo d'origine, si elle est commune) et n'attend pas."""
+    return bool(but_pour(theme, video)) and not en_attente(theme)
 
 
 # ---------- écriture sûre : l'arrêt à tout moment ne doit rien casser ----------
