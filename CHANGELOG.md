@@ -4,9 +4,13 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
-## 0.9.24 — en préparation
+## 0.9.25 — en préparation
 
 - **Aider aussi avec des vidéos.** Nouvelle case, décochée au départ : quand tu n'as plus de vidéo en attente, ton PC analyse une vidéo publique de la liste commune (5 par jour au plus, version complète seulement).
+
+## 0.9.24 — 19/12/2026
+
+- **Une mise à jour est annoncée bien plus vite.** Quand une version sort, la base commune le dit aux Argoveil connectés, qui vont la chercher sans attendre les 6 heures. Le fichier vient toujours de GitHub, il est toujours contrôlé, et rien ne s'installe sans ton clic. Il faut avoir choisi « Base commune ».
 
 ## 0.9.23 — 19/12/2026
 

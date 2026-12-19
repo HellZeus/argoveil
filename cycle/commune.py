@@ -400,6 +400,13 @@ def noter_etat(donnees, **valeurs):
     C.ecrire_atomique(Path(donnees) / "commune_etat.json", json.dumps({**lire_etat(donnees), **valeurs}, ensure_ascii=False))
 
 
+def noter_version(donnees, reponse):
+    """Garde le numéro de la dernière version dit par le serveur ; app/maj.py le lit et va voir sur GitHub. Un serveur d'avant la 0.9.24 n'en dit pas."""
+    v = reponse.get("version_publiee")
+    if isinstance(v, str) and re.fullmatch(r"[0-9]{1,4}(?:\.[0-9]{1,4}){2}", v) and v != lire_etat(donnees).get("version_publiee"):
+        noter_etat(donnees, version_publiee=v)
+
+
 def travail_pret(donnees, reglages):
     """Le chef a-t-il un fait pour ce PC ? Une seule petite question, sans charger d'IA ; pas de réponse = non."""
     import volontaire as V
@@ -408,7 +415,9 @@ def travail_pret(donnees, reglages):
         if not inv or not origine_ok(donnees, inv["adresse"]):
             return False
         profil = "potato" if (reglages or {}).get("profil") == "potato" else "complet"
-        return V.Client(inv["adresse"], inv["cle"], profil, delai=5).envoyer("/etat")["pour_toi"] > 0
+        etat = V.Client(inv["adresse"], inv["cle"], profil, delai=5).envoyer("/etat")
+        noter_version(donnees, etat)
+        return etat["pour_toi"] > 0
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return False
 
@@ -934,7 +943,7 @@ def dire_raison(client, code):
     """Le chef sait si ce PC aide, et sinon pourquoi (code d'une liste fermée) ; un chef d'avant la 0.9.20 l'ignore. Une panne ici n'arrête rien."""
     try:
         version = json.loads((Path(__file__).resolve().parents[1] / "app" / "version.json").read_text(encoding="utf-8")).get("version", "")
-        client.envoyer("/etat", raison=code, version=version)
+        noter_version(C.donnees(), client.envoyer("/etat", raison=code, version=version))
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         pass
 
@@ -1121,8 +1130,16 @@ def test():
         assert not (d / "commune_a_envoyer.jsonl").exists() and chef.etat()["taches"]["a_relire_source"] == 1 and not a_faire(d, {})  # preuve à relire (d abord relue par le chef)
         assert chef.donner("pc") is None  # son propre fait ne lui revient pas
         # rien pour lui : une petite question par minute, et il repasse dès qu'un fait attend ; bloqué pour une autre raison, il ne demande pas
+        assert "version_publiee" not in lire_etat(d)
+        chef.version_publiee("9.9.1")
         noter_etat(d, attend="rien", regard=0)
         assert not a_faire(d, {}) and lire_etat(d)["regard"] > time.time() + REGARD_S - 10
+        assert lire_etat(d)["version_publiee"] == "9.9.1"  # dite même à un PC qui n'a rien à vérifier
+        for faux in (None, 3, "", "https://x.example", "9.9.2\n"):
+            noter_version(d, {"version_publiee": faux})
+        noter_version(d, {})
+        assert lire_etat(d)["version_publiee"] == "9.9.1"
+        chef.version_publiee("9.9.2")
         chef.importer([{**f1, "texte": "Un fait qui attend."}])
         assert not a_faire(d, {})  # moins d'une minute après
         noter_etat(d, attend="", regard=0)
@@ -1133,6 +1150,7 @@ def test():
         chef.db.execute("UPDATE taches SET etat='valide', resultat=?", (json.dumps({**f1, "id": "X", "texte": "Validé par d'autres."}),))
         noter_etat(d, prochain=0)
         passage(aider=lambda n: "recu")
+        assert lire_etat(d)["version_publiee"] == "9.9.2"  # et à un PC qui aide, à la fin de son passage
         assert [f["id"] for f in faits(d, propres)] == ["C1"] and faits(d, [{"texte": "validé par d'autres"}]) == []
         assert lire_etat(d)["prochain"] <= time.time() and lire_etat(d)["depuis"] == 1
         # liste de vidéos commune : seulement case cochée et file vide ; rendue une fois finie ; triée avec son but à elle

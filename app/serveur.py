@@ -1601,7 +1601,7 @@ def demarrer_seul(donnees, fenetre):
 
     travail = threading.Thread(target=travailler, daemon=True)
     travail.start()
-    threading.Thread(target=M.veiller, args=(avis_maj, t.donnees / "mises_a_jour", PORT), daemon=True).start()
+    threading.Thread(target=M.veiller, args=(avis_maj, t.donnees / "mises_a_jour", PORT, lambda: T.commune.lire_etat(t.donnees).get("version_publiee", "")), daemon=True).start()
     if fenetre:
         threading.Timer(1, remplacer_fenetre, args=((PORT, jeton),)).start()
 

@@ -142,8 +142,15 @@ def un_tour(oui, dossier=None):
     return ATTENTE
 
 
-def veiller(oui, dossier=None, port=None):
-    """Tourne en fond : une demande au démarrage, à l'ouverture de la fenêtre, puis toutes les 6 heures. « oui() » dit si la personne accepte
+def a_regarder(version):
+    """La base commune annonce une version plus récente que celle d'ici et que celle déjà trouvée : ne pas attendre les 6 heures (une demande toutes les 10 minutes au plus)."""
+    connue = (ETAT["nouvelle"] or ici())["version"]
+    return rang(version) > rang(connue) and time.monotonic() - _dernier["essai"] > ENTRE_DEUX
+
+
+def veiller(oui, dossier=None, port=None, annonce=lambda: ""):
+    """Tourne en fond : une demande au démarrage, à l'ouverture de la fenêtre, puis toutes les 6 heures, ou dès que la base commune
+    annonce une version (« annonce() », lue chaque minute). « oui() » dit si la personne accepte
     encore cet avis. Une version trouvée est téléchargée et contrôlée tout de suite, puis annoncée par une notification (une fois par version)."""
     annoncee = ""
     while True:
@@ -154,7 +161,9 @@ def veiller(oui, dossier=None, port=None):
             annoncee = n["version"]
             ETAT["code"] = ETAT["code"] or secrets.token_hex(16)
             notifier(n["version"], f"http://127.0.0.1:{port}/maj/installer?code={ETAT['code']}")
-        _reveil.wait(attente)
+        fin = time.monotonic() + attente
+        while not _reveil.wait(min(60, max(0, fin - time.monotonic()))) and time.monotonic() < fin and not a_regarder(annonce()):
+            pass
 
 
 def fil(dossier):
@@ -248,6 +257,23 @@ def test():
             assert un_tour(lambda: True, d) == ATTENTE and ETAT["nouvelle"]["version"] == "0.3" and ETAT["fichier"].endswith("Argoveil3.exe"), ETAT
             fenetre_ouverte()
             assert not _reveil.is_set()
+            # la base commune annonce une version : on regarde, sauf si elle est déjà trouvée, plus vieille, illisible, ou si on vient de demander
+            assert not a_regarder("0.4")
+            with patch.dict(_dernier, essai=-ENTRE_DEUX - 1):
+                assert a_regarder("0.4") and not any(a_regarder(x) for x in ("0.3", "0.2", "", None, "https://x.example"))
+                tours = []
+
+                def tour(*a):  # 1er tour : rien de neuf ; l'annonce déclenche le 2e bien avant les 6 heures
+                    tours.append(1)
+                    if len(tours) == 2:
+                        raise StopIteration
+                    return ATTENTE
+                with patch.dict(globals(), un_tour=tour), patch.object(_reveil, "wait", lambda s: False):
+                    try:
+                        veiller(lambda: True, annonce=lambda: "0.4")
+                    except StopIteration:
+                        pass
+                assert len(tours) == 2
             rep.clear()  # panne : la version prête est gardée, nouvel essai bientôt
             assert un_tour(lambda: True, d) == ENTRE_DEUX and public()["prete"]
     s_ = script_installation(r"C:\x\Argoveil-0.2.exe", r"D:\Mon Argo'veil", r"D:\Mon Argo'veil\python\pythonw.exe", [r"E:\données"])

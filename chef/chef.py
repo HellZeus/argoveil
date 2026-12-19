@@ -2146,6 +2146,17 @@ class Chef:
         with self.verrou, self.ecrire() as db:
             db.execute("INSERT OR REPLACE INTO situations VALUES(?,?,?,?)", (nom, code if code in RAISONS else "autre", version, time.time()))
 
+    def version_publiee(self, version=None):
+        """Dernière version d'Argoveil annoncée aux PC connectés ("" = aucune) ; chaque PC va ensuite la chercher et la contrôler sur GitHub."""
+        with self.verrou:
+            if version is not None:
+                if not re.fullmatch(r"[0-9]{1,4}(?:\.[0-9]{1,4}){2}", version):
+                    raise ValueError("version attendue : 0.9.24")
+                with self.ecrire() as db:
+                    db.execute("INSERT OR REPLACE INTO meta VALUES('version_publiee', ?)", (version,))
+            x = self.db.execute("SELECT valeur FROM meta WHERE cle='version_publiee'").fetchone()
+            return x["valeur"] if x else ""
+
     def etat_membre(self, nom, profil):
         with self.verrou:
             nombre = self.pour(nom, profil)
@@ -2366,7 +2377,7 @@ def serveur(chef, ip="127.0.0.1", port=PORT, secret_proxy=None):
                         return self.repondre(200, {"tache": chef.donner(nom, profil=profil)})
                     if isinstance(d.get("raison"), str):
                         chef.situation(nom, d["raison"], d.get("version"))
-                    return self.repondre(200, {**chef.etat(), **chef.etat_membre(nom, profil)})
+                    return self.repondre(200, {**chef.etat(), **chef.etat_membre(nom, profil), "version_publiee": chef.version_publiee()})
                 if self.path == "/proposer":
                     faits = d["faits"]
                     if not isinstance(faits, list) or len(faits) > PROPOSES_PAR_ENVOI:
@@ -2917,6 +2928,15 @@ def test_limites():
             assert poster("ana", "/etat", x)[0] == 200
         assert poster("bob", "/etat", {"raison": "C:/jeu secret", "version": "x" * 50})[0] == 200
         assert [tuple(x) for x in c.db.execute("SELECT nom, code, version FROM situations ORDER BY nom")] == [("ana", "quota", "0.9.20"), ("bob", "autre", "")]
+        # nouvelle version : dite à chaque PC connecté ; un texte qui n'est pas un numéro est refusé et ne remplace rien
+        assert poster("ana", "/etat", {})[1]["version_publiee"] == ""
+        assert c.version_publiee("0.9.24") == "0.9.24" == poster("bob", "/etat", {})[1]["version_publiee"]
+        for faux in ("", "v0.9.25", "0.9.25 ", "0.9.25\n", "https://x.example"):
+            try:
+                c.version_publiee(faux)
+                raise RuntimeError("version acceptée : " + faux)
+            except ValueError:
+                assert c.version_publiee() == "0.9.24"
         # rapport d'aide : nettoyé, jamais plus de RAPPORTS_GARDES par clé ni RAPPORTS_PAR_JOUR par jour, effacé au bout de 30 jours
         assert [poster("ana", "/rapport", x)[0] for x in ({}, {"texte": " "}, {"texte": 3}, {"texte": "x" * (RAPPORT_MAX + 1)})] == [400] * 4
         prive = "jean" + "@" + "exemple.fr"
@@ -5484,6 +5504,8 @@ def main(args):
             n, deja, refusees = chef.ajouter_videos(Path(reste[0]).read_text(encoding="utf-8-sig").splitlines())
             print(f"{n} vidéo(s) ajoutée(s), {deja} déjà dans la liste, {len(refusees)} refusée(s)", *refusees, sep="\n  ")
         print(json.dumps(dict(chef.db.execute("SELECT etat, COUNT(*) FROM videos GROUP BY etat").fetchall()), ensure_ascii=False))
+    elif ordre == "annoncer" and len(reste) == 1:
+        print(f"{chef.version_publiee(reste[0])} annoncée aux Argoveil connectés")
     elif ordre == "relancer":
         print(f"{chef.relancer()} tâche(s) remise(s) en file")
     else:
