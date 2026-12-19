@@ -4,6 +4,11 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.34 — 19/12/2026
+
+- **Argoveil continue de travailler quand sa fenêtre est cachée derrière d'autres.** Windows et Edge peuvent endormir une fenêtre que tu ne vois plus : Argoveil la croyait fermée, s'arrêtait, et « Reprendre » n'y changeait rien. Il demande maintenant à Windows si sa fenêtre est encore ouverte.
+- **Rien ne change quand tu la fermes** : le travail s'arrête, comme avant.
+
 ## 0.9.33 — 19/12/2026
 
 - **L'état et la pause sont séparés.** En haut, un texte dit ce que fait Argoveil (« Vérifie des faits », « Analyse une vidéo »…) et un vrai bouton « Pause » est à côté. Avant, il fallait deviner que « Travail en cours » mettait en pause.

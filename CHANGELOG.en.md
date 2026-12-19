@@ -4,6 +4,11 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.34 — 2026-12-19
+
+- **Argoveil keeps working when its window is hidden behind others.** Windows and Edge can put a window to sleep when you no longer see it: Argoveil thought it was closed, stopped, and “Resume” did nothing. It now asks Windows whether its window is still open.
+- **Nothing changes when you close it**: the work stops, as before.
+
 ## 0.9.33 — 2026-12-19
 
 - **Status and pause are now separate.** At the top, a text says what Argoveil is doing (“Checking facts”, “Analyzing a video”…) with a real “Pause” button next to it. Before, you had to guess that clicking “Working” paused it.
