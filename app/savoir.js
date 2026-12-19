@@ -68,7 +68,7 @@ const ICONES_STATUT = {
 const nomSource = (url, repli) => /^https?:\/\//i.test(url || '') && URL.canParse(url)
   ? new URL(url).hostname.replace(/^www\./i, '') : repli;
 
-/* Note de contrôle → « Confirmé par SITE : « phrase » », un par source. Seulement pour « Vérifié » et « Probable », et seulement si
+/* Note de contrôle → « Confirmé par SITE : « phrase » » (« Appuyé par » si seulement « Probable »), un par source. Seulement pour « Vérifié » et « Probable », et seulement si
    chaque morceau de la note a la forme [niveau] adresse : … Citation : « … » (cycle/qwen_verif.py, conclure). Sinon null : la phrase
    savoir.raison.STATUT est affichée à la place, et la note reste lisible en entier dans « Détail du contrôle ». */
 const PREUVE_NOTE = /^\[(?:officielle|reconnue|autre)\] (https?:\/\/\S+) : [^«]*?Citation(?: de la page)? : « ([\s\S]*?) »$/;
@@ -81,7 +81,7 @@ function sourcesConfirmees(note, statut) {
 /* Preuve d'un fait en phrases simples ; la note brute est gardée dans un détail. */
 function preuveFait(f, statut) {
   const note = String(f.note || '').trim(), sources = sourcesConfirmees(note, statut);
-  return (sources ? sources.map(x => `<p class="detail">${esc(t('savoir.confirmePar', x))}</p>`).join('') : `<p class="detail">${esc(t('savoir.raison.' + statut))}</p>`)
+  return (sources ? sources.map(x => `<p class="detail">${esc(t(statut === 'verifie' ? 'savoir.confirmePar' : 'savoir.appuyePar', x))}</p>`).join('') : `<p class="detail">${esc(t('savoir.raison.' + statut))}</p>`)
     + (note ? `<details class="controle"><summary>${esc(t('savoir.detailControle'))}</summary><p class="detail">${esc(note)}</p></details>` : '');
 }
 const statutDe = f => (f.source || {}).document_prive || f.statut === 'document_prive' ? 'document_prive' : Object.hasOwn(STATUTS, f.statut) ? f.statut : 'non_verifie';

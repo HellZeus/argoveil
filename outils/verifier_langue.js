@@ -40,7 +40,7 @@ assert(h.includes('Confirmé par example.org : « Attendre 24 h. »') && h.inclu
 assert(h.includes('Détail du contrôle') && h.includes(deux), 'la note entière reste dans le détail');
 assert(preuve({note: deux}, 'verifie', 'en').includes('Confirmed by example.org: “Attendre 24 h.”'), 'en anglais');
 h = preuve({note: 'Une seule source, pas officielle : [autre] https://blog.fr/z : Citation : « X »'}, 'probable');
-assert(h.includes('Confirmé par blog.fr : « X »'), 'probable, une seule source');
+assert(h.includes('Appuyé par blog.fr : « X »') && !h.includes('Confirmé par'), 'probable, une seule source');
 const conflit = 'En conflit. Confirme [reconnue] https://a.org/x : Citation : « A » ; contredit [officielle] https://b.org/y : Citation : « B »';
 for (const [note, statut] of [[conflit, 'conflit'], [conflit, 'verifie'], [deux, 'conflit'], [deux, 'faux'], [deux, 'non_verifie'], [deux, 'en_attente'], [deux, 'document_prive'], [deux, 'montre']]) {
   h = preuve({note}, statut);
