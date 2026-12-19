@@ -43,6 +43,7 @@ def langue_windows():
 DEFAUT = {"langue": langue_windows(), "premier_lancement_fait": False, "base": "les_deux", "commune_lire": True, "commune_demandee": "",
           "buts": {}, "pauses": [], "priorites": [], "veille": {}, "reprise": "auto", "delai_reprise_min": 5,
           "commune_choix": "",  # « commune » (accès en échange du partage et de l'aide) ou « chez_moi » ; vide = pas encore répondu = chez moi
+          "chercher_videos": False,  # version légère + « ChatGPT seul » : chercher aussi des vidéos sur les sujets de la personne (la version complète le fait toujours)
           "commune_videos": False,  # case « analyser aussi des vidéos de la liste commune » (carte graphique) : jamais sans l'accord de la personne
           "pause_programmes": [], "heures": {"debut": "00:00", "fin": "23:59"}, "yt2md": "", "profil": "",  # profil : « potato » (sans carte graphique) ou « complet » ; vide = mesuré une fois puis gardé
           "modele_gguf": "Qwen3.5-9B-Q4_K_M.gguf",
@@ -310,8 +311,10 @@ class Travailleur:
         # Tout le savoir déjà là est fini d'abord (vérifié, approfondi, revu, rangé dans le ciel) ;
         # une nouvelle vidéo, même demandée en premier, seulement ensuite.
         restes = self.restes = self.a_faire_cycle(r)
-        if leger:  # le ciel demande la carte graphique ; aucune vidéo cherchée toute seule : seulement celles de la personne et de la liste commune
-            restes.pop("ciel", None), restes.pop("recherche", None)
+        if leger:  # le ciel demande la carte graphique ; des vidéos cherchées toutes seules : seulement si la case est cochée (quota de la personne)
+            restes.pop("ciel", None)
+            if r.get("chercher_videos") is not True:
+                restes.pop("recherche", None)
         analyse = "Analyse des vidéos", [sys.executable if leger else self.python_moteur(r), "-I", str(RACINE / "moteur" / ("leger.py" if leger else "lot.py"))]
         for cle, nom in (ETAPE_CONSEILS, ("tri", "Tri par Qwen"), ("verif", "Vérification par Qwen"), ("ciel", "Ciel du savoir"), ("veille", "Actualité du jour"),
                          ("documents", "Lecture des documents"), ("pages", "Pages web"), ("questions", "Demandes de ton IA"),
@@ -581,6 +584,7 @@ def test():
         nom, cmd = t.prochaine_etape(seul_leger)  # petit PC + « ChatGPT seul » : ChatGPT regarde les vidéos, sans moteur installé
         assert nom == "Analyse des vidéos" and cmd[0] == sys.executable and cmd[-1].endswith("leger.py") and t.leger_chatgpt(seul_leger)
         assert Path(t.env(seul_leger)["CYCLE_YT2MD"]) == t.donnees / "outils_video" / "code" and Path(t.env(seul_leger)["CYCLE_TRAVAIL"]) == t.dossier_travail(seul_leger) and t.env({**seul_leger, "analyse": "qwen"})["CYCLE_YT2MD"] == ""
+        assert t.prochaine_etape({**seul_leger, "chercher_videos": True})[0] == "Recherche de vidéos"  # case cochée : il en cherche tout seul
         t.a_faire_cycle = lambda r: {"tri": 1}
         assert t.prochaine_etape(seul_leger)[0] == "Tri par Qwen"
         t.a_faire_cycle = vrai_reste

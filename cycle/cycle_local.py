@@ -99,6 +99,9 @@ def lancer(etape):
     if etape == "depots":
         return depots.suivre_paquet()
     if etape == "recherche":
+        if reste["recherche"] and C.reglages().get("profil") == "potato":  # version légère : yt-dlp n'est pas livré avec le moteur
+            import leger
+            leger.preparer()
         return recherche.passage_recherche() if reste["recherche"] else C.Suivi("recherche", 0).fin()
     if etape == "commune":
         return commune.passage()

@@ -968,7 +968,7 @@ def manques_du_sujet(d, demande, brut):
 
 
 def chercher_manques(client, d, demande):
-    """La liste commune se vide : l'IA de ce PC dit ce qui manque, le serveur cherche ensuite les vidéos. Rend une phrase pour le suivi."""
+    """Un sujet de la liste commune se vide : l'IA de ce PC dit ce qui manque, le serveur cherche ensuite les vidéos. Rend une phrase pour le suivi."""
     import garde
     import volontaire as V
     if garde.raison_pause(C.reglages()):
@@ -1001,10 +1001,16 @@ def video_commune(client, d):
         fiche.unlink()
     if any((file / "a_faire").glob("*.txt")):
         return "pas maintenant, tes vidéos passent d'abord"
-    rep = client.envoyer("/video")
-    v = rep["video"]
+    rep = client.envoyer("/video", manques=True)
+    v, cherche = rep["video"], ""
+    if rep.get("manques"):  # un sujet de la liste est presque vide : ce PC dit ce qui lui manque, même s'il a reçu une vidéo
+        try:
+            cherche = chercher_manques(client, d, rep["manques"])
+        except Exception:
+            if not v:
+                raise
     if not v:
-        return chercher_manques(client, d, rep["manques"]) if rep.get("manques") else "aucune à analyser"
+        return cherche or "aucune à analyser"
     if not (re.fullmatch(r"[-\w]{11}", v["id"], re.A) and re.fullmatch(r"[a-z0-9-]{1,60}", v["theme"]) and 0 < len(v["but"]) <= 200 and isinstance(v["jeton"], str)):
         raise ValueError("vidéo illisible")
     lien = f"https://www.youtube.com/watch?v={v['id']}"

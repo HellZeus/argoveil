@@ -611,6 +611,8 @@ const TEXTES = {fr: {
   "an.astra": "Astra + Qwen",
   "an.astraP": "GPT-6.3 Astra regarde tes vidéos, par ton application Codex et ton abonnement ChatGPT. Qwen fait le reste sur ton PC. Environ 4 % de ton quota de 5 h par vidéo de 7 min. La vidéo est envoyée à OpenAI. Il garde une partie de ton quota pour toi : tu choisis combien. En dessous, ou si Codex manque ou n’est pas connecté, Qwen regarde la vidéo à sa place.",
   "an.astraSeul": "ChatGPT seul (Astra)",
+  "an.chercher": "Chercher aussi des vidéos sur mes sujets",
+  "an.chercherP": "Pour la version légère (la version complète le fait déjà). Argoveil trouve des vidéos sur tes sujets (une par sujet et par jour au moins) et ChatGPT les regarde, dans la limite de quota choisie ici. Sans carte graphique ; 210 Mo d’outils à télécharger une fois.",
   "an.astraSeulP": "Ton abonnement ChatGPT fait tout par Codex, jamais Qwen : GPT-6.3 Astra regarde les vidéos, GPT-6.2 Sol juge les preuves, GPT-6 Luna fait les petites tâches et les mots à chercher sur le web. Les vidéos, les faits et les pages lues sont envoyés à OpenAI. Il garde une partie de ton quota pour toi : tu choisis combien. En dessous, il attend et repart tout seul. Le son est écrit et la recherche se fait toujours sur ton PC.",
   "an.arret": "ChatGPT s'arrête quand il te reste {f} % de ton quota ({v} % pour tes vidéos et tes demandes)",
   "an.quotaTitre": "ChatGPT s'arrête quand il te reste (en % de ton quota)",
@@ -1342,6 +1344,8 @@ en: {
   "an.astra": "Astra + Qwen",
   "an.astraP": "GPT-6.3 Astra watches your videos, through your Codex app and your ChatGPT subscription. Qwen does the rest on your PC. About 4% of your 5-hour quota per 7-minute video. The video is sent to OpenAI. It keeps part of your quota for you: you choose how much. Below that, or if Codex is missing or not signed in, Qwen watches the video instead.",
   "an.astraSeul": "ChatGPT only (Astra)",
+  "an.chercher": "Also look for videos on my topics",
+  "an.chercherP": "For the light version (the full version already does it). Argoveil finds videos on your topics (at least one per topic per day) and ChatGPT watches them, within the quota limit chosen here. No graphics card needed; 210 MB of tools to download once.",
   "an.astraSeulP": "Your ChatGPT subscription does everything through Codex, never Qwen: GPT-6.3 Astra watches the videos, GPT-6.2 Sol judges the evidence, GPT-6 Luna does the small tasks and picks the words to search for on the web. Videos, facts and the pages read are sent to OpenAI. It keeps part of your quota for you: you choose how much. Below that, it waits and starts again on its own. Speech is still transcribed and search still runs on your PC.",
   "an.arret": "ChatGPT stops when you have {f}% of your quota left ({v}% for your videos and requests)",
   "an.quotaTitre": "ChatGPT stops when you have this left (% of your quota)",
@@ -2156,11 +2160,12 @@ function formAnalyse(r, off = '') {  // off : raison (ce PC ne peut pas analyser
     <fieldset class="quotaSeul"><legend>${t('an.quotaTitre')}</legend><div class="ligneS">
       <label for="qFond" class="seulementSeul">${t('an.quotaFond')}<input id="qFond" type="number" min="0" max="95" onkeydown="if('-+eE.,'.includes(event.key))event.preventDefault()" oninput="if(this.value!==''&&(this.value<0||this.value>95))this.value=this.value<0?0:95" value="${r.quota_fond}"></label>
       <label for="qVideos">${t('an.quotaVideos')}<span class="seulementSeul"> ${t('an.quotaDemandes')}</span><input id="qVideos" type="number" min="0" max="95" onkeydown="if('-+eE.,'.includes(event.key))event.preventDefault()" oninput="if(this.value!==''&&(this.value<0||this.value>95))this.value=this.value<0?0:95" value="${r.quota_videos}"></label></div>
-      <p class="detail">${t('an.quotaAide')}</p></fieldset>`;
+      <p class="detail">${t('an.quotaAide')}</p>
+      <div class="choix seulementSeul"><label><input type="checkbox" id="chercherVideos" ${r.chercher_videos ? 'checked' : ''}> <b>${t('an.chercher')}</b><small>${t('an.chercherP')}</small></label></div></fieldset>`;
 }
 // « Astra + Qwen » : une seule limite, Qwen fait le travail de fond ; le logiciel contrôle les bornes et répond clairement (un champ caché ne bloque jamais le bouton)
 const pourcent = id => $(id).value === '' ? null : Math.round(+$(id).value);  // case vide : refusée, jamais prise pour 0 (sans limite)
-const lireQuota = () => ({...(coche1('analyse') === 'astra_seul' && {quota_fond: pourcent('qFond')}), ...((coche1('analyse') || '').startsWith('astra') && {quota_videos: pourcent('qVideos')})});
+const lireQuota = () => ({...(coche1('analyse') === 'astra_seul' && {quota_fond: pourcent('qFond'), chercher_videos: $('chercherVideos').checked}), ...((coche1('analyse') || '').startsWith('astra') && {quota_videos: pourcent('qVideos')})});
 function formBase(r) {
   return `<div class="choix">
     <label><input type="radio" name="communeChoix" value="chez_moi" ${r.commune_choix === 'chez_moi' ? 'checked' : ''}> <b>${t('b.chezMoi')}</b>

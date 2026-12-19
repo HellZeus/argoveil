@@ -122,7 +122,7 @@ LECTURES_CONFIANCE = 2        # idem, réserve des clés de confiance
 EN_TETE_PROXY = "X-Argoveil-Proxy"  # posé par Caddy (secret) : sans lui, X-Forwarded-For n'est jamais cru
 VIDEO_PRET_S = 2 * 86400       # une vidéo commune prêtée et pas rendue repart à un autre (le PC peut être éteint un jour)
 VIDEOS_PAR_JOUR = 5           # vidéos communes par jour et par clé
-VIDEOS_RESERVE = 5            # moins de vidéos à faire que ça : un PC de confiance cherche ce qui manque au sujet le plus pauvre
+VIDEOS_RESERVE = 5            # moins de vidéos à faire que ça pour un sujet : un PC de confiance cherche ce qui lui manque
 VIDEOS_AUTO_PAR_JOUR = 20     # vidéos trouvées toutes seules, par jour, toutes clés confondues
 FAITS_ATTENTE_VIDEOS = 1500   # au-delà, la vérification d'abord : plus de recherche de vidéos
 MANQUES_PAUSE_S = 3600        # une demande « que manque-t-il ? » par heure au plus, à un seul PC
@@ -1585,19 +1585,20 @@ class Chef:
             return self.db.execute("SELECT 1 FROM videos WHERE id=:v UNION ALL SELECT 1 FROM taches WHERE instr(source, :v) LIMIT 1", {"v": id_}).fetchone() is not None
 
     def sujet_a_completer(self, nom, maintenant=None):
-        """{"theme", "but", "deja"} quand la liste se vide : le sujet du propriétaire qui a le moins de faits validés (une notion déjà cherchée compte pour 50), jamais deux fois de suite le même s'il y en a d'autres. Sinon None.
+        """{"theme", "but", "deja"} quand un sujet n'a presque plus de vidéos (même si la liste en a beaucoup sur un autre) : le sujet du propriétaire qui a le moins de faits validés (une notion déjà cherchée compte pour 50), jamais deux fois de suite le même s'il y en a d'autres. Sinon None.
         Seulement pour une clé de confiance : ce qu'elle répond choisit les vidéos que tous les PC analysent."""
         t0 = maintenant or time.time()
         with self.verrou, self.ecrire() as db:
             un = lambda sql, *x: db.execute(sql, x).fetchone()[0]  # noqa: E731
-            if (self.membre(nom) or un("SELECT COUNT(*) FROM videos WHERE etat='a_faire'") >= VIDEOS_RESERVE
+            if (self.membre(nom)
                     or un("SELECT COUNT(*) FROM videos_manques WHERE etat='a_chercher'")
                     or un("SELECT COUNT(*) FROM videos WHERE auto=1 AND quand>?", t0 - 86400) >= VIDEOS_AUTO_PAR_JOUR
                     or un("SELECT COUNT(*) FROM taches WHERE etat='a_faire'") > FAITS_ATTENTE_VIDEOS
                     or un("SELECT COALESCE(MAX(CAST(valeur AS REAL)), 0) FROM meta WHERE cle='videos_manques'") > t0 - MANQUES_PAUSE_S):
                 return None
-            x = db.execute("SELECT theme, but FROM videos v WHERE auto=0 AND rowid=(SELECT MAX(rowid) FROM videos WHERE auto=0 AND theme=v.theme) ORDER BY theme=(SELECT valeur FROM meta WHERE cle='videos_manques_sujet'), "
-                           "(SELECT COUNT(*) FROM taches WHERE etat='valide' AND json_extract(fait, '$.theme')=v.theme) + 50*(SELECT COUNT(*) FROM videos_manques WHERE theme=v.theme), theme LIMIT 1").fetchone()
+            x = db.execute("SELECT theme, but FROM videos v WHERE auto=0 AND rowid=(SELECT MAX(rowid) FROM videos WHERE auto=0 AND theme=v.theme) "
+                           "AND (SELECT COUNT(*) FROM videos WHERE theme=v.theme AND etat='a_faire') < ? ORDER BY theme=(SELECT valeur FROM meta WHERE cle='videos_manques_sujet'), "
+                           "(SELECT COUNT(*) FROM taches WHERE etat='valide' AND json_extract(fait, '$.theme')=v.theme) + 50*(SELECT COUNT(*) FROM videos_manques WHERE theme=v.theme), theme LIMIT 1", (VIDEOS_RESERVE,)).fetchone()
             if not x:
                 return None
             db.execute("INSERT OR REPLACE INTO meta VALUES('videos_manques', ?), ('videos_manques_sujet', ?)", (str(t0), x["theme"]))
@@ -1657,7 +1658,9 @@ class Chef:
                 return {k: v[k] for k in ("id", "theme", "but", "jeton")}
             if db.execute("SELECT COUNT(*) FROM videos_prises WHERE volontaire=? AND quand>?", (nom, t0 - 86400)).fetchone()[0] >= VIDEOS_PAR_JOUR:
                 return None
-            v = db.execute("SELECT * FROM videos WHERE etat='a_faire' AND id NOT IN (SELECT video FROM videos_prises WHERE volontaire=? AND echec=1) ORDER BY rowid LIMIT 1", (nom,)).fetchone()
+            # sujets à tour de rôle : cent vidéos ajoutées d'un coup sur un sujet ne font pas attendre les autres
+            v = db.execute("SELECT * FROM videos v WHERE etat='a_faire' AND id NOT IN (SELECT video FROM videos_prises WHERE volontaire=? AND echec=1) "
+                           "ORDER BY (SELECT COUNT(*) FROM videos_prises p JOIN videos w ON w.id=p.video WHERE w.theme=v.theme AND p.quand>?), rowid LIMIT 1", (nom, t0 - 86400)).fetchone()
             if not v:
                 return None
             jeton = secrets.token_urlsafe(16)
@@ -2549,7 +2552,7 @@ def serveur(chef, ip="127.0.0.1", port=PORT, secret_proxy=None):
                     return self.repondre(200, {"recu": n}) if n else self.repondre(429, {"erreur": "trop de rapports aujourd'hui, réessaie demain"})
                 if self.path == "/video":
                     v = chef.donner_video(nom)
-                    return self.repondre(200, {"video": v, "manques": None if v else chef.sujet_a_completer(nom)})
+                    return self.repondre(200, {"video": v, "manques": chef.sujet_a_completer(nom) if not v or d.get("manques") is True else None})
                 if self.path == "/videos_manques":
                     return self.repondre(200, {"notees": chef.noter_manques(nom, d["theme"], d["notions"])})
                 if self.path == "/video_finie":
@@ -5493,6 +5496,15 @@ def test_videos():
         c.importer([{"theme": "minecraft", "sujet": "Port", "texte": f"Le port {n} est libre.", "type": "chiffre", "source": {"video": "dejavue0000"}} for n in range(3)])
         c.db.execute("UPDATE taches SET etat='valide'")
         c.db.execute("DELETE FROM videos_prises")
+        # un sujet presque vide est complété même si la liste est pleine sur un autre, et les sujets passent à tour de rôle
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as autre_d:
+            z = Chef(Path(autre_d) / "chef")
+            for n in ("ana", "bob"):
+                z.inviter(n)
+            z.ajouter_videos([f"{lien(60 + k)} | ia | économiser des jetons" for k in range(8)] + [f"{lien(80)} | minecraft | gérer un serveur"], vue)
+            assert z.sujet_a_completer("ana")["theme"] == "minecraft"
+            assert [z.donner_video(n)["theme"] for n in ("ana", "bob")] == ["ia", "minecraft"]
+            z.db.close()
         membre = c.inscrire("203.0.113.77")
         assert c.sujet_a_completer(c.qui(membre)) is None and c.noter_manques(c.qui(membre), "ia", ["prompt caching"]) == 0  # un inconnu ne choisit jamais les vidéos des autres
         r = poster("ana", "/video")[1]

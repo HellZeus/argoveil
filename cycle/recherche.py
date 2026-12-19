@@ -304,12 +304,33 @@ def chercher_pour(m, vus):
     return choisir_tiktok(res, vus)
 
 
+# ---------- (c) les sujets eux-mêmes (case « Chercher aussi des vidéos sur mes sujets ») ----------
+def sujets_fichier():
+    return C.base() / "sujets_cherches.json"
+
+
+def sujets_cherches():
+    try:
+        d = json.loads(sujets_fichier().read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def sujets_du_jour():
+    """Une vidéo par sujet et par jour : sur une base neuve, les manques et les créateurs fiables n'existent pas encore, rien ne démarrerait."""
+    if C.reglages().get("chercher_videos") is not True:
+        return []
+    faits, aujourdhui = sujets_cherches(), date.today().isoformat()
+    return [t for t in C.buts() if C.actif(t) and faits.get(t) != aujourdhui]
+
+
 # ---------- le passage ----------
 def reste():
     """Travail de recherche à faire (0 s'il y a déjà des vidéos à analyser ou si la limite du jour est atteinte)."""
     if any(dossier_file("a_faire").glob("*.txt")) or restant_jour() == 0 or en_panne():
         return 0
-    return len(a_chercher()) + len(a_parcourir()) + (1 if ids_youtube_inconnus() else 0)
+    return len(a_chercher()) + len(a_parcourir()) + len(sujets_du_jour()) + (1 if ids_youtube_inconnus() else 0)
 
 
 def passage_recherche():
@@ -319,8 +340,8 @@ def passage_recherche():
     cache = resoudre(sorted({f["source"]["video"] for f in faits if C.lien_youtube(f["source"].get("url", ""))}), RESOLUS_PAR_PASSE)
     chaines = a_parcourir(faits, cache)
     tous = C.lire(C.manques_fichier())
-    manques = a_chercher(tous)[:MANQUES_PAR_PASSE]
-    suivi = C.Suivi("recherche", len(chaines) + len(manques))
+    manques, sujets = a_chercher(tous)[:MANQUES_PAR_PASSE], sujets_du_jour()
+    suivi = C.Suivi("recherche", len(chaines) + len(manques) + len(sujets))
     vus = pris(faits)
     n = 0
     for cle, d in chaines:
@@ -338,6 +359,22 @@ def passage_recherche():
         C.ajouter_ligne(C.base() / "chaines_faites.jsonl", json.dumps({"cle": cle, "date": date.today().isoformat()}))
         n += len(videos)
         suivi.fait(f"chaîne {d['nom']} : {len(videos)} vidéos")
+    for theme in sujets:
+        if restant_jour() == 0:
+            break
+        suivi.en_cours(f"sujet {theme}")
+        try:
+            v = chercher_pour({"notion": C.but_du_theme(theme)[:80], "theme": theme}, vus)
+        except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError):
+            noter_panne()
+            suivi.fait(f"Argoveil réessaiera le sujet « {theme} » au prochain tour.")
+            continue
+        if v:
+            vus.add(v["id"])
+            mettre_en_file(v["id"], v["url"], sujet=theme, titre=v.get("title", ""))
+            n += 1
+        C.ecrire_atomique(sujets_fichier(), json.dumps({**sujets_cherches(), theme: date.today().isoformat()}, ensure_ascii=False))
+        suivi.fait(f"sujet {theme} : {'1 vidéo' if v else 'rien de neuf'}")
     servis = {a.get("manque"): a for a in C.lire(ajoutees_fichier()) if a.get("manque")}
     for m in manques:
         if restant_jour() == 0:
@@ -369,7 +406,24 @@ def passage_recherche():
 
 
 def test():
+    import tempfile
     from unittest.mock import patch
+
+    with tempfile.TemporaryDirectory() as tmp:  # sujets de la personne : case cochée seulement, une vidéo par sujet et par jour, jamais deux fois la même
+        r = Path(tmp) / "r.json"
+        regle = lambda oui: r.write_text(json.dumps({"buts": {"pain": "faire du pain", "velo": "réparer un vélo"}, "pauses": ["velo"], "chercher_videos": oui, "x": "y" * oui}), encoding="utf-8")  # noqa: E731
+        with patch.dict(os.environ, {"CYCLE_DONNEES": tmp, "CYCLE_REGLAGES": str(r), "CYCLE_ANALYSES": str(Path(tmp) / "a"), "CYCLE_YT2MD": str(Path(tmp) / "o" / "code")}), \
+                patch(f"{__name__}._yt", return_value=[json.dumps({"entries": [{"id": f"aaaaaaaaaa{k}", "title": "Pain", "duration": 50} for k in range(3)]})]) as yt:
+            regle(False)
+            assert reste() == 0
+            regle(True)
+            assert sujets_du_jour() == ["pain"] and reste() == 1 and passage_recherche() == 1 and "faire du pain" in yt.call_args[0][0][-1]
+            assert [p.stem for p in dossier_file("a_faire").glob("*.txt")] == ["aaaaaaaaaa0"] and sujets_du_jour() == []
+            sujets_fichier().write_text('{"pain": "2020-01-01"}', encoding="utf-8")
+            os.replace(dossier_file("a_faire") / "aaaaaaaaaa0.txt", Path(tmp) / "a0")
+            Path(tmp, "a").mkdir()
+            (Path(tmp) / "a" / "aaaaaaaaaa0.md").write_text("x", encoding="utf-8")
+            assert passage_recherche() == 1 and [p.stem for p in dossier_file("a_faire").glob("*.txt")] == ["aaaaaaaaaa1"]
 
     with patch.object(C, "ytdlp", return_value="yt-dlp"), patch.object(subprocess, "run") as lancer:
         lancer.return_value = subprocess.CompletedProcess([], 0, stdout="")
