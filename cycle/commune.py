@@ -57,8 +57,8 @@ SEGMENTS_PARTAGE = {"s", "share", "shared", "sharing", "d"}  # /s/…, /share/�
 SUFFIXES_LOCAUX = (".local", ".lan", ".internal", ".home", ".corp", ".intranet", ".localdomain", ".localhost", ".home.arpa", ".private")
 YOUTUBE = C.HOTES_YOUTUBE
 VIDEO_YT = re.compile(r"(?:v=|youtu\.be/|shorts/|embed/|live/|v/)([-\w]{11})")
-VISIBILITE_PAR_PASSAGE = 10  # vérifications de visibilité (yt-dlp) par passage ; les autres faits attendent le passage suivant
-PAGES_PAR_PASSAGE = 30       # lectures de pages web sans session par passage (plus légères qu'une vidéo)
+VISIBILITE_PAR_PASSAGE = 30  # vérifications de visibilité (yt-dlp) par passage ; les autres faits attendent le passage suivant
+PAGES_PAR_PASSAGE = 100      # lectures de pages web sans session par passage (plus légères qu'une vidéo)
 VISIBILITE_DELAI_S = 15
 VISIBILITE_VALIDE_S, VISIBILITE_VALIDE_PUBLIC_S = 86_400, 3_600  # « public » n'est cru que s'il a été vérifié il y a moins d'une heure ; le reste est relu au bout d'un jour
 OCTETS_ENVOI = 48_000  # corps d'un envoi à /proposer : le chef refuse plus de 64 000 octets, on garde de la marge
@@ -69,7 +69,7 @@ JOURNAL_MAX = 200  # derniers faits envoyés gardés pour « Voir ce qui a été
 GARDES_MAX = 5000   # faits gardés chez la personne, montrés avec leur raison
 ATTENTE_S = 600   # rien à faire chez le chef : passage complet dans 10 minutes
 REGARD_S = 60     # entre-temps, une petite question au chef chaque minute : dès qu'un fait attend, on repasse
-REPRISE_S = 7 * 86_400  # les faits gardés faute de page confirmée sont retentés une fois par semaine
+REPRISE_S = 86_400  # les faits gardés faute de page confirmée sont retentés une fois par jour
 RAISONS_REPRISES = ("pas lisible depuis internet", "source pas publique")
 TACHES = 5        # tâches de vérification par passage, puis la main revient aux sujets de la personne
 PAR_ENVOI = 100   # comme PROPOSES_PAR_ENVOI du chef
@@ -621,10 +621,16 @@ def phrase_de_la_page(f):
     return {**f, "texte": exact, "preuves": [{**p, "citation": exact}]}
 
 
+def sans_video(f):
+    """Le même fait, avec sa page de preuve comme source à la place de la vidéo : YouTube refuse souvent de répondre au serveur, et le fait attendait alors sans fin.
+    Seulement quand le serveur ne sait pas (« a_retenter ») : une vidéo qu'il voit non publique garde toujours le fait chez la personne. Le numéro du fait ne change pas."""
+    return {**f, "source": {"url": f["preuves"][0]["url"]}} if C.lien_youtube((f.get("source") or {}).get("url") or "") else f
+
+
 def reprendre_gardes(donnees, propres):
-    """Une fois par semaine, les faits sortis de la file parce qu'une page n'a pas pu être confirmée y retournent : une page en panne un jour ne bloque plus un fait
+    """Une fois par jour, les faits sortis de la file parce qu'une page n'a pas pu être confirmée y retournent : une page en panne un jour ne bloque plus un fait
     pour toujours. Tous les contrôles d'envoi sont refaits. Rend le nombre remis en file."""
-    if time.time() - float(lire_etat(donnees).get("reprise", 0) or 0) < REPRISE_S:
+    if time.time() - float(lire_etat(donnees).get("reprise_jour", 0) or 0) < REPRISE_S:
         return 0
     gardes_file, fichier = Path(donnees) / "commune_gardes_file.jsonl", Path(donnees) / "commune_a_envoyer.jsonl"
     ids = {g.get("id") for g in C.lire(gardes_file) if g.get("raison") in RAISONS_REPRISES}
@@ -640,7 +646,7 @@ def reprendre_gardes(donnees, propres):
         if repris:
             C.ecrire_jsonl(fichier, en_file + [q for i, q in repris.items() if i not in la])
             C.ecrire_jsonl(gardes_file, [g for g in C.lire(gardes_file) if g.get("id") not in repris])
-    noter_etat(donnees, reprise=time.time())
+    noter_etat(donnees, reprise_jour=time.time())
     return len(repris)
 
 
@@ -746,6 +752,7 @@ def envoyer(client, donnees, dispo=None):
             if lot and dispo:  # 2 temps : les pages d'abord ; le texte d'un fait ne part que si TOUTES ses pages sont lisibles depuis Internet (erreur ou chef ancien : rien ne part)
                 etats = pages_publiques(client, [p for f in lot for p in pages_du_fait(f)])
                 etat_fait = lambda f: {etats.get((p["url"], p.get("empreinte")), "refus") for p in pages_du_fait(f)}  # noqa: E731
+                lot = [sans_video(f) if "a_retenter" in etat_fait(f) and etat_fait(sans_video(f)) == {"publique"} else f for f in lot]
                 en_attente |= {f["id"] for f in lot if "a_retenter" in etat_fait(f)}  # reste en file, pas marqué vu : retenté au prochain passage (délai croissant)
                 non = [(f, "pas lisible depuis internet") for f in lot if f["id"] not in en_attente and etat_fait(f) != {"publique"} and pages_du_fait(f)]
                 lot = [f for f in lot if f["id"] not in en_attente]
@@ -1800,7 +1807,7 @@ def test():
         recu_pages.clear()
         assert envoyer(DeuxTemps(), d, pub_) == 1 and partis2 == [courbe] and recu_pages[0]["pages"][0]["empreinte"] == C.empreinte_passage(courbe)
         qwen_doc.EXACTS.clear()
-        # un fait gardé faute de page confirmée retourne en file une fois par semaine ; une donnée privée, jamais
+        # un fait gardé faute de page confirmée retourne en file une fois par jour ; une donnée privée, jamais
         local = {"id": "R1", "statut": "verifie", "texte": "T.", "source": {"url": "https://exemple.org/a"}, "preuve": "https://exemple.org/a", "note": f"Citation de la page : « {TXT('R1')} »"}
         page_r, phrase_r = preuve_et_phrase(local)
         q_ = a_envoyer(local, {"preuve": page_r, "citation": phrase_r})
@@ -1810,11 +1817,27 @@ def test():
         for raison_, attendu_ in (("donnée privée", 0), ("pas lisible depuis internet", 1)):
             f.unlink(missing_ok=True)
             C.ecrire_jsonl(d / "commune_gardes_file.jsonl", [{"id": q_["id"], "sujet": "", "texte": q_["texte"], "raison": raison_}])
-            noter_etat(d, reprise=0)
+            noter_etat(d, reprise_jour=0)
             assert reprendre_gardes(d, [local]) == attendu_ and len(C.lire(f)) == attendu_ and len(C.lire(d / "commune_gardes_file.jsonl")) == 1 - attendu_, raison_
-        assert reprendre_gardes(d, [local]) == 0  # une fois par semaine
+        assert reprendre_gardes(d, [local]) == 0  # une fois par jour
         C.ecrire_jsonl(d / "commune_gardes_file.jsonl", garde_avant)
         C.ecrire_jsonl(f, file_avant) if file_avant else f.unlink(missing_ok=True)
+        # le serveur ne peut pas voir la vidéo : le fait part avec sa page pour source ; vidéo vue non publique, ou page à retenter : il ne part pas
+        vid = lambda t, v, page="https://minecraft.wiki/w/X": pg(t, f"https://youtu.be/{v}", preuves=[{"url": page, "citation": TXT(t)}])  # noqa: E731
+        file_v, gardes_v, partis_v = C.lire(f), C.lire(d / "commune_gardes_file.jsonl"), []
+        C.ecrire_jsonl(f, [vid("V1", "ddddddddddd"), vid("V2", "eeeeeeeeeee"), vid("V3", "ddddddddddd", "https://exemple.org/c"), vid("V4", "aaaaaaaaaaa")])
+
+        class SansYoutube:
+            def envoyer(self, chemin, **x):
+                if chemin == "/source_publique":
+                    return {"publiques": [p["url"] for p in x["pages"] if "minecraft.wiki" in p["url"] or "aaaaaaaaaaa" in p["url"]], "a_retenter": [p["url"] for p in x["pages"] if "ddddddddddd" in p["url"] or p["url"].endswith("/c")]}
+                partis_v.extend(x["faits"])
+                return {"ajoutes": len(x["faits"]), "resultats": ["ajoute"] * len(x["faits"]), "ids": [g["id"] for g in x["faits"]]}
+        assert envoyer(SansYoutube(), d, pub_) == 2 and [x["texte"] for x in C.lire(f)] == [TXT("V3")]  # V1 et V4 partis ; V3 attend ; V2 (vidéo non publique) gardé
+        assert [(x["texte"], x["source"]["url"]) for x in partis_v] == [(TXT("V1"), "https://minecraft.wiki/w/X"), (TXT("V4"), "https://www.youtube.com/watch?v=aaaaaaaaaaa")]
+        assert "ddddddddddd" not in json.dumps(partis_v) and (TXT("V2"), "pas lisible depuis internet") in [(g["texte"], g["raison"]) for g in partages(d)["gardes"]]
+        C.ecrire_jsonl(d / "commune_gardes_file.jsonl", gardes_v)
+        C.ecrire_jsonl(f, file_v) if file_v else f.unlink(missing_ok=True)
         # aucun cache : le même paquet redemande chaque fois (« a » accepté une fois, refusé la fois suivante)
         C.ecrire_jsonl(f, [pg("P4", "https://exemple.org/a")])
         recu_pages.clear()

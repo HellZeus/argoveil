@@ -4,6 +4,12 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.22 — 19/12/2026
+
+- **Les faits partagés ne restent plus bloqués à l'envoi.** Quand le serveur ne peut pas vérifier une vidéo YouTube, le fait part quand même, avec sa page de preuve comme source et sans le lien de la vidéo. Une vidéo privée ou non répertoriée garde toujours le fait chez toi.
+- **L'envoi est plus rapide** : 100 pages et 30 vidéos contrôlées par passage, au lieu de 30 et 10.
+- **Un fait gardé parce que sa page ne répondait pas est réessayé chaque jour**, et non plus chaque semaine.
+
 ## 0.9.21 — 19/12/2026
 
 - **Un PC qui n'a rien à vérifier reprend bien plus vite.** Il demandait du travail toutes les 10 minutes. Il regarde maintenant chaque minute, sans charger d'IA, et reprend dès qu'un fait l'attend.
