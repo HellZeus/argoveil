@@ -31,6 +31,13 @@ Le même fait est donné à une autre personne, qui refait la recherche. Rien ne
 
 « Validé » et le statut sont deux choses : un fait validé par 3 personnes avec des sources moyennes reste « Probable ».
 
+**Propriétaire de la base** (réglage absent au départ : rien ne change). Pour ses propres faits, sa preuve, relue par le chef, compte :
+- `python chef/chef.py DOSSIER proprietaire NOM oui` : une source officielle suffit, sauf contradiction prouvée ; une autre source compte pour une voix, il en faut une seconde d'une clé de confiance, avec un autre site.
+- `python chef/chef.py DOSSIER confiance m-… oui` : un PC inscrit tout seul devient une clé de confiance. À faire seulement pour ses propres PC.
+- `python chef/chef.py DOSSIER rejuger` : juge de nouveau les faits en attente avec les avis déjà là.
+- Annuler : les mêmes commandes avec `non`. Les faits déjà validés le restent.
+- Limite : le chef vérifie que la phrase est dans la page et reprend les chiffres et les noms du fait, pas qu'elle a exactement le même sens.
+
 - Voir les faits à trancher : `python chef/chef.py DOSSIER a_trancher`
 - Décider : `python chef/chef.py DOSSIER trancher 12 valide` (ou `refuse`)
 - Écrire les deux bases, sans nom de volontaire : `python chef/chef.py DOSSIER exporter` (`validee.jsonl` et `a_valider.jsonl`)
@@ -53,7 +60,7 @@ Depuis la 0.9.0, « une preuve » ne compte que si elle vient d'une clé de conf
 ## Ce qui manque
 - Le chef ne comprend pas le sens : une vraie phrase de la page qui reprend les chiffres et les noms du fait, mais qui ne le prouve pas, passe encore son contrôle (un fait sans chiffre ni nom de commande n'est recoupé que par les autres personnes). Les autres personnes et les pièges réduisent ce risque, sans le supprimer : si tout le monde utilise la même IA, tout le monde peut faire la même erreur.
 - Une personne avec deux invitations compterait pour deux : une seule invitation par personne.
-- Avec un seul volontaire de confiance, rien n'est jamais validé : il en faut 2 si la source est officielle, sinon 3.
+- Avec un seul volontaire de confiance, rien n'est jamais validé : il en faut 2 si la source est officielle, sinon 3 (sauf pour les faits du propriétaire, voir plus haut).
 - Il distribue des faits, pas encore des vidéos.
 - Les PDF cités comme preuve ne sont pas relus : ils ne comptent pas.
 - Hors de la maison, il faut une adresse en `https` : le chef ne la fournit pas. Ne pas l'ouvrir directement sur Internet.

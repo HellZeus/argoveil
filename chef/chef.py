@@ -18,6 +18,9 @@ Pas d'IA ici, seulement SQLite et la bibliothèque standard.
   python chef.py <dossier> generation [nouvelle]               identifiant du curseur de publication ; « nouvelle » le change (à faire après toute restauration de sauvegarde)
   python chef.py <dossier> limite <nom> <n>                    accorde n envois par jour à ce volontaire (300 sinon)
   python chef.py <dossier> role <nom> verifier|membre|tout     rôle de la clé, gardé dans la base : « verifier » ne sert qu'à vérifier ; « membre » et « tout » : vérifier + proposer
+  python chef.py <dossier> confiance <m-…> oui|non            une clé inscrite toute seule devient une clé de confiance (un PC du propriétaire) ; « non » la remet comme avant
+  python chef.py <dossier> proprietaire <nom> oui|non         la preuve de cette personne, relue par le chef, compte pour ses propres faits : seule si la source est officielle, sinon pour une voix
+  python chef.py <dossier> rejuger                            juge de nouveau, avec les avis déjà là, les faits en attente ; publie ceux qui passent
   python chef.py <dossier> regler inscription oui|non          ouvre ou coupe l'inscription automatique (/inscrire)
   python chef.py test                                          contrôle rapide, sans réseau ni IA
 
@@ -1577,7 +1580,8 @@ class Chef:
         with self.verrou:
             return [{**dict(a), "note": a["note"] if a["note"] in CODES_REPONSE else "", "confs": json.loads(a["confs"]), "confiance": bool(a["confiance"]), "auteur": bool(a["auteur"])} for a in self.db.execute(
                 "SELECT a.volontaire, a.sens, a.confs, a.note, i.nom IS NULL AS confiance, i.groupe, "
-                "EXISTS(SELECT 1 FROM proposes p WHERE p.tache=a.tache AND p.auteur=a.volontaire) AS auteur FROM avis a LEFT JOIN inscrits i ON i.nom=a.volontaire "
+                "EXISTS(SELECT 1 FROM proposes p WHERE p.tache=a.tache AND p.auteur=a.volontaire) AS auteur, "
+                "i.nom IS NULL AND EXISTS(SELECT 1 FROM meta WHERE cle='proprietaire:' || a.volontaire) AS proprio FROM avis a LEFT JOIN inscrits i ON i.nom=a.volontaire "
                 "WHERE a.tache=? AND a.volontaire IN (SELECT nom FROM volontaires WHERE actif IN (1, -1)) ORDER BY a.quand, a.rowid", (tache,))]
 
     def retenus(self, avis, fait):
@@ -1598,7 +1602,9 @@ class Chef:
                 if a.get("groupe") in vus:
                     continue
                 vus.add(a.get("groupe"))
-            if a["sens"] == "contre":  # contradiction : relue par controler (champ dédié), propre à cette clé de confiance et pas à l'auteur
+            if a["sens"] == "pour" and confiance and a.get("auteur") and a.get("proprio"):  # le propriétaire de la base : sa preuve, relue par le chef, compte pour ses propres faits
+                confs = [c for c in a["confs"] if preuve_propre(fait, c, set(), [])]
+            elif a["sens"] == "contre":  # contradiction : relue par controler (champ dédié), propre à cette clé de confiance et pas à l'auteur
                 confs = [c for c in a["confs"] if confiance and not a.get("auteur") and adresse_norm(c[0]) not in deja and not citation_egale_fait(fait.get("texte"), citation_de(c))]  # une citation qui confirme le fait ne le contredit pas
             else:
                 confs = [c for c in a["confs"] if confiance and not a.get("auteur") and preuve_propre(fait, c, deja, phrases)]
@@ -1611,6 +1617,11 @@ class Chef:
         """Décision sur des avis réels. Sans avis de confiance qui apporte sa propre preuve, un fait n'est jamais validé ;
         sans avis de confiance, il n'est jamais écarté (« sans_preuve ») : il attend, puis va à l'équipe."""
         gardes = [a for a in self.retenus(avis, fait) if a.get("confiance", True)]  # un avis de membre, quel que soit leur nombre ou leur groupe, ne décide jamais (ni équipe, ni sans_preuve)
+        proprio = next((a["confs"] for a in gardes if a.get("auteur") and a.get("proprio") and a["confs"]), None)
+        if proprio:  # source officielle : elle suffit, sauf contradiction prouvée ; sinon une autre clé de confiance, avec un autre site
+            if any(c[1] == "officielle" for c in proprio) and not any(a["sens"] == "contre" for a in gardes):
+                return "valide"
+            return decider(gardes, autres=2)
         etat = self.decision(gardes)
         confiance = [a for a in gardes if not a.get("auteur")]
         if etat == "valide" and not any(a["sens"] == "pour" and a["confs"] for a in confiance) or etat == "sans_preuve" and not confiance:
@@ -1884,6 +1895,48 @@ class Chef:
                 self.remettre_en_file(db, t["id"])
                 n += 1
         return n
+
+    def rejuger(self):
+        """Juge de nouveau, avec les avis déjà là, les faits en attente (après « confiance » ou « proprietaire ») : publie ceux qui passent, ne touche pas aux autres. Rend leur nombre."""
+        n = 0
+        with self.ecrire() as db:
+            for t in db.execute("SELECT id, fait, source FROM taches WHERE etat IN ('a_faire', 'equipe') AND id IN (SELECT tache FROM avis) AND id NOT IN (SELECT tache FROM pieges)").fetchall():
+                fait, avis = json.loads(t["fait"]), self.avis(t["id"])
+                if self.juger(avis, fait) == "valide":
+                    fin = conclusion(fait, json.loads(t["source"]), self.retenus(avis, fait))
+                    db.execute("UPDATE taches SET etat='valide', resultat=?, essais=0 WHERE id=?", (json.dumps(fin, ensure_ascii=False), t["id"]))
+                    self.fait_valide(db, t["id"], time.time())
+                    n += 1
+        return n
+
+    def proprietaire(self, nom, oui):
+        """Vrai si le réglage est fait ; faux si la clé est inconnue ou inscrite toute seule (jamais propriétaire)."""
+        with self.ecrire() as db:
+            if not oui:
+                return db.execute("DELETE FROM meta WHERE cle=?", (f"proprietaire:{nom}",)).rowcount == 1
+            if not db.execute("SELECT 1 FROM volontaires WHERE nom=? AND role='tout' AND nom NOT IN (SELECT nom FROM inscrits)", (nom,)).fetchone():
+                return False
+            db.execute("INSERT OR REPLACE INTO meta VALUES(?, '1')", (f"proprietaire:{nom}",))
+        return True
+
+    def confiance(self, nom, oui):
+        """Une clé inscrite devient de confiance : sa ligne « inscrits » est mise de côté dans meta, et « non » la remet. Son rôle ne change pas. Faux s'il n'y avait rien à changer."""
+        cle = f"inscrit:{nom}"
+        with self.ecrire() as db:
+            if oui:
+                i = db.execute("SELECT i.* FROM inscrits i JOIN volontaires v ON v.nom=i.nom WHERE i.nom=? AND v.actif=1", (nom,)).fetchone()
+                if not i:
+                    return False
+                db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", (cle, json.dumps(dict(i))))
+                db.execute("DELETE FROM inscrits WHERE nom=?", (nom,))
+                return True
+            m = db.execute("SELECT valeur FROM meta WHERE cle=?", (cle,)).fetchone()
+            if not m:
+                return False
+            i = json.loads(m["valeur"])
+            db.execute(f"INSERT INTO inscrits({', '.join(i)}) VALUES({', '.join('?' * len(i))})", tuple(i.values()))
+            db.execute("DELETE FROM meta WHERE cle=?", (cle,))
+        return True
 
     def relancer(self):
         with self.ecrire() as db:  # une tâche « equipe » sans aucun avis et au maximum d'essais est une tâche que personne n'a pu faire
@@ -4489,6 +4542,54 @@ def test_audit15():
         d.cleanup()
 
 
+def test_proprietaire():
+    """Preuve du propriétaire : seule avec une source officielle, sinon une voix ; rien ne change pour les autres clés."""
+    import tempfile
+    fait = {"texte": "Le port par défaut est 25565.", "type": "chiffre"}
+    off = ["https://minecraft.wiki/w/Server.properties", "officielle", "Citation : « Le port par défaut est 25565. »"]
+    aut = ["https://a.example/p", "autre", "Citation : « Le port par défaut est 25565. »"]
+    sans_cle = ["https://minecraft.wiki/w/Server.properties", "officielle", "Citation : « Le serveur écoute sur un port. »"]
+    autre_site = ["https://b.example/q", "autre", "Citation : « Port 25565 utilisé partout ici. »"]
+    contre = ["https://b.example/q", "autre", "Citation : « Le port par défaut est 39999. »"]
+    with tempfile.TemporaryDirectory() as d:
+        c = Chef(d)
+        try:
+            for nom, role in (("patron", "tout"), ("ami", "tout"), ("verif", "verifier")):
+                c.inviter(nom, role)
+            pc = c.qui(c.inscrire("198.51.100.9"))
+            intrus = c.qui(c.inscrire("198.51.101.9"))
+
+            def poser(texte, auteur, *avis):
+                with c.ecrire() as db:
+                    t = c.ajouter_fait(db, {**fait, "texte": fait["texte"] + texte}).lastrowid
+                    db.execute("INSERT INTO proposes VALUES(?,?,'2026-12-19')", (t, auteur))
+                    for nom, sens, confs in avis:
+                        db.execute("INSERT INTO avis VALUES(?,?,?,?,'',?)", (t, nom, sens, json.dumps(confs), time.time()))
+                return t
+            officiel = poser("", "patron", ("patron", "pour", [off]))
+            d_ami = poser(" a", "ami", ("ami", "pour", [off]))
+            d_intrus = poser(" b", intrus, (intrus, "pour", [off]))
+            sans_chiffre = poser(" c", "patron", ("patron", "pour", [sans_cle]))
+            contredit = poser(" d", "patron", ("patron", "pour", [off]), ("verif", "contre", [contre]))
+            seul = poser(" e", "patron", ("patron", "pour", [aut]))
+            a_deux = poser(" f", "patron", ("patron", "pour", [aut]), (pc, "pour", [autre_site]))
+            meme = poser(" g", "patron", ("patron", "pour", [aut]), (pc, "pour", [["https://a.example/z", "autre", autre_site[2]]]))
+            etats = lambda: {r["id"]: r["etat"] for r in c.db.execute("SELECT id, etat FROM taches")}  # noqa: E731
+            assert c.rejuger() == 0  # réglage absent : la règle stricte reste
+            assert not c.proprietaire(intrus, True) and not c.proprietaire("inconnu", True) and not c.proprietaire("verif", True)
+            assert c.proprietaire("patron", True) and c.rejuger() == 1 and etats()[officiel] == "valide"
+            assert json.loads(c.db.execute("SELECT resultat FROM taches WHERE id=?", (officiel,)).fetchone()[0])["statut"] == "verifie"
+            avant = dict(c.db.execute("SELECT * FROM inscrits WHERE nom=?", (pc,)).fetchone())
+            assert c.confiance(pc, True) and not c.confiance(pc, True) and not c.confiance("inconnu", True) and not c.membre(pc) and c.role(pc) == "membre"
+            assert c.rejuger() == 1 and etats()[a_deux] == "valide" and c.rejuger() == 0
+            assert all(etats()[t] != "valide" for t in (d_ami, d_intrus, sans_chiffre, contredit, seul, meme))
+            assert c.confiance(pc, False) and not c.confiance(pc, False) and dict(c.db.execute("SELECT * FROM inscrits WHERE nom=?", (pc,)).fetchone()) == avant
+            assert c.proprietaire("patron", False) and c.juger(c.avis(officiel), fait) == "a_faire"
+            assert c.db.execute("SELECT COUNT(DISTINCT pub) FROM taches WHERE etat='valide'").fetchone()[0] == 2  # chacun son numéro de publication
+        finally:
+            c.db.close()
+
+
 def _avis_confiance(c, t, chiffre):
     """Essai : deux clés de confiance (bob, zoe) donnent leur « pour » avec une preuve de page chacune (deux sites officiels, phrases à elles) : un fait qui tient aux règles d'aujourd'hui."""
     for nom, url in (("bob", "https://minecraft.wiki/w/b"), ("zoe", "https://geysermc.org/b")):
@@ -5148,6 +5249,7 @@ def main(args):
         Chef.proposer = _avec_preuve(Chef.proposer)  # essai seulement : voir _avec_preuve
         test_partage()
         test_profil()
+        test_proprietaire()
         test_inscription()
         return test()
     if len(args) < 2:
@@ -5213,6 +5315,10 @@ def main(args):
         print(f"{reste[0]} : {reste[1]}" if chef.role(reste[0], reste[1]) else "volontaire inconnu")
     elif ordre == "generation" and len(reste) <= 1 and reste in ([], ["nouvelle"]):
         print(chef.nouvelle_generation() if reste else chef.generation())
+    elif ordre in ("confiance", "proprietaire") and len(reste) == 2 and reste[1] in ("oui", "non"):
+        print(f"{reste[0]} : {ordre} {reste[1]}" if getattr(chef, ordre)(reste[0], reste[1] == "oui") else "rien changé : clé inconnue, ou déjà comme ça")
+    elif ordre == "rejuger":
+        print(f"{chef.rejuger()} fait(s) validé(s)")
     elif ordre == "relancer":
         print(f"{chef.relancer()} tâche(s) remise(s) en file")
     else:
