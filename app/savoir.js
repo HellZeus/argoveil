@@ -442,6 +442,7 @@ function dessinerCiel() {
     else if (p.statut === 'conflit') { c.moveTo(x, y - r * 1.4); c.lineTo(x + r * 1.3, y + r); c.lineTo(x - r * 1.3, y + r); }
     else c.arc(x, y, r, 0, Math.PI * 2);
     if (p.figure || Object.hasOwn(COULEUR_STATUT, p.statut)) c.fill(); else { c.lineWidth = .9; c.stroke(); }
+    if (p.statut === 'probable' && r > 1.4) { c.fillStyle = '#09111F'; c.beginPath(); c.arc(x, y, r * .45, 0, Math.PI * 2); c.fill(); }  // « Probable » : un cœur sombre, comme dans la légende
   };
 
   if (proches) {
@@ -643,7 +644,7 @@ function proche(m, rayon) {
   const o = monde(m), zone = choix();
   let min = (rayon / CIEL.vue.z) ** 2, p = null;
   for (const q of CIEL.pts) {
-    const d = ((q.x - o.x) * CIEL.cadre.etirement) ** 2 + (q.y - o.y) ** 2;
+    const d = (((q.x - o.x) * CIEL.cadre.etirement) ** 2 + (q.y - o.y) ** 2) * (q.figure ? .45 : 1);  // les grandes étoiles se visent de plus loin
     if (d < min && (!zone || q.t === zone.t) && (!CIEL.feux || CIEL.feux.has(q.id))) { min = d; p = q; }
   }
   return p;

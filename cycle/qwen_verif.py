@@ -193,7 +193,7 @@ def lire_fait(serveur, texte, url, extrait):
     statut, citation, raison = juger(qwen_tri.brut(serveur, f"Fait : {texte}\n\nExtrait de {url} :\n{extrait}", CONSIGNE, JUGEMENT), extrait, texte)
     if statut != "verifie" or serveur == qwen_tri.astra_texte.URL:
         return statut, citation, raison
-    i = extrait.find(citation[:60])
+    i = extrait.find(citation)
     autour = extrait[max(0, i - 350):i + len(citation) + 350] if i >= 0 else citation
     try:
         d = json.loads(qwen_tri.brut(serveur, f"FAIT : {texte}\n\nPAGE :\n{autour}", CONSIGNE_RELIRE, RELIRE_FORME))
