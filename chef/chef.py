@@ -4,6 +4,7 @@ Pas d'IA ici, seulement SQLite et la bibliothèque standard.
   python chef.py <dossier> importer <faits.json|faits.jsonl> [volontaire]   ajoute des faits à vérifier (doublons sautés) ; avec le nom du volontaire à qui ils appartiennent, il ne les recevra jamais
   python chef.py <dossier> inviter <nom> [adresse du chef]     crée la clé d'un volontaire dans invitations\\<nom>.json
   python chef.py <dossier> retirer <nom>                       la clé du volontaire ne marche plus
+  python chef.py <dossier> remettre <nom>                      rend l'accès à une clé retirée (la clé n'est jamais effacée, le rôle ne change pas)
   python chef.py <dossier> servir [ip] [port]                  écoute (127.0.0.1:8772 par défaut)
   python chef.py <dossier> etat                                avancement
   python chef.py <dossier> pieges <faux.json|faux.jsonl>       ajoute des faits FAUX exprès, pour repérer qui confirme n'importe quoi
@@ -922,6 +923,13 @@ class Chef:
             # -1 retire l'accès pour inactivité et conserve les avis déjà donnés.
             n = db.execute("UPDATE volontaires SET actif=? WHERE nom=?", (-1 if inactivite else 0, nom)).rowcount
             db.execute("UPDATE taches SET etat='a_faire', volontaire=NULL, jeton=NULL WHERE etat='en_cours' AND volontaire=?", (nom,))
+        return n
+
+    def remettre(self, nom):
+        """Rend l'accès retiré (la clé n'a jamais été effacée) : même rôle, donc jamais plus de droits. Le compteur d'inactivité repart de zéro. 0 si la clé est déjà active ou inconnue."""
+        with self.ecrire() as db:
+            n = db.execute("UPDATE volontaires SET actif=1 WHERE nom=? AND actif IN (0, -1)", (nom,)).rowcount
+            db.execute("UPDATE inscrits SET travail_depuis=NULL WHERE nom=? AND ?", (nom, n))
         return n
 
     def membre(self, nom):
@@ -2778,6 +2786,7 @@ def test():
         assert publics([{"n": 1, "texte": "ok", "note": "interne", "x": 1}, {"n": 2, "texte": "écris à moi" + "@exemple.fr"}]) == [{"n": 1, "texte": "ok", "note": "interne"}, {"n": 2, "ecarte": True}]  # la note porte la citation de la preuve
         assert publics([{"n": 3, "texte": "ok", "note": "écris à moi" + "@exemple.fr"}]) == [{"n": 3, "texte": "ok"}]  # note privée retirée, fait gardé
         assert c.retirer("ana") == 1 and c.qui(cle) is None
+        assert c.remettre("ana") == 1 and c.qui(cle) == "ana" and c.remettre("ana") == 0 and c.remettre("inconnu") == 0  # même clé, même rôle ; déjà actif ou inconnu : rien
         # chiffre absent de la page, conflit signalé
         assert controler({**f1, "texte": "Le port est 99."}, bonne, lire)[0] == "faux"
         assert controler(f1, {**bonne, "code": "contredit"}, lire)[1]["sens"] == "sans" and controler(f1, {"preuves": [], "preuves_contre": [{**bonne["preuves"][0], "citation": f1["texte"]}], "code": "contredit"}, lire)[1]["sens"] == "sans"  # une citation qui confirme le fait ne contredit jamais
@@ -2863,6 +2872,20 @@ def test_audit():
     cles["bob"] = c.inviter("bob")  # nouvelle clé pour le même nom : le rôle reste celui de la base
     assert c.role("bob") == "verifier" and poster("bob", "/proposer") == 403
     assert not c.role("personne", "verifier")  # une clé qui n'existe pas ne reçoit pas de rôle
+    # remettre : même clé, même rôle ; retiré pour inactivité aussi ; une sanction restante est dite ; jamais l'accès d'une clé active ou inconnue
+    import contextlib, io
+    def cli(*a):
+        o = io.StringIO()
+        with contextlib.redirect_stdout(o):
+            main([d.name, *a])
+        return o.getvalue().strip()
+    assert c.retirer("bob") == 1 and c.qui(cles["bob"]) is None and cli("remettre", "bob") == "remis" and c.qui(cles["bob"]) == "bob" and c.role("bob") == "verifier"
+    assert cli("remettre", "bob") == "rien à remettre" and cli("remettre", "inconnu") == "rien à remettre"
+    c.retirer("bob", inactivite=True)
+    assert c.qui(cles["bob"]) is None and cli("remettre", "bob") == "remis" and c.qui(cles["bob"]) == "bob"
+    c.db.execute("INSERT INTO refus VALUES(?,?,?,?)", (0, "bob", "citation absente|a.fr", time.time()))
+    c.retirer("bob")
+    assert "1 preuve(s) refusée(s)" in cli("remettre", "bob") and c.qui(cles["bob"]) == "bob"
     s.shutdown()
     s.server_close()
     # prêt encore valide redemandé au nombre maximal d'essais : renvoyé tel quel
@@ -5703,6 +5726,13 @@ def main(args):
         print(f"Invitation écrite dans {fiche} : à donner seulement à cette personne.")  # la clé n'est jamais affichée
     elif ordre == "retirer" and reste:
         print("retiré" if chef.retirer(reste[0]) else "volontaire inconnu")
+    elif ordre == "remettre" and reste:
+        if chef.remettre(reste[0]):
+            # une sanction (preuves inventées, pièges confirmés) n'est pas effacée : on la dit, elle peut le faire retirer de nouveau
+            refus, rates = (chef.db.execute(q, (reste[0],)).fetchone()[0] for q in ("SELECT COUNT(*) FROM refus WHERE volontaire=?", "SELECT COUNT(*) FROM avis WHERE volontaire=? AND sens='pour' AND tache IN (SELECT tache FROM pieges)"))
+            print("remis" + (f" ; attention : {refus} preuve(s) refusée(s) et {rates} piège(s) raté(s) restent comptés, il peut être retiré de nouveau" if refus or rates else ""))
+        else:
+            print("rien à remettre")
     elif ordre == "servir":
         servir(chef, reste[0] if reste else "127.0.0.1", int(reste[1]) if len(reste) > 1 else PORT)
     elif ordre == "etat":
