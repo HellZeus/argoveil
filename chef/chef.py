@@ -2264,7 +2264,10 @@ class Chef:
                     self.noter_travail(db, nom, t0)
                 debut = t0
             limite = debut + INACTIVITE_S if debut is not None else None
+            etats = dict(self.db.execute("SELECT etat, COUNT(*) FROM proposes JOIN taches ON id=tache WHERE auteur=? GROUP BY etat", (nom,)).fetchall())
+            valides, refuses = etats.pop("valide", 0), etats.pop("refuse", 0) + etats.pop("expire", 0)
             return {
+                "apports": {"valides": valides, "attente": sum(etats.values()), "refuses": refuses},
                 "pour_toi": nombre,
                 "acces_jusqu_au": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(limite)) if limite is not None else None,
                 "prevenir": limite is not None and 0 < limite - t0 <= PREAVIS_S,

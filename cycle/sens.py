@@ -30,7 +30,7 @@ CLASSES = 20  # mesuré sur 62 questions : bonne réponse en 1er 43 fois au lieu
 CONSIGNE = "Instruct: Trouve les passages de notre documentation qui répondent à la question\nQuery: "
 PAQUET = 32
 SEUIL_QUESTION = 0.5  # mesuré sur 62 questions : en dessous, seulement des faits sans rapport
-_etat = {"essai": False, "url": None, "proc": None}
+_etat = {"essai": False, "url": None, "proc": None, "processeur": False}
 CLES = {}  # adresse d'un moteur lancé par nous -> sa clé API aléatoire : seuls nos appels la connaissent
 _verrou = threading.Lock()
 _notes, _verrou_notes, _demande = {}, threading.Lock(), [0]  # derniers classements : (question, faits) -> notes
@@ -160,7 +160,7 @@ def fermer():
         if _etat["proc"]:
             _etat["proc"].kill()
             _etat["proc"].wait(timeout=30)
-        _etat.update(essai=False, url=None, proc=None)
+        _etat.update(essai=False, url=None, proc=None, processeur=False)
 
 
 atexit.register(fermer)

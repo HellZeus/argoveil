@@ -4,6 +4,13 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.30 — 2026-12-19
+
+- **Small PCs help the shared base faster.** To check a fact, Argoveil first picks the most promising parts of a page instead of reading all of it again. On six long test pages, this choice takes 2.5 times less time, with almost the same accuracy (132 right passages out of 141, versus 133).
+- **Argoveil says why it is waiting**, with the useful button next to it: install the engine, resume, retry, change the hours or add a video. At the top, “Up to date” replaces “Working” when there is nothing to do.
+- **A shorter menu**: Home, Ask, Knowledge and Settings. The rest is under “More”.
+- **Home shows what you bring** to the shared base: facts shared, validated and waiting.
+
 ## 0.9.29 — 2026-12-19
 
 - **Automatic updates no longer wait six hours.** Before each new task, Argoveil looks for a new version. If there is one, it installs it, reopens, then carries on. The current task always finishes, and nothing installs while a game is running or while paused.

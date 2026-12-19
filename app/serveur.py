@@ -915,7 +915,7 @@ def etat(t, avec_videos=False):
             "video": {**{k: video.get(k) for k in ("titre", "url", "phase", "fait", "total", "ecoule_s", "estime_s")},
                       "transcription": (video.get("transcription") or [])[-3:], "images": (video.get("images") or [])[-3:],
                       "vivante": video_vivante, "id": video_id},
-            "commune_ouverte": bool(T.commune.invitation(d)), "pc": pc_public(), "banc": etat_banc(t), "ia": ia_publique(t, t.reglages()), "connexion": C.etat(d),
+            "commune_ouverte": bool(T.commune.invitation(d)), "apports": T.commune.lire_etat(d).get("apports"), "pc": pc_public(), "banc": etat_banc(t), "ia": ia_publique(t, t.reglages()), "connexion": C.etat(d),
             "questions": questions_publiques(d), "conseils": conseils_publics(d), "sens": etat_sens(t.reglages()),
             "maj": M.public(), "moteur": etat_moteur(t.reglages())}
 
@@ -1291,7 +1291,7 @@ def fabrique(t):
                 t.pause_main = True
                 t.reveil.set()
             elif self.path == "/reprendre":
-                t.pause_main, t.accord = False, True
+                t.pause_main, t.accord, t.panne_fin = False, True, 0.0  # « Réessayer maintenant » après une panne : même bouton
                 t.reveil.set()
             self.envoyer(json.dumps(etat(t), ensure_ascii=False).encode("utf-8"))
 

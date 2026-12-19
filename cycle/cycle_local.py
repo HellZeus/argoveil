@@ -530,6 +530,14 @@ def test_sens():
     qwen_tri.brut = lambda *a: '{"verdict": "doublon"}'
     try:
         assert "montre le coût" in qwen_verif.passage_sens(longue, f) and len(qwen_verif.passage_sens(longue, f)) < len(longue)
+        enorme = "a " * 30000 + " montre le coût " + "b " * 30000
+        for cpu in (False, True):  # au processeur, les mots trient d'abord : 24 morceaux lus par le modèle de sens (et le fait), pas toute la page
+            calcules.clear()
+            qwen_verif._empreintes_page.cache_clear()
+            sens._etat["processeur"] = cpu
+            assert "montre le coût" in qwen_verif.passage_sens(enorme, f)
+            assert len(calcules) == qwen_verif.MORCEAUX_CPU + 1 if cpu else len(calcules) > 100
+        sens._etat["processeur"] = False
         ix = sens.Index.ouvrir([f])
         n = len(calcules)
         assert qwen_verif.doublon_par_le_sens("s", {"sujet": "x", "texte": "/voir affiche le coût"}, ix) == "même lot"

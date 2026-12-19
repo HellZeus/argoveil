@@ -243,7 +243,10 @@
     .savoir-cote { min-width:0; }
   }
   label, summary, .voyant small, .choix small, .disque small { font-size:16px; }
-  #menuPlus summary { min-height:44px; padding:8px 12px; }
+  #menuPlus { position:relative; }
+  #menuPlus summary { display:flex; align-items:center; gap:6px; min-height:44px; padding:6px 16px; color:var(--texte); font-size:inherit; font-weight:600; list-style:none; }
+  #menuPlus summary::after { content:'▾' / ''; }
+  #menuPlus > div { position:absolute; inset-inline-end:0; top:calc(100% + 6px); z-index:20; min-width:220px; padding:6px; background:var(--carte); border:1px solid var(--bord); border-radius:16px; box-shadow:0 8px 24px #0008; }
   #menuPlus:has([aria-current=page]) summary { color:var(--accent); }
   #menuPlus button { display:block; width:100%; text-align:start; }
   #cVoir { display:none; }
@@ -311,12 +314,14 @@
     <button aria-current="page" data-onglet="accueil" data-t="nav.accueil">Accueil</button>
     <button data-onglet="demander" data-t="nav.demander">Demander</button>
     <button data-onglet="savoir" data-t="nav.savoir">Savoir</button>
-    <button data-onglet="monia" data-plus data-t="nav.monia">Mon IA</button>
-    <button data-onglet="videos" data-t="nav.videos">Vidéos et documents</button>
-    <button data-onglet="skills" data-plus data-t="nav.skills">Consignes IA</button>
-    <button data-onglet="buts" data-plus data-t="nav.buts">Mes sujets</button>
-    <button data-onglet="reglages" data-plus data-t="nav.reglages">Réglages</button>
-    <details id="menuPlus" hidden><summary data-t="nav.plus">Plus</summary></details>
+    <button data-onglet="reglages" data-t="nav.reglages">Réglages</button>
+    <details id="menuPlus"><summary data-t="nav.plus">Plus</summary>
+      <div>
+        <button data-onglet="videos" data-t="nav.videos">Vidéos et documents</button>
+        <button data-onglet="buts" data-t="nav.buts">Mes sujets</button>
+        <button data-onglet="monia" data-t="nav.monia">Mon IA</button>
+        <button data-onglet="skills" data-t="nav.skills">Consignes IA</button>
+      </div></details>
   </nav>
   <main>
     <div data-page="accueil">
@@ -332,6 +337,12 @@
       <section class="carte" aria-labelledby="titreMaintenant">
         <h2 id="titreMaintenant" data-t="a.maintenant">En ce moment</h2>
         <p id="maintenant" role="status">…</p>
+        <div id="pourquoi"></div>
+      </section>
+      <section class="carte cache" id="apports" aria-labelledby="titreApports">
+        <h2 id="titreApports" data-t="ap.titre">Ce que tu apportes à la base commune</h2>
+        <p id="apportsTexte" role="status"></p>
+        <button type="button" class="second" id="apportsDetail" data-t="ap.detail">Voir les derniers faits partagés</button>
       </section>
       <section class="carte hl cache" id="moteurBloc" data-moteur aria-live="polite"></section>
       <section class="carte hl cache" id="premiereVideo" aria-labelledby="titrePremiereVideo">
@@ -828,7 +839,7 @@ const TEXTES = {fr: {
   "et.images": "Images",
   "et.installation": "installation du moteur",
   "et.moteurAInstaller": "moteur vidéo à installer",
-  "et.panne": "en panne, nouvel essai dans {a} min (détail dans erreurs.log)",
+  "et.panne": "en panne, nouvel essai dans {a} min",
   "et.pause": "pause",
   "et.premier": "attente du premier lancement",
   "et.reprise": "reprise dans {a} min {b} s",
@@ -850,10 +861,33 @@ const TEXTES = {fr: {
   "etape.tri": "Tri par ton IA locale",
   "etape.veille": "Actualité du jour",
   "etape.verif": "Vérification par ton IA locale",
+  "etat.aJour": "✓ À jour",
+  "etat.attend": "En attente",
   "etat.cliquerPause": "Cliquer pour mettre en pause",
   "etat.cliquerReprendre": "Cliquer pour reprendre",
   "etat.enPause": "⏸ En pause",
   "etat.pasPret": "Pas encore prêt",
+  "w.accord": "Argoveil attend ton accord pour continuer.",
+  "w.banc": "Argoveil doit d’abord essayer les modèles sur ton PC pour choisir le bon.",
+  "w.heures": "Argoveil travaille seulement pendant les heures que tu as choisies.",
+  "w.panne": "Un problème a arrêté cette tâche. Rien n’est perdu : Argoveil réessaie tout seul.",
+  "w.pause": "Tu as mis Argoveil en pause.",
+  "w.prete": "Argoveil laisse ton PC tranquille et attend que ce programme soit fermé.",
+  "w.reprise": "Argoveil reprend bientôt tout seul.",
+  "w.rien": "Tout est fait. Ajoute une vidéo ou un document pour continuer.",
+  "w.b.ajouter": "Ajouter une vidéo",
+  "w.b.banc": "Faire l’essai",
+  "w.b.heures": "Changer les heures",
+  "w.b.moteur": "Installer le moteur",
+  "w.b.moteurEnCours": "Installation en cours",
+  "w.b.reessayer": "Réessayer maintenant",
+  "w.b.reglages": "Ouvrir les réglages",
+  "w.b.reprendre": "Reprendre maintenant",
+  "ap.titre": "Ce que tu apportes à la base commune",
+  "ap.phrase": "Tu as partagé <b>{n}</b> faits : <b>{v}</b> validés, <b>{a}</b> en attente.",
+  "ap.refus": "{r} non retenus.",
+  "ap.rien": "Tu n’as pas encore partagé de fait. Les faits vérifiés que ton PC trouve partiront tout seuls.",
+  "ap.detail": "Voir les derniers faits partagés",
   "etat.travail": "● Travail en cours",
   "fermer": "Fermer",
   "fermerAide": "Fermer l'aide",
@@ -1563,7 +1597,7 @@ en: {
   "et.images": "Images",
   "et.installation": "installing the engine",
   "et.moteurAInstaller": "video engine to install",
-  "et.panne": "failed, retrying in {a} min (details in erreurs.log)",
+  "et.panne": "failed, retrying in {a} min",
   "et.pause": "paused",
   "et.premier": "waiting for the first start",
   "et.reprise": "resuming in {a} min {b} s",
@@ -1585,10 +1619,33 @@ en: {
   "etape.tri": "Sorting by your local AI",
   "etape.veille": "Today's news",
   "etape.verif": "Checking by your local AI",
+  "etat.aJour": "✓ Up to date",
+  "etat.attend": "Waiting",
   "etat.cliquerPause": "Click to pause",
   "etat.cliquerReprendre": "Click to resume",
   "etat.enPause": "⏸ Paused",
   "etat.pasPret": "Not ready yet",
+  "w.accord": "Argoveil is waiting for your OK to continue.",
+  "w.banc": "Argoveil first needs to try the models on your PC to pick the right one.",
+  "w.heures": "Argoveil only works during the hours you chose.",
+  "w.panne": "A problem stopped this task. Nothing is lost: Argoveil will retry by itself.",
+  "w.pause": "You paused Argoveil.",
+  "w.prete": "Argoveil leaves your PC alone and waits until this program is closed.",
+  "w.reprise": "Argoveil will resume by itself soon.",
+  "w.rien": "Everything is done. Add a video or a document to continue.",
+  "w.b.ajouter": "Add a video",
+  "w.b.banc": "Run the benchmark",
+  "w.b.heures": "Change the hours",
+  "w.b.moteur": "Install the engine",
+  "w.b.moteurEnCours": "Installing",
+  "w.b.reessayer": "Retry now",
+  "w.b.reglages": "Open settings",
+  "w.b.reprendre": "Resume now",
+  "ap.titre": "What you bring to the shared base",
+  "ap.phrase": "You shared <b>{n}</b> facts: <b>{v}</b> validated, <b>{a}</b> waiting.",
+  "ap.refus": "{r} not kept.",
+  "ap.rien": "You have not shared any fact yet. The verified facts your PC finds will be sent by themselves.",
+  "ap.detail": "See the latest shared facts",
   "etat.travail": "● Working",
   "fermer": "Close",
   "fermerAide": "Close help",
@@ -2488,16 +2545,8 @@ $('cVoir').onclick = () => montrerCarte($('cVoir').getAttribute('aria-expanded')
 
 const menuPrincipal = $('menuPrincipal'), menuPlus = $('menuPlus');
 const onglets = [...menuPrincipal.querySelectorAll('[data-onglet]')];
-const menuEtroit = matchMedia('(width < 768px)');
-function adapterMenu() {
-  for (const b of onglets.filter(b => b.hasAttribute('data-plus'))) {
-    if (menuEtroit.matches) menuPlus.append(b);
-  }
-  if (!menuEtroit.matches) onglets.forEach(b => menuPlus.before(b));
-  menuPlus.hidden = !menuEtroit.matches;
-}
-menuEtroit.addEventListener('change', adapterMenu);
-adapterMenu();
+document.addEventListener('click', e => { if (!menuPlus.contains(e.target)) menuPlus.open = false; });
+menuPlus.onkeydown = e => { if (e.key === 'Escape') { menuPlus.open = false; menuPlus.firstElementChild.focus(); } };
 
 /* Savoir : deux cartes séparées, celle de la personne et celle de la base commune (seulement avec le choix « Base commune »). */
 function choisirBase(b) {
@@ -2557,7 +2606,41 @@ $('reponseA').onclick = e => {
   if (e.target.closest('[data-voir]')) { CIEL.base = ''; $('rQ').value = $('aQ').value; $('rStatut').value = $('rTheme').value = $('rCategorie').value = ''; CIEL.sous = null; ouvrir('savoir'); }
   if (e.target.closest('[data-lancer]')) { $('conseilQuestion').value = $('aQ').value; ouvrir('demander'); $('conseilForm').requestSubmit(); }
 };
-$('etat').onclick = () => api($('etat').dataset.action || '/pause', {}).then(dessiner);
+$('etat').onclick = () => agir($('etat').dataset.action || '/pause');
+/* Pourquoi Argoveil attend, et le seul bouton utile : [phrase, texte du bouton, action]. Une action = une route, ou un endroit de la page (« onglet#bloc »). */
+function pourquoi(e) {
+  const s = e.etat, r = e.raison || '';
+  if (s === 'attente de ton accord pour reprendre') return ['w.accord', 'w.b.reprendre', '/reprendre'];
+  if (s.startsWith('reprise dans')) return ['w.reprise', 'w.b.reprendre', '/reprendre'];
+  if (s === 'pause') return r === 'pause demandée' ? ['w.pause', 'w.b.reprendre', '/reprendre'] : r.startsWith('en dehors des heures') ? ['w.heures', 'w.b.heures', 'reglages#hDebut'] : ['w.prete'];
+  if (s.startsWith('en panne')) return ['w.panne', 'w.b.reessayer', '/reprendre'];
+  if (s === "attente du banc d'essai") return ['w.banc', 'w.b.banc', 'reglages#blocR'];
+  if (s === 'moteur vidéo à installer') return ['', 'w.b.moteur', 'accueil#moteurBloc'];
+  if (e.astra) return ['', 'w.b.reglages', 'reglages'];  // la raison est déjà dans « En ce moment »
+  if (s === 'rien à faire') return ['w.rien', 'w.b.ajouter', 'videos'];
+  return [];
+}
+function agir(action) {
+  if (action.startsWith('/')) return api(action, {}).then(dessiner);
+  const [page, bloc] = action.split('#'), cible = bloc && $(bloc);
+  ouvrir(page);
+  if (cible) { cible.scrollIntoView({block: 'center'}); (cible.matches('input, button') ? cible : cible.querySelector('button:not(:disabled), select, input'))?.focus({preventScroll: true}); }
+}
+$('pourquoi').onclick = e => { const b = e.target.closest('button'); if (b) agir(b.dataset.action); };
+function dessinerApports(e) {
+  const a = e.apports, voir = e.reglages.commune_choix === 'commune' && !!a;
+  $('apports').classList.toggle('cache', !voir);
+  if (!voir) return;
+  const n = a.valides + a.attente + a.refuses;
+  poser('apportsTexte', n ? t('ap.phrase', {n: fr(n), v: fr(a.valides), a: fr(a.attente)}) + (a.refuses ? ' ' + t('ap.refus', {r: fr(a.refuses)}) : '') : t('ap.rien'));
+  $('apportsDetail').classList.toggle('cache', !n);
+}
+$('apportsDetail').onclick = async () => {
+  ouvrir('reglages');
+  await chargerCommune();
+  const d = $('partagesListe')?.closest('details');
+  if (d) { d.open = true; d.scrollIntoView({block: 'center'}); d.querySelector('summary').focus({preventScroll: true}); }
+};
 function lienVideo(texte) {
   const lien = /^(?:www\.)?(?:youtube\.com|youtu\.be)\//i.test(texte) ? 'https://' + texte : texte;
   return /^https?:\/\//i.test(lien) && URL.canParse(lien) ? new URL(lien) : null;
@@ -3074,12 +3157,12 @@ function dessiner() {
   const boutonEtat = $('etat');
   const pret = e.moteur.installe && !e.moteur.a_reparer || chatgptSeul();
   const enPause = e.pause_main || e.etat === 'pause' || e.etat.startsWith('attente de ton accord') || e.etat.startsWith('en pause');
-  boutonEtat.disabled = !pret;
-  boutonEtat.className = 'etat second' + (pret ? (enPause ? ' pause' : ' travail') : '');
-  boutonEtat.textContent = pret ? (enPause ? t('etat.enPause') : t('etat.travail')) : t('etat.pasPret');
+  boutonEtat.disabled = false;
+  boutonEtat.className = 'etat second' + (!pret ? '' : enPause ? ' pause' : e.etat === 'travail' ? ' travail' : '');
+  boutonEtat.textContent = pret ? (enPause ? t('etat.enPause') : e.etat === 'travail' ? t('etat.travail') : e.etat === 'rien à faire' ? t('etat.aJour') : t('etat.attend')) : e.moteur.etat === 'en_cours' ? t('w.b.moteurEnCours') : t('w.b.moteur');
   boutonEtat.title = pret ? (enPause ? t('etat.cliquerReprendre') : t('etat.cliquerPause')) : '';
   boutonEtat.setAttribute('aria-label', [boutonEtat.textContent, boutonEtat.title].filter(Boolean).join('. '));
-  boutonEtat.dataset.action = enPause ? '/reprendre' : '/pause';
+  boutonEtat.dataset.action = !pret ? 'accueil#moteurBloc' : enPause ? '/reprendre' : '/pause';
   const cle = Object.keys(ETAPES).find(k => ETAPES[k] === e.etape);
   const v = e.video, a = e.avancement || {};
   const analyse = e.etat === 'travail' && e.etape.startsWith('Analyse');
@@ -3094,6 +3177,9 @@ function dessiner() {
   const resume = [travail.charAt(0).toUpperCase() + travail.slice(1), e.raison && nomIALocale(e.raison),
     attenteAstra(e), chatgptSeul() && t('an.arret', {f: e.reglages.quota_fond, v: e.reglages.quota_videos}), reste.length && t('et.enAttente', {x: reste.join(', ')})].filter(Boolean).join(' · ');
   if ($('maintenant').textContent !== resume) $('maintenant').textContent = resume;
+  const [phrase, bouton, action] = pourquoi(e);
+  poser('pourquoi', (phrase ? `<p class="detail">${t(phrase)}</p>` : '') + (bouton ? `<button type="button" data-action="${action}">${t(bouton)}</button>` : ''));
+  dessinerApports(e);
   dessinerVideos(e);
   let html = '';
   if (v.vivante && e.etape.startsWith('Analyse')) {

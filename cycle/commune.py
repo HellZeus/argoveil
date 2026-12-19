@@ -65,6 +65,7 @@ OCTETS_ENVOI = 48_000  # corps d'un envoi à /proposer : le chef refuse plus de 
 PARAMS_GARDES = ("title", "page", "id", "v", "t", "lang")  # tout autre paramètre est retiré (suivi, session, partage…) ; YouTube : v et t seulement
 CLES_SOURCE_PRIVEES = ("document_prive", "prive", "private", "non_repertoriee", "unlisted", "local", "fichier", "chemin")
 CLES_VISIBILITE = ("availability", "visibilite", "confidentialite", "privacy_status")  # toute valeur renseignée autre que « public » écarte le fait
+APPORTS = ("valides", "attente", "refuses")  # faits partagés par ce PC, comptés par le serveur
 JOURNAL_MAX = 200  # derniers faits envoyés gardés pour « Voir ce qui a été partagé »
 GARDES_MAX = 5000   # faits gardés chez la personne, montrés avec leur raison
 ATTENTE_S = 600   # rien à faire chez le chef : passage complet dans 10 minutes
@@ -405,6 +406,11 @@ def noter_version(donnees, reponse):
     v = reponse.get("version_publiee")
     if isinstance(v, str) and re.fullmatch(r"[0-9]{1,4}(?:\.[0-9]{1,4}){2}", v) and v != lire_etat(donnees).get("version_publiee"):
         noter_etat(donnees, version_publiee=v)
+    a = reponse.get("apports")  # un serveur d'avant la 0.9.30 n'en dit rien : l'Accueil ne montre alors rien
+    if isinstance(a, dict) and all(type(a.get(k)) is int and a[k] >= 0 for k in APPORTS):
+        a = {k: a[k] for k in APPORTS}
+        if a != lire_etat(donnees).get("apports"):
+            noter_etat(donnees, apports=a)
 
 
 def travail_pret(donnees, reglages):
@@ -1185,6 +1191,10 @@ def test():
         noter_etat(d, attend="rien", regard=0)
         assert not a_faire(d, {}) and lire_etat(d)["regard"] > time.time() + REGARD_S - 10
         assert lire_etat(d)["version_publiee"] == "9.9.1"  # dite même à un PC qui n'a rien à vérifier
+        assert lire_etat(d)["apports"] == {"valides": 0, "attente": 1, "refuses": 0}
+        for faux in (None, 3, {}, {"valides": -1, "attente": 0, "refuses": 0}, {"valides": True, "attente": 0, "refuses": 0}, {"valides": "<b>", "attente": 0, "refuses": 0}):
+            noter_version(d, {"apports": faux})
+        assert lire_etat(d)["apports"] == {"valides": 0, "attente": 1, "refuses": 0}
         for faux in (None, 3, "", "https://x.example", "9.9.2\n"):
             noter_version(d, {"version_publiee": faux})
         noter_version(d, {})

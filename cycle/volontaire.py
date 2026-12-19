@@ -201,7 +201,7 @@ def sens_cpu():
         proc, url = sens.demarrer(processeur=True)
     except (OSError, RuntimeError):
         return False
-    sens._etat.update(essai=True, url=url, proc=proc)  # sens.serveur() le rend au lieu de chercher une carte graphique ; sens.fermer() l'arrête
+    sens._etat.update(essai=True, url=url, proc=proc, processeur=True)  # sens.serveur() le rend au lieu de chercher une carte graphique ; sens.fermer() l'arrête
     return True
 
 
@@ -240,10 +240,10 @@ def test():
         sens.fichier_modele = lambda *a: None
         assert not sens_cpu()
         sens.fichier_modele, sens.demarrer = (lambda *a: Path("x")), (lambda processeur=False, **k: (None, "http://127.0.0.1:1") if processeur else 1 / 0)
-        assert sens_cpu() and sens.serveur() == "http://127.0.0.1:1"
+        assert sens_cpu() and sens.serveur() == "http://127.0.0.1:1" and sens._etat["processeur"]
     finally:
         sens.fichier_modele, sens.demarrer = vrais_sens
-        sens._etat.update(essai=False, url=None, proc=None)
+        sens._etat.update(essai=False, url=None, proc=None, processeur=False)
     # adresse de l'invitation autre que l'officielle : « faire » ne contacte personne
     import os
     import tempfile as _t

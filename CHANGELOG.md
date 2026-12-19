@@ -4,6 +4,13 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.30 — 19/12/2026
+
+- **Les petits PC aident plus vite la base commune.** Pour vérifier un fait, Argoveil choisit d'abord les morceaux de page les plus prometteurs au lieu de tout relire. Sur six longues pages d'essai, ce choix prend 2,5 fois moins de temps, avec presque la même précision (132 bons passages sur 141, contre 133).
+- **Argoveil dit pourquoi il attend**, avec le bouton utile à côté : installer le moteur, reprendre, réessayer, changer les heures ou ajouter une vidéo. En haut, « À jour » remplace « Travail en cours » quand il n'y a rien à faire.
+- **Un menu plus court** : Accueil, Demander, Savoir et Réglages. Le reste est rangé dans « Plus ».
+- **L'Accueil montre ce que tu apportes** à la base commune : faits partagés, validés et en attente.
+
 ## 0.9.29 — 19/12/2026
 
 - **Les mises à jour toutes seules n'attendent plus six heures.** Avant chaque nouvelle tâche, Argoveil regarde s'il y a une nouvelle version. S'il y en a une, il l'installe, se rouvre, puis continue. La tâche en cours finit toujours, et rien ne s'installe pendant un jeu ou une pause.

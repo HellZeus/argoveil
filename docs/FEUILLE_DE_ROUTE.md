@@ -49,7 +49,7 @@ On ne valide jamais ses propres informations. Valider celles des autres compte c
 ## 4. Aussi précis que ChatGPT, et plus léger (19/12/2026)
 - **But** : sans quota ChatGPT, Qwen prend le relais (déjà fait avec le réglage « ChatGPT + Qwen ») ; il doit devenir aussi précis qu'Astra, ou être remplacé par un autre modèle local qui l'est.
 - **Comment on le saura** : mêmes vidéos et mêmes 50 preuves données aux deux ; on compte les faits utiles trouvés, les faits faux, le temps, la mémoire et la carte graphique utilisées. Un modèle ne remplace Qwen que s'il fait au moins aussi bien qu'Astra.
-- **Petits PC** : choisir le passage d'une page au processeur prend bien plus de temps que de la lire. Essai sur 103 vraies preuves : garder d'abord 24 morceaux par les mots conserve le bon passage 97 fois (12 morceaux : 92 fois, environ 17 s par page au lieu de plus d'une minute sur les longues pages).
+- **Petits PC (fait, 0.9.30)** : au processeur, les mots gardent d'abord 24 morceaux de la page, puis le modèle de sens choisit. Sur 141 vraies preuves, le bon passage est gardé 132 fois, contre 133 en lisant tout ; sur 6 longues pages, 200 s au lieu de 502.
 - **Piste suivante** : un petit PC cherche et trie les pages, un PC plus fort juge la preuve.
 
 ## Décidé
