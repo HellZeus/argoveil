@@ -21,4 +21,4 @@ What is received and what is spent will be written on this page.
 - Try it and say what gets stuck: in Argoveil, **Settings**, **Report a problem**.
 - Tell someone it would be useful to.
 - Choose “Shared base” in Argoveil: your PC then helps check other people's information.
-- Suggest an idea or ask a question in the [Discussions](https://github.com/HellZeus/argoveil/discussions).
+- Suggest an idea or ask a question in the [Discussions](../../../discussions).

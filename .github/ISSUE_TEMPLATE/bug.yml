@@ -4,7 +4,7 @@ labels: [bug]
 body:
   - type: markdown
     attributes:
-      value: "Merci ! Pour une **faille de sécurité**, n'ouvre pas de ticket : utilise l'onglet Security, puis « Report a vulnerability »."
+      value: "Merci ! Pour une **faille de sécurité**, n'ouvre pas de ticket : utilise l'onglet Security, puis « Report a vulnerability ». Pour une idée ou une question : l'onglet Discussions, en français ou en anglais."
   - type: input
     id: version
     attributes:

@@ -21,4 +21,4 @@ Ce qui est reçu et ce qui est dépensé sera écrit sur cette page.
 - L'essayer et dire ce qui coince : dans Argoveil, **Réglages**, **Signaler un problème**.
 - En parler à quelqu'un à qui ça servirait.
 - Choisir « Base commune » dans Argoveil : ton PC aide alors à vérifier les informations des autres.
-- Proposer une idée ou poser une question dans les [Discussions](https://github.com/HellZeus/argoveil/discussions).
+- Proposer une idée ou poser une question dans les [Discussions](../../../discussions).
