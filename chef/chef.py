@@ -566,6 +566,17 @@ def texte_dans_citation(texte, citation):
     return bool(t) and re.search(r"(?<!\w)" + re.escape(t) + r"(?!\w)", C.passage_normal(citation or "")) is not None
 
 
+TOUS_LES_OUTILS = {"texte": " ".join(m for _, mots in C.OFFICIELLES_OUTILS for m in mots)}
+
+
+def preuve_doc(fait, conf):
+    """La preuve, « officielle » si le fait EST une phrase de la doc d'un outil (C.OFFICIELLES_OUTILS). Le PC n'envoie plus ni thème ni sujet : le chef ne pouvait plus savoir
+    que le fait parle de cet outil, et ces docs restaient « autre ». Une phrase reformulée ne profite jamais de cette règle."""
+    if texte_dans_citation(fait.get("texte"), citation_de(conf)) and C.niveau(conf[0], TOUS_LES_OUTILS) == "officielle":
+        return [conf[0], "officielle", *conf[2:]]
+    return conf
+
+
 def citation_egale_fait(texte, citation):
     """La citation ENTIÈRE est le fait lui-même (espaces, casse et ponctuation finale mis à part) : seule une telle répétition confirme au lieu de contredire ; une réfutation qui cite d'abord le fait reste une contradiction."""
     t = C.passage_normal(texte or "").rstrip(" .;:!?…")
@@ -1603,7 +1614,7 @@ class Chef:
                     continue
                 vus.add(a.get("groupe"))
             if a["sens"] == "pour" and confiance and a.get("auteur") and a.get("proprio"):  # le propriétaire de la base : sa preuve, relue par le chef, compte pour ses propres faits
-                confs = [c for c in a["confs"] if preuve_propre(fait, c, set(), [])]
+                confs = [preuve_doc(fait, c) for c in a["confs"] if preuve_propre(fait, c, set(), [])]
             elif a["sens"] == "contre":  # contradiction : relue par controler (champ dédié), propre à cette clé de confiance et pas à l'auteur
                 confs = [c for c in a["confs"] if confiance and not a.get("auteur") and adresse_norm(c[0]) not in deja and not citation_egale_fait(fait.get("texte"), citation_de(c))]  # une citation qui confirme le fait ne le contredit pas
             else:
@@ -4574,18 +4585,28 @@ def test_proprietaire():
             seul = poser(" e", "patron", ("patron", "pour", [aut]))
             a_deux = poser(" f", "patron", ("patron", "pour", [aut]), (pc, "pour", [autre_site]))
             meme = poser(" g", "patron", ("patron", "pour", [aut]), (pc, "pour", [["https://a.example/z", "autre", autre_site[2]]]))
+            # doc d'un outil : la phrase exacte de la page suffit ; reformulée, sur un site inconnu ou imité, ou venue d'une autre clé, non
+            doc = lambda t, u="https://code.claude.com/docs/en/mcp": [u, "autre", f"Citation : « {t} »"]  # noqa: E731
+            phrase = fait["texte"] + " h"
+            exacte = poser(" h", "patron", ("patron", "pour", [doc(phrase)]))
+            refuses = [poser(" i", "patron", ("patron", "pour", [doc("Par défaut, le port utilisé est 25565.")])),
+                       poser(" j", "patron", ("patron", "pour", [doc(fait["texte"] + " j", "https://code.claude.com.exemple.net/docs/en/mcp")])),
+                       poser(" k", "patron", ("patron", "pour", [doc(fait["texte"] + " k", "https://github.com/quelquun/projet/blob/main/README.md")])),
+                       poser(" l", "ami", ("ami", "pour", [doc(fait["texte"] + " l")])), poser(" m", intrus, (intrus, "pour", [doc(fait["texte"] + " m")])),
+                       poser(" n", "patron", ("patron", "pour", [doc(fait["texte"] + " n")]), ("verif", "contre", [contre]))]
             etats = lambda: {r["id"]: r["etat"] for r in c.db.execute("SELECT id, etat FROM taches")}  # noqa: E731
             assert c.rejuger() == 0  # réglage absent : la règle stricte reste
             assert not c.proprietaire(intrus, True) and not c.proprietaire("inconnu", True) and not c.proprietaire("verif", True)
-            assert c.proprietaire("patron", True) and c.rejuger() == 1 and etats()[officiel] == "valide"
+            assert c.proprietaire("patron", True) and c.rejuger() == 2 and etats()[officiel] == etats()[exacte] == "valide"
             assert json.loads(c.db.execute("SELECT resultat FROM taches WHERE id=?", (officiel,)).fetchone()[0])["statut"] == "verifie"
+            assert json.loads(c.db.execute("SELECT resultat FROM taches WHERE id=?", (exacte,)).fetchone()[0])["statut"] == "verifie"
             avant = dict(c.db.execute("SELECT * FROM inscrits WHERE nom=?", (pc,)).fetchone())
             assert c.confiance(pc, True) and not c.confiance(pc, True) and not c.confiance("inconnu", True) and not c.membre(pc) and c.role(pc) == "membre"
             assert c.rejuger() == 1 and etats()[a_deux] == "valide" and c.rejuger() == 0
-            assert all(etats()[t] != "valide" for t in (d_ami, d_intrus, sans_chiffre, contredit, seul, meme))
+            assert all(etats()[t] != "valide" for t in (d_ami, d_intrus, sans_chiffre, contredit, seul, meme, *refuses))
             assert c.confiance(pc, False) and not c.confiance(pc, False) and dict(c.db.execute("SELECT * FROM inscrits WHERE nom=?", (pc,)).fetchone()) == avant
             assert c.proprietaire("patron", False) and c.juger(c.avis(officiel), fait) == "a_faire"
-            assert c.db.execute("SELECT COUNT(DISTINCT pub) FROM taches WHERE etat='valide'").fetchone()[0] == 2  # chacun son numéro de publication
+            assert c.db.execute("SELECT COUNT(DISTINCT pub) FROM taches WHERE etat='valide'").fetchone()[0] == 3  # chacun son numéro de publication
         finally:
             c.db.close()
 

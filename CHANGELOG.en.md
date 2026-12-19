@@ -9,6 +9,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 - **Shared facts no longer get stuck before being sent.** When the server cannot check a YouTube video, the fact is still sent, with its proof page as the source and without the video link. A private or unlisted video still keeps the fact on your PC.
 - **Sending is faster**: 100 pages and 30 videos checked per run, instead of 30 and 10.
 - **A fact kept back because its page did not answer is now retried every day**, not every week.
+- **Server: a tool's official documentation is now recognised** (Claude, NVIDIA, llama.cpp…) when the fact is an exact sentence from the page. These facts were waiting for nothing.
 
 ## 0.9.21 — 19/12/2026
 

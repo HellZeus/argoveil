@@ -32,7 +32,7 @@ Le même fait est donné à une autre personne, qui refait la recherche. Rien ne
 « Validé » et le statut sont deux choses : un fait validé par 3 personnes avec des sources moyennes reste « Probable ».
 
 **Propriétaire de la base** (réglage absent au départ : rien ne change). Pour ses propres faits, sa preuve, relue par le chef, compte :
-- `python chef/chef.py DOSSIER proprietaire NOM oui` : une source officielle suffit, sauf contradiction prouvée ; une autre source compte pour une voix, il en faut une seconde d'une clé de confiance, avec un autre site.
+- `python chef/chef.py DOSSIER proprietaire NOM oui` : une source officielle suffit, sauf contradiction prouvée ; une autre source compte pour une voix, il en faut une seconde d'une clé de confiance, avec un autre site. La doc d'un outil (Claude, NVIDIA, llama.cpp…) compte comme officielle si le fait est une phrase exacte de la page ; une phrase reformulée, jamais.
 - `python chef/chef.py DOSSIER confiance m-… oui` : un PC inscrit tout seul devient une clé de confiance. À faire seulement pour ses propres PC.
 - `python chef/chef.py DOSSIER rejuger` : juge de nouveau les faits en attente avec les avis déjà là.
 - Annuler : les mêmes commandes avec `non`. Les faits déjà validés le restent.
