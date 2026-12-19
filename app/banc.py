@@ -41,7 +41,7 @@ SEUIL_PRECISION = 0.7   # en dessous, le modèle est refusé même s'il est rapi
 ECART_EGAL = 0.05       # deux précisions à moins de 5 points sont jugées égales : on prend alors le plus léger, puis le plus rapide
 REELLE = Path(__file__).resolve().parent / "epreuve" / "reelle.json"
 NOMS_REEL = {"reel_images": "lecture des images réelles", "reel_verif": "accord de vérification réel", "reel_tri": "rappel du tri réel"}
-# Seuils de l'épreuve réelle, calés sur les mesures du 14/12/2026 (RTX 2080 Ti 11 Go, 15 groupes d'images, 8 faits, 8 tris ; BANC_FORMAT.md) :
+# Seuils de l'épreuve réelle, calés sur les mesures du 14/12/2026 (RTX 2080 Ti 11 Go, 15 groupes d'images, 8 faits (6 depuis la 0.9.31 : deux pages avaient changé), 8 tris ; BANC_FORMAT.md) :
 #   9B Q4 : moyenne 0,74 (images 0,73, vérification 1,00, tri 0,50) ; 9B Q3 0,67 ; 4B Q4 0,57 ; MiniCPM 0,50 ; Gemma 0,47 ; 4B IQ3 0,41.
 # Moyenne : 0,65 = milieu entre le 9B Q4 (0,74) et le 4B Q4 (0,57), le meilleur des refusés. Le 9B Q3 (0,67) passe mais, à plus de 5 points du Q4, perd.
 # Planchers par partie (la moyenne ne doit pas cacher une partie ratée) : entre le pire refusé et le pire accepté de chaque partie.
@@ -739,7 +739,7 @@ def _tests():
     # 3b. épreuve réelle : corrigé sans donnée personnelle ni copie, parties mesurées avec de faux serveurs
     brut_reelle = REELLE.read_text(encoding="utf-8")
     d = json.loads(brut_reelle)
-    assert 12 <= len(d["groupes"]) <= 15 and 8 <= len(d["faits"]) <= 10 and d["tri"]
+    assert 12 <= len(d["groupes"]) <= 15 and 6 <= len(d["faits"]) <= 10 and d["tri"]
     assert all(len(g["ms"]) == 5 and g["mots"] and re.fullmatch(r"[\w-]{11}", g["v"]) for g in d["groupes"])
     assert all(f["statut"] in ("verifie", "probable", "non_verifie", "conflit") and f["pages"] for f in d["faits"])
     assert not re.search(r"[A-Za-z]:\\\\|" + "|".join(["ast" + "umee", "the" + "he", "dyl" + "an"]), brut_reelle, re.I), "donnée personnelle dans le corrigé"

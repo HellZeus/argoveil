@@ -85,7 +85,7 @@ def test():
         return A.passage(Faux, chercher, lire, lambda url: url)
 
     Faux.appels = Faux.relit = 0
-    with TemporaryDirectory() as dossier, patch.dict(os.environ, {"CYCLE_DONNEES": dossier}):
+    with TemporaryDirectory() as dossier, patch.dict(os.environ, {"CYCLE_DONNEES": dossier, "CYCLE_REGLAGES": str(Path(dossier) / "reglages.json")}):
         A.boite().mkdir()
         assert A.reste() == 0
         envoyer(1, demande="Comment protéger le sol pendant la peinture ?")

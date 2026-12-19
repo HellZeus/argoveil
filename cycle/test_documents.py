@@ -188,7 +188,7 @@ def lecture_privee(d):
                                                             "preuve": "https://github.com/exemple/projet"}])
                 assert cycle.C.lire(base / "faits.jsonl") == []
                 restes = cycle.a_faire()
-                etapes = ("verif", "pages", "questions", "approfondir", "revoir", "depots", "veille", "recherche")
+                etapes = ("verif", "pages", "questions", "approfondir", "revoir", "depots", "veille")  # « recherche » : un sujet neuf en lance une, avec ses mots à lui, jamais ceux du document
                 assert all(restes[e] == 0 for e in etapes)
                 for etape in (*etapes, "documents"):
                     cycle.lancer(etape)

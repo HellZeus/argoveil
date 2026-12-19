@@ -1146,6 +1146,8 @@ def fabrique(t):
                 return self.envoyer(json.dumps(T.commune.partages(t.donnees), ensure_ascii=False).encode("utf-8"))
             if self.path in ("/logo.png", "/favicon.ico"):
                 return self.envoyer((ICI / "logo.png").read_bytes(), "image/png")
+            if self.path in POLICES:
+                return self.envoyer((ICI / self.path[1:]).read_bytes(), "font/ttf")
             scripts = {"/savoir.js": "savoir.js", "/skills.js": "skills.js", "/demander.js": "demander.js"}
             if self.path in scripts:
                 return self.envoyer((ICI / scripts[self.path]).read_bytes(), "text/javascript; charset=utf-8")
@@ -1313,6 +1315,7 @@ def fermer_pour_maj(t):
     attente.start()
 
 
+POLICES = ("/polices/SpaceGrotesk.ttf", "/polices/Atkinson-Regular.ttf", "/polices/Atkinson-Bold.ttf")
 MAJ_PAGE = """<!DOCTYPE html><meta charset="utf-8"><title>Argoveil</title><body style="font-family:system-ui;background:#0f1424;color:#e8ecf8;padding:40px">
 <h1>{titre}</h1><p>{texte}</p></body>"""
 
@@ -1487,7 +1490,7 @@ def page_privee(t, jeton):
             if self.jeton_valide():
                 t.signe_de_vie()  # seule la fenêtre d'Argoveil a le jeton : elle est ouverte
                 return super().do_GET()
-            if self.path in ("/logo.png", "/favicon.ico", "/savoir.js", "/skills.js", "/demander.js"):
+            if self.path in ("/logo.png", "/favicon.ico", "/savoir.js", "/skills.js", "/demander.js", *POLICES):
                 return super().do_GET()
             self.refuser()
 

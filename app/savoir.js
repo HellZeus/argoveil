@@ -68,14 +68,20 @@ const ICONES_STATUT = {
 const nomSource = (url, repli) => /^https?:\/\//i.test(url || '') && URL.canParse(url)
   ? new URL(url).hostname.replace(/^www\./i, '') : repli;
 
+const statutDe = f => (f.source || {}).document_prive || f.statut === 'document_prive' ? 'document_prive' : Object.hasOwn(STATUTS, f.statut) ? f.statut : 'non_verifie';
+function badge(f) {
+  const s = statutDe(f);
+  return `<span class="badge ${esc(s)}"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${esc(ICONES_STATUT[s] || ICONES_STATUT.non_verifie)}"/></svg>${esc(libelleStatut(s === 'document_prive' ? s : f.statut))}</span>`;
+}
+/* Sans titre : le titre et le statut sont déjà dans la ligne de la liste. */
 function carteFait(f, avecTitre = true) {
   const s = f.source || {};
-  const prive = s.document_prive || f.statut === 'document_prive';
-  const statut = prive ? 'document_prive' : Object.hasOwn(STATUTS, f.statut) ? f.statut : 'non_verifie';
+  const statut = statutDe(f), prive = statut === 'document_prive';
   const origine = /^doc_/.test(s.video || '') ? t('savoir.origine.page') : t('savoir.origine.video');
   const preuve = f.preuve === s.url ? '' : lien(f.preuve, `${t('savoir.preuve')} · ${nomSource(f.preuve, t('savoir.sourceWeb'))}`);
-  const actions = prive ? '' : preuve + lien(auMoment(s), `${origine} · ${nomSource(s.url, t('savoir.sourceOriginale'))}`, 'video');
-  return `<article class="fait" data-id="${esc(f.id || '')}"><span class="badge ${esc(statut)}"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${esc(ICONES_STATUT[statut] || ICONES_STATUT.non_verifie)}"/></svg>${esc(libelleStatut(prive ? statut : f.statut))}</span>${avecTitre ? `<h3>${esc(f.sujet)}</h3>` : ''}
+  const moment = !/^doc_/.test(s.video || '') && auMoment(s) !== s.url && /^(?:\d+:)?\d+:\d+/.exec(s.minutage || '')?.[0];
+  const actions = prive ? '' : moment ? lien(auMoment(s), '▶ ' + t('savoir.voirA', {m: moment}), 'moment') + preuve : preuve + lien(auMoment(s), `${origine} · ${nomSource(s.url, t('savoir.sourceOriginale'))}`);
+  return `<article class="fait" data-id="${esc(f.id || '')}">${avecTitre ? `${badge(f)}<h3>${esc(f.sujet)}</h3>` : ''}
     <p>${esc(f.texte)}</p>
     <p class="detail">${esc(f.note || t('savoir.raison.' + statut))}</p>
     <div class="detail">${f.categorie_nom ? esc(f.categorie_nom) + ' · ' : ''}${esc(nomTheme(f.theme))}${s.minutage ? ' · ' + esc(t('savoir.minutage', {minutage: s.minutage})) : ''}${esc(quand(f))}${f.commune ? ' · ' + esc(t('savoir.baseCommune')) : ''}${f.perdu && !f.remplace_par ? ` · <b>${esc(t('savoir.plusConfirme'))}</b>` : ''}${f.par_sens ? ' · ' + esc(t('savoir.memeSens')) : f.proche ? ' · ' + esc(t('savoir.partie')) : ''}</div>
@@ -90,11 +96,9 @@ async function lireJSON(url) {
 }
 
 /* Les places, les sous-sujets et les liens viennent de /ciel. */
-const COULEURS = ['#ff6b6b', '#5b8cff', '#2dd4bf', '#fbbf24', '#c084fc'];
-const COULEUR_CATEGORIE = {
-  ia: COULEURS[0], 'jeux-video': COULEURS[1], 'creation-3d': COULEURS[2],
-  informatique: COULEURS[3], 'musique-son': COULEURS[4]
-};
+/* La couleur dit si on peut s'y fier, comme dans la liste : or = vérifié. */
+const COULEUR_STATUT = {verifie: '#F5A623', probable: '#7CC4FA', montre: '#6EE7B7', conflit: '#F58A8A', document_prive: '#F2F6FC'};
+const couleurDe = p => COULEUR_STATUT[p.statut] || '#A3B1C6';
 const PAGE = 30;
 const CIEL = {
   base: '', pts: [], themes: [], par: new Map(),  // base : '' = celle de la personne, 'commune' = la base commune
@@ -134,8 +138,8 @@ async function chercher(classer = false) {
       : r.total ? ''
       : filtre ? t('savoir.aucunResultat') : t('savoir.aucunFait');
     liste.innerHTML = r.faits.length ?
-      `<ol role="list">${r.faits.map(f => `<li data-id="${esc(f.id)}"><details>
-        <summary>${esc(f.sujet || String(f.texte || '').slice(0, 80) || t('savoir.sansTitre'))}</summary>${carteFait(f, false)}
+      `<ol role="list">${r.faits.map((f, i) => `<li data-id="${esc(f.id)}"><details${i ? '' : ' open'}>
+        <summary>${esc(f.sujet || String(f.texte || '').slice(0, 80) || t('savoir.sansTitre'))}${badge(f)}</summary>${carteFait(f, false)}
       </details></li>`).join('')}</ol>${reste > 0 ? `<button type="button" class="second" id="rSuite">${esc(t('savoir.suite', {n: fr(reste)}))}</button>` : ''}` : '';
     if (r.a_classer && r.total) CIEL.message = t('savoir.classement');
     allumer(avant.categorie !== CIEL.recherche.categorie || avant.sous !== sous);
@@ -176,7 +180,6 @@ function bilanCiel() {
   const categories = CIEL.themes.filter(t => t.pts.length).length;
   $('cDetail').textContent = stats?.n && !filtre ?
     `${nombreDe('savoir.verifiee', stats.verifies)} · ${nombreDe('savoir.categorie', categories)} · ${nombreDe('savoir.source', stats.sources)}${stats.neuf && stats.neuf < stats.n ? ` · ${t('savoir.dePlus', {n: fr(stats.neuf)})}` : ''}` : '';
-  document.querySelector('.savoir-vue').classList.toggle('cote', !!filtre && total > 0);
   $('rBilan').textContent = CIEL.message || CIEL.erreurCiel;
 }
 function allumer(recadrer, nouveauCiel = false) {
@@ -240,6 +243,23 @@ function repousserEtoiles(pts) {
   }
 }
 
+/* Chaque catégorie a sa place : les plus grandes au milieu, les autres autour sans se toucher. Dedans, les faits gardent leur disposition. */
+function separer(themes) {
+  const poses = [];
+  for (const t of themes.filter(t => t.pts.length).sort((a, b) => b.pts.length - a.pts.length)) {
+    const cx = t.pts.reduce((n, p) => n + p.x, 0) / t.pts.length, cy = t.pts.reduce((n, p) => n + p.y, 0) / t.pts.length;
+    const loin = t.pts.map(p => Math.hypot(p.x - cx, p.y - cy)), bord = [...loin].sort((a, b) => a - b)[Math.floor(t.pts.length * .95)] || 1;
+    const r = 12 + 22 * t.pts.length ** .3;
+    let x = 0, y = 0;
+    for (let d = 0, a = 0; poses.some(q => Math.hypot(q.x - x, q.y - y) < q.r + r + 34); a += .35) {
+      if (a > 6.3) { a = 0; d += 8; }
+      x = 1.25 * d * Math.cos(a); y = d * Math.sin(a);
+    }
+    poses.push({x, y, r});
+    for (const p of t.pts) { p.x = x + (p.x - cx) * r / bord; p.y = y + (p.y - cy) * r / bord; }
+  }
+}
+
 async function chargerCiel() {
   const n = ++CIEL.chargement;
   let d;
@@ -257,8 +277,7 @@ async function chargerCiel() {
   arreterSurvol();
   CIEL.survol = null;
   CIEL.themes = d.themes.map((t, i) => ({
-    ...t, i, couleur: Object.hasOwn(COULEUR_CATEGORIE, t.nom)
-      ? COULEUR_CATEGORIE[t.nom] : COULEURS[t.c % COULEURS.length] || COULEURS[0],
+    ...t, i,
     pts: [], sous: t.sous.map(nom => ({nom, pts: []}))
   }));
   const semaine = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
@@ -271,6 +290,7 @@ async function chargerCiel() {
     return p;
   });
   repousserEtoiles(CIEL.pts);
+  separer(CIEL.themes);
   CIEL.par = new Map(CIEL.pts.map(p => [p.id, p]));
   for (const [a, b] of d.liens) {
     const p = CIEL.pts[a], q = CIEL.pts[b];
@@ -289,12 +309,6 @@ async function chargerCiel() {
   }
   const taille = Math.max(1, Math.min(1.8, Math.sqrt(8000 / Math.max(1, classees.length))));  // moins d'étoiles : elles sont plus grosses
   for (const p of classees) p.r = taille * (1.2 + .4 * p.v.length / maxLiens);
-  const nbHalos = Math.max(1, Math.floor(classees.length * .03));
-  for (const p of classees.slice(0, nbHalos)) {
-    if (!p.v.length) break;
-    p.halo = true;
-    p.r = taille * 1.6 + 3.9 * (p.v.length / maxLiens) ** 2;
-  }
   for (const t of CIEL.themes) {
     for (const groupe of [t, ...t.sous]) {
       const {pts} = groupe;
@@ -305,6 +319,16 @@ async function chargerCiel() {
       groupe.r = groupe === t ? rayons.reduce((max, r) => Math.max(max, r), 0) + 8
         : rayons.sort((a, b) => a - b)[Math.floor(pts.length * .92)] + 12;
     }
+  }
+  // La figure d'une catégorie : dans chacune de 7 directions, son étoile la plus sûre puis la plus reliée.
+  for (const t of CIEL.themes) {
+    const choisies = [];
+    for (const p of t.pts) {
+      const k = Math.floor((Math.atan2(p.y - t.y, p.x - t.x) / Math.PI + 1) * 3.4999), q = choisies[k];
+      if (!q || p.force > q.force || (p.force === q.force && p.v.length > q.v.length)) choisies[k] = p;
+    }
+    t.figure = choisies.filter(Boolean);
+    for (const p of t.figure) { p.figure = true; p.r = taille * (2.6 + 1.6 * p.v.length / maxLiens); }
   }
   CIEL.stats = {neuf: CIEL.pts.filter(p => p.neuf).length, n: CIEL.pts.length, verifies: CIEL.pts.filter(p => p.statut === 'verifie').length, sources: d.videos};
   toile.setAttribute('aria-label', CIEL.pts.length ? t('savoir.carte', {n: fr(CIEL.pts.length)}) : t('savoir.cielVide'));
@@ -323,7 +347,7 @@ function lumiere(p, zone, proches) {
   return trouve ? (CIEL.partiels.has(p.id) ? .78 : 1) : .12;
 }
 
-const espaceCiel = toile.parentElement;
+const espaceCiel = toile.parentElement, tete = document.querySelector('.ciel-tete');
 function disposer(force = false) {
   if (!toile.clientWidth) return;
   const haut = Math.ceil(espaceCiel.getBoundingClientRect().top + window.scrollY);
@@ -333,7 +357,7 @@ function disposer(force = false) {
   }
   const l = toile.clientWidth, h = toile.clientHeight;
   if (!l || !h) return;
-  const c = {l, h, gauche: 0, droite: l, haut: 0, bas: h, dpr: Math.min(2, window.devicePixelRatio || 1)};
+  const c = {l, h, gauche: 0, droite: l, haut: getComputedStyle(tete).position === 'absolute' ? 80 : 0, bas: h, dpr: Math.min(2, window.devicePixelRatio || 1)};
   const avant = CIEL.cadre;
   if (!force && avant && Object.keys(c).every(k => c[k] === avant[k])) return;
   c.etirement = 1;
@@ -349,7 +373,7 @@ function disposer(force = false) {
     }
     const vueEnsemble = CIEL.vue.x === CIEL.tout.x && CIEL.vue.y === CIEL.tout.y && CIEL.vue.z === CIEL.tout.z;
     const largeurCible = Math.max(1, Math.min(.82 * l, l - 80));
-    const hauteurCible = Math.max(1, Math.min(.82 * h, h - 80));
+    const hauteurCible = Math.max(1, Math.min(.82 * h, h - 80 - c.haut));
     const zx = largeurCible / Math.max(16, x1 - x0);
     const zy = hauteurCible / Math.max(16, y1 - y0);
     c.etirement = Math.max(.65, Math.min(2.4, zx / zy));
@@ -365,22 +389,6 @@ function viser(vers) {
 function cadrer() {
   const z = choix(), o = z && (z.t.sous[z.s]?.pts.length ? z.t.sous[z.s] : z.t), g = CIEL.cadre;
   if (g) viser(o ? {x: o.x, y: o.y, z: Math.min(CIEL.tout.z * 14, Math.max(8, CIEL.tout.z), Math.min(g.l / g.etirement, g.h) / (o.r * 2.15))} : CIEL.tout);
-}
-
-const halos = new Map();
-function halo(couleur) {
-  if (!halos.has(couleur)) {
-    const k = document.createElement('canvas');
-    k.width = k.height = 48;
-    const c = k.getContext('2d'), d = c.createRadialGradient(24, 24, 0, 24, 24, 24);
-    d.addColorStop(0, couleur);
-    d.addColorStop(.4, couleur + 'B3');
-    d.addColorStop(1, couleur + '00');
-    c.fillStyle = d;
-    c.fillRect(0, 0, 48, 48);
-    halos.set(couleur, k);
-  }
-  return halos.get(couleur);
 }
 
 let image = null;
@@ -406,30 +414,34 @@ function dessinerCiel() {
   c.save();
   for (const p of CIEL.pts) p.a = lumiere(p, zone, proches);
 
-  // Au repos, aucun trait. Les liens n'apparaissent que pour l'étoile pointée ou choisie.
+  // Au repos, seulement la figure de chaque catégorie. Les liens n'apparaissent que pour l'étoile pointée ou choisie.
   const tracerLiens = () => {
-    c.lineWidth = 1.2; c.lineCap = 'round'; c.globalAlpha = .65;
-    for (const q of foyer.v) {
-      c.strokeStyle = q.t.couleur;
-      c.beginPath(); c.moveTo(X(foyer), Y(foyer)); c.lineTo(X(q), Y(q)); c.stroke();
+    c.lineWidth = 1.2; c.lineCap = 'round'; c.globalAlpha = .65; c.strokeStyle = '#A9BCD6';
+    for (const q of foyer.v) { c.beginPath(); c.moveTo(X(foyer), Y(foyer)); c.lineTo(X(q), Y(q)); c.stroke(); }
+  };
+  const tracerFigures = () => {
+    for (const t of CIEL.themes) {
+      const ici = zone?.t === t;
+      c.globalAlpha = zone && !ici ? .2 : CIEL.feux ? .35 : .75; c.strokeStyle = ici ? '#F5A623' : '#5A78A8'; c.lineWidth = ici ? 1.4 : 1;
+      c.beginPath(); t.figure.forEach((p, i) => c[i ? 'lineTo' : 'moveTo'](X(p), Y(p))); c.stroke();
     }
   };
+  // Une forme par statut, pour ne pas compter sur la couleur seule.
   const tracerEtoile = p => {
     const x = X(p), y = Y(p);
     if (!dedans(x, y, 14)) return;
     const r = p.r * (proches?.has(p) && p !== foyer ? 1.3 : 1);
-    if (p.halo) {
-      const h = r + 4;
-      c.globalAlpha = .26 * p.a;
-      c.drawImage(halo(p.t.couleur), x - h, y - h, h * 2, h * 2);
-    }
+    c.fillStyle = c.strokeStyle = couleurDe(p);
+    if (p.figure) { c.globalAlpha = .13 * p.a; c.beginPath(); c.arc(x, y, r * 2.6, 0, Math.PI * 2); c.fill(); }
     c.globalAlpha = foyer ? p.a : p.a * p.force;
-    c.fillStyle = p.t.couleur;
-    c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
-    if (p.statut === 'verifie') {
-      c.fillStyle = '#f8fafc';
-      c.beginPath(); c.arc(x, y, r * .4, 0, Math.PI * 2); c.fill();
-    }
+    c.beginPath();
+    if (p.figure) {
+      const z = r * 1.8, w = z * .34;
+      for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, d = i % 2 ? w : z; c.lineTo(x + Math.sin(a) * d, y - Math.cos(a) * d); }
+    } else if (p.statut === 'montre') { c.moveTo(x - r, y - r * 1.2); c.lineTo(x + r * 1.4, y); c.lineTo(x - r, y + r * 1.2); }
+    else if (p.statut === 'conflit') { c.moveTo(x, y - r * 1.4); c.lineTo(x + r * 1.3, y + r); c.lineTo(x - r * 1.3, y + r); }
+    else c.arc(x, y, r, 0, Math.PI * 2);
+    if (p.figure || Object.hasOwn(COULEUR_STATUT, p.statut)) c.fill(); else { c.lineWidth = .9; c.stroke(); }
   };
 
   if (proches) {
@@ -438,22 +450,27 @@ function dessinerCiel() {
     tracerLiens();
     proches.forEach(tracerEtoile);
   } else {
+    tracerFigures();
     CIEL.pts.forEach(tracerEtoile);
     nommer(c, g, X, Y, zone, foyer);
   }
   if (foyer && dedans(X(foyer), Y(foyer), 14)) {
-    c.globalAlpha = 1; c.strokeStyle = '#f8fafc'; c.lineWidth = 1.5;
+    c.globalAlpha = 1; c.strokeStyle = '#F2F6FC'; c.lineWidth = 1.5;
     c.beginPath(); c.arc(X(foyer), Y(foyer), foyer.r + 3, 0, Math.PI * 2); c.stroke();
   }
   c.restore();
+  const zoom = CIEL.vue.z / CIEL.tout.z, niveau = zoom >= 4 ? 2 : zoom >= 1.8 || choix() ? 1 : 0;
+  $('aiguille').style.transform = `rotate(${Math.round(-50 + 100 * Math.max(0, Math.min(1, Math.log(zoom) / Math.log(8))))}deg)`;
+  [...$('cNiveaux').children].forEach((b, i) => b.setAttribute('aria-current', String(i === niveau)));
 }
 
 function nommer(c, g, X, Y, zone, foyer) {
-  const pris = [], zoom = CIEL.vue.z / CIEL.tout.z;
+  const pris = g.l < 700 ? [] : [{x: 0, y: g.h - 130, l: 270, h: 130}, {x: g.l - 165, y: g.h - 140, l: 165, h: 140}];  // la boussole et la légende
+  const zoom = CIEL.vue.z / CIEL.tout.z;
   const largeurMax = g.droite - g.gauche - 8;
-  const police = taille => `${taille}px "Segoe UI", sans-serif`;
+  const police = taille => `${taille}px "Space Grotesk", "Segoe UI", sans-serif`;
   c.save();
-  c.shadowColor = '#060913';
+  c.shadowColor = '#09111F';
   c.shadowOffsetY = g.dpr;
   c.shadowBlur = 6 * g.dpr;
   c.textAlign = 'left'; c.textBaseline = 'middle';
@@ -479,10 +496,10 @@ function nommer(c, g, X, Y, zone, foyer) {
     if (b == null) return false;
     pris.push({x: a, y: b, l, h});
     c.globalAlpha = alpha;
-    c.fillStyle = '#f8fafc';
+    c.fillStyle = '#F2F6FC';
     c.fillText(libelle, a + 10, b + h / 2);
     if (compteur) {
-      c.font = police(11); c.fillStyle = '#cbd5e1';
+      c.font = police(11); c.fillStyle = '#A9BCD6';
       c.fillText(compteur, a + l - 10 - largeCompteur + 8, b + h / 2);
     }
     return true;
@@ -499,10 +516,10 @@ function nommer(c, g, X, Y, zone, foyer) {
       if (!t.pts.length) continue;
       const alpha = categorieAlpha * (foyer ? .08 : zone && zone.t !== t ? .35 : 1);
       if (t === pres && t.sous.length > 1) continue;
-      const x = X(t), y = Y(t);
-      if (x < g.gauche || x > g.droite || y < g.haut || y > g.bas) continue;
-      const taille = taillePour(t.pts.length), n = compteur(t.pts);
-      const policeNom = `700 ${police(taille)}`;
+      const x = X(t), taille = taillePour(t.pts.length), n = compteur(t.pts);
+      if (x < g.gauche || x > g.droite || Y(t) < g.haut || Y(t) > g.bas) continue;
+      const y = Math.min(Y(t) + t.r * CIEL.vue.z + taille, g.bas - taille - 24);  // sous la constellation
+      const policeNom = `600 ${police(taille)}`;
       c.font = police(taille);
       const largeurNombre = c.measureText(n).width;
       c.font = policeNom;
@@ -517,10 +534,10 @@ function nommer(c, g, X, Y, zone, foyer) {
       pris.push({x: a, y: b, l, h});
       c.textAlign = 'center';
       c.globalAlpha = alpha;
-      c.fillStyle = '#f8fafc';
+      c.fillStyle = '#F2F6FC';
       c.fillText(nom, a + l / 2, b + (taille + 4) / 2, l - 8);
       c.font = police(taille);
-      c.fillStyle = '#cbd5e1';
+      c.fillStyle = '#A9BCD6';
       c.fillText(n, a + l / 2, b + h - (taille + 4) / 2, l - 8);
     }
     c.textAlign = 'left';
@@ -552,13 +569,13 @@ function listeSujets() {
   const c = choix(), boite = $('sujets');
   const bouton = (t, s, nom, pts) => {
     const n = trouves(pts);
-    return `<li><button type="button" data-theme="${t.i}"${s == null ? '' : ` data-s="${s}"`} class="${n ? '' : 'vide'}" style="--c:${t.couleur}" aria-pressed="${c?.t === t && c.s === s}">${s == null ? '<i></i>' : ''}${esc(nom)}<span>${fr(n)}</span></button>`;
+    return `<li><button type="button" data-theme="${t.i}"${s == null ? '' : ` data-s="${s}"`} class="${n ? '' : 'vide'}" aria-pressed="${c?.t === t && c.s === s}">${esc(nom)}<span>${fr(n)}</span></button>`;
   };
   const sous = t => t.sous.length < 2 ? '' : `<ul>${t.sous.map((s, j) => s.pts.length ? bouton(t, j, s.nom, s.pts) + '</li>' : '').join('')}</ul>`;
   const actif = boite.contains(document.activeElement) && document.activeElement.dataset;
   const gauche = [...boite.querySelectorAll(':scope > ul')].map(ul => ul.scrollLeft);
   const haut = boite.scrollTop;
-  const T = CIEL.themes.filter(t => t.pts.length);
+  const T = CIEL.themes.filter(t => t.pts.length && (!c || t === c.t));
   boite.parentNode.hidden = !T.length;
   boite.innerHTML = `<ul>${T.map(t => bouton(t, null, t.libelle, t.pts) + '</li>').join('')}</ul>${c ? sous(c.t) : ''}`;
   boite.scrollTop = haut;
@@ -600,9 +617,10 @@ const pointer = p => { if (CIEL.vise !== p) { CIEL.vise = p; peindre(); } };
 
 const tailleCiel = new ResizeObserver(() => disposer());
 tailleCiel.observe(toile);
-document.querySelectorAll('#appli > header, #appli > nav, #appli > section, .savoir-intro, .ciel-tete, .savoir-liste')
+document.querySelectorAll('#appli > header, #appli > section, .savoir-intro, .ciel-tete, .savoir-liste')
   .forEach(el => tailleCiel.observe(el));
 window.addEventListener('resize', () => disposer());
+document.fonts.addEventListener('loadingdone', peindre);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     if (image != null) cancelAnimationFrame(image);
@@ -740,7 +758,7 @@ async function ouvrirEtoile(p, depuisCiel = false) {
     const r = await lireJSON('/fait?' + new URLSearchParams({id: p.id, base: CIEL.base}));
     if (n !== numFait) return;
     if (r.faits.length) {
-      $('etoileContenu').innerHTML = r.faits.map(carteFait).join('') + (p.v.length ? `<h3 class="voisines">${esc(p.v.length > 1 ? t('savoir.voisines.autres', {n: p.v.length}) : t('savoir.voisines.un'))}</h3><ul class="voisines">${p.v.map(q =>
+      $('etoileContenu').innerHTML = r.faits.map(f => carteFait(f)).join('') + (p.v.length ? `<h3 class="voisines">${esc(p.v.length > 1 ? t('savoir.voisines.autres', {n: p.v.length}) : t('savoir.voisines.un'))}</h3><ul class="voisines">${p.v.map(q =>
         `<li data-id="${esc(q.id)}"><button type="button" class="second">${esc(q.sujet)}<small>${esc(q.t.libelle)} · ${esc(libelleStatut(q.statut))}</small></button></li>`).join('')}</ul>` : '');
     } else $('etoileContenu').textContent = t('savoir.nonDispo');
   } catch {
@@ -783,6 +801,8 @@ $('cEffacer').onclick = () => {
 $('cPlus').onclick = () => zoomer(1.5);
 $('cMoins').onclick = () => zoomer(1 / 1.5);
 $('cTout').onclick = () => { if (choix()) choisir(null); else cadrer(); };
+$('cSujet').onclick = () => { if (choix()) cadrer(); else zoomer(2.4 * CIEL.tout.z / CIEL.vue.z); };
+$('cEtoile').onclick = () => zoomer(5 * CIEL.tout.z / CIEL.vue.z);
 $('etoileFermer').onclick = () => fermerEtoile();
 
 toile.addEventListener('keydown', e => {

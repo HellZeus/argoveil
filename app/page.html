@@ -6,69 +6,75 @@
 <title>Argoveil</title>
 <link rel="icon" type="image/png" href="/logo.png">
 <style>
-  /* Style « Observatoire » : nuit indigo, cartes arrondies, lueur ambre */
-  :root { --fond:#0B1020; --carte:#131A33; --carte2:#1B2447; --bord:#3A4678; --texte:#EEF1FF; --gris:#A4ACD0; --accent:#FFB547; --sur-accent:#0B1020;
-          --accent2:#A99BFF; --vert:#4EDC9B; --bleu:#7FB2FF; --orange:#FF9F5A; --rouge:#FF7F8E; --rayon:22px; }
+  /* Style « Coupole d'Atlas » : nuit d'observatoire, traits fins gradués, or pour ce qui est sûr et ce qui se clique */
+  @font-face { font-family:"Space Grotesk"; src:url(/polices/SpaceGrotesk.ttf); font-weight:300 700; font-display:swap; }
+  @font-face { font-family:"Atkinson Hyperlegible"; src:url(/polices/Atkinson-Regular.ttf); font-weight:400; font-display:swap; }
+  @font-face { font-family:"Atkinson Hyperlegible"; src:url(/polices/Atkinson-Bold.ttf); font-weight:700; font-display:swap; }
+  :root { --fond:#09111F; --carte:#101B2E; --carte2:#17253E; --bord:#3A5280; --filet:#243552; --trait:#5A78A8; --texte:#F2F6FC; --gris:#A9BCD6; --accent:#F5A623; --sur-accent:#09111F;
+          --vert:#6EE7B7; --bleu:#7CC4FA; --orange:#F5A623; --rouge:#F58A8A; --rayon:4px; --marge:36px;
+          --titre:"Space Grotesk","Segoe UI",system-ui,sans-serif; --corps:"Atkinson Hyperlegible","Segoe UI",system-ui,sans-serif; }
   * { box-sizing:border-box; }
   html { color-scheme:dark; scrollbar-color:var(--bord) var(--fond); }
-  body { margin:0; min-height:100vh; color:var(--texte); font:16px/1.55 "Atkinson Hyperlegible Next","Segoe UI",system-ui,sans-serif; background:var(--fond);
+  body { margin:0; min-height:100vh; color:var(--texte); font:16px/1.5 var(--corps); background:var(--fond);
          background-image:radial-gradient(1.5px 1.5px at 12% 20%,#fff9,transparent),radial-gradient(1.5px 1.5px at 78% 12%,#fff8,transparent),radial-gradient(1px 1px at 55% 35%,#fff7,transparent),radial-gradient(1.5px 1.5px at 90% 60%,#fff8,transparent),radial-gradient(1px 1px at 30% 75%,#fff7,transparent);
          background-attachment:fixed; }
-  #appli { max-width:1020px; margin:0 auto; padding:0 16px 48px; }
-  header { display:flex; align-items:center; gap:12px; padding:16px 0; flex-wrap:wrap; }
-  .marque { font-size:20px; font-weight:700; margin:0; flex:1; letter-spacing:.02em; }
-  .marque { display:flex; align-items:center; gap:12px; }
-  .marque img { width:44px; height:44px; border-radius:11px; }
+  #appli { padding:0 var(--marge) 48px; }
+  h1, h2, h3, summary, label, .gros { font-family:var(--titre); }
+  header { display:flex; align-items:center; gap:10px 34px; padding:18px 0 16px; flex-wrap:wrap; }
+  .marque { display:flex; align-items:center; gap:12px; margin:0; font:600 20px var(--titre); }
+  .marque img { width:38px; height:38px; }
+  header > .marque:not(:has(+ nav)) { flex:1; }
   @keyframes scintille { 0%,100% { opacity:1; } 50% { opacity:.35; } }
-  h1 { font-size:30px; line-height:1.2; font-weight:800; letter-spacing:-.02em; margin:8px 0 4px; }
-  button { background:var(--accent); color:var(--sur-accent); border:2px solid var(--accent); border-radius:99px; padding:8px 20px; min-height:44px; font:700 15px "Segoe UI",sans-serif; cursor:pointer; }
+  h1 { font-size:34px; line-height:1.18; font-weight:500; margin:8px 0 4px; text-wrap:balance; } h1:focus:not(:focus-visible) { outline:none; }
+  button { background:var(--accent); color:var(--sur-accent); border:2px solid var(--accent); border-radius:var(--rayon); padding:8px 20px; min-height:44px; font:600 15px var(--titre); cursor:pointer; }
   button.second { background:transparent; color:var(--texte); border-color:var(--bord); font-weight:600; }
   button:disabled { background:var(--carte2); color:var(--gris); border:2px dashed var(--bord); cursor:not-allowed; }
   :focus-visible, label:has(input:focus-visible) { outline:3px solid var(--accent); outline-offset:2px; }
-  nav { display:flex; gap:4px; flex-wrap:wrap; justify-content:center; background:var(--carte); border:1px solid var(--bord); border-radius:26px; padding:4px; }
-  nav button { background:transparent; color:var(--texte); border-color:transparent; font-weight:600; padding:6px 16px; }
-  nav button[aria-current=page] { background:var(--accent); color:var(--sur-accent); font-weight:700; }
-  fieldset.sujet { border:1px solid var(--bord); border-radius:16px; padding:12px 14px; margin:0 0 12px; min-width:0; }
+  nav { display:flex; gap:4px 28px; flex-wrap:wrap; flex:1; }
+  nav button, #menuPlus summary { background:none; color:var(--gris); border:0; border-bottom:2px solid transparent; border-radius:0; min-height:44px; padding:6px 0; font:500 16px var(--titre); }
+  nav button:hover, #menuPlus summary:hover { color:var(--texte); }
+  nav button[aria-current=page] { color:var(--texte); border-color:var(--accent); }
+  fieldset.sujet { border:1px solid var(--bord); border-radius:var(--rayon); padding:12px 14px; margin:0 0 12px; min-width:0; }
   .ligneS { display:flex; flex-wrap:wrap; gap:10px; align-items:end; } .ligneS + .ligneS { margin-top:8px; }
   .ligneS label { flex:1 1 150px; margin:0; } .ligneS label.large { flex:4 1 260px; }
   main { padding:20px 0; }
-  main > div { display:grid; gap:16px; } main > div > * { min-width:0; }
-  .carte { background:linear-gradient(180deg,var(--carte2),var(--carte)); border-radius:var(--rayon); box-shadow:0 0 0 1px var(--bord),0 8px 28px #0008; padding:20px; }
-  .carte.hl { box-shadow:0 0 0 1.5px var(--accent),0 0 26px #FFB54733; }
-  .carte h2 { font-size:16px; color:var(--accent2); margin:0 0 10px; }
-  .etat { padding:6px 14px; border-radius:99px; border:1.5px solid currentColor; font-weight:700; font-size:14px; background:#ffffff0d; color:var(--bleu); }
+  main > div { display:grid; gap:16px; max-width:1020px; margin-inline:auto; } main > div:is([data-page=accueil],[data-page=savoir]), .savoir-site > div { max-width:none; } main > div > * { min-width:0; }
+  .carte { background:var(--carte); border:1px solid var(--filet); border-radius:var(--rayon); padding:20px 24px; }
+  .carte.hl { border-color:var(--accent); }
+  .carte h2 { font-size:20px; font-weight:600; color:var(--texte); margin:0 0 10px; }
+  .etat { padding:6px 14px; border-radius:var(--rayon); border:1.5px solid currentColor; font-weight:700; font-size:14px; background:none; color:var(--gris); }
   .etat.travail { color:var(--vert); } .etat.pause { color:var(--orange); }
   .voyant { display:flex; align-items:center; gap:12px; font-size:19px; font-weight:700; padding:12px 18px; border-radius:var(--rayon); border:2px solid var(--bord); background:var(--carte2); color:var(--gris); }
   .voyant::before { content:""; width:20px; height:20px; border-radius:50%; border:3px solid currentColor; flex:none; }
   .voyant.oui { color:var(--vert); } .voyant.oui::before { background:currentColor; }
   .voyant small { display:block; font-size:14px; font-weight:400; color:var(--gris); } .voyant span { flex:1; }
-  .barre { height:10px; background:var(--bord); border-radius:5px; overflow:hidden; margin-top:8px; }
+  .barre { height:4px; background:var(--filet); overflow:hidden; margin-top:8px; }
   .barre i { display:block; height:100%; background:var(--accent); width:0; transition:width .6s; }
   .gros { font-size:20px; font-weight:700; }
   .erreur { overflow-wrap:anywhere; font-size:16px; }
   .detail { color:var(--gris); font-size:16px; margin-top:4px; }
-  .lignes { font-size:16px; color:#CDD3EE; margin-top:8px; }
+  .lignes { font-size:16px; color:var(--gris); margin-top:8px; }
   .lignes div { margin-bottom:6px; overflow-wrap:anywhere; }
   .grille { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; }
   .etapes { display:grid; grid-template-columns:repeat(5,1fr); gap:10px; }
-  .etape { background:#ffffff0d; border:2px solid transparent; border-radius:14px; padding:10px 12px; }
+  .etape { background:#ffffff0d; border:2px solid transparent; border-radius:var(--rayon); padding:10px 12px; }
   .etape.actif { border-color:var(--accent); } .etape h3 { font-size:15px; margin:0; } .etape.actif h3::after { content:" ●"; color:var(--vert); }
-  .etape b { display:block; font-size:24px; line-height:1.3; color:var(--accent2); } .etape small { display:block; color:var(--gris); font-size:14px; }
+  .etape b { display:block; font-size:24px; line-height:1.3; color:var(--texte); } .etape small { display:block; color:var(--gris); font-size:14px; }
   #autres { margin-top:12px; } #autres summary { cursor:pointer; color:var(--gris); min-height:32px; } #autres .etapes { margin-top:8px; }
   @media (max-width:900px) { .etapes { grid-template-columns:1fr; } .etape { display:grid; grid-template-columns:1fr auto; column-gap:12px; align-items:baseline; }
     .etape b { font-size:19px; text-align:right; } .etape small, .etape .barre { grid-column:1 / -1; } }
-  .chiffre { background:#ffffff0d; border-radius:14px; padding:10px 14px; }
-  .chiffre b { display:block; font-size:26px; line-height:1.2; color:var(--accent2); } .chiffre small { color:var(--gris); font-size:14px; }
+  .chiffre { background:#ffffff0d; border-radius:var(--rayon); padding:10px 14px; }
+  .chiffre b { display:block; font-size:26px; line-height:1.2; color:var(--texte); } .chiffre small { color:var(--gris); font-size:14px; }
   textarea, input[type=text], input[type=password], input[type=number], input[type=time], select { background:var(--carte2); color:var(--texte);
-     border:1.5px solid var(--bord); border-radius:14px; padding:10px 14px; min-height:46px; font:16px "Segoe UI",sans-serif; width:100%; }
+     border:1.5px solid var(--bord); border-radius:var(--rayon); padding:10px 14px; min-height:46px; font:16px var(--corps); width:100%; }
   ::placeholder { color:var(--gris); opacity:1; }
   label { display:block; margin:14px 0 6px; font-weight:600; font-size:15px; }
   input[type=radio], input[type=checkbox] { accent-color:var(--accent); width:17px; height:17px; vertical-align:-3px; }
   .choix { display:flex; gap:10px; flex-wrap:wrap; }
-  .choix label, .disque label { flex:1; min-width:200px; margin:0; padding:12px 16px; border:2px solid var(--bord); border-radius:16px; background:var(--carte); font-weight:400; cursor:pointer; }
+  .choix label, .disque label { flex:1; min-width:200px; margin:0; padding:12px 16px; border:2px solid var(--bord); border-radius:var(--rayon); background:var(--carte); font-weight:400; cursor:pointer; }
   .choix label:has(input:checked), .disque label:has(input:checked) { border-color:var(--accent); }
   .barreSauver { position:sticky; bottom:0; display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-top:12px; padding:10px 0; background:var(--carte); border-top:1px solid var(--bord); }
-  .quotaSeul { display:none; border:2px solid var(--bord); border-radius:16px; margin:12px 0 0; padding:12px 16px; }
+  .quotaSeul { display:none; border:2px solid var(--bord); border-radius:var(--rayon); margin:12px 0 0; padding:12px 16px; }
   .choix:has(input[value^=astra]:checked) + .quotaSeul { display:block; }
   .choix:has(input[value=astra]:checked) + .quotaSeul .seulementSeul { display:none; }
   .choix small, .disque small { display:block; color:var(--gris); font-size:14px; margin-top:4px; }
@@ -82,101 +88,95 @@
   table { width:100%; border-collapse:collapse; font-size:14px; margin-top:10px; }
   th, td { padding:8px; border-bottom:1px solid var(--bord); text-align:left; vertical-align:top; }
   thead th, tr.refus th, tr.refus td { color:var(--gris); }
-  .info { background:var(--carte2); border:1.5px solid var(--bord); border-radius:16px; padding:12px 16px; margin:10px 0; }
+  .info { background:var(--carte2); border:1.5px solid var(--bord); border-radius:var(--rayon); padding:12px 16px; margin:10px 0; }
   .erreur { color:var(--rouge); } .ok { color:var(--vert); }
   .raison { color:var(--orange); font-size:14px; margin:-4px 0 8px 4px; }
   .disque { display:flex; gap:10px; align-items:center; margin-bottom:8px; }
   .disque.grise label, .choix label.grise { color:var(--gris); cursor:not-allowed; }
   .ligneR { display:flex; gap:10px; flex-wrap:wrap; align-items:end; }
   .ligneR > div { flex:1; min-width:150px; } .ligneR > .large { flex:4; min-width:min(100%,260px); } .ligneR label { margin-top:0; }
-  #formA { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 10px; align-items:center; }
-  #formA label, #formAAide { grid-column:1 / -1; margin:0; }
-  @media (max-width:560px) { #formA { grid-template-columns:minmax(0,1fr); } }
+  .champ { display:flex; gap:7px; padding:7px; background:var(--carte); border:1px solid var(--bord); border-radius:var(--rayon); }
+  .champ:focus-within { border-color:var(--accent); }
+  .champ input[type=text] { flex:1; min-width:0; border:0; background:none; }
+  .champ button { flex:none; }
+  /* Accueil : la coupole, puis le travail en cours et le ciel de la personne */
+  .dome { position:relative; display:grid; align-items:center; min-height:clamp(340px,58vh,540px); margin:-20px calc(-1*var(--marge)) 0; padding:72px var(--marge) 24px; border-bottom:1px solid var(--filet); overflow:hidden; }
+  .dome svg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  .dome > div { position:relative; width:100%; max-width:700px; margin:0 auto; text-align:center; }
+  .dome h1 { font-size:clamp(28px,4vw,44px); margin:0 0 24px; }
+  .dome .champ input { font-size:18px; } .dome .detail { margin:12px 0 0; }
+  .dome:has(+ #reponseA:not(.cache)) { min-height:0; padding-block:28px; }
+  .dome:has(+ #reponseA:not(.cache)) :is(svg,.detail) { display:none; }
+  #reponseA, [data-page=accueil] > .carte { width:100%; max-width:1020px; margin-inline:auto; }
+  .accueil-bas { display:grid; grid-template-columns:minmax(0,1.55fr) minmax(0,1fr); }
+  .accueil-bas > div { padding:8px var(--marge) 12px 0; } .accueil-bas > section { padding:8px 0 12px var(--marge); border-left:1px solid var(--filet); }
+  .accueil-bas h2 { font-size:22px; font-weight:600; margin:0 0 8px; } .accueil-bas p { margin:0 0 12px; } #maintenant { overflow-wrap:anywhere; } #barreMaintenant { margin:0 0 14px; }
+  #premiereVideo { margin-top:20px; } #premiereVideo label { margin:0 0 8px; font:16px var(--corps); color:var(--gris); }
+  #tonCiel { display:grid; grid-template-columns:auto minmax(0,1fr); gap:7px 18px; align-items:baseline; margin:0 0 14px; }
+  #tonCiel dt { font:500 26px var(--titre); text-align:right; font-variant-numeric:tabular-nums; } #tonCiel dd { margin:0; color:var(--gris); }
+  @media (width < 768px) { .accueil-bas { grid-template-columns:minmax(0,1fr); } .accueil-bas > div { padding:8px 0 20px; } .accueil-bas > section { padding:20px 0 16px; border-left:0; border-top:1px solid var(--filet); } }
   .fait { border-top:1px solid var(--bord); padding:14px 0; overflow-wrap:anywhere; }
   .fait h3 { font-size:17px; margin:0 0 4px; display:inline; } .fait p { margin:6px 0; max-width:72ch; }
-  .badge { display:inline-block; padding:1px 11px; border-radius:99px; border:1.5px solid currentColor; font-size:14px; font-weight:700; margin-right:8px; background:#ffffff0d; color:var(--gris); }
+  .badge { display:inline-block; font:14px var(--corps); margin-right:8px; color:var(--gris); }
   .badge::before { content:"\25CB\FE0E  "; }
-  .badge.verifie { color:var(--vert); } .badge.verifie::before { content:"\2714\FE0E  "; }
+  .badge.verifie { color:var(--accent); } .badge.verifie::before { content:"\2714\FE0E  "; }
   .badge.probable { color:var(--bleu); } .badge.probable::before { content:"\25C9\FE0E  "; }
-  .badge.montre { color:#79D2F2; } .badge.montre::before { content:"\25B6\FE0E  "; }
-  .badge.conflit { color:var(--orange); } .badge.conflit::before { content:"\25B2\FE0E  "; }
+  .badge.montre { color:var(--vert); } .badge.montre::before { content:"\25B6\FE0E  "; }
+  .badge.conflit { color:var(--rouge); } .badge.conflit::before { content:"\25B2\FE0E  "; }
   .badge.faux { color:var(--rouge); } .badge.faux::before { content:"\2716\FE0E  "; }
   a { color:var(--accent); }
   summary { cursor:pointer; color:var(--gris); font-size:15px; min-height:32px; }
   .carte summary h2 { display:inline; }
   .actions { display:flex; gap:10px; flex-wrap:wrap; margin:10px 0; }
   ol.pasapas { padding-left:24px; margin:8px 0; } .pasapas li { margin:8px 0; }
-  pre { margin:8px 0; padding:12px 16px; background:var(--fond); border:1px solid var(--bord); border-radius:14px; white-space:pre-wrap; overflow-wrap:anywhere; font:14px/1.5 Consolas,"Cascadia Mono",monospace; }
-  /* Ciel du savoir */
-  #appli:has(main > div:not(.cache) > .savoir-intro) { max-width:none; }
-  .savoir-intro p { margin:6px 0 0; color:#CDD3EE; }
-  main.savoir-site { padding-block-start:8px; }
-  main.savoir-site > div { gap:8px; }
-  .savoir-vue {
-    --bord-ciel:1px solid rgba(148,163,184,.16);
-    --fond-ciel:rgba(10,14,26,.82);
-    --marge-ciel:12px;
-    --droite-ciel:0px;
-    position:relative; display:grid; grid-template-columns:minmax(0,1fr); gap:16px;
-  }
-  #ciel {
-    position:relative; display:flex; flex-direction:column; min-width:0; padding:0; margin-inline:-16px;
-    overflow:hidden; border-radius:0; box-shadow:none;
-    background:radial-gradient(ellipse at center,#101830 0%,#070a14 100%);
-  }
+  pre { margin:8px 0; padding:12px 16px; background:var(--fond); border:1px solid var(--bord); border-radius:var(--rayon); white-space:pre-wrap; overflow-wrap:anywhere; font:14px/1.5 Consolas,"Cascadia Mono",monospace; }
+  /* Ciel du savoir : la carte graduée à gauche, la liste à droite */
+  .savoir-vue { display:grid; grid-template-columns:minmax(0,1fr); margin-inline:calc(-1*var(--marge)); border-top:1px solid var(--filet); }
+  main:has(> div:not(.cache) > .savoir-vue) { padding:0; } #appli:has(main > div:not(.cache) > .savoir-vue) { padding-bottom:0; }
+  #ciel { position:relative; min-width:0; padding:0; background:none; border:0; }
   #toile { position:absolute; inset:0; display:block; width:100%; height:100%; touch-action:pan-y; cursor:grab; }
   #toile:focus-visible { outline-offset:-4px; }
   #toile.vise { cursor:pointer; }
   #toile.prise { cursor:grabbing; }
-  .ciel-tete, .ciel-pied, .savoir-liste {
-    z-index:1; background:var(--fond-ciel); border:var(--bord-ciel); border-radius:16px; box-shadow:none;
-    margin-inline:var(--marge-ciel) calc(var(--droite-ciel) + var(--marge-ciel));
-  }
-  .ciel-tete, .ciel-pied { position:relative; flex:none; padding:10px 12px; }
-  .ciel-tete { margin-top:var(--marge-ciel); padding-block:5px; }
-  .ciel-pied { margin-bottom:var(--marge-ciel); }
-  .ciel-espace {
-    position:relative; flex:none;
-    height:max(240px,calc(100vh - var(--haut-ciel,270px) - 8px));
-    height:max(240px,calc(100dvh - var(--haut-ciel,270px) - 8px));
-    margin-inline-end:var(--droite-ciel);
-  }
-  #formR .ciel-barre { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:8px; }
-  #formR .ciel-barre :is(input,button) { height:44px; min-height:44px; padding-block:0; }
-  #rQ { min-width:0; }
-  #rFiltres { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; max-width:480px; padding-bottom:6px; }
+  .ciel-tete { padding:8px var(--marge); }
+  .ciel-espace { position:relative; height:max(260px,calc(100vh - var(--haut-ciel,270px))); }
+  .ciel-espace::before, .ciel-espace::after { content:""; position:absolute; pointer-events:none; }
+  .ciel-espace::before { left:0; right:0; bottom:0; height:16px; background:repeating-linear-gradient(90deg,var(--trait) 0 1px,transparent 1px 150px) 0 0/100% 16px no-repeat,repeating-linear-gradient(90deg,var(--trait) 0 1px,transparent 1px 15px) 0 100%/100% 5px no-repeat; }
+  .ciel-espace::after { left:0; top:0; bottom:0; width:16px; background:repeating-linear-gradient(0deg,var(--trait) 0 1px,transparent 1px 150px) 0 0/16px 100% no-repeat,repeating-linear-gradient(0deg,var(--trait) 0 1px,transparent 1px 15px) 0 0/5px 100% no-repeat; }
+  #rFiltres { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; padding:4px 14px 12px; background:var(--carte); border:1px solid var(--bord); border-top:0; }
   #rFiltres[hidden], #cEffacer[hidden], #etoile[hidden], #cDetail:empty { display:none; }
   #rFiltres label { margin:10px 0 4px; }
   #rFiltres select { min-width:0; }
   #rFiltres > :is(#cDetail,.ciel-boutons) { grid-column:1 / -1; }
   #ciel .haut { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; }
-  #cNombre { font-size:13px; line-height:18px; overflow-wrap:anywhere; }
-  #cDetail { margin:0; color:#CDD3EE; }
+  #ciel .haut { margin-top:8px; }
+  #cNombre { font:500 15px var(--titre); overflow-wrap:anywhere; }
+  #cDetail { margin:0; color:var(--gris); }
   .ciel-boutons { display:flex; flex-wrap:wrap; gap:6px; } .ciel-boutons[hidden] { display:none; }
   .ciel-boutons button { min-height:36px; padding:4px 12px; font-size:14px; }
-  .ciel-boutons button[aria-pressed=true] { background:var(--carte2); box-shadow:inset 0 0 0 1.5px #FFE0A4; }
-  #rBilan { margin:0; color:#FFD496; }
+  .ciel-boutons button[aria-pressed=true] { background:var(--carte2); border-color:var(--accent); }
+  #rBilan { margin:0; color:var(--accent); }
   #rBilan:not(:empty) { margin-top:8px; }
-  .ciel-pied { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 16px; padding-top:4px; }
-  #ciel .outils { display:flex; gap:6px; }
-  #ciel .outils button { min-width:44px; padding:6px 12px; }
-  #cLegende { display:flex; flex-wrap:wrap; gap:2px 14px; font-size:14px; color:#CDD3EE; }
-  #cLegende i { display:inline-block; width:9px; height:9px; margin-right:6px; border-radius:50%; background:#DFE5FF; vertical-align:middle; }
-  #cLegende .sur { background:radial-gradient(circle,#fff 32%,#8798cb 38%); }
-  #cLegende .moyen { opacity:.85; }
-  #cLegende .doute { opacity:.7; }
-  .savoir-liste { display:block; min-width:0; border-radius:var(--rayon); padding:10px; } .savoir-liste[hidden] { display:none; }
-  .savoir-liste ul { list-style:none; margin:0; padding:0; }
-  .savoir-liste button { display:grid; grid-template-columns:14px minmax(0,1fr) auto; gap:10px; align-items:center; width:100%; padding:6px 10px; border:0; border-radius:12px; text-align:left; font-size:15px; font-weight:400; line-height:1.25; }
-  .savoir-liste button:hover, .savoir-liste button:focus-visible { background:#ffffff14; } .savoir-liste button:focus-visible { outline-offset:-2px; }
-  .savoir-liste button[aria-pressed=true] { background:var(--carte2); box-shadow:inset 0 0 0 1.5px var(--c); font-weight:700; }
-  .savoir-liste i { width:12px; height:12px; border-radius:50%; background:var(--c); box-shadow:0 0 10px var(--c); }
-  .savoir-liste span { color:var(--gris); font-size:14px; font-weight:400; font-variant-numeric:tabular-nums; }
-  .savoir-liste .vide { opacity:.5; }
-  .savoir-liste ul + ul { margin-top:2px; }
-  .savoir-liste ul + ul button { font-size:14px; grid-template-columns:minmax(0,1fr) auto; }
-  #bulle { position:absolute; z-index:2; max-width:min(260px,calc(100% - 16px)); padding:8px 12px; border-radius:12px;
-    background:#131A33; border:1px solid var(--accent); font-size:14px; line-height:1.35; overflow-wrap:anywhere; pointer-events:none; }
+  .ciel-pied { position:absolute; inset:auto 24px 28px var(--marge); display:flex; align-items:end; justify-content:space-between; gap:16px; pointer-events:none; }
+  .boussole { display:flex; align-items:center; gap:14px; } .boussole svg { width:86px; height:86px; flex:none; } #aiguille { transition:transform .3s; }
+  .boussole, #cLegende { padding:6px 10px; margin:-6px -10px; border-radius:var(--rayon); background:#09111FD9; }
+  .ciel-pied button { pointer-events:auto; }
+  .boussole button { display:block; min-height:28px; padding:1px 0; border:0; background:none; color:var(--gris); font-weight:400; text-align:left; } .boussole button[aria-current=true] { color:var(--accent); } .boussole button:hover { color:var(--texte); }
+  .boussole .outils { display:grid; gap:6px; } .boussole .outils button { width:40px; min-height:36px; padding:0; border:1px solid var(--bord); background:var(--fond); color:var(--texte); text-align:center; }
+  #cLegende { display:grid; justify-items:start; gap:2px; margin:0; } #cLegende .badge { margin:0; }
+  .savoir-cote { min-width:0; background:var(--carte); } .savoir-defile { padding:22px 28px; }
+  .savoir-intro h1 { font-size:24px; font-weight:600; margin:0; } .savoir-intro p { margin:2px 0 12px; color:var(--gris); }
+  .savoir-defile:has(#etoile:not([hidden])) > :is(.savoir-intro,.savoir-liste,#cBase,#rFaits) { display:none; }
+  .savoir-defile > .carte { background:none; border:0; padding:0; }
+  #cBase { margin-bottom:12px; }
+  .savoir-liste { display:block; margin-bottom:14px; } .savoir-liste[hidden] { display:none; }
+  .savoir-liste ul { display:flex; flex-wrap:wrap; gap:6px; list-style:none; margin:0; padding:0; } .savoir-liste ul + ul { margin-top:8px; max-height:170px; overflow-y:auto; }
+  .savoir-liste button { min-height:36px; padding:4px 10px; border:1px solid var(--filet); border-radius:var(--rayon); color:var(--texte); font-size:14px; text-align:left; }
+  .savoir-liste button:hover, .savoir-liste button:focus-visible { border-color:var(--bord); background:var(--carte2); }
+  .savoir-liste button[aria-pressed=true] { border-color:var(--accent); } .savoir-liste button[aria-pressed=true]::after { content:' ×' / ''; color:var(--accent); }
+  .savoir-liste span { margin-left:8px; color:var(--gris); font:14px var(--corps); font-variant-numeric:tabular-nums; } .savoir-liste .vide { opacity:.6; }
+  #bulle { position:absolute; z-index:2; max-width:min(260px,calc(100% - 16px)); padding:8px 12px; border-radius:var(--rayon);
+    background:var(--carte); border:1px solid var(--accent); font-size:14px; line-height:1.35; overflow-wrap:anywhere; pointer-events:none; }
   #bulle small { display:block; color:var(--gris); font-size:14px; }
   #etoile { min-width:0; }
   #etoile .etoile-entete { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:14px; }
@@ -184,74 +184,46 @@
   #rFaits:empty { display:none; }
   #etoile:not([hidden]) + #rFaits { margin-top:16px; }
   #rFaits ol { list-style:none; margin:0; padding:0; }
-  #rFaits li:first-child .fait, #etoile .fait { border-top:0; padding-top:0; }
+  #rFaits .fait, #etoile .fait { border-top:0; padding:0; }
   #rFaits li:focus:not(:focus-visible) { outline:none; }
-  #rFaits li[data-id]:hover { background:#ffffff0d; }
+  #rFaits li[data-id] { border-top:1px solid var(--filet); margin-inline:-28px; padding:0 28px; } #rFaits li:has(> [open]) { background:var(--carte2); box-shadow:inset 0 1px var(--trait); padding-bottom:16px; }
   #rSuite { width:100%; margin-top:12px; }
-  h3.voisines { font-size:14px; color:var(--accent2); margin:18px 0 8px; } ul.voisines { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
-  ul.voisines button { width:100%; text-align:left; border-radius:14px; line-height:1.3; overflow-wrap:anywhere; } ul.voisines button:hover { background:#ffffff0d; }
+  h3.voisines { font-size:14px; color:var(--texte); margin:18px 0 8px; } ul.voisines { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+  ul.voisines button { width:100%; text-align:left; border-radius:var(--rayon); line-height:1.3; overflow-wrap:anywhere; } ul.voisines button:hover { background:#ffffff0d; }
   ul.voisines small { display:block; color:var(--gris); font-size:14px; font-weight:400; }
-  #rFaits .badge, #etoile .badge { display:inline-flex; align-items:center; gap:6px; }
-  #rFaits .badge::before, #etoile .badge::before { content:none; }
+  .badge:has(svg) { display:inline-flex; align-items:center; gap:6px; }
+  .badge:has(svg)::before { content:none !important; }
   .badge svg { width:14px; height:14px; flex:none; }
   .fait .actions { margin:12px 0 0; }
   .fait .actions a { display:inline-flex; align-items:center; min-height:44px; padding:6px 14px; border:1px solid var(--accent);
-    border-radius:99px; font-weight:600; text-decoration:none; }
-  .fait .actions a.video { color:#CDD3EE; border-color:var(--bord); }
+    border-color:var(--bord); border-radius:var(--rayon); color:var(--texte); font:600 15px var(--titre); text-decoration:none; }
   .fait .actions a:hover { background:#ffffff0d; text-decoration:underline; }
-  .ciel-pied { padding-top:10px; }
-  .savoir-liste { border-radius:16px; }
-  .savoir-liste .vide { opacity:1; }
-  .savoir-liste .vide i { opacity:.45; }
-  .savoir-liste { flex:none; margin-top:6px; padding:3px; }
-  .savoir-liste ul {
-    display:flex; gap:6px; overflow-x:auto; overscroll-behavior-inline:contain; padding:2px 3px 4px;
+  .fait .actions a.moment { background:var(--accent); border-color:var(--accent); color:var(--sur-accent); }
+  @media (width >= 768px) {
+    .ciel-tete { position:absolute; z-index:2; top:0; left:0; width:min(540px,100%); }
   }
-  .savoir-liste li { flex:none; }
-  .savoir-liste button { white-space:nowrap; }
   @media (width >= 1100px) {
-    .savoir-vue:is(.cote,:has(#etoile:not([hidden]))) { --droite-ciel:clamp(280px,26vw,380px); }
-    .savoir-vue:is(.cote,:has(#etoile:not([hidden]))) .savoir-cote {
-      position:absolute; z-index:2; inset:var(--marge-ciel) -4px var(--marge-ciel) auto;
-      width:calc(var(--droite-ciel) - var(--marge-ciel));
-    }
-    .savoir-vue:is(.cote,:has(#etoile:not([hidden]))) .savoir-defile {
-      position:absolute; inset:0; overflow-y:auto; overscroll-behavior:contain;
-      border:var(--bord-ciel); border-radius:16px; background:var(--fond-ciel);
-    }
-    .savoir-vue:is(.cote,:has(#etoile:not([hidden]))) .savoir-defile > .carte {
-      background:none; box-shadow:none;
-    }
+    .savoir-vue { grid-template-columns:minmax(0,1fr) clamp(360px,33vw,452px); }
+    .savoir-cote { position:relative; border-left:1px solid var(--filet); }
+    .savoir-defile { position:absolute; inset:0; overflow-y:auto; overscroll-behavior:contain; }
   }
   @media (width < 768px) {
-    .savoir-vue { --marge-ciel:8px; }
-    .ciel-tete, .ciel-pied { padding-inline:8px; }
-    .savoir-liste ul {
-      padding-inline-end:24px;
-      scrollbar-width:none;
-      mask-image:linear-gradient(to right,#000 calc(100% - 24px),transparent);
-    }
-    .savoir-liste ul::-webkit-scrollbar { display:none; }
-    .savoir-liste button {
-      display:flex; width:auto; min-height:44px; align-items:center; white-space:nowrap;
-      border:1px solid var(--bord); border-radius:999px; padding:4px 12px;
-    }
-    #ciel button, #ciel select { min-width:44px; min-height:44px; }
-    #cMoins, #cPlus { width:44px; }
-    #formR .ciel-barre { gap:6px; }
-    #formR .ciel-barre button, #cEffacer, #rQ { padding-inline:8px; }
-    .savoir-cote { min-width:0; }
+    .savoir-liste ul { flex-wrap:nowrap; overflow-x:auto; } .savoir-liste button { min-height:44px; white-space:nowrap; }
+    #ciel button, #ciel select { min-height:44px; } .boussole svg, #cLegende { display:none; }
+    .ciel-espace { height:max(260px,calc(100vh - var(--haut-ciel,270px) - 64px)); } .ciel-pied { position:static; padding:8px var(--marge); }
+    .boussole { padding:0; margin:0; } .boussole .outils { grid-auto-flow:column; } .boussole .outils button { width:44px; } #cNiveaux { display:flex; gap:16px; }
+    .savoir-defile { padding:16px var(--marge); } #rFaits li[data-id] { margin-inline:calc(-1*var(--marge)); padding-inline:var(--marge); }
   }
   label, summary, .voyant small, .choix small, .disque small { font-size:16px; }
   #menuPlus { position:relative; }
-  #menuPlus summary { display:flex; align-items:center; gap:6px; min-height:44px; padding:6px 16px; color:var(--texte); font-size:inherit; font-weight:600; list-style:none; }
+  #menuPlus summary { display:flex; align-items:center; gap:6px; list-style:none; }
   #menuPlus summary::after { content:'▾' / ''; }
-  #menuPlus > div { position:absolute; inset-inline-end:0; top:calc(100% + 6px); z-index:20; min-width:220px; padding:6px; background:var(--carte); border:1px solid var(--bord); border-radius:16px; box-shadow:0 8px 24px #0008; }
-  #menuPlus:has([aria-current=page]) summary { color:var(--accent); }
-  #menuPlus button { display:block; width:100%; text-align:start; }
+  #menuPlus > div { position:absolute; inset-inline-start:-12px; top:calc(100% + 6px); z-index:20; min-width:220px; padding:6px; background:var(--carte); border:1px solid var(--bord); border-radius:var(--rayon); }
+  #menuPlus:has([aria-current=page]) summary { color:var(--texte); border-color:var(--accent); }
+  #menuPlus button { display:block; width:100%; padding:6px 12px; border-bottom:0; text-align:start; }
   #cVoir { display:none; }
-  #rFaits li + li { margin-top:8px; }
-  #rFaits summary { color:var(--texte); font-weight:700; }
+  #rFaits li > details > summary { padding:13px 0; color:var(--texte); font-size:17px; font-weight:600; list-style:none; } #rFaits summary .badge { display:flex; margin-top:3px; }
+  #rFaits summary:hover { color:var(--accent); }
   #suiviVideos { overflow-wrap:anywhere; }
   @media (width < 768px) {
     #cVoir { display:inline-block; }
@@ -262,7 +234,8 @@
     #rFiltres { grid-template-columns:minmax(0,1fr); }
     #rFiltres select { width:100%; }
   }
-  @media (max-width:560px) { h1 { font-size:25px; } .carte { padding:16px; } nav button { padding:6px 11px; } }
+  @media (width < 900px) { header nav { order:3; flex:1 0 100%; gap:0 20px; } header > .marque { flex:1; } }
+  @media (max-width:560px) { :root { --marge:16px; } h1 { font-size:25px; } .carte { padding:16px; } header { gap:8px 10px; } header > button { padding:6px 10px; font-size:14px; } header nav { gap:0 14px; } nav button, #menuPlus summary { font-size:15px; } #menuPlus > div { inset-inline:auto 0; } .dome { padding-top:40px; } }
   @media (prefers-reduced-motion:reduce) { *, *::before { animation:none !important; transition:none !important; } }
   [data-page=demander], [data-page=skills] { overflow-wrap:anywhere; }
   [data-page=demander] progress { width:100%; accent-color:var(--accent); }
@@ -271,7 +244,7 @@
   #conseilListe button { max-width:100%; text-align:left; overflow-wrap:anywhere; }
   #conseilListe button[aria-current] { border-color:var(--accent); }
   label.conseilChoix { display:flex; align-items:center; gap:8px; min-height:44px; margin:0;
-    padding:6px 12px; border:1px solid var(--bord); border-radius:14px; cursor:pointer; }
+    padding:6px 12px; border:1px solid var(--bord); border-radius:var(--rayon); cursor:pointer; }
   .conseilChoix input { flex:none; accent-color:var(--accent); }
   .conseilChoix:has(:checked) { border-color:var(--accent); background:var(--carte2); }
   [data-page=skills] [hidden] { display:none !important; }
@@ -286,7 +259,7 @@
   .skills-listes button { text-align:left; max-width:100%; overflow-wrap:anywhere; }
   #skillsMessage[data-etat=erreur] { border:1px solid var(--accent); }
   #skillsMessage[data-etat=lecture]::before { content:""; display:block; height:4px; background:var(--accent); border-radius:4px; animation:scintille 1.4s infinite; }
-  .skills-grave { background:#FF7F8E18; border:1px solid var(--rouge); border-radius:12px; padding:12px; }
+  .skills-grave { background:#FF7F8E18; border:1px solid var(--rouge); border-radius:var(--rayon); padding:12px; }
   #skillsFiche dl { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr); gap:8px 16px; }
   #skillsFiche dt { font-weight:700; }
   #skillsFiche dd, #skillsFiche blockquote, .skills-listes blockquote, #skillsMessage blockquote { margin:0; }
@@ -306,55 +279,64 @@
 <div id="appli" class="cache">
   <header>
     <p class="marque"><img src="/logo.png" alt="">Argoveil</p>
+    <nav id="menuPrincipal" aria-label="Menu principal" data-t-aria-label="nav.label">
+      <button aria-current="page" data-onglet="accueil" data-t="nav.accueil">Accueil</button>
+      <button data-onglet="demander" data-t="nav.demander">Demander</button>
+      <button data-onglet="savoir" data-t="nav.savoir">Savoir</button>
+      <button data-onglet="reglages" data-t="nav.reglages">Réglages</button>
+      <details id="menuPlus"><summary data-t="nav.plus">Plus</summary>
+        <div>
+          <button data-onglet="videos" data-t="nav.videos">Vidéos et documents</button>
+          <button data-onglet="buts" data-t="nav.buts">Mes sujets</button>
+          <button data-onglet="monia" data-t="nav.monia">Mon IA</button>
+          <button data-onglet="skills" data-t="nav.skills">Consignes IA</button>
+        </div></details>
+    </nav>
     <button id="etat" class="etat second" type="button" aria-live="polite" disabled data-t="etat.pasPret">Pas encore prêt</button>
     <button id="bAide" class="second" title="Revoir l'explication" data-t-title="aide.title" onclick="montrerTuto(0)" data-t="aide">Aide</button>
   </header>
   <section id="majBloc" class="carte hl cache" role="status" style="margin-bottom:16px"></section>
-  <nav id="menuPrincipal" aria-label="Menu principal" data-t-aria-label="nav.label">
-    <button aria-current="page" data-onglet="accueil" data-t="nav.accueil">Accueil</button>
-    <button data-onglet="demander" data-t="nav.demander">Demander</button>
-    <button data-onglet="savoir" data-t="nav.savoir">Savoir</button>
-    <button data-onglet="reglages" data-t="nav.reglages">Réglages</button>
-    <details id="menuPlus"><summary data-t="nav.plus">Plus</summary>
-      <div>
-        <button data-onglet="videos" data-t="nav.videos">Vidéos et documents</button>
-        <button data-onglet="buts" data-t="nav.buts">Mes sujets</button>
-        <button data-onglet="monia" data-t="nav.monia">Mon IA</button>
-        <button data-onglet="skills" data-t="nav.skills">Consignes IA</button>
-      </div></details>
-  </nav>
   <main>
     <div data-page="accueil">
-      <h1 data-t="a.bonjour">Bonjour. Que veux-tu faire ?</h1>
-      <form id="formA" role="search">
-        <label for="aQ" data-t="a.question">Que veux-tu savoir ou choisir ?</label>
-        <input id="aQ" type="text" maxlength="300" autocomplete="off" required
-               placeholder="Par exemple : quelle peinture pour ma salle de bain ?" data-t-placeholder="a.exemple" aria-describedby="formAAide">
-        <button type="submit" data-t="chercher">Chercher</button>
-        <p id="formAAide" class="detail" data-t="a.aide">Argoveil cherche d’abord dans ta base (et dans la base commune si tu l’as choisie). S’il n’y a rien de bon, il te propose de lancer une recherche.</p>
-      </form>
+      <section class="dome">
+        <svg viewBox="0 0 1360 516" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false"><g fill="none" stroke="#5A78A8"><path stroke="#3A5280" d="M200.0 516A480 480 0 0 1 1160.0 516"/><path stroke="#243552" d="M230.0 516A450 450 0 0 1 1130.0 516"/><path stroke-width="6" pathLength="100" stroke-dasharray="0.0700 0.9300" d="M203.0 516A477.0 477.0 0 0 1 1157.0 516"/><path stroke-width="11" pathLength="20" stroke-dasharray="0.0140 0.9860" d="M205.5 516A474.5 474.5 0 0 1 1154.5 516"/><path stroke-width="18" pathLength="10" stroke-dasharray="0.0070 0.9930" d="M209.0 516A471.0 471.0 0 0 1 1151.0 516"/></g><path d="M77 157L114 140L172 141L206 161L191 191L139 200L97 197M300 33L340 33L377 33L392 51L381 61L362 90L323 87M633 53L675 41L700 26L725 58L735 75L701 85L665 81M959 41L1008 33L1038 38L1051 47L1055 72L1021 86L987 77M1175 159L1214 121L1253 142L1325 159L1276 197L1248 211L1190 231" fill="none" stroke="#5A78A8" opacity=".75"/><g stroke-linecap="round"><path d="M1275 261h0M734 29h0M953 255h0M1329 53h0M321 115h0M761 480h0M504 389h0M1113 104h0M1175 255h0M26 221h0M835 286h0M372 398h0M326 73h0M284 455h0M259 135h0M3 5h0M428 220h0M339 170h0M592 321h0M407 209h0M372 201h0M784 305h0M44 369h0M849 169h0M298 270h0M133 339h0M617 3h0M1220 346h0M135 317h0M727 313h0M984 323h0M378 492h0M967 180h0M116 262h0M46 366h0M827 18h0M1124 428h0M749 385h0M1184 9h0M927 47h0M370 201h0M243 251h0M946 352h0M1049 363h0M1074 256h0M947 110h0M1207 376h0M605 37h0M886 93h0M426 348h0M1050 371h0M303 348h0M564 94h0M639 324h0M627 181h0M160 152h0M633 495h0M330 49h0M165 415h0M65 243h0M1216 352h0M512 466h0M1333 431h0M298 57h0M1307 33h0M1010 342h0M424 133h0M1155 135h0M1291 423h0M218 172h0M889 381h0M305 60h0M861 301h0M289 464h0M1270 173h0M1069 464h0M999 325h0M981 280h0M596 481h0M826 150h0M230 386h0M1089 183h0M1284 511h0M693 184h0M182 503h0M557 514h0M739 64h0M728 35h0M626 372h0M1145 287h0" stroke="#A9BCD6" stroke-width="1.4" opacity=".35"/><path d="M121 126h0M164 203h0M141 149h0M118 182h0M167 203h0M114 183h0M158 166h0M154 154h0M127 212h0M92 152h0M207 164h0M89 171h0M104 194h0M152 201h0M173 143h0M182 162h0M127 188h0M96 184h0M117 170h0M114 170h0M88 194h0M87 148h0M112 207h0M136 172h0M138 194h0M139 167h0M135 165h0M110 134h0M304 39h0M398 28h0M308 66h0M344 38h0M407 69h0M338 57h0M332 55h0M303 31h0M329 59h0M350 48h0M339 81h0M308 71h0M390 71h0M325 50h0M352 90h0M314 60h0M406 62h0M314 60h0M360 52h0M305 79h0M309 76h0M351 66h0M367 57h0M326 72h0M405 39h0M304 59h0M667 33h0M629 66h0M676 45h0M635 68h0M684 92h0M628 61h0M722 34h0M665 34h0M732 79h0M652 66h0M684 37h0M677 79h0M674 82h0M643 81h0M667 95h0M681 58h0M655 54h0M704 77h0M981 63h0M1033 74h0M1005 42h0M990 72h0M1025 39h0M1018 21h0M1020 51h0M1004 62h0M1004 59h0M1028 23h0M972 59h0M1029 83h0M974 52h0M1028 58h0M1020 69h0M1075 57h0M1001 55h0M983 82h0M1061 48h0M1013 29h0M1000 38h0M1037 53h0M1196 210h0M1181 192h0M1235 152h0M1248 175h0M1253 189h0M1304 180h0M1171 164h0M1240 207h0M1227 242h0M1225 181h0M1177 224h0M1301 161h0M1241 208h0M1242 187h0M1238 177h0M1244 243h0M1169 168h0M1277 132h0M1201 184h0M1255 232h0M1257 148h0M1271 225h0M1171 150h0M1316 185h0M1200 203h0M1232 171h0M1199 192h0M1235 127h0M1220 175h0M1177 181h0M1207 182h0M1206 198h0M1220 193h0M1191 237h0M1228 183h0M1229 181h0M1233 231h0M1192 232h0M1169 167h0M1185 204h0M1296 220h0M1174 227h0M1239 191h0M1263 184h0M1210 191h0M1219 176h0M1166 201h0M1305 193h0M1302 167h0M1186 195h0M1195 236h0M1189 147h0M1167 128h0M1178 156h0M1301 178h0M1170 176h0M1250 171h0M1269 168h0M1160 197h0M1258 173h0M1258 217h0M1195 222h0M1140 206h0M1141 184h0M1256 134h0M1303 213h0M1195 175h0" stroke="#F5A623" stroke-width="3" opacity=".85"/><path d="M125 194h0M118 147h0M137 155h0M189 189h0M93 169h0M103 184h0M72 170h0M125 202h0M183 169h0M340 64h0M400 29h0M300 44h0M365 67h0M378 56h0M381 46h0M325 55h0M394 41h0M283 56h0M327 57h0M728 66h0M682 64h0M626 46h0M634 65h0M697 42h0M686 95h0M724 74h0M731 62h0M728 36h0M704 77h0M645 55h0M698 25h0M687 56h0M695 62h0M669 63h0M1038 52h0M1002 47h0M992 59h0M1016 58h0M1032 46h0M1033 22h0M977 37h0M1062 58h0M1000 33h0M958 36h0M1017 53h0M1003 72h0M1054 43h0M1046 24h0M1204 221h0M1197 207h0M1259 157h0M1306 139h0M1263 120h0M1288 154h0M1235 166h0M1122 172h0M1289 132h0M1150 204h0M1223 181h0M1270 218h0M1220 178h0M1245 188h0M1302 144h0M1196 195h0M1189 125h0M1295 222h0M1212 223h0M1156 153h0M1257 187h0M1278 203h0M1226 180h0M1214 177h0M1244 131h0M1198 137h0M1164 161h0M1201 131h0M1225 161h0" stroke="#7CC4FA" stroke-width="3" opacity=".85"/><path d="M150 153h0M171 159h0M177 157h0M121 195h0M148 162h0M95 202h0M123 194h0M112 181h0M105 163h0M100 159h0M136 171h0M189 173h0M126 194h0M71 163h0M317 78h0M335 39h0M404 49h0M314 49h0M347 47h0M333 82h0M343 57h0M402 70h0M656 38h0M674 64h0M733 67h0M665 29h0M1028 54h0M1014 38h0M1020 27h0M1045 46h0M1024 56h0M1208 185h0M1150 220h0M1156 144h0M1228 161h0M1155 167h0M1329 182h0M1219 164h0M1294 186h0M1236 172h0M1250 148h0M1134 200h0M1183 200h0M1295 137h0M1165 156h0M1156 174h0" stroke="#6EE7B7" stroke-width="3" opacity=".85"/><path d="M77 157h0M114 140h0M172 141h0M206 161h0M191 191h0M139 200h0M97 197h0M300 33h0M340 33h0M377 33h0M392 51h0M381 61h0M362 90h0M323 87h0M633 53h0M675 41h0M700 26h0M725 58h0M735 75h0M701 85h0M665 81h0M959 41h0M1008 33h0M1038 38h0M1051 47h0M1055 72h0M1021 86h0M987 77h0M1175 159h0M1214 121h0M1253 142h0M1325 159h0M1276 197h0M1248 211h0M1190 231h0" stroke="#F5A623" stroke-width="24" opacity=".13"/></g><path d="M77 150l1.7 5.3 5.3 1.7 -5.3 1.7 -1.7 5.3 -1.7 -5.3 -5.3 -1.7 5.3 -1.7zM114 133l1.7 5.3 5.3 1.7 -5.3 1.7 -1.7 5.3 -1.7 -5.3 -5.3 -1.7 5.3 -1.7zM172 135l1.4 4.6 4.6 1.4 -4.6 1.4 -1.4 4.6 -1.4 -4.6 -4.6 -1.4 4.6 -1.4zM206 154l1.7 5.3 5.3 1.7 -5.3 1.7 -1.7 5.3 -1.7 -5.3 -5.3 -1.7 5.3 -1.7zM191 185l1.4 4.6 4.6 1.4 -4.6 1.4 -1.4 4.6 -1.4 -4.6 -4.6 -1.4 4.6 -1.4zM139 191l2.2 6.8 6.8 2.2 -6.8 2.2 -2.2 6.8 -2.2 -6.8 -6.8 -2.2 6.8 -2.2zM97 190l1.7 5.3 5.3 1.7 -5.3 1.7 -1.7 5.3 -1.7 -5.3 -5.3 -1.7 5.3 -1.7zM300 26l1.7 5.3 5.3 1.7 -5.3 1.7 -1.7 5.3 -1.7 -5.3 -5.3 -1.7 5.3 -1.7zM340 26l1.7 5.3 5.3 1.7 -5.3 1.7 -1.7 5.3 -1.7 -5.3 -5.3 -1.7 5.3 -1.7zM377 26l1.7 5.3 5.3 1.7 -5.3 1.7 -1.7 5.3 -1.7 -5.3 -5.3 -1.7 5.3 -1.7zM392 42l2.2 6.8 6.8 2.2 -6.8 2.2 -2.2 6.8 -2.2 -6.8 -6.8 -2.2 6.8 -2.2zM381 55l1.4 4.6 4.6 1.4 -4.6 1.4 -1.4 4.6 -1.4 -4.6 -4.6 -1.4 4.6 -1.4zM362 81l2.2 6.8 6.8 2.2 -6.8 2.2 -2.2 6.8 -2.2 -6.8 -6.8 -2.2 6.8 -2.2zM323 81l1.4 4.6 4.6 1.4 -4.6 1.4 -1.4 4.6 -1.4 -4.6 -4.6 -1.4 4.6 -1.4zM633 46l1.7 5.3 5.3 1.7 -5.3 1.7 -1.7 5.3 -1.7 -5.3 -5.3 -1.7 5.3 -1.7zM675 35l1.4 4.6 4.6 1.4 -4.6 1.4 -1.4 4.6 -1.4 -4.6 -4.6 -1.4 4.6 -1.4zM700 20l1.4 4.6 4.6 1.4 -4.6 1.4 -1.4 4.6 -1.4 -4.6 -4.6 -1.4 4.6 -1.4zM725 49l2.2 6.8 6.8 2.2 -6.8 2.2 -2.2 6.8 -2.2 -6.8 -6.8 -2.2 6.8 -2.2zM735 66l2.2 6.8 6.8 2.2 -6.8 2.2 -2.2 6.8 -2.2 -6.8 -6.8 -2.2 6.8 -2.2zM701 79l1.4 4.6 4.6 1.4 -4.6 1.4 -1.4 4.6 -1.4 -4.6 -4.6 -1.4 4.6 -1.4zM665 72l2.2 6.8 6.8 2.2 -6.8 2.2 -2.2 6.8 -2.2 -6.8 -6.8 -2.2 6.8 -2.2zM959 35l1.4 4.6 4.6 1.4 -4.6 1.4 -1.4 4.6 -1.4 -4.6 -4.6 -1.4 4.6 -1.4zM1008 26l1.7 5.3 5.3 1.7 -5.3 1.7 -1.7 5.3 -1.7 -5.3 -5.3 -1.7 5.3 -1.7zM1038 31l1.7 5.3 5.3 1.7 -5.3 1.7 -1.7 5.3 -1.7 -5.3 -5.3 -1.7 5.3 -1.7zM1051 38l2.2 6.8 6.8 2.2 -6.8 2.2 -2.2 6.8 -2.2 -6.8 -6.8 -2.2 6.8 -2.2zM1055 63l2.2 6.8 6.8 2.2 -6.8 2.2 -2.2 6.8 -2.2 -6.8 -6.8 -2.2 6.8 -2.2zM1021 80l1.4 4.6 4.6 1.4 -4.6 1.4 -1.4 4.6 -1.4 -4.6 -4.6 -1.4 4.6 -1.4zM987 70l1.7 5.3 5.3 1.7 -5.3 1.7 -1.7 5.3 -1.7 -5.3 -5.3 -1.7 5.3 -1.7zM1175 150l2.2 6.8 6.8 2.2 -6.8 2.2 -2.2 6.8 -2.2 -6.8 -6.8 -2.2 6.8 -2.2zM1214 114l1.7 5.3 5.3 1.7 -5.3 1.7 -1.7 5.3 -1.7 -5.3 -5.3 -1.7 5.3 -1.7zM1253 136l1.4 4.6 4.6 1.4 -4.6 1.4 -1.4 4.6 -1.4 -4.6 -4.6 -1.4 4.6 -1.4zM1325 152l1.7 5.3 5.3 1.7 -5.3 1.7 -1.7 5.3 -1.7 -5.3 -5.3 -1.7 5.3 -1.7zM1276 190l1.7 5.3 5.3 1.7 -5.3 1.7 -1.7 5.3 -1.7 -5.3 -5.3 -1.7 5.3 -1.7zM1248 205l1.4 4.6 4.6 1.4 -4.6 1.4 -1.4 4.6 -1.4 -4.6 -4.6 -1.4 4.6 -1.4zM1190 225l1.4 4.6 4.6 1.4 -4.6 1.4 -1.4 4.6 -1.4 -4.6 -4.6 -1.4 4.6 -1.4z" fill="#F5A623"/></svg>
+        <div>
+          <h1 data-t="a.bonjour">Que veux-tu savoir ?</h1>
+          <form id="formA" role="search">
+            <label class="sr" for="aQ" data-t="a.question">Que veux-tu savoir ou choisir ?</label>
+            <div class="champ"><input id="aQ" type="text" maxlength="300" autocomplete="off" required
+                   placeholder="Par exemple : quelle peinture pour ma salle de bain ?" data-t-placeholder="a.exemple" aria-describedby="formAAide">
+              <button type="submit" data-t="chercher">Chercher</button></div>
+            <p id="formAAide" class="detail"></p>
+          </form>
+        </div>
+      </section>
       <section id="reponseA" class="carte cache" aria-live="polite"></section>
-      <section class="carte" aria-labelledby="titreMaintenant">
-        <h2 id="titreMaintenant" data-t="a.maintenant">En ce moment</h2>
-        <p id="maintenant" role="status">…</p>
-        <div id="pourquoi"></div>
-      </section>
-      <section class="carte cache" id="apports" aria-labelledby="titreApports">
-        <h2 id="titreApports" data-t="ap.titre">Ce que tu apportes à la base commune</h2>
-        <p id="apportsTexte" role="status"></p>
-        <button type="button" class="second" id="apportsDetail" data-t="ap.detail">Voir les derniers faits partagés</button>
-      </section>
       <section class="carte hl cache" id="moteurBloc" data-moteur aria-live="polite"></section>
-      <section class="carte hl cache" id="premiereVideo" aria-labelledby="titrePremiereVideo">
-        <h2 id="titrePremiereVideo" data-t="a.premiereVideo">Ajoute ta première vidéo</h2>
-        <form id="formPremiereVideo" class="ligneR"><div class="large">
-          <label for="lienPremiereVideo" data-t="a.colleYoutube">Colle un lien YouTube</label>
-          <input id="lienPremiereVideo" type="text" inputmode="url" required placeholder="https://www.youtube.com/watch?v=...">
-        </div><button data-t="analyser">Analyser</button></form>
-        <div id="etatPremiereVideo" class="detail" role="status"></div>
-      </section>
       <section class="carte hl cache" id="demandeCommune" role="status"></section>
-      <div id="suiviPremiereVideo" class="detail" role="status"></div>
+      <div class="accueil-bas">
+        <div>
+          <section aria-labelledby="titreMaintenant">
+            <h2 id="titreMaintenant" data-t="a.maintenant">En ce moment</h2>
+            <p id="maintenant" role="status">…</p>
+            <div class="barre cache" id="barreMaintenant"><i></i></div>
+            <div id="pourquoi"></div>
+          </section>
+          <section class="cache" id="premiereVideo">
+            <form id="formPremiereVideo">
+              <label for="lienPremiereVideo" id="titrePremiereVideo"></label>
+              <div class="champ"><input id="lienPremiereVideo" type="text" inputmode="url" required placeholder="Colle un lien YouTube" data-t-placeholder="a.colleYoutube">
+                <button class="second" data-t="analyser">Analyser</button></div></form>
+            <div id="etatPremiereVideo" class="detail" role="status"></div>
+          </section>
+        </div>
+        <section aria-labelledby="titreTonCiel">
+          <h2 id="titreTonCiel" data-t="a.tonCiel">Ton ciel</h2>
+          <dl id="tonCiel"></dl>
+          <p id="apportsTexte" class="detail"></p>
+          <button type="button" class="second cache" id="apportsDetail" data-t="ap.detail">Voir les derniers faits partagés</button>
+        </section>
+      </div>
       <details class="carte"><summary><h2 data-t="a.details">Détails du travail</h2></summary>
         <p class="detail" data-t="a.fenetre">Argoveil travaille seulement quand sa fenêtre est ouverte. Tu peux la réduire.</p>
         <div id="enCours"></div>
@@ -397,16 +379,11 @@
       <section class="carte"><h2 data-t="d.mesDemandes">Mes demandes</h2><div id="conseilListe"></div></section>
     </div>
     <div data-page="savoir" class="cache">
-      <div class="savoir-intro">
-        <h1 data-t="s.titre">Le ciel du savoir</h1>
-        <p data-t="s.intro">Chaque étoile est un fait, avec sa source. Pointe une étoile pour la relier à ses faits proches. Choisis une catégorie ou écris quelques mots.</p>
-      </div>
-      <div class="ciel-boutons" id="cBase" role="group" aria-label="Base affichée" data-t-aria-label="s.base" hidden><button type="button" class="second" data-b="" aria-pressed="true" data-t="a.maBase">Ma base</button><button type="button" class="second" data-b="commune" aria-pressed="false" data-t="b.commune">Base commune</button></div>
       <div class="savoir-vue">
         <section class="carte" id="ciel" aria-label="Constellation des connaissances" data-t-aria-label="s.ciel">
           <div class="ciel-tete">
             <form id="formR" role="search">
-              <div class="ciel-barre">
+              <div class="ciel-barre champ">
                 <label class="sr" for="rQ" data-t="s.motsLabel">Quelques mots à chercher</label>
                 <input id="rQ" type="text" maxlength="300" autocomplete="off" placeholder="Quelques mots…" data-t-placeholder="s.mots">
                 <button type="submit" data-t="chercher">Chercher</button>
@@ -427,18 +404,27 @@
             </div>
             <p id="rBilan" class="detail" role="status"></p>
           </div>
-          <nav class="savoir-liste" aria-label="Catégories du ciel" data-t-aria-label="s.categories" hidden><div id="sujets"></div></nav>
           <p class="sr" id="cAide" data-t="s.aideClavier">Utilise les flèches pour te déplacer et les touches plus et moins pour zoomer. La liste des catégories précède la carte. Choisir une catégorie affiche ses faits.</p>
           <div class="ciel-espace" id="cCarte">
             <canvas id="toile" tabindex="0" role="img" aria-label="Carte des catégories" data-t-aria-label="s.carteCat" aria-describedby="cAide"></canvas>
             <div id="bulle" class="cache" aria-hidden="true"></div>
           </div>
           <div class="ciel-pied">
-            <div class="legende" id="cLegende"><span><i class="sur"></i><span data-t="leg.verifie">Vérifié</span></span><span><i class="moyen"></i><span data-t="leg.moyen">Probable ou vu en vidéo</span></span><span><i class="doute"></i><span data-t="leg.doute">Pas sûr</span></span></div>
-            <div class="outils"><button type="button" class="second" id="cMoins" aria-label="Reculer" data-t-aria-label="s.reculer">−</button><button type="button" class="second" id="cPlus" aria-label="Approcher" data-t-aria-label="s.approcher">+</button><button type="button" class="second" id="cTout" data-t="s.toutVoir">Tout voir</button></div>
+            <div class="boussole">
+              <div class="outils"><button type="button" class="second" id="cPlus" aria-label="Approcher" data-t-aria-label="s.approcher">+</button><button type="button" class="second" id="cMoins" aria-label="Reculer" data-t-aria-label="s.reculer">−</button></div>
+              <svg viewBox="-43 -43 86 86" fill="none" stroke="#5A78A8" aria-hidden="true" focusable="false"><circle r="42" fill="#09111F"/><circle r="34" stroke="#243552"/><circle r="38.5" stroke-width="7" pathLength="8" stroke-dasharray=".03 .97"/><path id="aiguille" d="M0-30L5 0L0 8L-5 0Z" fill="#F5A623" stroke="none"/></svg>
+              <div id="cNiveaux"><button type="button" id="cTout" data-t="s.toutVoir">Tout le ciel</button><button type="button" id="cSujet" data-t="s.niveauSujet">Sujet</button><button type="button" id="cEtoile" data-t="s.niveauEtoile">Étoile</button></div>
+            </div>
+            <div id="cLegende"><span class="badge verifie" data-t="savoir.statut.verifie">Vérifié</span><span class="badge probable" data-t="savoir.statut.probable">Probable</span><span class="badge montre" data-t="savoir.statut.montre">Montré en vidéo</span><span class="badge conflit" data-t="savoir.statut.conflit">En conflit</span><span class="badge non_verifie" data-t="savoir.statut.non_verifie">Non vérifié</span></div>
           </div>
         </section>
         <div class="savoir-cote"><div class="savoir-defile">
+      <div class="savoir-intro">
+        <h1 data-t="s.titre">Le ciel du savoir</h1>
+        <p data-t="s.intro">Chaque étoile est un fait, avec sa source. Pointe une étoile pour la relier à ses faits proches. Choisis une catégorie ou écris quelques mots.</p>
+      </div>
+      <div class="ciel-boutons" id="cBase" role="group" aria-label="Base affichée" data-t-aria-label="s.base" hidden><button type="button" class="second" data-b="" aria-pressed="true" data-t="a.maBase">Ma base</button><button type="button" class="second" data-b="commune" aria-pressed="false" data-t="b.commune">Base commune</button></div>
+          <nav class="savoir-liste" aria-label="Catégories du ciel" data-t-aria-label="s.categories" hidden><div id="sujets"></div></nav>
         <section class="carte" id="etoile" aria-labelledby="etoileTitre" hidden>
           <div class="etoile-entete"><h2 id="etoileTitre" data-t="s.faitChoisi">Fait choisi</h2><button type="button" class="second" id="etoileFermer" data-t="fermer">Fermer</button></div>
           <div id="etoileContenu" aria-live="polite"></div>
@@ -593,9 +579,18 @@
 /* Langue de l'interface (0.9.2) : dictionnaire unique fr/en ; t('cle', {var: valeur}) remplace {var}. Pas d'échappement HTML ici. */
 const TEXTES = {fr: {
   "a": " à ",
-  "a.aide": "Argoveil cherche d’abord dans ta base (et dans la base commune si tu l’as choisie). S’il n’y a rien de bon, il te propose de lancer une recherche.",
+  "a.aideCommune": "Dans tes {n} faits, puis dans la base commune. Rien de bon ? Argoveil te propose une recherche.",
+  "a.autreVideo": "Ajoute une vidéo à la suite",
+  "a.tonCiel": "Ton ciel",
+  "a.faitsRanges": "faits rangés",
+  "a.faitsVerifies": "vérifiés sur le web",
+  "ap.valides": "partagés et validés, {a} en attente",
+  "s.niveauSujet": "Sujet",
+  "s.niveauEtoile": "Étoile",
+  "savoir.voirA": "Voir à {m}",
+  "a.aide": "Dans tes {n} faits. Rien de bon ? Argoveil te propose une recherche.",
   "a.autres": "Autres tâches",
-  "a.bonjour": "Bonjour. Que veux-tu faire ?",
+  "a.bonjour": "Que veux-tu savoir ?",
   "a.colleYoutube": "Colle un lien YouTube",
   "a.dansLesDeux": "Dans ta base et la base commune",
   "a.dansTaBase": "Dans ta base",
@@ -883,9 +878,7 @@ const TEXTES = {fr: {
   "w.b.reessayer": "Réessayer maintenant",
   "w.b.reglages": "Ouvrir les réglages",
   "w.b.reprendre": "Reprendre maintenant",
-  "ap.titre": "Ce que tu apportes à la base commune",
-  "ap.phrase": "Tu as partagé <b>{n}</b> faits : <b>{v}</b> validés, <b>{a}</b> en attente.",
-  "ap.refus": "{r} non retenus.",
+  "ap.refus": ", {r} non retenus",
   "ap.rien": "Tu n’as pas encore partagé de fait. Les faits vérifiés que ton PC trouve partiront tout seuls.",
   "ap.detail": "Voir les derniers faits partagés",
   "etat.travail": "● Travail en cours",
@@ -947,9 +940,6 @@ const TEXTES = {fr: {
   "k.p2": "Ici, rien ne s’installe : Argoveil examine le lien, l’IA explique, et tu décides.",
   "k.titre": "Consignes pour ton IA",
   "langue.changer": "Tu pourras changer de langue dans Réglages.",
-  "leg.doute": "Pas sûr",
-  "leg.moyen": "Probable ou vu en vidéo",
-  "leg.verifie": "Vérifié",
   "m.apprendre": "Ce que ton IA a demandé d’apprendre",
   "m.apprendreDetail": "Quand ta base ne sait pas, ton IA peut demander à Argoveil de chercher, si tu es d’accord : il regarde des vidéos courtes, vérifie, puis range la réponse. 10 vidéos au plus par demande. Des mots-clés partent sur internet, jamais la question entière.",
   "m.aucunCompte": "Aucun compte, aucun mot de passe, aucune clé. Tu copies un texte, et c'est tout.",
@@ -1109,7 +1099,7 @@ const TEXTES = {fr: {
   "rp.demander": "Me demander d'abord",
   "rp.fini": "Quand tu as fini de jouer…",
   "rp.seul": "Reprendre tout seul",
-  "s.aideClavier": "Utilise les flèches pour te déplacer et les touches plus et moins pour zoomer. La liste des catégories précède la carte. Choisir une catégorie affiche ses faits.",
+  "s.aideClavier": "Utilise les flèches pour te déplacer et les touches plus et moins pour zoomer. La liste des catégories suit la carte. Choisir une catégorie affiche ses faits.",
   "s.allumer": "N’allumer que certaines étoiles",
   "s.base": "Base affichée",
   "s.approcher": "Approcher",
@@ -1121,14 +1111,14 @@ const TEXTES = {fr: {
   "s.faitChoisi": "Fait choisi",
   "s.fiabilite": "Fiabilité",
   "s.filtres": "Filtres",
-  "s.intro": "Chaque étoile est un fait, avec sa source. Pointe une étoile pour la relier à ses faits proches. Choisis une catégorie ou écris quelques mots.",
+  "s.intro": "Chaque étoile est un fait, avec sa source.",
   "s.mots": "Quelques mots…",
   "s.motsLabel": "Quelques mots à chercher",
   "s.reculer": "Reculer",
   "s.resultats": "Résultats",
   "s.titre": "Le ciel du savoir",
   "s.tous": "Tous",
-  "s.toutVoir": "Tout voir",
+  "s.toutVoir": "Tout le ciel",
   "s.toutes": "Toutes",
   "s.voirCarte": "Voir la carte",
   "s.voirResultats": "Voir les résultats",
@@ -1351,9 +1341,18 @@ const TEXTES = {fr: {
   "v.voirFaits": "Voir les faits"},
 en: {
   "a": " to ",
-  "a.aide": "Argoveil first searches your base (and the shared base if you chose it). If nothing good turns up, it offers to start a search.",
+  "a.aideCommune": "In your {n} facts, then in the shared base. Nothing good? Argoveil offers to search.",
+  "a.autreVideo": "Add another video to the queue",
+  "a.tonCiel": "Your sky",
+  "a.faitsRanges": "facts stored",
+  "a.faitsVerifies": "verified on the web",
+  "ap.valides": "shared and validated, {a} waiting",
+  "s.niveauSujet": "Topic",
+  "s.niveauEtoile": "Star",
+  "savoir.voirA": "Watch at {m}",
+  "a.aide": "In your {n} facts. Nothing good? Argoveil offers to search.",
   "a.autres": "Other tasks",
-  "a.bonjour": "Hello. What do you want to do?",
+  "a.bonjour": "What do you want to know?",
   "a.colleYoutube": "Paste a YouTube link",
   "a.dansLesDeux": "In your base and the shared base",
   "a.dansTaBase": "In your base",
@@ -1641,9 +1640,7 @@ en: {
   "w.b.reessayer": "Retry now",
   "w.b.reglages": "Open settings",
   "w.b.reprendre": "Resume now",
-  "ap.titre": "What you bring to the shared base",
-  "ap.phrase": "You shared <b>{n}</b> facts: <b>{v}</b> validated, <b>{a}</b> waiting.",
-  "ap.refus": "{r} not kept.",
+  "ap.refus": ", {r} not kept",
   "ap.rien": "You have not shared any fact yet. The verified facts your PC finds will be sent by themselves.",
   "ap.detail": "See the latest shared facts",
   "etat.travail": "● Working",
@@ -1705,9 +1702,6 @@ en: {
   "k.p2": "Nothing gets installed here: Argoveil examines the link, the AI explains, and you decide.",
   "k.titre": "Instructions for your AI",
   "langue.changer": "You can change the language in Settings.",
-  "leg.doute": "Not sure",
-  "leg.moyen": "Probable or seen in a video",
-  "leg.verifie": "Verified",
   "m.apprendre": "What your AI asked to learn",
   "m.apprendreDetail": "When your base doesn't know, your AI can ask Argoveil to search, if you agree: it watches short videos, checks, then files the answer. At most 10 videos per request. Keywords go out to the internet, never the whole question.",
   "m.aucunCompte": "No account, no password, no key. You copy a piece of text, and that's it.",
@@ -1867,7 +1861,7 @@ en: {
   "rp.demander": "Ask me first",
   "rp.fini": "When you're done playing…",
   "rp.seul": "Resume on its own",
-  "s.aideClavier": "Use the arrow keys to move around and the plus and minus keys to zoom. The list of categories comes before the map. Choosing a category shows its facts.",
+  "s.aideClavier": "Use the arrow keys to move around and the plus and minus keys to zoom. The list of categories comes after the map. Choosing a category shows its facts.",
   "s.allumer": "Light up only some stars",
   "s.base": "Base shown",
   "s.approcher": "Zoom in",
@@ -1879,14 +1873,14 @@ en: {
   "s.faitChoisi": "Selected fact",
   "s.fiabilite": "Reliability",
   "s.filtres": "Filters",
-  "s.intro": "Each star is a fact, with its source. Point at a star to link it to its related facts. Pick a category or type a few words.",
+  "s.intro": "Each star is a fact, with its source.",
   "s.mots": "A few words…",
   "s.motsLabel": "A few words to search for",
   "s.reculer": "Zoom out",
   "s.resultats": "Results",
   "s.titre": "The sky of knowledge",
   "s.tous": "All",
-  "s.toutVoir": "Show all",
+  "s.toutVoir": "Whole sky",
   "s.toutes": "All",
   "s.voirCarte": "Show the map",
   "s.voirResultats": "Show the results",
@@ -2628,13 +2622,14 @@ function agir(action) {
   if (cible) { cible.scrollIntoView({block: 'center'}); (cible.matches('input, button') ? cible : cible.querySelector('button:not(:disabled), select, input'))?.focus({preventScroll: true}); }
 }
 $('pourquoi').onclick = e => { const b = e.target.closest('button'); if (b) agir(b.dataset.action); };
-function dessinerApports(e) {
-  const a = e.apports, voir = e.reglages.commune_choix === 'commune' && !!a;
-  $('apports').classList.toggle('cache', !voir);
-  if (!voir) return;
-  const n = a.valides + a.attente + a.refuses;
-  poser('apportsTexte', n ? t('ap.phrase', {n: fr(n), v: fr(a.valides), a: fr(a.attente)}) + (a.refuses ? ' ' + t('ap.refus', {r: fr(a.refuses)}) : '') : t('ap.rien'));
-  $('apportsDetail').classList.toggle('cache', !n);
+function dessinerTonCiel(e) {
+  const a = e.reglages.commune_choix === 'commune' && e.apports, total = Object.values(e.faits).reduce((n, x) => n + x, 0), envoyes = a && a.valides + a.attente + a.refuses;
+  const ligne = (n, texte) => `<dt>${fr(n)}</dt><dd>${texte}</dd>`;
+  poser('tonCiel', ligne(total, t('a.faitsRanges')) + ligne(e.faits.verifie || 0, t('a.faitsVerifies'))
+    + (envoyes ? ligne(a.valides, t('ap.valides', {a: fr(a.attente)}) + (a.refuses ? t('ap.refus', {r: fr(a.refuses)}) : '')) : ''));
+  poser('apportsTexte', a && !envoyes ? t('ap.rien') : '');
+  $('apportsDetail').classList.toggle('cache', !envoyes);
+  poser('formAAide', t(e.reglages.commune_choix === 'commune' ? 'a.aideCommune' : 'a.aide', {n: fr(total)}));
 }
 $('apportsDetail').onclick = async () => {
   ouvrir('buts');
@@ -2730,14 +2725,13 @@ $('formPremiereVideo').onsubmit = async e => {
   bouton.disabled = true;
   statut.textContent = '';
   try {
-    const retour = await api('/ajouter', {liens: url.href, premier: true});
+    const premier = !(E.file.fini || E.file.a_faire), retour = await api('/ajouter', {liens: url.href, premier});
     if (retour.erreur || !(retour.file?.a_faire || retour.file?.fini)) {
       statut.textContent = retour.erreur || t('v.pasPuAjouter');
       return;
     }
     champ.value = '';
-    $('premiereVideo').classList.add('cache');
-    $('suiviPremiereVideo').textContent = t('v.parti');
+    statut.textContent = t(premier ? 'v.parti' : 'v.recus');
   } catch {
     statut.textContent = t('reseau');
   } finally {
@@ -3180,7 +3174,7 @@ function dessiner() {
   if ($('maintenant').textContent !== resume) $('maintenant').textContent = resume;
   const [phrase, bouton, action] = pourquoi(e);
   poser('pourquoi', (phrase ? `<p class="detail">${t(phrase)}</p>` : '') + (bouton ? `<button type="button" data-action="${action}">${t(bouton)}</button>` : ''));
-  dessinerApports(e);
+  dessinerTonCiel(e);
   dessinerVideos(e);
   let html = '';
   if (v.vivante && e.etape.startsWith('Analyse')) {
@@ -3194,8 +3188,12 @@ function dessiner() {
       <div class="lignes">${(x.derniers || []).slice(-3).reverse().map(l => `<div>${esc(nomIALocale(ligneClaire(l)))}</div>`).join('')}</div>`;
   }
   $('enCours').innerHTML = html;
+  const ici = e.etat === 'travail' && (analyse ? v.vivante && v : a[cle]), part = ici && ici.total ? 100 * ici.fait / ici.total : null;
+  $('barreMaintenant').classList.toggle('cache', part === null);
+  $('barreMaintenant').firstChild.style.width = `${part || 0}%`;
   const f = e.file;
-  $('premiereVideo').classList.toggle('cache', !e.moteur.installe || !!(f.fini || f.a_faire));
+  $('premiereVideo').classList.toggle('cache', !pret);
+  poser('titrePremiereVideo', t(f.fini || f.a_faire ? 'a.autreVideo' : 'a.premiereVideo'));
   const tuile = (nom, actif, gros, dessous, pc) => `<div class="etape ${actif ? 'actif' : ''}"><h3>${nom}</h3><b>${gros}</b><small>${dessous}</small>
     ${pc === null ? '' : `<div class="barre"><i style="width:${pc}%"></i></div>`}</div>`;
   // « reste » = tout ce qui attend, compté au début du passage ; « ce passage » = le paquet en cours

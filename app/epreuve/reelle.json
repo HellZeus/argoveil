@@ -458,16 +458,6 @@
    ]
   },
   {
-   "sujet": "ClaimLens",
-   "texte": "Pipeline de vérification d'affirmations local utilisant RAG avec scores d'attribution par source et verdict de confiance.",
-   "type": "outil",
-   "statut": "probable",
-   "pages": [
-    "https://pypi.org/project/claimlens",
-    "https://veriprajna.com/demos/ai-verification-anti-ai-washing"
-   ]
-  },
-  {
    "sujet": "Installation",
    "texte": "git clone https://github.com/RitikPatil/claimlens.git, cd claimlens, pip install -r requirements.txt.",
    "type": "outil",
@@ -475,17 +465,6 @@
    "pages": [
     "https://pypi.org/project/claimlens",
     "https://piwheels.org/project/claimlens"
-   ]
-  },
-  {
-   "sujet": "API de transcription YouTube",
-   "texte": "Supa Data API : Service payant fiable pour extraire les transcriptions de vidéos YouTube. Alternative gratuite : YouTube Transcript API ou YT DLP.",
-   "type": "outil",
-   "statut": "probable",
-   "pages": [
-    "https://supadata.ai/youtube-transcript-api",
-    "https://stork.ai/fr/supadata",
-    "https://sum.video/fr/comparatifs/meilleures-api-de-transcription-youtube-comparatif"
    ]
   },
   {
