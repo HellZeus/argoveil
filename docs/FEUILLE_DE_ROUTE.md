@@ -46,6 +46,12 @@ On ne valide jamais ses propres informations. Valider celles des autres compte c
 
 À régler : le chef contrôle que la citation existe dans la page et qu'elle reprend les chiffres, les noms de commandes et de réglages du fait, pas qu'elle parle bien du fait. Un fait sans chiffre ni nom de commande n'est donc recoupé que par les avis de confiance. Pistes : une relecture par l'IA locale du chef, ou un Gardien pour ces faits.
 
+## 4. Aussi précis que ChatGPT, et plus léger (19/12/2026)
+- **But** : sans quota ChatGPT, Qwen prend le relais (déjà fait avec le réglage « ChatGPT + Qwen ») ; il doit devenir aussi précis qu'Astra, ou être remplacé par un autre modèle local qui l'est.
+- **Comment on le saura** : mêmes vidéos et mêmes 50 preuves données aux deux ; on compte les faits utiles trouvés, les faits faux, le temps, la mémoire et la carte graphique utilisées. Un modèle ne remplace Qwen que s'il fait au moins aussi bien qu'Astra.
+- **Petits PC** : choisir le passage d'une page au processeur prend bien plus de temps que de la lire. Essai sur 103 vraies preuves : garder d'abord 24 morceaux par les mots conserve le bon passage 97 fois (12 morceaux : 92 fois, environ 17 s par page au lieu de plus d'une minute sur les longues pages).
+- **Piste suivante** : un petit PC cherche et trie les pages, un PC plus fort juge la preuve.
+
 ## Décidé
 - **Nom** (17/12/2026) : on garde « Argoveil ». Registre mondial des marques (WIPO) : trois anciens dépôts du même mot, en chimie, tous expirés ; aucun dépôt en cours.
 - **Licence** (17/12/2026) : GPL-3.0 (fichier `LICENSE`). Le dépôt devient public.
