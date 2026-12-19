@@ -4,7 +4,7 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
-## 0.9.24 — in preparation
+## 0.9.24 — 19/12/2026
 
 - **Updates are announced much sooner.** When a version comes out, the shared base tells the connected Argoveil apps, which fetch it without waiting 6 hours. The file still comes from GitHub, is still checked, and nothing installs without your click. You need to have chosen “Shared base”.
 
