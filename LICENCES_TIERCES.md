@@ -43,5 +43,9 @@ Modèle de recherche par le sens, téléchargé avec le moteur sur une grande ca
 ## bge-reranker-v2-m3 (non livré)
 Modèle qui classe les réponses les plus utiles en premier, téléchargé avec le modèle de sens. Modèle de [BAAI](https://huggingface.co/BAAI/bge-reranker-v2-m3), licence Apache-2.0 ; adresse et empreinte exactes du fichier : `app/catalogue.json`.
 
+## Relecteur des preuves (non livré)
+Petit modèle facultatif, téléchargé si la personne clique dans Réglages. Son fichier `programme.zip` contient ce qu'il faut pour le faire marcher, non modifié, avec les textes des licences dans `licences/` :
+- [Python](https://www.python.org) 3.13 (PSF), [ONNX Runtime](https://github.com/microsoft/onnxruntime) 1.32.0 (MIT), [NumPy](https://numpy.org) 2.5.5 (BSD-3-Clause et autres), [tokenizers](https://github.com/huggingface/tokenizers) 0.23.3 (Apache-2.0).
+
 ## pypdfium2 5.15.2 et PDFium
 `cycle/bibliotheques/` contient [pypdfium2](https://github.com/pypdfium2-team/pypdfium2) (BSD-3-Clause ou Apache-2.0) et PDFium, le moteur PDF de Chrome, non modifiés (Windows 64 bits). Textes des licences, dépendances comprises : `cycle/bibliotheques/pypdfium2_licences/`.

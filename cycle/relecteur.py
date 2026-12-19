@@ -4,9 +4,12 @@ import atexit
 import json
 import math
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import threading
+import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -21,10 +24,25 @@ _verrou = threading.Lock()
 
 def dossier():
     try:
-        d = C.nv().parent / DOSSIER
+        d = C.nv() / "models" / DOSSIER
     except (OSError, RuntimeError, ValueError, SystemExit):
         return None
-    return d if all((d / n).is_file() for n in ("modele.onnx", "tokenizer.json", "python/python.exe")) else None
+    return d if all((d / n).is_file() for n in ("modele.onnx", "tokenizer.json", "programme.zip")) else None
+
+
+def programme(d):
+    """Le petit Python et ses bibliothèques, sortis du fichier téléchargé (empreinte déjà vérifiée) au premier usage."""
+    fini = d / "programme"
+    if not fini.is_dir():
+        essai = Path(tempfile.mkdtemp(prefix="programme-", dir=d))
+        try:
+            with zipfile.ZipFile(d / "programme.zip") as z:
+                z.extractall(essai)
+            os.replace(essai, fini)  # d'un coup : jamais de programme à moitié sorti
+        except BaseException:
+            shutil.rmtree(essai, ignore_errors=True)
+            raise
+    return fini
 
 
 def fermer():
@@ -48,8 +66,9 @@ def note(preuve, fait):
         try:
             if not _etat["proc"]:
                 d = dossier()
+                p = programme(d)
                 _etat["proc"] = subprocess.Popen(
-                    [str(d / "python" / "python.exe"), "-I", "-X", "utf8", str(Path(__file__).with_name("relecteur_service.py")), str(d), str(max(1, min(4, (os.cpu_count() or 2) // 2)))],
+                    [str(p / "python" / "python.exe"), "-I", "-X", "utf8", str(Path(__file__).with_name("relecteur_service.py")), str(d), str(p / "outils"), str(max(1, min(4, (os.cpu_count() or 2) // 2)))],
                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))
             p = _etat["proc"]
@@ -61,7 +80,7 @@ def note(preuve, fait):
             if not math.isfinite(n):
                 raise ValueError("note illisible")
             return n
-        except (OSError, ValueError, TypeError):
+        except (OSError, ValueError, TypeError, zipfile.BadZipFile):
             _etat["panne"] = True
             fermer()
             return None

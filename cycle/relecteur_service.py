@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 D = Path(sys.argv[1])
-sys.path.insert(0, str(D / "outils"))
+sys.path.insert(0, sys.argv[2])
 import numpy as np  # noqa: E402
 import onnxruntime as O  # noqa: E402
 from tokenizers import Tokenizer  # noqa: E402
@@ -14,7 +14,7 @@ mots = Tokenizer.from_file(str(D / "tokenizer.json"))
 mots.enable_truncation(320, strategy="longest_first")
 mots.no_padding()
 o = O.SessionOptions()
-o.intra_op_num_threads = int(sys.argv[2])
+o.intra_op_num_threads = int(sys.argv[3])
 modele = O.InferenceSession(str(D / "modele.onnx"), o, providers=["CPUExecutionProvider"])
 for ligne in sys.stdin:
     e = mots.encode(*json.loads(ligne))

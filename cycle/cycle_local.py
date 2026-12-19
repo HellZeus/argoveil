@@ -21,8 +21,10 @@ Avancement : CYCLE_DONNEES\\avancement\\<etape>.json, écrit à chaque unité.
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -596,14 +598,20 @@ def test_relecteur():
             def popen(cmd, **k):
                 lances.append(cmd)
                 return subprocess.Popen([sys.executable, "-I", "-X", "utf8", str(service)], **k)
+            with zipfile.ZipFile(Path(d, "programme.zip"), "w") as z:
+                z.writestr("python/python.exe", "x")
             R.dossier = lambda: Path(d)
             R.subprocess = SimpleNamespace(Popen=popen, PIPE=subprocess.PIPE, DEVNULL=subprocess.DEVNULL)
             assert R.note("a", "é") == R.note("a", "é") == 0.9 and len(lances) == 1  # un seul lancement
+            assert lances[0][0] == str(Path(d, "programme", "python", "python.exe")) and Path(lances[0][0]).is_file() and not list(Path(d).glob("programme-*"))
             for mauvais in ("nan", "stop"):
                 assert R.note("a", mauvais) is None and R._etat == {"proc": None, "panne": True}
                 assert R.note("a", "é") is None  # en panne : pas relancé à chaque fait
                 R._etat["panne"] = False
             R.fermer()
+            shutil.rmtree(Path(d, "programme"))
+            Path(d, "programme.zip").write_text("abîmé")
+            assert R.note("a", "é") is None and R._etat["panne"] and not list(Path(d).glob("programme*/"))  # rien à moitié sorti
     finally:
         R.fermer()
         R.dossier, R.subprocess = garde[:2]
