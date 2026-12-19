@@ -75,6 +75,7 @@ LECTEURS_MEMBRES = 4     # places à part pour les membres : une lecture de memb
 PAGE_DUREE_MEMBRES_S = 10  # durée totale (DNS compris) d'une page de membre : plus courte que celle de la confiance
 PREUVES_MAX = 4
 PREUVES_ATTENTE_MEMBRE = 20   # preuves jointes à des faits proposés et pas encore relues, par clé
+PREUVES_ATTENTE_CONFIANCE = 500  # idem pour une clé de confiance : à 20, la base du propriétaire n'entrait que par vingtaines, un passage toutes les 30 min
 PREUVES_ATTENTE_GROUPE = 40   # idem pour tout un groupe réseau (clés inscrites d'une même personne)
 CONNEXIONS_MAX = 64      # fils en même temps ; au-delà, 503 tout de suite
 CONNEXIONS_CADDY = 48    # ce que Caddy en prend au plus (max_conns_per_host, installateur) : les 16 autres restent pour le vérificateur, qui se connecte sans Caddy
@@ -1004,6 +1005,7 @@ class Chef:
                 libres = max(PROPOSITIONS_EN_ATTENTE_MAX - attente, min(PROPOSITIONS_EN_ATTENTE_MAX + PROPOSITIONS_RESERVE - attente, absent))
                 place = min(place, max(0, libres), max(0, PROPOSITIONS_GROUPE_MAX - chez_groupe))
             attente_cle, attente_groupe = self.preuves_en_attente(db, nom)
+            cle_max, groupe_max = (PREUVES_ATTENTE_MEMBRE, PREUVES_ATTENTE_GROUPE) if membre else (PREUVES_ATTENTE_CONFIANCE, PREUVES_ATTENTE_CONFIANCE)
             for i, f in enumerate(faits):
                 if i >= place:
                     res.append("quota")
@@ -1015,7 +1017,7 @@ class Chef:
                 if (membre and not src.get("url")) or not r:
                     res.append("refuse")  # un membre donne l'adresse de sa source ; pour TOUTES les clés : jamais de fait sans preuve de page (citation publique seule), même avec une vidéo YouTube
                     continue
-                if (r or src.get("url")) and (attente_cle >= PREUVES_ATTENTE_MEMBRE or attente_groupe >= PREUVES_ATTENTE_GROUPE):
+                if (r or src.get("url")) and (attente_cle >= cle_max or attente_groupe >= groupe_max):
                     res.append("quota")  # trop de choses à relire pour cette clé ou ce réseau : le fait repart plus tard, avec sa preuve
                     continue
                 neuf = {k: f.get(k) for k in ("theme", "sujet", "texte", "type", "categorie")} | {"source": src}
@@ -4611,6 +4613,26 @@ def test_proprietaire():
             c.db.close()
 
 
+def test_preuves_en_attente():
+    """Une clé de confiance envoie plus de 20 faits d'un coup ; une clé inscrite toute seule reste à 20, et la confiance a aussi un plafond."""
+    import tempfile
+    fait = lambda i: (lambda t, u: {"id": f"p{i}", "texte": t, "type": "astuce", "source": {"url": u}, "preuves": [{"url": u, "citation": t}]})(f"La commande /essai{i} règle la limite du serveur à {i} joueurs.", f"https://minecraft.wiki/w/Page_{i}")  # noqa: E731
+    avant = globals()["PREUVES_ATTENTE_CONFIANCE"]
+    with tempfile.TemporaryDirectory() as d:
+        c = Chef(d)
+        try:
+            c.inviter("patron", "tout")
+            intrus = c.qui(c.inscrire("198.51.100.7"))
+            envoi = lambda nom, n0, n: (lambda r: (c.proposer(nom, [fait(i) for i in range(n0, n0 + n)], r), r.count("ajoute"), r.count("quota"))[1:])([])  # noqa: E731
+            assert envoi("patron", 0, 60) == (60, 0)
+            assert envoi(intrus, 100, 30) == (PREUVES_ATTENTE_MEMBRE, 30 - PREUVES_ATTENTE_MEMBRE)
+            globals()["PREUVES_ATTENTE_CONFIANCE"] = 70
+            assert envoi("patron", 200, 30) == (10, 20)
+        finally:
+            globals()["PREUVES_ATTENTE_CONFIANCE"] = avant
+            c.db.close()
+
+
 def _avis_confiance(c, t, chiffre):
     """Essai : deux clés de confiance (bob, zoe) donnent leur « pour » avec une preuve de page chacune (deux sites officiels, phrases à elles) : un fait qui tient aux règles d'aujourd'hui."""
     for nom, url in (("bob", "https://minecraft.wiki/w/b"), ("zoe", "https://geysermc.org/b")):
@@ -5271,6 +5293,7 @@ def main(args):
         test_partage()
         test_profil()
         test_proprietaire()
+        test_preuves_en_attente()
         test_inscription()
         return test()
     if len(args) < 2:
