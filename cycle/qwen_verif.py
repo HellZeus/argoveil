@@ -14,7 +14,9 @@ Un lot = des fichiers candidats choisis (environ FAITS_PAR_LOT faits), figés da
 Chaque unité finie (un fait, la fin d'un fichier) est ajoutée tout de suite à unites.jsonl. Après un arrêt, le lot
 reprend au premier fait pas encore dans ce journal. Le rangement final est rejouable sans doublon.
 """
+import difflib
 import functools
+import itertools
 import json
 import math
 import os
@@ -78,6 +80,18 @@ true (une erreur casserait quelque chose ou coûterait) : commande, réglage ou 
 plugin ou d'un outil (existe-t-il, gratuit ou payant), compatibilité (version, mods), chiffre de
 performance, prix, abonnement, quota, fonction d'une IA.
 En cas de doute -> true."""
+
+
+# Qwen corrige de tête un mot qui renverse le sens (« empêche » lu « permet »). Mesuré sur 80 cas neufs, 40 vrais et 40 retournés :
+# 17 faux acceptés sans ces deux contrôles, 11 avec mot_remplace, 6 avec les deux (38 vrais gardés sur 40, environ 23 % de temps en plus).
+CONSIGNE_RELIRE = """On te donne un FAIT et le passage de la page qui doit le prouver. Un mot du fait a peut-être été remplacé par un autre qui change le sens.
+Ne corrige rien de tête : lis le FAIT tel qu'il est écrit, même s'il paraît faux.
+1. "fait_dit" : recopie MOT POUR MOT les mots du fait qui donnent le sens (verbe, négation, permis ou interdit, avant ou après, minimum ou maximum, activé ou désactivé, qui fait l'action, valeur).
+2. "page_dit" : recopie MOT POUR MOT les mots de la page qui disent la même chose.
+3. "oppose" : true si l'un dit le contraire de l'autre, une autre valeur ou un autre rôle ; false si c'est le même sens, même dans une autre langue.
+Réponds en JSON seulement : {"fait_dit": "...", "page_dit": "...", "oppose": true|false}"""
+RELIRE_FORME = {"type": "json_object", "schema": {"type": "object", "required": ["fait_dit", "page_dit", "oppose"], "properties": {
+    "fait_dit": {"type": "string", "maxLength": 300}, "page_dit": {"type": "string", "maxLength": 300}, "oppose": {"type": "boolean"}}}}
 
 
 # fait vide (« Commande pour X » sans la commande) : écarté seulement si les deux consignes disent « vide »
@@ -163,6 +177,33 @@ def nom_ia(serveur):
     return "ChatGPT" if serveur == qwen_tri.astra_texte.URL else "Qwen"
 
 
+def mot_remplace(fait, extrait):
+    """« mot de la page → mot du fait » si le fait recopie une phrase de la page à un ou deux mots près, sinon "". Sans IA."""
+    a, b = (re.findall(r"[^\W_]+", t.lower()) for t in (fait, extrait))
+    blocs = [x for x in difflib.SequenceMatcher(None, b, a, autojunk=False).get_matching_blocks() if x.size >= 3]
+    for x, y in itertools.pairwise(blocs):
+        page, dit = b[x.a + x.size:y.a], a[x.b + x.size:y.b]
+        if 1 <= len(page) <= 2 and 1 <= len(dit) <= 2 and x.size + y.size >= 8:
+            return f"{' '.join(page)} → {' '.join(dit)}"
+    return ""
+
+
+def lire_fait(serveur, texte, url, extrait):
+    """(statut, citation, raison) : le jugement, puis une seconde lecture courte si l'IA locale dit « confirme ». Pas pour ChatGPT : aucune erreur de ce genre mesurée."""
+    statut, citation, raison = juger(qwen_tri.brut(serveur, f"Fait : {texte}\n\nExtrait de {url} :\n{extrait}", CONSIGNE, JUGEMENT), extrait, texte)
+    if statut != "verifie" or serveur == qwen_tri.astra_texte.URL:
+        return statut, citation, raison
+    i = extrait.find(citation[:60])
+    autour = extrait[max(0, i - 350):i + len(citation) + 350] if i >= 0 else citation
+    try:
+        d = json.loads(qwen_tri.brut(serveur, f"FAIT : {texte}\n\nPAGE :\n{autour}", CONSIGNE_RELIRE, RELIRE_FORME))
+        if d["oppose"] is False:
+            return statut, citation, raison
+        return "non_verifie", "", f"Seconde lecture : le fait dit « {d['fait_dit']} », la page « {d['page_dit']} »"[:300]
+    except (ValueError, KeyError, TypeError):
+        return "non_verifie", "", "seconde lecture illisible"
+
+
 def juger(reponse, extrait, fait=""):
     """(statut, citation, raison) à partir de la réponse JSON de Qwen ; la citation doit être dans l'extrait.
     « confirme » refusé si Qwen marque un élément absent, ou si un chiffre du fait manque dans la page."""
@@ -176,6 +217,8 @@ def juger(reponse, extrait, fait=""):
         absents = sorted(qwen_tri.chiffres(fait) - qwen_tri.chiffres(extrait) | qwen_tri.pourcents(fait) - qwen_tri.pourcents(extrait))
         if manquants or absents:
             return "non_verifie", "", f"Partiel : élément absent de la page : {(manquants + absents)[:3]}"[:200]
+        if mot := mot_remplace(fait, extrait):
+            return "non_verifie", "", f"Un mot diffère de la page : {mot}"[:200]
         return "verifie", qwen_doc.passage_exact(citation, extrait), str(d.get("raison", ""))[:200]
     # Qwen dit parfois « contredit » à tort -> jamais « faux » d'office ;
     # une contradiction ne devient « conflit » que face à une source fiable (voir conclure)
@@ -350,11 +393,10 @@ def chercher_preuves(serveur, sortie, f, confs, pages=None, maxi_pages=3, sauf=f
         if garder and not garder(url):
             continue  # renvoie vers une page qui ne peut pas servir
         try:
-            reponse = qwen_tri.brut(serveur, f"Fait : {sortie['texte']}\n\nExtrait de {url} :\n{extrait}", CONSIGNE, JUGEMENT)
+            statut, citation, raison = lire_fait(serveur, sortie["texte"], url, extrait)
         except TimeoutError:  # trop lent sur cette page : la suivante ; un moteur arrêté (autre erreur) remonte toujours
             raisons.append(f"{url} : lecture trop longue")
             continue
-        statut, citation, raison = juger(reponse, extrait, sortie["texte"])
         if statut == "verifie":
             confs.append((url, C.niveau(url, f), f"{nom_ia(serveur)} : {raison} Citation : « {citation[:300]} »"))
             # on s'arrête dès « Vérifié », sauf si la page suivante est de niveau égal ou supérieur (elle pourrait contredire)
@@ -627,7 +669,7 @@ def version_actuelle(serveur, f, notees, nouveau=None, anciens=(), lectures=None
             if C.niveau(url, f) != "officielle":
                 continue
             extrait = passage_sens(page, f)
-            lire = lambda texte: juger(qwen_tri.brut(serveur, f"Fait : {texte}\n\nExtrait de {url} :\n{extrait}", CONSIGNE), extrait, texte)  # noqa: B023, E731
+            lire = lambda texte: lire_fait(serveur, texte, url, extrait)  # noqa: B023, E731
             avis = lire(f["texte"])[0]
             if not passe and (avis == "verifie" or (nouveau and avis != "contredit")):
                 continue

@@ -203,7 +203,7 @@ def test():
         r.url, r.headers = arrivee, Message()
         return r
 
-    avis = json.dumps({"verdict": "confirme", "citation": phrase})
+    avis = json.dumps({"verdict": "confirme", "citation": phrase, "fait_dit": "", "page_dit": "", "oppose": False})
     with (patch.object(urllib.request, "urlopen", side_effect=fausse_page) as lire,
           patch.object(qwen_tri, "brut", return_value=avis),
           patch.object(C, "recherche_web", return_value=[{"url": arrivee}]),
@@ -587,6 +587,22 @@ def test_lecture():
     assert qwen_verif.juger(rep(), page, "4 Go par défaut")[0] == "verifie"
     assert qwen_verif.juger(rep(), page, "8 Go par défaut")[0] == "non_verifie"
     assert qwen_verif.juger(rep(elements=[{"element": "Paper", "present": False}]), page, "4 Go")[0] == "non_verifie"
+    assert qwen_verif.juger(rep(), page, page)[0] == "verifie"
+    tourne = page.replace("heap", "disk")  # une phrase de la page avec un mot changé : refusée sans IA
+    assert "heap → disk" in qwen_verif.juger(rep(), page, tourne)[2] and qwen_verif.mot_remplace("4 Go par défaut", page) == ""
+    garde, vus = qwen_tri.brut, []
+    try:
+        for oppose, attendu in ((False, "verifie"), (True, "non_verifie"), (None, "non_verifie")):  # None : réponse illisible
+            def brut(s, txt, c, forme=None, o=oppose):
+                vus.append(c)
+                return rep() if c == qwen_verif.CONSIGNE else "{" if o is None else json.dumps({"fait_dit": "a", "page_dit": "b", "oppose": o})
+            qwen_tri.brut = brut
+            assert qwen_verif.lire_fait("http://x", "4 Go par défaut", "https://d.org", page)[0] == attendu
+        assert vus.count(qwen_verif.CONSIGNE_RELIRE) == 3
+        assert qwen_verif.lire_fait(qwen_tri.astra_texte.URL, "4 Go par défaut", "https://d.org", page)[0] == "verifie" and len(vus) == 7  # ChatGPT : une seule lecture
+        assert qwen_verif.lire_fait("http://x", "8 Go par défaut", "https://d.org", page)[0] == "non_verifie" and len(vus) == 8  # déjà refusé : pas de seconde lecture
+    finally:
+        qwen_tri.brut = garde
     assert qwen_doc.pdf_en_texte(b"%PDF-1.4 casse") == "" and qwen_doc.lisible("Réglage à 0,05") and not qwen_doc.lisible("ab\ufffd\x01cd")
     lignes_pdf = b"BT /F 12 Tf 40 700 Td (npm install --save-dev essai) Tj 0 -20 Td (claude mcp add essai) Tj 0 -20 Td (" + b"mot " * 60 + b") Tj ET"
     pdf = (b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj "
@@ -640,7 +656,7 @@ def test_conflit_et_video():
         if consigne == qwen_verif.A_VERIFIER_CONSIGNE:
             return '{"verifier": true}'
         pour = "does not reload" not in texte
-        return json.dumps({"verdict": "confirme" if pour else "contredit", "citation": page[:60] if pour else autre[4:60], "raison": "r"})
+        return json.dumps({"verdict": "confirme" if pour else "contredit", "citation": page[:60] if pour else autre[4:60], "raison": "r", "fait_dit": "", "page_dit": "", "oppose": False})
 
     avant = (qwen_tri.brut, C.recherche_web, qwen_doc.telecharger, os.environ["CYCLE_ANALYSES"])
     try:
@@ -858,7 +874,7 @@ def test_revoir(tmp):
 
     def qwen(s, t, c, forme=None):
         avis.append(t)
-        return json.dumps({"verdict": "confirme" if phrase in t else "absent", "citation": phrase if phrase in t else "", "raison": "r"})
+        return json.dumps({"verdict": "confirme" if phrase in t else "absent", "citation": phrase if phrase in t else "", "raison": "r", "fait_dit": "", "page_dit": "", "oppose": False})
 
     def passer(x):
         C.ecrire_jsonl(C.base() / "faits.jsonl", [x])
@@ -894,7 +910,7 @@ def test_revoir(tmp):
                 return json.dumps({"verdict": avis_version.pop(0)})
             if c == qwen_verif.CONSIGNE_ACTUEL:
                 return json.dumps({"verdict": "actuel"})
-            return json.dumps({"verdict": "contredit" if "10 dollars" in t.split("Extrait")[0] else "confirme", "citation": neuve, "raison": "r"})
+            return json.dumps({"verdict": "contredit" if "10 dollars" in t.split("Extrait")[0] else "confirme", "citation": neuve, "raison": "r", "fait_dit": "", "page_dit": "", "oppose": False})
         qwen_tri.brut, web = qwen2, []
         prix = f(texte="Le prix est de 10 dollars.", note=f"[officielle] {off} : Citation : « The price is 10 dollars per month. »")
         pages[off] = neuve
@@ -935,7 +951,7 @@ def test_defauts(tmp):
     (tmp / "reglages.json").write_text(json.dumps({"buts": {"minecraft-serveur": "gérer un serveur", "minecraft-plugins": "choisir"}}), encoding="utf-8")
     off, phrase = "https://docs.papermc.io/prix", "The plan costs 10 dollars per month."
     avant = urllib.request.urlopen, qwen_tri.brut, C.recherche_web, qwen_doc.telecharger, qwen_doc.chercher_page, qwen_doc.bon_sujet, qwen_tri.demander
-    confirme = lambda s, t, c, forme=None: json.dumps({"verdict": "confirme", "citation": phrase, "raison": "r"})  # noqa: E731
+    confirme = lambda s, t, c, forme=None: json.dumps({"verdict": "confirme", "citation": phrase, "raison": "r", "fait_dit": "", "page_dit": "", "oppose": False})  # noqa: E731
     f = {"theme": "minecraft-serveur", "sujet": "offre", "texte": "L'offre coûte 10 dollars par mois.", "type": "outil", "source": {"video": "v"}}
     try:
         urllib.request.urlopen = lambda *a, **k: Reponse(phrase.encode())
@@ -944,7 +960,7 @@ def test_defauts(tmp):
         assert r["statut"] != "verifie" and r["preuve"] == Reponse.url and qwen_doc.arrivee(off) == Reponse.url, r
         # page trop lente pour le modèle : la page suivante est lue ; moteur arrêté : l'erreur remonte (jamais « rien trouvé » à la place)
         def lent(s_, t_, c, forme=None):
-            assert forme is qwen_verif.JUGEMENT
+            assert forme is (qwen_verif.RELIRE_FORME if c == qwen_verif.CONSIGNE_RELIRE else qwen_verif.JUGEMENT)
             if "/lente" in t_:
                 raise TimeoutError("timed out")
             return confirme(s_, t_, c)
@@ -972,7 +988,7 @@ def test_defauts(tmp):
             change = qwen_verif.revoir_fait("s", vieux)
             assert change.get(attendu) and ("verifie_le" in change) == (verdict == "actuel"), (verdict, change)
         qwen_tri.brut = lambda s, t, c, forme=None: json.dumps({"verdict": "ancien" if c == qwen_verif.CONSIGNE_ACTUEL else "remplace" if c == qwen_verif.CONSIGNE_VERSION else "confirme",
-                                                                "citation": "The plan now costs 20 dollars per month.", "raison": "r", "texte": "L'offre coûte 20 dollars par mois."})
+                                                                "citation": "The plan now costs 20 dollars per month.", "raison": "r", "texte": "L'offre coûte 20 dollars par mois.", "fait_dit": "", "page_dit": "", "oppose": False})
         assert qwen_verif.revoir_fait("s", vieux)["nouveau"]["texte"].startswith("L'offre coûte 20")
         # deux sujets, la même notion : deux fichiers
         for p in (C.base() / "candidats").glob("*.json"):

@@ -748,7 +748,7 @@ def _tests():
     assert "## Texte lu à l'écran" in md_tri([g1])["v1"] and "00:05 claimlens rag | x" in md_tri([g1])["v1"]
     page = "Le fichier Q3_K_M fait 4.77 GB sur le dépôt officiel du projet."
     brut0, vrai_lire = qwen_tri.brut, globals()["lire_groupe"]
-    qwen_tri.brut = lambda u, t, c, *_: json.dumps({"verdict": "confirme", "citation": "Le fichier Q3_K_M fait 4.77 GB sur le dépôt", "raison": "ok"})
+    qwen_tri.brut = lambda u, t, c, *_: json.dumps({"verdict": "confirme", "citation": "Le fichier Q3_K_M fait 4.77 GB sur le dépôt", "raison": "ok", "fait_dit": "", "page_dit": "", "oppose": False})
     try:
         assert statut_fait("x", {"sujet": "s", "texte": "Q3_K_M 4.77 GB", "pages": ["https://a.test/1"]}, {"https://a.test/1": page}) == "probable"
         assert statut_fait("x", {"sujet": "s", "texte": "Q3_K_M 4.77 GB", "pages": ["https://a.test/1"]}, {"https://a.test/1": None}) == "non_verifie"
@@ -759,7 +759,7 @@ def _tests():
                 {"v": "v1", "mots": ["zzz"]}], "web": {"https://a.test/1": page},
                 "faits": [{"sujet": "s", "texte": "Q3_K_M 4.77 GB", "statut": "probable", "pages": ["https://a.test/1"]}]}
         qwen_tri.brut = lambda u, t, c, *_: (json.dumps({"faits": [{"sujet": "ClaimLens", "texte": "un outil", "type": "outil"}], "notions": []})
-                                         if "Analyse vidéo" in t else json.dumps({"verdict": "confirme", "citation": "Le fichier Q3_K_M fait 4.77 GB sur le dépôt", "raison": ""}))
+                                         if "Analyse vidéo" in t else json.dumps({"verdict": "confirme", "citation": "Le fichier Q3_K_M fait 4.77 GB sur le dépôt", "raison": "", "fait_dit": "", "page_dit": "", "oppose": False}))
         r = essai_reel("x", reel)
         assert r == {"reel_images": 0.5, "reel_tri": 0.5, "reel_verif": 1.0}, r
     finally:

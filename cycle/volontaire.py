@@ -400,7 +400,7 @@ def test():
             C.recherche_web = lambda *a, **k: [{"url": "https://minecraft.wiki/w/Server"}]
             pdf_vus = []  # PDF_PERMIS pendant la lecture d'une page : faux pour une tâche de la base commune, vrai ensuite
             qwen_verif.qwen_doc.telecharger = lambda url: pdf_vus.append(qwen_verif.qwen_doc.PDF_PERMIS) or page
-            qwen_tri.brut = lambda *a, **k: json.dumps({"verdict": "confirme", "citation": phrase, "raison": "écrit", "elements": []})
+            qwen_tri.brut = lambda *a, **k: json.dumps({"verdict": "confirme", "citation": phrase, "raison": "écrit", "elements": [], "fait_dit": "", "page_dit": "", "oppose": False})
             class ClientRefus(Client):
                 def envoyer(self, chemin, **d):
                     if chemin == "/source_publique":
