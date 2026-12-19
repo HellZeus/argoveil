@@ -266,6 +266,7 @@ def action_commune(t, chemin, corps):
     if chemin == "/commune/invitation":
         if corps.get("retirer") is True:
             (d / "chef.json").unlink(missing_ok=True)
+            T.commune.noter_etat(d, apports=None)  # comptés pour l'ancienne clé
             t.noter("base commune : invitation retirée")
             return ""
         try:
@@ -279,7 +280,7 @@ def action_commune(t, chemin, corps):
         if not T.commune.origine_ok(d, adresse):  # l'adresse complète doit être celle de la base commune officielle
             return "Cette invitation ne pointe pas vers la base commune officielle : elle est refusée, ta clé ne part nulle part."
         T.commune.C.ecrire_atomique(d / "chef.json", json.dumps({"adresse": adresse, "cle": cle}))
-        T.commune.noter_etat(d, prochain=0, erreur="")
+        T.commune.noter_etat(d, prochain=0, erreur="", apports=None)
         t.noter("base commune : invitation enregistrée")
     t.reveil.set()
     return ""
@@ -2109,7 +2110,10 @@ def test_moteur(d):
             for adresse in ("https://pirate.example/chef", "https://base.exemple.org/autre", "http://127.0.0.1:8772", "https://base.exemple.org:8443/chef"):
                 assert "officielle" in action_commune(FauxD(), "/commune/invitation", invitation(adresse)), adresse
                 assert not (Path(dossier) / "chef.json").exists()
-            assert action_commune(FauxD(), "/commune/invitation", invitation("https://base.exemple.org/chef")) == "" and (Path(dossier) / "chef.json").is_file()
+            for corps in (invitation("https://base.exemple.org/chef"), {"retirer": True}):  # les apports comptés pour l'ancienne clé ne restent pas
+                T.commune.noter_etat(Path(dossier), apports={"valides": 1, "attente": 0, "refuses": 0})
+                assert action_commune(FauxD(), "/commune/invitation", corps) == "" and T.commune.lire_etat(Path(dossier))["apports"] is None
+                assert (Path(dossier) / "chef.json").is_file() is ("texte" in corps)
         finally:
             T.commune.adresse_publique = officielle
     print("test moteur ok")

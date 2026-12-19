@@ -2390,7 +2390,7 @@ async function changer(p) { await api('/banc/changer', {modele: $(p + 'Chg').val
 async function telecharger(p) { msgBanc = ''; await api('/banc/telecharger', {}); msgBanc = E.erreur || ''; majBancBloc(p); }
 const coche = (r, n, v) => r[n] === v ? 'checked' : '';
 /* ---------- Base commune : état, et invitation collée à la main (elle remplace l'inscription automatique) ---------- */
-let COMMUNE = null;
+let COMMUNE = null, communePrete;
 async function chargerCommune() {
   try { COMMUNE = await lireJSON('/commune'); } catch { COMMUNE = null; }
   dessinerBlocCommune();
@@ -2567,7 +2567,7 @@ function ouvrir(o) {
   if (o === 'monia') ficheIA();
   if (o === 'skills') ouvrirSkills();
   if (o === 'videos') { actualiserDocuments(); maj(); }
-  if (o === 'buts') { $('formButs').innerHTML = formButs(E.reglages); chargerCommune(); }
+  if (o === 'buts') { $('formButs').innerHTML = formButs(E.reglages); communePrete = chargerCommune(); }
   if (o === 'reglages') {
     $('formReglages').innerHTML = formReglages(E.reglages);
     if (!sauvegardeEnCours) agirSauvegarde('liste');
@@ -2617,13 +2617,14 @@ function pourquoi(e) {
   if (s === "attente du banc d'essai") return ['w.banc', 'w.b.banc', 'reglages#blocR'];
   if (s === 'moteur vidéo à installer') return ['', 'w.b.moteur', 'accueil#moteurBloc'];
   if (e.astra) return ['', 'w.b.reglages', 'reglages'];  // la raison est déjà dans « En ce moment »
-  if (s === 'rien à faire') return ['w.rien', 'w.b.ajouter', 'videos'];
+  if (s === 'rien à faire' && !e.file.a_faire) return ['w.rien', 'w.b.ajouter', 'videos'];
   return [];
 }
 function agir(action) {
   if (action.startsWith('/')) return api(action, {}).then(dessiner);
-  const [page, bloc] = action.split('#'), cible = bloc && $(bloc);
+  const [page, bloc] = action.split('#');
   ouvrir(page);
+  const cible = bloc && $(bloc);  // après : les Réglages sont redessinés à l'ouverture
   if (cible) { cible.scrollIntoView({block: 'center'}); (cible.matches('input, button') ? cible : cible.querySelector('button:not(:disabled), select, input'))?.focus({preventScroll: true}); }
 }
 $('pourquoi').onclick = e => { const b = e.target.closest('button'); if (b) agir(b.dataset.action); };
@@ -2636,8 +2637,8 @@ function dessinerApports(e) {
   $('apportsDetail').classList.toggle('cache', !n);
 }
 $('apportsDetail').onclick = async () => {
-  ouvrir('reglages');
-  await chargerCommune();
+  ouvrir('buts');
+  await communePrete;
   const d = $('partagesListe')?.closest('details');
   if (d) { d.open = true; d.scrollIntoView({block: 'center'}); d.querySelector('summary').focus({preventScroll: true}); }
 };
@@ -3159,7 +3160,7 @@ function dessiner() {
   const enPause = e.pause_main || e.etat === 'pause' || e.etat.startsWith('attente de ton accord') || e.etat.startsWith('en pause');
   boutonEtat.disabled = false;
   boutonEtat.className = 'etat second' + (!pret ? '' : enPause ? ' pause' : e.etat === 'travail' ? ' travail' : '');
-  boutonEtat.textContent = pret ? (enPause ? t('etat.enPause') : e.etat === 'travail' ? t('etat.travail') : e.etat === 'rien à faire' ? t('etat.aJour') : t('etat.attend')) : e.moteur.etat === 'en_cours' ? t('w.b.moteurEnCours') : t('w.b.moteur');
+  boutonEtat.textContent = pret ? (enPause ? t('etat.enPause') : e.etat === 'travail' ? t('etat.travail') : e.etat === 'rien à faire' && !e.astra && !e.file.a_faire ? t('etat.aJour') : t('etat.attend')) : e.moteur.etat === 'en_cours' ? t('w.b.moteurEnCours') : t('w.b.moteur');
   boutonEtat.title = pret ? (enPause ? t('etat.cliquerReprendre') : t('etat.cliquerPause')) : '';
   boutonEtat.setAttribute('aria-label', [boutonEtat.textContent, boutonEtat.title].filter(Boolean).join('. '));
   boutonEtat.dataset.action = !pret ? 'accueil#moteurBloc' : enPause ? '/reprendre' : '/pause';
