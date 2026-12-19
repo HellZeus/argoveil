@@ -1406,6 +1406,8 @@ def attendre_fermeture(t, titre, pas=1.0):
     while not t.arret.wait(pas):
         presente = bool(fenetres(titre))
         vue = vue or presente
+        if presente and t.vie is not None:  # fenêtre couverte ou réduite : Edge peut endormir la page et ses signaux, mais Windows la montre toujours ouverte
+            t.signe_de_vie()
         if presente or t.vie is None or t.vie != dernier or B.en_cours(t.donnees):
             silence, dernier = 0, t.vie
             continue
@@ -1651,6 +1653,8 @@ def test():
     from types import SimpleNamespace
     from unittest.mock import patch as remplace
     with tempfile.TemporaryDirectory() as d:
+        signes_windows = []
+
         def tours(presences, signes=lambda n: 1.0):
             """Nombre de tours avant la fermeture (None : toujours ouvert à la fin de la liste)."""
             n = [0]
@@ -1659,15 +1663,18 @@ def test():
                 n[0] += 1
                 faux.vie = signes(n[0])
                 return n[0] > len(presences)
-            faux = SimpleNamespace(arret=SimpleNamespace(wait=attendre), vie=None, donnees=Path(d))
+            signes_windows.clear()
+            faux = SimpleNamespace(arret=SimpleNamespace(wait=attendre), vie=None, donnees=Path(d), signe_de_vie=lambda: signes_windows.append(n[0]))
             with remplace.dict(globals(), fenetres=lambda titre: [1] if presences[n[0] - 1] else []):
                 attendre_fermeture(faux, "x")
             return n[0] if n[0] <= len(presences) else None
         assert tours([1] * 5 + [0] * 60) == 30  # fermée : arrêt après 25 tours sans signe
         assert tours([1] * 500) is None  # ouverte ou réduite, même sans signe (sortie de veille) : jamais
+        assert len(signes_windows) == 500  # page endormie par Edge : la fenêtre compte toujours comme ouverte, le travail continue
         assert tours([1] + [0] * 20 + [1] + [0] * 24) is None  # rouverte à temps
         assert tours([1] + [0] * 200, lambda n: n // 20) is None  # la page fait encore signe
         assert tours([0] * 300, lambda n: None) is None  # page pas encore ouverte
+        assert tours([1] * 50, lambda n: None) is None and not signes_windows  # jamais de travail avant le premier signal de la page
         assert tours([0] * 300) == 121  # onglet de navigateur : deux minutes
     import urllib.request
     global PORT
