@@ -4,6 +4,15 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.33 — 19/12/2026
+
+- **L'état et la pause sont séparés.** En haut, un texte dit ce que fait Argoveil (« Vérifie des faits », « Analyse une vidéo »…) et un vrai bouton « Pause » est à côté. Avant, il fallait deviner que « Travail en cours » mettait en pause.
+- **Ajouter une vidéo se voit tout de suite** sur l'accueil, au-dessus de « En ce moment ».
+- **Les preuves sont en phrases simples** : « Confirmé par tel site », avec la citation. Un fait seulement probable dit « Appuyé par ». La note complète reste dans « Détail du contrôle ».
+- **Mon IA est moins technique** : un bouton « Copier le message », et le texte compliqué est replié.
+- **« Demander » devient « Demander conseil »**, pour ne plus le confondre avec la recherche immédiate de l'accueil.
+- **La liste du Savoir montre le début de chaque fait**, pour distinguer ceux qui ont le même titre.
+
 ## 0.9.32 — 19/12/2026
 
 - **Un petit PC prépare, un modèle fort décide.** L'IA légère des petits PC acceptait trop de faits faux : 25 sur 40 dans nos essais, même avec une seconde lecture. Elle continue de chercher la page et la phrase utiles, mais un fait de la base commune n'est validé ou écarté qu'avec l'avis d'au moins un modèle plus fort, sur carte graphique ou par ChatGPT.

@@ -4,6 +4,15 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.33 — 2026-12-19
+
+- **Status and pause are now separate.** At the top, a text says what Argoveil is doing (“Checking facts”, “Analyzing a video”…) with a real “Pause” button next to it. Before, you had to guess that clicking “Working” paused it.
+- **Adding a video is easy to find** on the home page, above “Right now”.
+- **Proofs are in plain sentences**: “Confirmed by this site”, with the quote. A fact that is only probable says “Supported by”. The full note stays under the check details.
+- **My AI is less technical**: one button to copy the message, and the complicated text is folded away.
+- **“Ask” becomes “Get advice”**, so it is no longer confused with the instant search on the home page.
+- **The Knowledge list shows the start of each fact**, so you can tell apart those with the same title.
+
 ## 0.9.32 — 2026-12-19
 
 - **A small PC prepares, a strong model decides.** The light AI used by small PCs accepted too many wrong facts: 25 out of 40 in our tests, even with a second reading. It still looks for the useful page and sentence, but a fact in the shared base is only validated or set aside with the opinion of at least one stronger model, on a graphics card or through ChatGPT.
