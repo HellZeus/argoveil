@@ -6,7 +6,7 @@ This page helps you during installation. If something blocks you, look here firs
 
 ## Before you start
 
-- **Your graphics card**: you need an **NVIDIA** card with at least **6 GB** of memory. To check: right-click the Start button, **Task Manager**, **Performance** tab, then **GPU**. The card name is at the top right, and “Dedicated GPU memory” gives its size.
+- **Your graphics card**: the full version, which watches videos, needs an **NVIDIA** card with at least **6 GB** of memory; the light version does without. To check: right-click the Start button, **Task Manager**, **Performance** tab, then **GPU**. The card name is at the top right, and “Dedicated GPU memory” gives its size.
 - **Video engine**: 11 to 18 GB to download (17 to 24 GB once installed); keep at least 25 GB free. An interruption does not make you start over.
 
 Argoveil also checks your card before the big download. If it says the card is not suitable, nothing heavy has been downloaded.

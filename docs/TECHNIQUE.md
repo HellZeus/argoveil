@@ -420,3 +420,10 @@ Voir `installateur/README.md`.
 - `/etat` ajoute `pc` (`pc_public` : processeur, cœurs, mémoire, carte, disques, `capable`, `raison`), mesuré par `app/machine.py` sur le PC. Tuto : écrans « Ton PC » (choix de version → `profil`) et « Ta base, ou la base commune ? » (→ `commune_choix`) avant le moteur. Version « les deux » = Complète (elle fait aussi tout ce que fait la légère).
 - En-tête : un seul bouton `#etat` (« Travail en cours » / « En pause ») qui appelle `/pause` ou `/reprendre`. Accueil : une seule recherche (`/chercher`, faits vérifiés, probables ou montrés, avec leur provenance) ; rien de bon → bouton qui lance `/conseil`.
 - Potato : `telecharger_verif_cpu` télécharge Qwen3-4B en fond dès que `profil = potato`, `commune_choix = commune` et `peut_verifier_cpu()` (au démarrage, après `/reglages` et après l'installation). `volontaire.sens_cpu` démarre le modèle de sens au processeur pour le juge.
+
+## Style « Coupole d'Atlas » et vérification en deux lectures (version 0.9.31)
+
+- **Polices** : `app/polices/`, servies par `/polices/*.ttf` (liste fixe `POLICES` dans `serveur.py`). Le site en lecture seule les bloque et retombe sur la police du système.
+- **Accueil** : `.dome` (dessin SVG, caché pendant une réponse), puis « En ce moment » et « Ton ciel » (`dessinerTonCiel`).
+- **Savoir** : `separer(themes)` donne à chaque sujet sa place à l'écran et garde les distances entre ses faits ; `tracerFigures` relie 7 étoiles par sujet ; `nommer` évite la boussole et la légende.
+- **Vérification** (`qwen_verif.lire_fait`) : 1) l'IA juge l'extrait ; 2) `mot_remplace` refuse sans IA un fait dont un seul mot diffère de la citation ; 3) `CONSIGNE_RELIRE` fait dire à l'IA locale ce que dit le fait, ce que dit la page, et s'ils s'opposent ; réponse illisible = pas validé. Essai sur 80 cas (40 vrais, 40 faux) avec le 9B : faux acceptés 17 → 6, vrais gardés 40 → 38, 23 % de temps en plus. `mot_remplace` refuse à tort 6 vrais faits sur 726.

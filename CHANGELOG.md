@@ -4,6 +4,13 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.31 — 19/12/2026
+
+- **Un nouveau visage, dans le même esprit.** L'Accueil s'ouvre sous une coupole d'observatoire, avec une seule grande question. Le menu passe en haut, et les lettres sont plus faciles à lire.
+- **Un ciel plus clair.** Chaque sujet a maintenant sa place, sa constellation et son nom. Une boussole montre où tu en es : tout le ciel, un sujet ou une étoile. La liste est à droite, avec un bouton pour voir la vidéo à la bonne minute.
+- **Moins de faux faits validés.** Avant de marquer un fait « Vérifié » ou « Probable », l'IA de ton PC le compare une seconde fois à la page, et un fait dont un mot a été changé est refusé d'office. Sur 80 cas d'essai avec l'IA la plus utilisée, les faux acceptés passent de 17 à 6 sur 40. La vérification prend environ un quart de temps en plus, et deux vrais faits sur 40 attendent un nouvel essai.
+- **Choix de l'IA à l'installation plus sûr.** Deux pages web de l'essai avaient changé, et la bonne IA pouvait être refusée de justesse. Ces deux pages sont retirées de l'essai.
+
 ## 0.9.30 — 19/12/2026
 
 - **Les petits PC aident plus vite la base commune.** Pour vérifier un fait, Argoveil choisit d'abord les morceaux de page les plus prometteurs au lieu de tout relire. Sur six longues pages d'essai, ce choix prend 2,5 fois moins de temps, avec presque la même précision (132 bons passages sur 141, contre 133).

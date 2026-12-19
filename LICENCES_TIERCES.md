@@ -27,6 +27,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Polices Space Grotesk et Atkinson Hyperlegible
+`app/polices/` contient [Space Grotesk](https://github.com/floriankarsten/space-grotesk) et [Atkinson Hyperlegible](https://github.com/google/fonts/tree/main/ofl/atkinsonhyperlegible) (Braille Institute), non modifiées. Licence SIL Open Font License 1.1, textes complets à côté des polices.
+
 ## Téléchargés par la personne avec le moteur vidéo (non livrés)
 Adresses et empreintes exactes : `app/moteur_liste.json` et `app/catalogue.json`. Chaque programme garde sa licence dans son dossier.
 - [Python](https://www.python.org) 3.12 (PSF), [Node.js](https://nodejs.org) 24 (MIT), [llama.cpp](https://github.com/ggml-org/llama.cpp) b11576 (MIT) avec les bibliothèques CUDA de NVIDIA (licence NVIDIA).

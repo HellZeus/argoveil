@@ -1,70 +1,32 @@
 <div align="center">
 
-<img src="docs/images/logo.png" alt="Argoveil logo: a small observatory, a screen and four stars" width="96">
-
-# Argoveil
+<img src="docs/images/banniere_en.png" alt="Argoveil. The star map of everything you learn from videos." width="100%">
 
 [Français](README.md) | English
 
-### It watches your video tutorials, looks for proof on the web, and files everything on your PC.
+### Find the exact tip from a video, its proof on the web and the minute it is shown.
 
-**Free · Open source (GPL-3.0) · No account**
+Free, open source (GPL-3.0), no account, on your PC.
 
-**[Download (Windows)](../../releases/latest)** · **[Requirements](#-requirements)** · **[How it works](#-how-it-works)** · **[Your data](#-your-data)** · **[Try it](#-try-it)**
-
-<br>
-
-<img src="docs/images/accueil.jpg" alt="An observatory at night: points of light leave a screen and form constellations" width="640">
+**[Download (Windows)](../../releases/latest)** · [How it works](#how-it-works) · [Install](#install) · [Your data](#your-data)
 
 </div>
 
-**What is it?** A Windows program that watches videos (sound, images, on-screen text), picks out the useful information, compares it with web pages, then files it in a searchable base.
+## One question, one star, one proof
 
-**Who is it for?** People who learn from videos and want to find a tip, its source and the exact minute, without watching everything again. Also for plugging a knowledge base into your AI (Claude, Codex, Cursor).
+<img src="docs/images/constellation.png" alt="The base seen as a sky: one constellation per topic, one star per piece of information, and on the right the chosen one with a button to watch the right moment of the video" width="100%">
 
-**What you get:** each piece of information is kept with its source, the minute it is said and the sentence that shows it. It works while you do something else, and pauses when you start a game.
+*Each star is a piece of information taken from a video. Its colour and shape say whether it is verified. (Sample base; the app is available in English and French.)*
 
-> [!NOTE]
-> **Trial version.** It may still have flaws. The program is not signed: Windows shows a warning ([explanation](docs/AIDE_INSTALLATION.en.md)).
+Argoveil watches videos for you (sound, images, on-screen text), picks out the useful information, compares it with web pages and files it in your base. Type a few words: it gives you the tip, the sentence that proves it and a button that opens the video at the right minute.
 
-> [!IMPORTANT]
-> **It checks, but it can be wrong.** The AI that reads the videos and the one that compares the pages can make mistakes. Statuses are a help, not a guarantee: open the proof and the source before relying on them. For an emergency, health or legal matters, see a professional.
+<img src="docs/images/recherche.png" alt="A search shows the information found, with its status, its proof and the minute of the video" width="100%">
 
-<!-- screenshot to add: search result (information, status, proof, link to the video minute) or short GIF -->
+## How it works
 
-<br>
+<img src="docs/images/etapes.svg" alt="1. It watches the video. 2. It picks out what matters for your topics. 3. It checks against a web page. 4. It files a star in your base." width="100%">
 
-## 💻 Requirements
-
-| You need | |
-|---|---|
-| System | Windows 11 |
-| Graphics card | NVIDIA, at least 6 GB of memory, 8 GB or more recommended |
-| Video engine | 11 to 18 GB to download (17 to 24 GB once installed); keep at least 25 GB free |
-
-No NVIDIA card, a Mac or Linux: Argoveil will not work for now.
-
-## 🌐 What goes online
-
-Argoveil runs on your PC, but **some searches use the internet**:
-
-- To check a piece of information, its text is sent to a public search engine (Keenable). In **Ask**, these are searches drawn from your question: do not put a name or address in it.
-- The **shared base** (facts checked by other people) is optional. You receive it without sending anything of yours. To share to it, you need an invitation, and you approve each fact before it is sent.
-- If you connect an **online AI**, it receives your question and the facts found.
-
-More details below: [Your data](#-your-data).
-
-<br>
-
-## 🔭 How it works
-
-<img src="docs/images/etapes.svg" alt="1. It watches the video. 2. It picks out what matters for your topics. 3. It checks against a web page. 4. It files a star in your base." width="800">
-
-**You write your topics, in your own words.** Cooking, gardening, video editing… It searches, sorts and checks only for them. You can put one first, or pause it.
-
-<img src="docs/images/mes-sujets.png" alt="The My topics page: a topic, what you want to achieve, its order and the news to follow" width="800">
-
-Each piece of information says how reliable it is:
+**You write your topics, in your own words.** Cooking, gardening, video editing… It searches, sorts and checks only for them. It works while its window is open (you can minimise it) and pauses when you start a game.
 
 | Status | What it means |
 |---|---|
@@ -74,80 +36,69 @@ Each piece of information says how reliable it is:
 | ▲ **Conflicting** | Two serious sources contradict each other |
 | ○ **Not verified** | Nothing solid found, or just an opinion |
 
-“Verified” means sources were found and are shown, not that it is certain.
+> [!IMPORTANT]
+> **It checks, but it can be wrong.** “Verified” means sources were found and are shown, not that it is certain. Open the proof before relying on it. For an emergency, health or legal matters, see a professional.
 
-## 🌌 Your knowledge becomes a sky
+## Ask it a question
 
-<img src="docs/images/constellation.png" alt="The base seen as a sky: the list of topics on the left, one star per piece of information, one colour per topic" width="800">
+<img src="docs/images/accueil.png" alt="The home page: a large search bar under the dome, the current work and the numbers of your base" width="100%">
 
-*Each star is a piece of information, each colour a topic. (Sample base.)*
+If your base does not know, Argoveil offers to search. It reads several pages, compares them, and asks you up to three questions only if your answer changes its choice. You get an answer, the other solutions and the sources to open.
 
-Type a few words: the stars that talk about it light up. Click one to read the information, its proof, and open the video at the right moment (YouTube).
+## Connect your AI
 
-<img src="docs/images/recherche.png" alt="A search shows the information found, with its status and proof" width="800">
+Claude, Codex, Cursor or another AI can read your base before answering, and cite the source. You copy a message, paste it into your AI, and it is connected. It never modifies your base.
 
-## 💬 Ask it a question
+<details>
+<summary>See the “My AI” page</summary>
 
-In **Ask**, you write a question about any subject. It reads several pages, compares them, and asks you up to three questions only if your answer changes its choice. You get an answer, the other solutions, and the sources to open in one click. It takes one to three minutes.
+<img src="docs/images/mon-ia.png" alt="The My AI page: pick your AI, copy a message, paste it" width="100%">
 
-## 🤖 Your AI uses it
+</details>
 
-<img src="docs/images/mon-ia.png" alt="The My AI page: pick your AI, copy a message, paste it" width="800">
+## Install
 
-You copy a message, paste it into your AI, and it is connected. It searches your base before answering and cites the source. If the base does not know, it can ask Argoveil to learn, if you agree. It can never modify your base, and you can stop a request.
-
-<br>
-
-## 🔒 Your data
-
-- Your base (information, sources, proof), your topics, your videos and your questions stay on your computer. No account, no key.
-- The files you add (Word, Excel, PowerPoint, PDF, text, 10 MB at most) are read by the AI on your PC and stay with you.
-- In **My topics**, you choose: **My base + the shared base**, or **My base only** (Argoveil then does not contact the shared base).
-- If you share to the shared base, only the fact, its video and its source are sent. Your searches, questions, documents and topics never go there.
-
-<br>
-
-## 🚀 Try it
-
-1. Open the [releases page](../../releases/latest), download the `.exe` file (for example `Argoveil-x.y.z.exe`) and double-click it.
+1. Open the [releases page](../../releases/latest), download `Argoveil-x.y.z.exe` and double-click it.
 2. If Windows shows a warning: **More info**, then **Run anyway**. It appears because the program is not signed; check that the file comes from this page.
-3. Argoveil opens, explains everything, then offers to install the video engine. It picks the AI suited to your card.
-4. Write your topics. You're off.
+3. Argoveil looks at your PC, suggests the version that suits it, then asks for your topics.
 
-On first start, Argoveil asks you to choose your language, Français or English; you can change it later in Settings.
+| | Full version | Light version |
+|---|---|---|
+| What it does | Watches videos, searches, checks | Searches and checks, without watching videos |
+| System | Windows 11 | Windows 11 |
+| Graphics card | NVIDIA, at least 6 GB, 8 GB recommended | Not needed |
+| To download | 11 to 18 GB (keep 25 GB free) | 1.3 to 3.8 GB |
 
-A Windows or antivirus screen scares you? See the [installation help](docs/AIDE_INSTALLATION.en.md). Connection lost during the download? It picks up where it left off.
+With a ChatGPT subscription and the Codex app, you can also let ChatGPT watch the videos, even in the light version, within the limit you choose. No Mac or Linux version yet.
 
-**Uninstall:** uninstall Argoveil from Windows; it asks whether it should also delete the video engine.
+**Trial version:** it may still have flaws. A Windows or antivirus screen scares you? See the [installation help](docs/AIDE_INSTALLATION.en.md).
+**Updates:** Argoveil tells you and installs them in one click ([changelog](CHANGELOG.en.md)).
+**Uninstall:** from Windows; it asks whether it should also delete the video engine.
 
-**Updates:** Argoveil looks for a new version by itself and offers to install it in one click. See the [changelog](CHANGELOG.en.md).
+## Your data
 
-## 🗺️ Where we are
+**What stays with you:** your base, your topics, your questions, and the documents you add (Word, Excel, PowerPoint, PDF, text).
 
-- [x] Video analysis, sorting, checking, search, pause during games
-- [x] Automatic choice of the AI suited to your machine
-- [x] Knowledge sky and search, by words and by meaning
-- [x] Your AI reads the base and can ask for a search
-- [x] Questions on any subject
-- [x] Topics set first or paused, news of the day
-- [x] A single installer, one-click updates
-- [x] Shared base by invitation, with facts re-checked by other people
-- [ ] Shared base open to everyone
-- [ ] Light version for small PCs without a graphics card
+**What goes online:**
+- To check a piece of information, its text is sent to a public search engine (Keenable). In **Ask**, these are searches drawn from your question: do not put a name or address in it.
+- To find videos, a few keywords go to YouTube and to that search engine.
+- If you choose ChatGPT or connect an **online AI**, it receives what you give it to process.
 
-[Roadmap](docs/FEUILLE_DE_ROUTE.md) (in French) · [Technical overview](docs/TECHNIQUE.md) (in French) · [The read-only site](site/README.md)
+**The shared base, only if you choose it:**
+- **Keep it at home**: nothing is shared, and you do not read the shared base.
+- **Shared base**: your verified facts are shared automatically with their public source, your PC helps check other people’s, and you benefit from theirs. Your documents, topics and questions never go there. In Settings, you can see what was sent and change your mind.
 
-## 💛 Support the project
+## Where we are
 
-Argoveil is free and made by one person. Donations are not open yet: they will pay to host the shared base and to sign the program. Nobody will get a reserved feature. [Details](docs/SOUTENIR.en.md).
+Argoveil is usable, and changes often. In progress: more accurate checking, and small PCs that help more.
 
-<br>
+[Roadmap](docs/FEUILLE_DE_ROUTE.md) (in French) · [Technical overview](docs/TECHNIQUE.md) (in French) · [Support the project](docs/SOUTENIR.en.md)
 
 <div align="center">
 
 **The name**: Argos, the hundred-eyed giant of Greek mythology, and *veille* (French for watch).
 
-License: [GPL-3.0](LICENSE). You can use, modify and share Argoveil; a modified version that you share must stay under this same license, with its code.<br>
+[GPL-3.0](LICENSE) license: you can use, modify and share Argoveil; a modified version that you share keeps this license, with its code.<br>
 Parts coming from other projects are listed in [LICENCES_TIERCES.md](LICENCES_TIERCES.md).
 
 </div>

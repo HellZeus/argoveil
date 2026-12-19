@@ -4,6 +4,13 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.31 — 2026-12-19
+
+- **A new look, same spirit.** Home opens under an observatory dome, with one big question. The menu moves to the top, and the letters are easier to read.
+- **A clearer sky.** Each topic now has its own place, constellation and name. A compass shows where you are: whole sky, one topic or one star. The list is on the right, with a button to watch the video at the right minute.
+- **Fewer wrong facts accepted.** Before marking a fact “Verified” or “Likely”, the AI on your PC compares it a second time with the page, and a fact with one changed word is refused outright. On 80 test cases with the most used AI, wrong facts accepted drop from 17 to 6 out of 40. Checking takes about a quarter more time, and two true facts out of 40 wait for another try.
+- **Safer choice of AI during installation.** Two web pages used by the test had changed, and the right AI could be narrowly refused. Those two pages are removed from the test.
+
 ## 0.9.30 — 2026-12-19
 
 - **Small PCs help the shared base faster.** To check a fact, Argoveil first picks the most promising parts of a page instead of reading all of it again. On six long test pages, this choice takes 2.5 times less time, with almost the same accuracy (132 right passages out of 141, versus 133).
