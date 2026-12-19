@@ -86,6 +86,7 @@ class Profils(Chef):
     fichier_db = "profils.sqlite"
     schema = SCHEMA + SCHEMA_PROFILS
     minimum_equipe = CONFIRMATIONS
+    profil_inconnu = "complet"  # des personnes, pas un petit modèle
     permis = (PERMIS + " AND NOT EXISTS (SELECT 1 FROM envois e WHERE e.tache=taches.id AND e.auteur=:nom)"
               " AND NOT EXISTS (SELECT 1 FROM avis a JOIN profils ancien ON ancien.numero=a.volontaire"
               " JOIN profils moi ON moi.numero=:nom AND (moi.parrain IN (ancien.parrain, ancien.groupe)"

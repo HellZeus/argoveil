@@ -142,6 +142,7 @@ CREATE INDEX IF NOT EXISTS taches_etat ON taches(etat);
 CREATE TABLE IF NOT EXISTS refus(tache INTEGER, volontaire TEXT, raison TEXT, quand REAL);
 CREATE TABLE IF NOT EXISTS avis(tache INTEGER, volontaire TEXT, sens TEXT NOT NULL, confs TEXT NOT NULL, note TEXT, quand REAL,
   PRIMARY KEY(tache, volontaire));
+CREATE TABLE IF NOT EXISTS avis_modele(tache INTEGER, volontaire TEXT, petit INTEGER NOT NULL, PRIMARY KEY(tache, volontaire));  -- 1 = avis du petit modèle (il prépare, il ne décide jamais) ; pas de ligne = avis d'avant la 0.9.32, jugé d'après le profil de la clé
 CREATE TABLE IF NOT EXISTS pieges(tache INTEGER PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS proposes(tache INTEGER PRIMARY KEY, auteur TEXT NOT NULL, jour TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS inscrits(nom TEXT PRIMARY KEY, quand REAL NOT NULL, groupe TEXT);
@@ -422,7 +423,8 @@ def lire_reponse(d):
         code = "contredit" if d.get("conflit") is True else "confirme" if propres else "introuvable"
     if code not in CODES_REPONSE:
         raise ValueError("code de réponse inconnu")
-    return {"preuves": propres, "preuves_contre": preuves_contre, "conflit": code == "contredit", "code": code}
+    modele = {"modele": d["modele"]} if d.get("modele") in ("petit", "fort") else {}  # le modèle que le PC dit avoir employé ; absent ou inconnu = comme un vieux PC
+    return {"preuves": propres, "preuves_contre": preuves_contre, "conflit": code == "contredit", "code": code, **modele}
 
 
 def reponse_auteur(f):
@@ -761,6 +763,25 @@ class Chef:
     permis = PERMIS
     minimum_equipe = 1
     decision = staticmethod(decider)
+    profil_inconnu = "potato"  # clé qui n'a jamais annoncé son profil : comptée comme petit modèle, le plus prudent
+
+    def noter_profil(self, nom, profil):
+        """Le profil que la clé annonce à /etat et /tache (« complet » = rien annoncé : carte graphique) ; sert à juger un PC qui n'annonce pas son modèle."""
+        with self.verrou:
+            if not self.db.execute("SELECT 1 FROM meta WHERE cle=? AND valeur=?", ("profil:" + nom, profil)).fetchone():  # chaque PC demande /etat chaque minute : une écriture seulement si cela change
+                with self.ecrire() as db:
+                    db.execute("INSERT OR REPLACE INTO meta VALUES(?, ?)", ("profil:" + nom, profil))
+
+    def complet(self, qui):
+        """Condition SQL : la clé « qui » (une colonne) s'est annoncée « complet » (carte graphique)."""
+        return f"COALESCE((SELECT valeur FROM meta WHERE cle='profil:' || {qui}), '{self.profil_inconnu}')='complet'"
+
+    def est_petit(self, db, nom, modele):
+        """L'avis ou la proposition de cette clé vient-il du petit modèle ? « petit » annoncé : oui. « fort » annoncé : non. Rien annoncé (vieux PC, 0.9.29 à 0.9.31) :
+        oui sauf si la clé s'est annoncée « complet » (carte graphique). Un vieux PC léger (4B ou ChatGPT, rien ne les distingue) compte donc comme petit jusqu'à sa mise à jour."""
+        if modele in ("petit", "fort"):
+            return modele == "petit"
+        return not db.execute(f"SELECT {self.complet(':nom')}", {"nom": nom}).fetchone()[0]
 
     def peut_verifier(self, db, nom, maintenant):
         """Clé inscrite : RENDUS_PAR_JOUR tâches rendues sans réponse par 24 h ; depuis peu inscrite, en plus, TACHES_PAR_JOUR_NEUVE
@@ -1004,7 +1025,7 @@ class Chef:
                     n += 1
         return n, len(faits) - len(bons)
 
-    def proposer(self, nom, faits, resultats=None, ids=None):
+    def proposer(self, nom, faits, resultats=None, ids=None, modele=None):
         """Faits envoyés par un volontaire (il les a vus et acceptés) : ajoutés à la file, jamais donnés à lui-même.
         Rend le nombre ajouté ; un doublon ou un texte avec une donnée privée est sauté.
         « resultats » (liste) reçoit un mot par fait, dans l'ordre : ajoute, doublon, refuse (définitifs) ou quota (à renvoyer demain).
@@ -1050,6 +1071,7 @@ class Chef:
                 if (r or src.get("url")) and (attente_cle >= cle_max or attente_groupe >= groupe_max):
                     res.append("quota")  # trop de choses à relire pour cette clé ou ce réseau : le fait repart plus tard, avec sa preuve
                     continue
+                r = {**r, "petit": self.est_petit(db, nom, modele)}  # la preuve jointe vient-elle du petit modèle ? (son avis ne validera jamais seul, même celui du propriétaire)
                 neuf = {k: f.get(k) for k in ("theme", "sujet", "texte", "type", "categorie")} | {"source": src}
                 prep = self.preparer_fait(neuf)
                 # un refus du chef (fait vidé) ne bloque pas pour toujours : la même proposition, avec sa preuve (relue ensuite par le chef), reprend sa place
@@ -1504,9 +1526,9 @@ class Chef:
             db.execute("UPDATE taches SET etat='a_faire', volontaire=NULL, jeton=NULL WHERE etat='en_cours' AND echeance<?", (t0,))
             # plus d'abandon automatique : assez d'essais, et rendue par au moins GROUPES_ABANDON groupes réseau différents (plusieurs clés d'une même
             # personne = un groupe) : la tâche passe à l'équipe, qui la tranche ou la relance (« relancer »)
-            # seuls les retours de clés de confiance comptent : des membres qui prennent et rendent ne sortent jamais un fait de la file automatique
+            # seuls les retours de clés de confiance avec carte graphique comptent : des membres ou des PC légers qui prennent et rendent ne sortent jamais un fait de la file automatique
             db.execute("UPDATE taches SET etat='equipe' WHERE etat='a_faire' AND essais>=? "
-                       "AND (SELECT COUNT(DISTINCT groupe) FROM prises WHERE tache=taches.id AND rendu=1 AND volontaire NOT IN (SELECT nom FROM inscrits))>=?", (ESSAIS_MAX, GROUPES_ABANDON))
+                       f"AND (SELECT COUNT(DISTINCT groupe) FROM prises WHERE tache=taches.id AND rendu=1 AND volontaire NOT IN (SELECT nom FROM inscrits) AND {self.complet('volontaire')})>=?", (ESSAIS_MAX, GROUPES_ABANDON))
             conf = 0 if db.execute("SELECT 1 FROM inscrits WHERE nom=?", (nom,)).fetchone() else 1
             t = db.execute("SELECT * FROM taches WHERE etat='en_cours' AND volontaire=?", (nom,)).fetchone()
             jeton = t["jeton"] if t else secrets.token_urlsafe(16)
@@ -1553,8 +1575,9 @@ class Chef:
                     db.execute("UPDATE taches SET etat='a_faire', volontaire=NULL, jeton=NULL WHERE id=?", (id_,))
                     db.execute("UPDATE prises SET rendu=1 WHERE tache=? AND volontaire=?", (id_, nom))
                     return "trop_tard"
+            petit = self.est_petit(db, nom, reponse.get("modele"))
             db.execute("UPDATE taches SET etat='recu', reponse=?, controles=0, controle_apres=0 WHERE id=?",
-                       (json.dumps(reponse, ensure_ascii=False), id_))  # le compteur des 30 jours attend l'avis contrôlé (controler_une)
+                       (json.dumps({**reponse, "petit": petit}, ensure_ascii=False), id_))  # le compteur des 30 jours attend l'avis contrôlé (controler_une)
         return "recu"
 
     # --- liste de vidéos commune : le propriétaire choisit les sujets (commande « videos FICHIER ») et le serveur la complète ; prêtée une par une aux PC qui ont une carte graphique ---
@@ -1726,6 +1749,10 @@ class Chef:
             else:
                 ajoute = db.execute("INSERT OR IGNORE INTO avis VALUES(?,?,?,?,?,?)", (t["id"], t["volontaire"], detail["sens"],
                                     json.dumps(detail["confs"], ensure_ascii=False), detail["note"], t0)).rowcount
+                if ajoute:  # la marque suit l'avis : jamais celle d'un avis effacé puis refait
+                    db.execute("DELETE FROM avis_modele WHERE tache=? AND volontaire=?", (t["id"], t["volontaire"]))
+                    if (petit := json.loads(t["reponse"]).get("petit")) is not None:  # absent : réponse reçue avant la 0.9.32, ou preuves_auteur
+                        db.execute("INSERT INTO avis_modele VALUES(?,?,?)", (t["id"], t["volontaire"], petit))
                 piege = db.execute("SELECT 1 FROM pieges WHERE tache=?", (t["id"],)).fetchone()
                 if piege:
                     self.ecarter_si_tricheur(db, t["volontaire"])
@@ -1746,8 +1773,8 @@ class Chef:
         « confiance » : clé donnée par le propriétaire (invitation, vérificateur du serveur), pas une inscription automatique.
         « auteur » : l'avis est celui de la personne qui a proposé le fait (la preuve jointe à sa proposition)."""
         with self.verrou:
-            return [{**dict(a), "note": a["note"] if a["note"] in CODES_REPONSE else "", "confs": json.loads(a["confs"]), "confiance": bool(a["confiance"]), "auteur": bool(a["auteur"])} for a in self.db.execute(
-                "SELECT a.volontaire, a.sens, a.confs, a.note, i.nom IS NULL AS confiance, i.groupe, "
+            return [{**dict(a), "note": a["note"] if a["note"] in CODES_REPONSE else "", "confs": json.loads(a["confs"]), "confiance": bool(a["confiance"]), "auteur": bool(a["auteur"]), "petit": bool(a["petit"])} for a in self.db.execute(
+                "SELECT a.volontaire, a.sens, a.confs, a.note, COALESCE((SELECT q.petit FROM avis_modele q WHERE q.tache=a.tache AND q.volontaire=a.volontaire), NOT " + self.complet("a.volontaire") + ") AS petit, i.nom IS NULL AS confiance, i.groupe, "
                 "EXISTS(SELECT 1 FROM proposes p WHERE p.tache=a.tache AND p.auteur=a.volontaire) AS auteur, "
                 "i.nom IS NULL AND EXISTS(SELECT 1 FROM meta WHERE cle='proprietaire:' || a.volontaire) AS proprio FROM avis a LEFT JOIN inscrits i ON i.nom=a.volontaire "
                 "WHERE a.tache=? AND a.volontaire IN (SELECT nom FROM volontaires WHERE actif IN (1, -1)) ORDER BY a.quand, a.rowid", (tache,))]
@@ -1783,16 +1810,20 @@ class Chef:
 
     def juger(self, avis, fait):
         """Décision sur des avis réels. Sans avis de confiance qui apporte sa propre preuve, un fait n'est jamais validé ;
-        sans avis de confiance, il n'est jamais écarté (« sans_preuve ») : il attend, puis va à l'équipe."""
+        sans avis de confiance, il n'est jamais écarté (« sans_preuve ») : il attend, puis va à l'équipe. Le petit modèle (4B) prépare seulement : sans un avis fort,
+        le fait reste dans la file des PC forts, quels que soient le nombre et le sens des avis ; pour valider, il faut une preuve trouvée par un modèle fort."""
         gardes = [a for a in self.retenus(avis, fait) if a.get("confiance", True)]  # un avis de membre, quel que soit leur nombre ou leur groupe, ne décide jamais (ni équipe, ni sans_preuve)
-        proprio = next((a["confs"] for a in gardes if a.get("auteur") and a.get("proprio") and a["confs"]), None)
+        proprio = next((a["confs"] for a in gardes if a.get("auteur") and a.get("proprio") and a["confs"] and not a.get("petit")), None)  # preuve du propriétaire trouvée par le petit modèle : elle ne suffit pas seule
         if proprio:  # source officielle : elle suffit, sauf contradiction prouvée ; sinon une autre clé de confiance, avec un autre site
             if any(c[1] == "officielle" for c in proprio) and not any(a["sens"] == "contre" for a in gardes):
                 return "valide"
             return decider(gardes, autres=2)
         etat = self.decision(gardes)
         confiance = [a for a in gardes if not a.get("auteur")]
-        if etat == "valide" and not any(a["sens"] == "pour" and a["confs"] for a in confiance) or etat == "sans_preuve" and not confiance:
+        forts = [a for a in confiance if not a.get("petit")]
+        if not forts:
+            return "a_faire"
+        if etat == "valide" and not any(a["sens"] == "pour" and a["confs"] for a in forts):
             return "equipe" if len(gardes) >= AVIS_MAX else "a_faire"
         return etat
 
@@ -2058,7 +2089,7 @@ class Chef:
             if avis:
                 libre = self.juger(avis, json.loads(t["fait"])) == "a_faire"
             else:
-                libre = db.execute("SELECT COUNT(DISTINCT groupe) FROM prises WHERE tache=? AND rendu=1 AND volontaire NOT IN (SELECT nom FROM inscrits)", (t["id"],)).fetchone()[0] < GROUPES_ABANDON
+                libre = db.execute(f"SELECT COUNT(DISTINCT groupe) FROM prises WHERE tache=? AND rendu=1 AND volontaire NOT IN (SELECT nom FROM inscrits) AND {self.complet('volontaire')}", (t["id"],)).fetchone()[0] < GROUPES_ABANDON
             if libre:
                 self.remettre_en_file(db, t["id"])
                 n += 1
@@ -2472,6 +2503,7 @@ def serveur(chef, ip="127.0.0.1", port=PORT, secret_proxy=None):
                     profil = d.get("profil", "complet")  # sans profil = ancien logiciel (0.8.x) = complet
                     if profil not in ("complet", "potato"):
                         raise ValueError("profil")
+                    chef.noter_profil(nom, profil)
                     if self.path == "/tache":
                         return self.repondre(200, {"tache": chef.donner(nom, profil=profil)})
                     if isinstance(d.get("raison"), str):
@@ -2482,7 +2514,7 @@ def serveur(chef, ip="127.0.0.1", port=PORT, secret_proxy=None):
                     if not isinstance(faits, list) or len(faits) > PROPOSES_PAR_ENVOI:
                         raise ValueError("liste de faits")
                     resultats, ids = [], []
-                    ajoutes = chef.proposer(nom, faits, resultats, ids)
+                    ajoutes = chef.proposer(nom, faits, resultats, ids, d.get("modele") if d.get("modele") in ("petit", "fort") else None)
                     return self.repondre(200, {"ajoutes": ajoutes, "resultats": resultats, "ids": ids})  # « ajoutes » pour les anciens PC ; « ids » : les id acquittés, même ordre que « resultats »
                 if self.path == "/source_publique":
                     pages = d["pages"]  # « urls » seul n'est plus accepté : sans empreinte, rien ne prouve que la page est celle du passage
@@ -5297,6 +5329,49 @@ def test_profil():
         d.cleanup()
 
 
+def test_petit_modele():
+    """Le chef sait quel modèle a donné l'avis : annoncé (« petit » / « fort »), sinon d'après le profil pris à /tache (vieux PC : rien annoncé)."""
+    import tempfile
+    assert [lire_reponse({"preuves": [], "modele": m}).get("modele") for m in ("petit", "fort", "gros", None, 3)] == ["petit", "fort", None, None, None]
+    d = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+    c = Chef(d.name)
+    try:
+        for nom in "abcde":
+            c.inviter(nom)
+        for i in range(6):
+            c.db.execute("INSERT INTO taches(cle, fait, source) VALUES(?, '{}', '{}')", (f"k{i}",))
+        vide = {"preuves": [], "preuves_contre": [], "conflit": False, "code": "introuvable"}
+
+        def petit(nom, profil, modele):
+            if profil:
+                c.noter_profil(nom, profil)  # ce que /etat et /tache enregistrent
+            t = c.donner(nom, profil=profil or "complet")
+            assert c.recevoir(nom, t["id"], t["jeton"], {**vide, "modele": modele}) == "recu"
+            return json.loads(c.db.execute("SELECT reponse FROM taches WHERE id=?", (t["id"],)).fetchone()[0])["petit"]
+        assert petit("a", "potato", "petit") is True  # PC léger récent
+        assert petit("b", "complet", None) is False  # vieux PC à carte graphique : fort
+        assert petit("c", "potato", None) is True  # vieux PC léger (4B ou ChatGPT, on ne peut pas savoir) : petit, le plus prudent
+        assert petit("d", "potato", "fort") is False  # ChatGPT seul récent : fort
+        assert petit("e", "complet", "petit") is True  # il annonce petit : on le croit
+        # preuve officielle du propriétaire jointe à son propre fait : suffit seule, sauf si c'est le petit modèle qui l'a trouvée
+        fait = {"texte": "Le port par défaut est 25565."}
+        off = [["https://a.org/p", "officielle", "Citation : « Le port par défaut est 25565 partout. »"]]
+        aut = [["https://b.org/p", "autre", "Citation : « Default port: 25565, see the docs. »"]]
+        proprio = lambda petit: {"sens": "pour", "confs": off, "confiance": True, "groupe": None, "auteur": True, "proprio": True, "petit": petit}  # noqa: E731
+        autre = {"sens": "pour", "confs": aut, "confiance": True, "groupe": None, "petit": False}
+        assert c.juger([proprio(False)], fait) == "valide" and c.juger([proprio(True)], fait) == "a_faire"
+        assert c.juger([proprio(True), autre], fait) == "valide" and c.juger([proprio(True), {**autre, "petit": True}], fait) == "a_faire"
+        c.inviter("f")
+        assert petit("f", None, None) is True and c.est_petit(c.db, "c", None) and not c.est_petit(c.db, "b", None)  # clé jamais vue : petit
+        # avis d'avant la 0.9.32 (aucune marque) : d'après le profil de la clé, jamais fort par défaut
+        for nom in "abf":
+            c.db.execute("INSERT INTO avis VALUES(99, ?, 'sans', '[]', '', 1)", (nom,))
+        assert {a["volontaire"]: a["petit"] for a in c.avis(99)} == {"a": True, "b": False, "f": True}
+    finally:
+        c.db.close()
+        d.cleanup()
+
+
 def test_inscription():
     import tempfile
     d = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
@@ -5390,6 +5465,12 @@ def test_inscription():
         assert c.juger([m("pour", off, "g1"), m("pour", aut, "g2")], fait) == "a_faire"  # deux groupes, aucun de confiance
         assert c.juger([m("pour", off, "g1"), conf("pour", aut)], fait) == "a_faire"  # la preuve d'une clé inscrite ne compte jamais : une seule preuve de confiance ne suffit pas
         assert c.juger([conf("pour", off), conf("pour", aut)], fait) == "valide"  # deux avis de confiance, chacun avec sa preuve
+        # petit modèle (Qwen3-4B) : il prépare, il ne valide jamais sans au moins un avis d'un modèle fort
+        assert c.juger([conf("pour", off, petit=True)], fait) == "a_faire"  # un petit seul
+        assert c.juger([conf("pour", off, petit=True), conf("pour", aut, petit=True)], fait) == "a_faire"  # deux petits : le fait reste proposé
+        assert c.juger([conf("pour", off, petit=True), conf("pour", aut)], fait) == "valide" and c.juger([conf("pour", off), conf("pour", aut, petit=True)], fait) == "valide"  # petit + fort
+        assert c.juger([conf("pour", off, petit=True), conf("pour", aut, petit=True), conf("pour", [["https://d.org/z", "officielle", "Citation : « Le port par défaut est 25565, voir d. »"]])], fait) == "valide"
+        assert c.juger([conf("pour", off, petit=True), conf("contre", off, petit=True)], fait) != "valide" and c.juger([conf("pour", off), conf("sans", [], petit=True)], fait) == "a_faire"
         assert c.juger([m("sans", [], "g1"), m("sans", [], "g2")], fait) == "a_faire" and c.juger([conf("sans", []), conf("sans", [])], fait) == "sans_preuve"
         assert c.juger([m("sans", [], "g1"), conf("sans", [])], fait) == "a_faire"  # l'avis d'un membre ne compte pas
         assert c.juger([m(sens, [], f"g{i}") for i in range(AVIS_MAX + 3) for sens in ("pour", "sans", "contre")], fait) == "a_faire"  # quel que soit leur nombre ou leur groupe : jamais l'équipe
@@ -5594,6 +5675,8 @@ def dernier_seq(votes, differes=()):
 def main(args):
     if args == ["test"]:
         Chef.proposer = _avec_preuve(Chef.proposer)  # essai seulement : voir _avec_preuve
+        test_petit_modele()
+        Chef.profil_inconnu = "complet"  # les autres essais écrivent des avis sans PC derrière : comptés forts
         test_videos()
         test_partage()
         test_profil()

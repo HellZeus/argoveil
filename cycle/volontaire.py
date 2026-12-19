@@ -120,8 +120,9 @@ def sources_publiques(client, reponse):
     return {**reponse, "preuves": pour, "code": "confirme" if pour else "preuve_non_publique" if reponse["preuves"] else reponse["code"]}
 
 
-def faire_une(client, serveur):
-    """« rien », « rendue », ou la réponse du chef : « recu », « deja_recu », « trop_tard »."""
+def faire_une(client, serveur, modele="petit"):
+    """« rien », « rendue », ou la réponse du chef : « recu », « deja_recu », « trop_tard ».
+    « modele » : « petit » (Qwen3-4B au processeur) ou « fort » (carte graphique, ChatGPT), annoncé au chef : un avis « petit » prépare, il ne valide jamais seul. Par défaut « petit » : dans le doute, le plus prudent."""
     t = client.envoyer("/tache")["tache"]
     if not t:
         return "rien"
@@ -131,7 +132,7 @@ def faire_une(client, serveur):
     if reponse is None:
         client.envoyer("/rendre", id=t["id"], jeton=t["jeton"])
         return "rendue"
-    return client.envoyer("/reponse", id=t["id"], jeton=t["jeton"], **reponse)["resultat"]
+    return client.envoyer("/reponse", id=t["id"], jeton=t["jeton"], modele=modele, **reponse)["resultat"]
 
 
 def faire(nombre):
@@ -176,7 +177,7 @@ def faire(nombre):
                 raison["code"] = raison_attente(pause)
                 print(f"pause : {pause}")
                 return "pause"
-            r = faire_une(client, serveur)
+            r = faire_une(client, serveur, "petit" if leger else "fort")
             print(r, flush=True)
             if r == "rien" and not client.envoyer("/etat")["pour_toi"]:  # vraiment plus rien (et pas la limite du jour) : commune.a_faire regarde chaque minute
                 raison["code"] = "rien"
@@ -203,6 +204,65 @@ def sens_cpu():
         return False
     sens._etat.update(essai=True, url=url, proc=proc, processeur=True)  # sens.serveur() le rend au lieu de chercher une carte graphique ; sens.fermer() l'arrête
     return True
+
+
+def test_petit_modele(K):
+    """Le 4B prépare, un modèle fort décide : chaque cas passe par le vrai client et le vrai chef (web et IA simulés)."""
+    import itertools
+    import tempfile
+    import threading
+    global verifier
+    phrase = "Le port par défaut est 25565 partout."
+    contre = "Le port par défaut est 19132 partout."
+    sites = ["https://minecraft.wiki/w/Server", "https://geysermc.org/w/Server", "https://docs.papermc.io/paper/Server"]
+    page = phrase + " " + contre
+
+    class Vieux(Client):  # 0.9.29 à 0.9.31 : n'annonce pas son modèle
+        def envoyer(self, chemin, **d):
+            d.pop("modele", None)
+            return super().envoyer(chemin, **d)
+
+    def jouer(*avis):
+        """avis : « PC sens ». PC : 4b, fort (carte), chatgpt, vieux_leger, vieux_carte. Rend l'état du fait après chaque avis."""
+        etats, tour = [], itertools.cycle(sites)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            c = K.Chef(d)
+            s = K.serveur(c, port=0)
+            threading.Thread(target=s.serve_forever, daemon=True).start()
+            try:
+                c.importer([{"theme": "minecraft-serveur", "sujet": "Port", "texte": "Le port par défaut est 25565.", "type": "chiffre"}])
+                for i, (pc, sens) in enumerate(a.split() for a in avis):
+                    client = (Vieux if pc.startswith("vieux") else Client)(f"http://127.0.0.1:{s.server_address[1]}", c.inviter(f"pc{i}"), "complet" if pc in ("fort", "vieux_carte") else "potato")
+                    url = next(tour)
+                    rep = {"code": "confirme" if sens == "pour" else "contredit" if sens == "contre" else "introuvable", "conflit": sens == "contre",
+                           "preuves": [{"url": url, "citation": phrase}] if sens == "pour" else [], "preuves_contre": [{"url": url, "citation": contre}] if sens == "contre" else []}
+                    globals()["verifier"] = lambda *a: None if sens == "rend" else rep
+                    assert faire_une(client, "", "petit" if pc == "4b" else "fort") == ("rendue" if sens == "rend" else "recu"), (pc, sens)
+                    assert sens == "rend" or c.controler_une(lambda u: page)
+                    assert sens == "rend" or client.envoyer("/etat")["pour_toi"] == 0 and client.envoyer("/tache")["tache"] is None  # jamais deux fois le même fait au même PC
+                    etats.append(c.db.execute("SELECT etat FROM taches").fetchone()[0])
+                if etats[-1] == "a_faire":  # préparé ou non, il reste donné à un PC fort
+                    assert Client(client.adresse, c.inviter("neuf")).envoyer("/tache")["tache"], avis
+                return etats
+            finally:
+                s.shutdown()
+                s.server_close()
+                c.db.close()
+    vrais, K.lire_page_source_confiance = (verifier, K.lire_page_source_confiance), lambda u, apres=None, duree=None: apres(page)
+    A = "a_faire"
+    try:
+        for avis, attendu in (
+                (["4b pour"], [A]), (["4b pour"] * 2, [A, A]), (["4b pour"] * (K.AVIS_MAX + 1), [A] * (K.AVIS_MAX + 1)),
+                (["4b pour", "fort pour"], [A, "valide"]), (["fort pour", "4b pour"], [A, "valide"]), (["4b pour", "chatgpt pour"], [A, "valide"]),
+                (["fort pour"], [A]), (["fort pour"] * 2, [A, "valide"]), (["chatgpt pour"] * 2, [A, "valide"]),
+                (["vieux_leger pour"] * 2, [A, A]), (["vieux_leger pour", "vieux_carte pour"], [A, "valide"]), (["vieux_carte pour"] * 2, [A, "valide"]),
+                (["4b rien"] * (K.AVIS_MAX + 1), [A] * (K.AVIS_MAX + 1)), (["4b rien", "4b rien", "fort pour", "fort pour"], [A, A, A, "valide"]),
+                (["4b rien", "fort rien"], [A, "sans_preuve"]), (["4b pour", "4b pour", "fort rien"], [A] * 3),  # le fort n'a rien trouvé : pas validé
+                (["4b contre", "4b pour", "fort pour"], [A, A, "equipe"]),  # contradiction : jamais validé tout seul
+                (["4b rend"] * (K.ESSAIS_MAX + 2), [A] * (K.ESSAIS_MAX + 2))):
+            assert (vu := jouer(*avis)) == attendu, (avis, vu)
+    finally:
+        globals()["verifier"], K.lire_page_source_confiance = vrais
 
 
 def test():
@@ -415,15 +475,22 @@ def test():
             autre = ClientSP(adresse, c.inviter("bob"))
             assert deja_prouve("https://docs.claude.com/a", ["claude.com"]) and deja_prouve("https://www.claude.com/a", ["claude.com"]) and not deja_prouve("https://pasclaude.com/a", ["claude.com"])
             C.recherche_web = lambda *a, **k: [{"url": "https://minecraft.wiki/w/Autre"}, {"url": "https://geysermc.org/w/Server"}]  # deux sources de confiance : deux sites différents
-            assert faire_une(autre, "") == "recu" and c.controler_une(lambda url: page)
+            # le petit modèle prépare seulement : deux avis « petit » (preuves de deux sites) ne valident pas, un avis « fort » de plus oui ; « petit » est le choix par défaut
+            assert faire_une(autre, "", "petit") == "recu" and c.controler_une(lambda url: page)
+            assert not c.validee() and c.db.execute("SELECT SUM(petit) FROM avis_modele").fetchone()[0] == 2 and c.etat()["taches"]["a_faire"] == 1
+            fort = ClientSP(adresse, c.inviter("cleo"))
+            C.recherche_web = lambda *a, **k: [{"url": "https://docs.papermc.io/paper/Server"}]
+            assert faire_une(fort, "", "fort") == "recu" and c.controler_une(lambda url: page)
+            assert c.db.execute("SELECT COUNT(*) FROM avis").fetchone()[0] == 3
             f = c.validee()[0]
-            assert f["statut"] == "verifie" and f["preuve"] in ("https://minecraft.wiki/w/Server", "https://geysermc.org/w/Server") and phrase in f["note"], f
+            assert f["statut"] == "verifie" and f["preuve"] in ("https://minecraft.wiki/w/Server", "https://geysermc.org/w/Server", "https://docs.papermc.io/paper/Server") and phrase in f["note"], f
         finally:
             C.recherche_web, qwen_verif.qwen_doc.telecharger, qwen_tri.brut = vrais
             K.lire_page_source, K.lire_page_source_confiance = vrais_lire
             s.shutdown()
             s.server_close()
             c.db.close()
+    test_petit_modele(K)
     print("test ok")
 
 

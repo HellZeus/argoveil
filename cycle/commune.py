@@ -780,7 +780,7 @@ def envoyer(client, donnees, dispo=None):
                         C.ecrire_jsonl(fichier, reste) if reste else fichier.unlink(missing_ok=True)
             if not lot:
                 break
-            rep = client.envoyer("/proposer", faits=lot)
+            rep = client.envoyer("/proposer", faits=lot, modele="petit" if C.reglages().get("profil") == "potato" and not astra_texte.choisi() else "fort")  # un PC léger sans ChatGPT ne vérifie jamais ses propres faits (travailleur.prochaine_etape) : au pire, un fait vérifié par ChatGPT avant un changement de réglage est dit « petit »
             ajoutes, res, ids = rep["ajoutes"], rep.get("resultats"), rep.get("ids")
             attendus = len(lot) if ids is None else len(ids) if isinstance(ids, list) else -1  # avec « ids » : seulement les faits que le chef a pris en compte
             if (type(ajoutes) is not int or not 0 <= ajoutes <= max(attendus, 0) or attendus < 0  # la file reste intacte tant que la réponse n'a pas de sens
