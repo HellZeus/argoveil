@@ -21,6 +21,7 @@ Avancement : CYCLE_DONNEES\\avancement\\<etape>.json, écrit à chaque unité.
 """
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -578,6 +579,37 @@ def test_sens():
         sens.serveur, sens.empreintes, qwen_tri.brut = garde
 
 
+def test_relecteur():
+    """Vrai programme à part, avec un faux service : notes lues, panne sans plantage et sans nouvel essai."""
+    import tempfile
+    from types import SimpleNamespace
+    R = qwen_verif.relecteur
+    garde = R.dossier, R.subprocess, dict(R._etat)
+    lances = []
+    try:
+        R.dossier = lambda: None
+        assert R.note("a", "b") is None and not R._etat["panne"]  # pas installé : on garde la seconde lecture
+        with tempfile.TemporaryDirectory() as d:
+            service = Path(d, "service.py")
+            service.write_text("import json, sys\nfor l in sys.stdin:\n    a, b = json.loads(l)\n    print({'é': 0.9, 'nan': 'NaN', 'stop': ''}[b], flush=True)\n", encoding="utf-8")
+
+            def popen(cmd, **k):
+                lances.append(cmd)
+                return subprocess.Popen([sys.executable, "-I", "-X", "utf8", str(service)], **k)
+            R.dossier = lambda: Path(d)
+            R.subprocess = SimpleNamespace(Popen=popen, PIPE=subprocess.PIPE, DEVNULL=subprocess.DEVNULL)
+            assert R.note("a", "é") == R.note("a", "é") == 0.9 and len(lances) == 1  # un seul lancement
+            for mauvais in ("nan", "stop"):
+                assert R.note("a", mauvais) is None and R._etat == {"proc": None, "panne": True}
+                assert R.note("a", "é") is None  # en panne : pas relancé à chaque fait
+                R._etat["panne"] = False
+            R.fermer()
+    finally:
+        R.fermer()
+        R.dossier, R.subprocess = garde[:2]
+        R._etat.update(garde[2])
+
+
 def test_lecture():
     """Réponse coupée, chiffres, juge strict, PDF abîmé, sommaire d'un manuel."""
     assert qwen_tri.lire_reponse('{"faits": [{"texte": "a"}], "notions": [{"notion": "n"}, {"notion": "cou') == ([{"texte": "a"}], [{"notion": "n"}])
@@ -590,7 +622,8 @@ def test_lecture():
     assert qwen_verif.juger(rep(), page, page)[0] == "verifie"
     tourne = page.replace("heap", "disk")  # une phrase de la page avec un mot changé : refusée sans IA
     assert "heap → disk" in qwen_verif.juger(rep(), page, tourne)[2] and qwen_verif.mot_remplace("4 Go par défaut", page) == ""
-    garde, vus = qwen_tri.brut, []
+    garde, vus, note = qwen_tri.brut, [], qwen_verif.relecteur.note
+    qwen_verif.relecteur.note = lambda *a: None  # relecteur absent : la seconde lecture reste
     try:
         for oppose, attendu in ((False, "verifie"), (True, "non_verifie"), (None, "non_verifie")):  # None : réponse illisible
             def brut(s, txt, c, forme=None, o=oppose):
@@ -601,8 +634,13 @@ def test_lecture():
         assert vus.count(qwen_verif.CONSIGNE_RELIRE) == 3
         assert qwen_verif.lire_fait(qwen_tri.astra_texte.URL, "4 Go par défaut", "https://d.org", page)[0] == "verifie" and len(vus) == 7  # ChatGPT : une seule lecture
         assert qwen_verif.lire_fait("http://x", "8 Go par défaut", "https://d.org", page)[0] == "non_verifie" and len(vus) == 8  # déjà refusé : pas de seconde lecture
+        for n, attendu in ((qwen_verif.relecteur.SEUIL, "verifie"), (0.001, "non_verifie")):  # relecteur installé : il décide, sans seconde lecture
+            qwen_verif.relecteur.note = lambda preuve, fait, n=n: n if (preuve, fait) == (page, "4 Go par défaut") else 1 / 0
+            assert qwen_verif.lire_fait("http://x", "4 Go par défaut", "https://d.org", page)[0] == attendu
+        assert len(vus) == 10 and vus.count(qwen_verif.CONSIGNE_RELIRE) == 3
     finally:
-        qwen_tri.brut = garde
+        qwen_tri.brut, qwen_verif.relecteur.note = garde, note
+    test_relecteur()
     assert qwen_doc.pdf_en_texte(b"%PDF-1.4 casse") == "" and qwen_doc.lisible("Réglage à 0,05") and not qwen_doc.lisible("ab\ufffd\x01cd")
     lignes_pdf = b"BT /F 12 Tf 40 700 Td (npm install --save-dev essai) Tj 0 -20 Td (claude mcp add essai) Tj 0 -20 Td (" + b"mot " * 60 + b") Tj ET"
     pdf = (b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj "

@@ -33,6 +33,7 @@ import connaissances as C  # noqa: E402
 import depots  # noqa: E402
 import qwen_doc  # noqa: E402
 import qwen_tri  # noqa: E402
+import relecteur  # noqa: E402
 import sens  # noqa: E402
 
 FAITS_PAR_LOT = 40
@@ -189,10 +190,12 @@ def mot_remplace(fait, extrait):
 
 
 def lire_fait(serveur, texte, url, extrait):
-    """(statut, citation, raison) : le jugement, puis une seconde lecture courte si l'IA locale dit « confirme ». Pas pour ChatGPT : aucune erreur de ce genre mesurée."""
+    """(statut, citation, raison) : le jugement, puis le relecteur s'il est installé, sinon une seconde lecture courte, si l'IA locale dit « confirme ». Pas pour ChatGPT : aucune erreur de ce genre mesurée."""
     statut, citation, raison = juger(qwen_tri.brut(serveur, f"Fait : {texte}\n\nExtrait de {url} :\n{extrait}", CONSIGNE, JUGEMENT), extrait, texte)
     if statut != "verifie" or serveur == qwen_tri.astra_texte.URL:
         return statut, citation, raison
+    if (n := relecteur.note(citation, texte)) is not None:
+        return (statut, citation, raison) if n >= relecteur.SEUIL else ("non_verifie", "", "Relecteur : la phrase de la page ne prouve pas tout le fait")
     i = extrait.find(citation)
     autour = extrait[max(0, i - 350):i + len(citation) + 350] if i >= 0 else citation
     try:
