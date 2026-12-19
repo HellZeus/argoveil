@@ -7,6 +7,8 @@ The most recent version is at the top. The installer is on the [releases](../../
 ## 0.9.25 — in preparation
 
 - **Help with videos too.** New box, unticked at first: when you have no videos waiting, your PC analyzes a public video from the shared list (5 a day at most, full version only).
+- **The shared base finds its next videos on its own.** When the list runs low, a trusted PC spots what is missing from the weakest topic, and the server looks for public videos nobody has seen yet. The owner still chooses the topics.
+- **Checks are useful more often.** A second proof from the same site does not count: trusted PCs now know which sites were already used and look elsewhere.
 
 ## 0.9.24 — 19/12/2026
 

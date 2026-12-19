@@ -122,6 +122,12 @@ LECTURES_CONFIANCE = 2        # idem, réserve des clés de confiance
 EN_TETE_PROXY = "X-Argoveil-Proxy"  # posé par Caddy (secret) : sans lui, X-Forwarded-For n'est jamais cru
 VIDEO_PRET_S = 2 * 86400       # une vidéo commune prêtée et pas rendue repart à un autre (le PC peut être éteint un jour)
 VIDEOS_PAR_JOUR = 5           # vidéos communes par jour et par clé
+VIDEOS_RESERVE = 5            # moins de vidéos à faire que ça : un PC de confiance cherche ce qui manque au sujet le plus pauvre
+VIDEOS_AUTO_PAR_JOUR = 20     # vidéos trouvées toutes seules, par jour, toutes clés confondues
+FAITS_ATTENTE_VIDEOS = 1500   # au-delà, la vérification d'abord : plus de recherche de vidéos
+MANQUES_PAUSE_S = 3600        # une demande « que manque-t-il ? » par heure au plus, à un seul PC
+MANQUES_MAX = 6               # notions par réponse
+VIDEO_DUREE = (60, 1200)      # secondes : ni extrait, ni vidéo interminable
 VIDEO_ECHECS_MAX = 3          # échecs de groupes réseau différents : la vidéo est écartée (gardée, plus donnée)
 GROUPES_ABANDON = 3           # groupes réseau différents qui doivent avoir rendu une tâche pour qu'elle passe à l'équipe
 CHAMPS_PUBLICS = ("n", "pub", "id", "theme", "sujet", "texte", "type", "statut", "preuve", "note", "source", "date", "verifie_le", "version", "projet", "categorie")
@@ -144,7 +150,8 @@ CREATE TABLE IF NOT EXISTS prises(tache INTEGER, volontaire TEXT, groupe TEXT, r
 CREATE TABLE IF NOT EXISTS rendus(volontaire TEXT NOT NULL, quand REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS votes_site(nom TEXT NOT NULL, tache INTEGER NOT NULL, sens TEXT NOT NULL, quand REAL NOT NULL, PRIMARY KEY(nom, tache));
 CREATE TABLE IF NOT EXISTS videos(id TEXT PRIMARY KEY, theme TEXT NOT NULL, but TEXT NOT NULL, etat TEXT NOT NULL DEFAULT 'a_faire',
-  volontaire TEXT, jeton TEXT, echeance REAL);
+  volontaire TEXT, jeton TEXT, echeance REAL, auto INTEGER NOT NULL DEFAULT 0, quand REAL NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS videos_manques(theme TEXT, notion TEXT, etat TEXT NOT NULL DEFAULT 'a_chercher', essais INTEGER NOT NULL DEFAULT 0, apres REAL NOT NULL DEFAULT 0, PRIMARY KEY(theme, notion));
 CREATE TABLE IF NOT EXISTS videos_prises(video TEXT, volontaire TEXT, groupe TEXT, quand REAL, echec INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(video, volontaire));
 CREATE TABLE IF NOT EXISTS meta(cle TEXT PRIMARY KEY, valeur TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS situations(nom TEXT PRIMARY KEY, code TEXT NOT NULL, version TEXT NOT NULL, quand REAL NOT NULL);
@@ -162,7 +169,7 @@ INACTIVITE_S = 30 * 86400
 PREAVIS_S = 7 * 86400
 REFUS_MAX, PIEGES_RATES_MAX = 3, 2  # au-delà, une clé inscrite est écartée (retirée) : ses avis ne comptent plus
 ROUTES_VERIF = ("/etat", "/tache", "/rendre", "/reponse", "/validee", "/source_publique")  # /source_publique : le vérificateur passe par l'empreinte avant toute citation
-TOUTES_ROUTES = (*ROUTES_VERIF, "/proposer", "/carte", "/rapport", "/video", "/video_finie")  # vidéos communes : jamais le vérificateur du serveur (pas de carte graphique)
+TOUTES_ROUTES = (*ROUTES_VERIF, "/proposer", "/carte", "/rapport", "/video", "/video_finie", "/videos_manques")  # vidéos communes : jamais le vérificateur du serveur (pas de carte graphique)
 # Pourquoi un PC n'aide pas, dit par lui à la fin de son passage (/etat) : liste fermée, jamais un texte libre
 RAISONS = ("aide", "rien", "rendue", "pause", "heures", "carte", "quota", "quota_illisible", "codex_absent", "codex_deconnecte", "codex_erreur",
            "moteur_absent", "modele_absent", "memoire", "panne", "autre")
@@ -537,6 +544,22 @@ def pages_a_relire(source, reponse):
     if u:
         pages.setdefault(adresse_exacte(u), (u, None))
     return list(pages.values())
+
+
+def chercher_youtube(texte, nombre=15):
+    """Premiers résultats de YouTube (id, title, duration), ou None si yt-dlp est absent, occupé ou en panne. Le texte n'est jamais lu comme une option."""
+    exe = os.environ.get("ARGOVEIL_YTDLP", "/opt/argoveil-ytdlp/bin/yt-dlp")
+    if not Path(exe).is_file() or not _YTDLP[False].acquire(timeout=VIDEO_DELAI_S):
+        return None
+    try:
+        r = subprocess.run([exe, "--flat-playlist", "-J", "--ignore-config", "--no-cache-dir", "--", f"ytsearch{nombre}:{texte}"],
+                           capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+        r.check_returncode()
+        return [x for x in json.loads(r.stdout)["entries"] if isinstance(x, dict)]
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        return None
+    finally:
+        _YTDLP[False].release()
 
 
 def disponibilite_video(url, delai=None, confiance=False):
@@ -1511,7 +1534,9 @@ class Chef:
                            (nom, jeton, t0 + DUREE_PRET_S, nouveau, t["id"]))
             if profil == "complet" or t["besoin"] == "texte":
                 self.noter_travail(db, nom, t0)
-        return {"id": t["id"], "jeton": jeton, "genre": "verifier_fait", "fait": json.loads(t["fait"])}
+            # confiance seulement : les sites qui ont déjà prouvé ce fait. Une seconde preuve du même site ne compte pas, autant chercher ailleurs tout de suite
+            sites = sorted({site_enregistrable(c[0]) for a in db.execute("SELECT confs FROM avis WHERE tache=? AND sens='pour'", (t["id"],)) for c in json.loads(a["confs"])}) if conf else []
+        return {"id": t["id"], "jeton": jeton, "genre": "verifier_fait", "fait": json.loads(t["fait"]), **({"sites": sites} if sites else {})}
 
     def recevoir(self, nom, id_, jeton, reponse):
         """« recu », « deja_recu » (renvoyée après une coupure) ou « trop_tard » (la tâche est repartie à un autre)."""
@@ -1532,7 +1557,7 @@ class Chef:
                        (json.dumps(reponse, ensure_ascii=False), id_))  # le compteur des 30 jours attend l'avis contrôlé (controler_une)
         return "recu"
 
-    # --- liste de vidéos commune : remplie par le propriétaire seulement (commande « videos FICHIER »), prêtée une par une aux PC qui ont une carte graphique ---
+    # --- liste de vidéos commune : le propriétaire choisit les sujets (commande « videos FICHIER ») et le serveur la complète ; prêtée une par une aux PC qui ont une carte graphique ---
     def ajouter_videos(self, lignes, dispo=None):
         """Lignes « lien YouTube | sujet | but ». Rend (ajoutées, déjà là, refusées). Une vidéo que le serveur sait non publique est refusée ;
         s'il n'a pas pu la voir, elle entre : le PC qui la prend refait toujours ce contrôle."""
@@ -1545,7 +1570,7 @@ class Chef:
             if not m or not C.lien_youtube(lien) or not re.fullmatch(r"[a-z0-9-]{1,60}", theme) or not 0 < len(but) <= 200:
                 refusees.append(ligne.strip())
                 continue
-            if self.db.execute("SELECT 1 FROM videos WHERE id=?", (m[1],)).fetchone():
+            if self.video_connue(m[1]):
                 deja += 1
             elif dispo(f"https://www.youtube.com/watch?v={m[1]}") not in ("public", None):
                 refusees.append(ligne.strip())
@@ -1553,6 +1578,74 @@ class Chef:
                 with self.ecrire() as db:
                     n += db.execute("INSERT OR IGNORE INTO videos(id, theme, but) VALUES(?,?,?)", (m[1], theme, but)).rowcount
         return n, deja, refusees
+
+    def video_connue(self, id_):
+        """Déjà dans la liste, ou déjà la source d'un fait de la base commune."""
+        with self.verrou:
+            return self.db.execute("SELECT 1 FROM videos WHERE id=:v UNION ALL SELECT 1 FROM taches WHERE instr(source, :v) LIMIT 1", {"v": id_}).fetchone() is not None
+
+    def sujet_a_completer(self, nom, maintenant=None):
+        """{"theme", "but", "deja"} quand la liste se vide : le sujet du propriétaire qui a le moins de faits validés (une vidéo déjà trouvée compte pour 10). Sinon None.
+        Seulement pour une clé de confiance : ce qu'elle répond choisit les vidéos que tous les PC analysent."""
+        t0 = maintenant or time.time()
+        with self.verrou, self.ecrire() as db:
+            un = lambda sql, *x: db.execute(sql, x).fetchone()[0]  # noqa: E731
+            if (self.membre(nom) or un("SELECT COUNT(*) FROM videos WHERE etat='a_faire'") >= VIDEOS_RESERVE
+                    or un("SELECT COUNT(*) FROM videos_manques WHERE etat='a_chercher'")
+                    or un("SELECT COUNT(*) FROM videos WHERE auto=1 AND quand>?", t0 - 86400) >= VIDEOS_AUTO_PAR_JOUR
+                    or un("SELECT COUNT(*) FROM taches WHERE etat='a_faire'") > FAITS_ATTENTE_VIDEOS
+                    or un("SELECT COALESCE(MAX(CAST(valeur AS REAL)), 0) FROM meta WHERE cle='videos_manques'") > t0 - MANQUES_PAUSE_S):
+                return None
+            x = db.execute("SELECT theme, but FROM videos v WHERE auto=0 AND rowid=(SELECT MAX(rowid) FROM videos WHERE auto=0 AND theme=v.theme) ORDER BY "
+                           "(SELECT COUNT(*) FROM taches WHERE etat='valide' AND json_extract(fait, '$.theme')=v.theme) + 10*(SELECT COUNT(*) FROM videos WHERE auto=1 AND theme=v.theme), theme LIMIT 1").fetchone()
+            if not x:
+                return None
+            db.execute("INSERT OR REPLACE INTO meta VALUES('videos_manques', ?)", (str(t0),))
+            deja = [m["notion"] for m in db.execute("SELECT notion FROM videos_manques WHERE theme=? ORDER BY rowid DESC LIMIT 100", (x["theme"],))]
+            return {"theme": x["theme"], "but": x["but"], "deja": deja}
+
+    def noter_manques(self, nom, theme, notions):
+        """Notions qui manquent à un sujet, dites par un PC de confiance : quelques mots de recherche, jamais un lien. Rend le nombre gardé."""
+        propres = []
+        for n in notions[:MANQUES_MAX] if isinstance(notions, list) else []:
+            n = " ".join(n.split()) if isinstance(n, str) else ""
+            if 3 <= len(n) <= 80 and re.fullmatch(r"[\w .,'’+#()-]+", n) and re.search(r"[^\W\d_]{3}", n) and not C.prive({"texte": n}):
+                propres.append(n.lower())
+        with self.ecrire() as db:
+            if self.membre(nom) or not db.execute("SELECT 1 FROM videos WHERE auto=0 AND theme=?", (theme,)).fetchone():
+                return 0
+            return sum(db.execute("INSERT OR IGNORE INTO videos_manques(theme, notion) VALUES(?,?)", (theme, n)).rowcount for n in propres)
+
+    def chercher_videos(self, chercher=None, dispo=None, maintenant=None):
+        """Cherche une vidéo pour une notion qui manque : durée raisonnable, titre qui en parle, publique, jamais vue. Faux s'il n'y a rien à chercher."""
+        t0, chercher, dispo = maintenant or time.time(), chercher or chercher_youtube, dispo or functools.partial(disponibilite_video, confiance=True)
+        with self.verrou:
+            m = self.db.execute("SELECT * FROM videos_manques WHERE etat='a_chercher' AND apres<=? ORDER BY rowid LIMIT 1", (t0,)).fetchone()
+            but = m and self.db.execute("SELECT but FROM videos WHERE auto=0 AND theme=? ORDER BY rowid DESC LIMIT 1", (m["theme"],)).fetchone()
+        if not m:
+            return False
+        trouves, etat = chercher(f"{m['notion']} {time.gmtime(t0).tm_year}"), "rien"
+        mots = set(re.findall(r"[^\W_]{4,}", m["notion"].lower()))
+        for v in trouves or []:
+            id_, duree = v.get("id"), v.get("duration")
+            if (not isinstance(id_, str) or not re.fullmatch(r"[-\w]{11}", id_, re.A) or not isinstance(duree, (int, float)) or not VIDEO_DUREE[0] <= duree <= VIDEO_DUREE[1]
+                    or not mots & set(re.findall(r"[^\W_]{4,}", str(v.get("title")).lower())) or self.video_connue(id_)):
+                continue
+            visible = dispo(f"https://www.youtube.com/watch?v={id_}")
+            if visible is None:
+                trouves = None  # le serveur ne peut pas la contrôler maintenant : on réessaiera
+                break
+            if visible == "public":
+                with self.ecrire() as db:
+                    db.execute("INSERT OR IGNORE INTO videos(id, theme, but, auto, quand) VALUES(?,?,?,1,?)", (id_, m["theme"], but["but"], t0))
+                etat = "trouvee"
+                break
+        with self.ecrire() as db:
+            if trouves is None and m["essais"] + 1 < CONTROLES_MAX:
+                db.execute("UPDATE videos_manques SET essais=essais+1, apres=? WHERE theme=? AND notion=?", (t0 + MANQUES_PAUSE_S, m["theme"], m["notion"]))
+            else:
+                db.execute("UPDATE videos_manques SET etat=? WHERE theme=? AND notion=?", (etat, m["theme"], m["notion"]))
+        return True
 
     def donner_video(self, nom, maintenant=None):
         """Une vidéo à analyser, ou None. La même tant qu'elle n'est pas rendue ; jamais une que ce PC a déjà ratée."""
@@ -2455,7 +2548,10 @@ def serveur(chef, ip="127.0.0.1", port=PORT, secret_proxy=None):
                     n = chef.rapport(nom, d["texte"])
                     return self.repondre(200, {"recu": n}) if n else self.repondre(429, {"erreur": "trop de rapports aujourd'hui, réessaie demain"})
                 if self.path == "/video":
-                    return self.repondre(200, {"video": chef.donner_video(nom)})
+                    v = chef.donner_video(nom)
+                    return self.repondre(200, {"video": v, "manques": None if v else chef.sujet_a_completer(nom)})
+                if self.path == "/videos_manques":
+                    return self.repondre(200, {"notees": chef.noter_manques(nom, d["theme"], d["notions"])})
                 if self.path == "/video_finie":
                     if not (isinstance(d["id"], str) and isinstance(d["jeton"], str) and type(d["ok"]) is bool):
                         raise ValueError("vidéo mal désignée")
@@ -2506,6 +2602,15 @@ def servir(chef, ip="127.0.0.1", port=PORT):
                 rien = True
             if rien:
                 time.sleep(2)
+    def videos():
+        while True:
+            try:
+                reste = chef.chercher_videos()
+            except Exception as e:  # noqa: BLE001 — une recherche ratée n'arrête pas les suivantes
+                print(f"recherche de vidéos impossible : {type(e).__name__} {e}", flush=True)
+                reste = False
+            time.sleep(5 if reste else 60)
+    threading.Thread(target=videos, daemon=True).start()
     threading.Thread(target=relire, args=("membres",), daemon=True).start()  # deux boucles : les clés de confiance ne passent jamais derrière un lot membre lent
     try:
         relire("confiance")
@@ -3020,7 +3125,7 @@ def test_validation():
         for nom, a in zip(noms, avis):
             t = c.donner(nom)
             assert t, f"plus rien à donner avant l'avis de {nom} : {c.etat()}"
-            assert set(t) == {"id", "jeton", "genre", "fait"} and set(t["fait"]) == {"theme", "sujet", "texte", "type"}  # avis des autres caché
+            assert set(t) - {"sites"} == {"id", "jeton", "genre", "fait"} and set(t["fait"]) == {"theme", "sujet", "texte", "type"}  # avis des autres caché
             preuves = [{"url": a, "citation": phrase}] if a.startswith("http") else []
             contre = [{"url": "https://papermc.io/a", "citation": contra}] if a == "contre" else []  # un « contre » porte sa contradiction de page
             assert c.recevoir(nom, t["id"], t["jeton"], lire_reponse({"preuves": preuves, "preuves_contre": contre, "code": "contredit" if a == "contre" else None})) == "recu"
@@ -5340,6 +5445,7 @@ def test_inscription():
 def test_videos():
     """Liste de vidéos commune : ajout, prêt unique, prêt expiré, échecs, plafond du jour, routes et rôles."""
     import tempfile
+    from unittest.mock import patch
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         c = Chef(Path(d) / "chef")
         cles = {n: c.inviter(n) for n in ("ana", "bob", "cle", "dan")}
@@ -5380,8 +5486,56 @@ def test_videos():
         v = poster("dan", "/video")[1]["video"]
         assert poster("dan", "/video_finie", id=v["id"], jeton=v["jeton"], ok="oui")[0] == 400
         assert poster("dan", "/video_finie", id=v["id"], jeton=v["jeton"], ok=True) == (200, {"notee": True})
+        # la liste se vide : un seul PC de confiance dit ce qui manque au sujet le plus pauvre, le serveur trouve les vidéos, sans doublon
+        assert poster("ana", "/video")[1]["manques"] is None  # encore des vidéos à faire
+        c.ajouter_videos([f"{lien(50)} | ia | économiser des jetons"], vue)
+        c.db.execute("UPDATE videos SET etat='faite'")
+        c.importer([{"theme": "minecraft", "sujet": "Port", "texte": f"Le port {n} est libre.", "type": "chiffre", "source": {"video": "dejavue0000"}} for n in range(3)])
+        c.db.execute("UPDATE taches SET etat='valide'")
+        c.db.execute("DELETE FROM videos_prises")
+        membre = c.inscrire("203.0.113.77")
+        assert c.sujet_a_completer(c.qui(membre)) is None and c.noter_manques(c.qui(membre), "ia", ["prompt caching"]) == 0  # un inconnu ne choisit jamais les vidéos des autres
+        r = poster("ana", "/video")[1]
+        assert r == {"video": None, "manques": {"theme": "ia", "but": "économiser des jetons", "deja": []}}, r
+        assert poster("bob", "/video")[1]["manques"] is None  # une demande par heure, à un seul PC
+        assert poster("ana", "/videos_manques", theme="inconnu", notions=["prompt caching"])[1] == {"notees": 0}
+        assert poster("ana", "/videos_manques", theme="ia", notions=["Prompt  caching", "prompt caching", "https://x.example/a", "a|b c d", "--exec calc; rm", 3, "x"])[1] == {"notees": 1}
+        assert poster("ana", "/videos_manques", theme="ia", notions=["context window", "nothing here"])[1] == {"notees": 2}
+        demandes = []
+
+        def yt(q):
+            demandes.append(q)
+            return None if "nothing" in q else [
+                {"id": "dejavue0000", "title": "Prompt caching", "duration": 300}, {"id": "video000050", "title": "Prompt caching", "duration": 300},
+                {"id": "tropcourte0", "title": "Prompt caching", "duration": 20}, {"id": "troplongue0", "title": "Prompt caching", "duration": 9000},
+                {"id": "endirect000", "title": "Prompt caching", "duration": None}, {"id": "horssujet00", "title": "Cooking bread", "duration": 300},
+                {"id": "privee00000", "title": "Prompt caching", "duration": 300}, {"id": "bonne000000", "title": "Prompt caching and context explained", "duration": 300},
+                {"id": "seconde0000", "title": "Prompt caching and context again", "duration": 300}]
+        voir = lambda u: "private" if "privee" in u else "public"  # noqa: E731
+        t0 = time.time()
+        while c.chercher_videos(yt, voir, t0):
+            pass
+        assert [tuple(x) for x in c.db.execute("SELECT id, theme, but FROM videos WHERE auto=1 ORDER BY rowid")] == [("bonne000000", "ia", "économiser des jetons"), ("seconde0000", "ia", "économiser des jetons")]
+        assert demandes[0].startswith("prompt caching 20") and c.sujet_a_completer("ana", t0 + 2 * MANQUES_PAUSE_S) is None  # une notion attend encore
+        for n in range(1, CONTROLES_MAX):
+            assert c.chercher_videos(yt, voir, t0 + n * (MANQUES_PAUSE_S + 1))
+        assert dict(c.db.execute("SELECT notion, etat FROM videos_manques").fetchall()) == {"prompt caching": "trouvee", "context window": "trouvee", "nothing here": "rien"}
+        tard = t0 + 9 * MANQUES_PAUSE_S
+        assert c.sujet_a_completer("ana", tard)["theme"] == "minecraft"  # 2 vidéos trouvées pour « ia » : à l'autre sujet
+        assert c.sujet_a_completer("ana", tard + 2 * MANQUES_PAUSE_S)
+        with patch.dict(globals(), FAITS_ATTENTE_VIDEOS=-1):
+            assert c.sujet_a_completer("ana", tard + 4 * MANQUES_PAUSE_S) is None  # trop de faits à vérifier : la vérification d'abord
+        with patch.dict(globals(), VIDEOS_AUTO_PAR_JOUR=2):
+            assert c.sujet_a_completer("ana", tard + 4 * MANQUES_PAUSE_S) is None
+        # une seconde preuve doit venir d'un autre site : la confiance sait lesquels ont déjà servi
+        c.db.execute("DELETE FROM taches")
+        c.importer([{"theme": "ia", "sujet": "Cache", "texte": "Le cache dure 5 minutes.", "type": "chiffre", "source": {"video": "v"}}])
+        x = c.donner("bob", hasard=lambda: 1)
+        assert "sites" not in x and c.rendre("bob", x["id"], x["jeton"])
+        c.db.execute("INSERT INTO avis(tache, volontaire, sens, confs, note, quand) VALUES(?, 'ana', 'pour', ?, '', 0)", (x["id"], json.dumps([["https://docs.claude.com/a", "autre", ""]])))
+        assert c.donner("bob", hasard=lambda: 1)["sites"] == ["claude.com"]
         c.role("dan", "verifier")
-        assert poster("dan", "/video")[0] == 403
+        assert poster("dan", "/video")[0] == 403 and poster("dan", "/videos_manques", theme="ia", notions=[])[0] == 403
         s.shutdown()
         s.server_close()
         c.db.close()

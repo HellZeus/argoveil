@@ -73,12 +73,12 @@ def maison(hote):
     return hote in ("localhost", "127.0.0.1", "::1")  # une IP privée du réseau ne passe pas : le http en clair reste sur ce PC
 
 
-def verifier(serveur, fait):
+def verifier(serveur, fait, sites=()):
     """Réponse à envoyer au chef, ou None si la recherche web est en panne (la tâche est alors rendue)."""
     confs, contre = [], []  # rempli par chercher_preuves : (lien, niveau, « … Citation : « phrase » »), et la page qui contredit vraiment (lien, niveau, note, extrait)
     qwen_verif.qwen_doc.PDF_PERMIS = False  # tâche venue d'ailleurs : jamais de lecteur de PDF sur un document trouvé sur le web
     try:
-        s = qwen_verif.chercher_preuves(serveur, {**fait, "statut": "non_verifie", "preuve": "", "note": ""}, fait, confs, contre_out=contre, garder=C.url_partageable)  # une page d'un site inconnu ne pourra jamais partir : ne pas la lire
+        s = qwen_verif.chercher_preuves(serveur, {**fait, "statut": "non_verifie", "preuve": "", "note": ""}, fait, confs, contre_out=contre, garder=lambda u: C.url_partageable(u) and not deja_prouve(u, sites))  # une page d'un site inconnu ne pourra jamais partir : ne pas la lire
     finally:
         qwen_verif.qwen_doc.PDF_PERMIS = True
     if s["note"].startswith("Recherche web impossible"):
@@ -93,6 +93,11 @@ def verifier(serveur, fait):
         return {"code": "contredit" if contre_ok else "preuve_non_publique" if contre or confs else "introuvable", "preuves": [], "preuves_contre": contre_ok[:1], "conflit": bool(contre_ok)}
     pour = publiques([(u, note) for u, _, note in confs])
     return {"code": "confirme" if pour else "preuve_non_publique" if confs else "introuvable", "preuves": pour[:4], "preuves_contre": [], "conflit": False}
+
+
+def deja_prouve(url, sites):
+    """La page est sur un site qui a déjà prouvé ce fait : une seconde preuve de là ne compterait pas."""
+    return any(isinstance(s, str) and f".{C.site(url)}".endswith("." + s) for s in sites)
 
 
 def sources_publiques(client, reponse):
@@ -120,7 +125,7 @@ def faire_une(client, serveur):
     t = client.envoyer("/tache")["tache"]
     if not t:
         return "rien"
-    reponse = verifier(serveur, t["fait"]) if t.get("genre") == "verifier_fait" else None
+    reponse = verifier(serveur, t["fait"], t.get("sites") or ()) if t.get("genre") == "verifier_fait" else None
     if reponse is not None:
         reponse = sources_publiques(client, reponse)
     if reponse is None:
@@ -408,7 +413,8 @@ def test():
             assert c.controler_une(lambda url: page)
             assert moi.envoyer("/etat")["pour_toi"] == 0 and faire_une(moi, "") == "rien" and not c.validee()  # jamais ses propres faits
             autre = ClientSP(adresse, c.inviter("bob"))
-            C.recherche_web = lambda *a, **k: [{"url": "https://geysermc.org/w/Server"}]  # deux sources de confiance : deux sites différents
+            assert deja_prouve("https://docs.claude.com/a", ["claude.com"]) and deja_prouve("https://www.claude.com/a", ["claude.com"]) and not deja_prouve("https://pasclaude.com/a", ["claude.com"])
+            C.recherche_web = lambda *a, **k: [{"url": "https://minecraft.wiki/w/Autre"}, {"url": "https://geysermc.org/w/Server"}]  # deux sources de confiance : deux sites différents
             assert faire_une(autre, "") == "recu" and c.controler_une(lambda url: page)
             f = c.validee()[0]
             assert f["statut"] == "verifie" and f["preuve"] in ("https://minecraft.wiki/w/Server", "https://geysermc.org/w/Server") and phrase in f["note"], f
