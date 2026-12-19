@@ -4,7 +4,7 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
-## 0.9.25 — in preparation
+## 0.9.25 — 19/12/2026
 
 - **Help with videos too.** New box, unticked at first: when you have no videos waiting, your PC analyzes a public video from the shared list (5 a day at most, full version only).
 - **The shared base finds its next videos on its own.** When the list runs low, a trusted PC spots what is missing from the weakest topic, and the server looks for public videos nobody has seen yet. The owner still chooses the topics.

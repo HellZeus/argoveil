@@ -4,7 +4,7 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
-## 0.9.25 — en préparation
+## 0.9.25 — 19/12/2026
 
 - **Aider aussi avec des vidéos.** Nouvelle case, décochée au départ : quand tu n'as plus de vidéo en attente, ton PC analyse une vidéo publique de la liste commune (5 par jour au plus, version complète seulement).
 - **La base commune trouve elle-même ses prochaines vidéos.** Quand la liste se vide, un PC de confiance repère ce qui manque au sujet le moins fourni, et le serveur cherche des vidéos publiques jamais vues. Le propriétaire choisit toujours les sujets.
