@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import zipfile
 from pathlib import Path
 
@@ -16,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import connaissances as C  # noqa: E402
 
 DOSSIER = "argoveil-relecteur"
-SEUIL = 0.018127426505088806  # fixé sur les cas de réglage ; examen neuf de 1 056 cas : 92 % des vrais gardés, 6 % des faux acceptés
+SEUIL = 0.00890140887349844  # fixé sur les cas de réglage ; examen neuf de 1 200 cas, pièges durs : 95 % des vrais gardés, 18 % des faux acceptés
 ATTENTE_S = 60
 _etat = {"proc": None, "panne": False}
 _verrou = threading.Lock()
@@ -38,7 +39,14 @@ def programme(d):
         try:
             with zipfile.ZipFile(d / "programme.zip") as z:
                 z.extractall(essai)
-            os.replace(essai, fini)  # d'un coup : jamais de programme à moitié sorti
+            for reste in range(40, -1, -1):  # d'un coup : jamais de programme à moitié sorti
+                try:
+                    os.replace(essai, fini)
+                    break
+                except PermissionError:  # l'antivirus lit encore les fichiers neufs (3 fois sur 12 le 20/12) : réessai, 10 s au plus
+                    if not reste:
+                        raise
+                    time.sleep(0.25)
         except BaseException:
             shutil.rmtree(essai, ignore_errors=True)
             raise
