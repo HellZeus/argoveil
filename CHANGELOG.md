@@ -9,7 +9,6 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 - **Nouvelle page « Idées ».** Une fois par jour, l'IA choisit au plus 3 idées à essayer par sujet, dans ce que tes vidéos montrent. Chaque idée garde sa vidéo d'origine. Ce sont des pistes, pas des faits vérifiés.
 - **La page d'un projet GitHub compte comme officielle pour ce projet**, s'il est assez connu et s'il n'est pas une copie. Elle ne confirme jamais un chiffre de performance ni un éloge : le projet parle de lui-même.
 - **Une simple description d'écran que le web ne peut pas confirmer est classée « montré dans la vidéo »**, au lieu de « non vérifié ».
-- **Une notion est rangée dans le sujet qu'elle sert vraiment**, ou laissée de côté si elle n'en sert aucun.
 - **La phrase de la preuve est surlignée** quand tu ouvres la page de la source, si le navigateur la retrouve.
 - **Les vidéos s'ouvrent dans une petite fenêtre**, au bon moment, sans quitter Argoveil (YouTube et TikTok).
 - **Pause de 2 heures** : Argoveil repart tout seul ensuite.
