@@ -1149,8 +1149,9 @@ def fabrique(t):
             if self.path == "/idees":  # chaque idée avec le fait dont elle vient ; sans lui (retiré, remplacé), elle n'est plus montrée
                 base = t.donnees / "base"
                 faits = {f["id"]: f for f in R.lire(base / "faits.jsonl") if f.get("id") and not f.get("remplace_par") and f.get("statut") != "faux"}
-                idees = [{k: i.get(k, "") for k in ("theme", "idee", "apport", "date")} | {"fait": R.chercher([faits[i["fait"]]], "")["faits"][0]}
-                         for i in T.commune.C.lire(base / "idees.jsonl")[-60:] if i.get("fait") in faits]
+                avis = T.commune.C.avis_idees(base)
+                idees = [{k: i.get(k, "") for k in ("theme", "idee", "apport", "date")} | {"avis": avis.get(i["fait"], 0), "fait": R.chercher([faits[i["fait"]]], "")["faits"][0]}
+                         for i in T.commune.C.lire(base / "idees.jsonl")[-60:] if i.get("fait") in faits and avis.get(i["fait"]) != -1]  # « Pas utile » : plus montrée, mais gardée pour que l'IA en tienne compte
                 return self.envoyer(json.dumps({"idees": idees[::-1]}, ensure_ascii=False).encode("utf-8"))
             if self.path.startswith("/etat"):
                 avec_videos = parse_qs(urlparse(self.path).query).get("videos") == ["1"]
@@ -1308,6 +1309,11 @@ def fabrique(t):
             elif self.path == "/pause":
                 minutes = corps.get("minutes", 0)
                 t.pauser(minutes if type(minutes) is int and 0 < minutes <= 1440 else 0)
+            elif self.path == "/idee_avis":  # 1 utile, -1 pas utile, 0 avis retiré
+                fait, avis, base = corps.get("fait"), corps.get("avis"), t.donnees / "base"
+                if type(avis) is int and avis in (-1, 0, 1) and any(i.get("fait") == fait for i in T.commune.C.lire(base / "idees.jsonl")):
+                    with t.verrou:
+                        T.commune.C.ecrire_atomique(base / "idees_avis.json", json.dumps({**{k: v for k, v in T.commune.C.avis_idees(base).items() if k != fait}, **({fait: avis} if avis else {})}))
             elif self.path == "/reprendre":
                 t.panne_fin = 0.0  # « Réessayer maintenant » après une panne : même bouton
                 t.reprendre()
@@ -1960,6 +1966,11 @@ def test():
         T.commune.C.ecrire_jsonl(base / "faits.jsonl", [{"id": "F1", "theme": "a", "sujet": "s", "texte": "t", "statut": "montre", "source": {}}, {"id": "F2", "theme": "a", "sujet": "s", "texte": "t", "statut": "faux", "source": {}}])
         T.commune.C.ecrire_jsonl(base / "idees.jsonl", [{"theme": "a", "idee": f"i{n}", "apport": "x", "date": "2026-01-01", "fait": f"F{n}"} for n in (1, 2, 3)])
         assert [(i["idee"], i["fait"]["id"]) for i in lire("/idees")["idees"]] == [("i1", "F1")]  # fait faux ou disparu : idée cachée
+        for fait, avis, garde in (("F1", 1, {"F1": 1}), ("F9", 1, {"F1": 1}), ("F1", 5, {"F1": 1}), ("F1", True, {"F1": 1}), ("F1", 0, {}), ("F1", -1, {"F1": -1})):  # idée inconnue ou valeur fausse : rien
+            poster("/idee_avis", {"fait": fait, "avis": avis})
+            assert json.loads((base / "idees_avis.json").read_text("utf-8")) == garde, (fait, avis)
+        assert lire("/idees")["idees"] == []  # « Pas utile » : plus montrée
+        (base / "idees_avis.json").unlink()
         (base / "idees.jsonl").unlink()
         (base / "faits.jsonl").unlink() if avant is None else (base / "faits.jsonl").write_bytes(avant)
         test_banc(d)

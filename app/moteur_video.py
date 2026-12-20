@@ -188,7 +188,13 @@ def _extraire(archive, cible, garder=lambda nom: nom):
                 with z.open(m) as s, open(d, "wb") as f:
                     shutil.copyfileobj(s, f, 1 << 20)
     shutil.rmtree(cible, ignore_errors=True)
-    os.replace(tmp, cible)
+    for reste in reversed(range(50)):  # l'antivirus lit encore les fichiers neufs : Windows refuse le renommage un instant (10 s au plus)
+        try:
+            return os.replace(tmp, cible)
+        except PermissionError:
+            if not reste:
+                raise
+            time.sleep(0.2)
 
 
 def _lancer(cmd, arret, env=None, delai=3600):

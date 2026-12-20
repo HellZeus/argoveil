@@ -552,6 +552,15 @@ def ecrire_jsonl(fichier, lignes):
     ecrire_atomique(fichier, "".join(json.dumps(x, ensure_ascii=False) + "\n" for x in lignes))
 
 
+def avis_idees(dossier):
+    """{fait d'où vient l'idée: 1 « Utile », -1 « Pas utile »}. Écrit par la fenêtre, lu par idees.py."""
+    try:
+        r = json.loads((Path(dossier) / "idees_avis.json").read_text(encoding="utf-8"))
+        return r if isinstance(r, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
 def manques_fichier():
     return base() / "manques.jsonl"
 

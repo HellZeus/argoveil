@@ -1044,9 +1044,14 @@ const TEXTES = {fr: {
   "mo.taille": "11 à 18 Go à télécharger (17 à 24 Go une fois installé) ; garde au moins 25 Go libres.",
   "mo.titre": "Le moteur",
   "idees.aide": "Choisies par l’IA dans ce que tes vidéos montrent, pour chacun de tes sujets. Ce sont des pistes à essayer, pas des faits vérifiés : chaque idée garde sa vidéo d’origine.",
+  "idees.avis": "Ton avis sur cette idée",
+  "idees.notePas": "Noté : elle ne sera plus montrée, et Argoveil évitera ce genre d’idée. Reclique pour annuler.",
+  "idees.noteUtile": "Noté : Argoveil cherchera d’autres idées de ce genre. Reclique pour annuler.",
+  "idees.pasUtile": "Pas utile",
+  "idees.utile": "Utile",
   "idees.origine": "D’où vient cette idée",
   "idees.titre": "Idées à essayer",
-  "idees.vide": "Pas encore d’idée. Argoveil en propose quand tes vidéos ont apporté au moins 12 faits nouveaux sur un sujet, une fois par jour au plus.",
+  "idees.vide": "Pas d’idée pour le moment. Argoveil en cherche quand tes vidéos ont apporté au moins 12 faits nouveaux sur un sujet, une fois par jour au plus, et ne propose rien s’il ne trouve rien de vraiment utile.",
   "etape.idees": "Idées à essayer",
   "etat.fait.idees": "Cherche des idées à essayer",
   "lecteur.fermer": "Fermer",
@@ -1846,9 +1851,14 @@ en: {
   "mo.taille": "11 to 18 GB to download (17 to 24 GB once installed); keep at least 25 GB free.",
   "mo.titre": "The engine",
   "idees.aide": "Picked by the AI from what your videos show, for each of your topics. These are things to try, not verified facts: each idea keeps its original video.",
+  "idees.avis": "Your opinion on this idea",
+  "idees.notePas": "Noted: it won’t be shown again, and Argoveil will avoid this kind of idea. Click again to undo.",
+  "idees.noteUtile": "Noted: Argoveil will look for more ideas like this one. Click again to undo.",
+  "idees.pasUtile": "Not useful",
+  "idees.utile": "Useful",
   "idees.origine": "Where this idea comes from",
   "idees.titre": "Ideas to try",
-  "idees.vide": "No ideas yet. Argoveil suggests some once your videos have brought at least 12 new facts on a topic, once a day at most.",
+  "idees.vide": "No ideas right now. Argoveil looks for some once your videos have brought at least 12 new facts on a topic, once a day at most, and suggests nothing if it finds nothing really useful.",
   "etape.idees": "Ideas to try",
   "etat.fait.idees": "Looking for ideas to try",
   "lecteur.fermer": "Close",
@@ -2752,9 +2762,17 @@ async function ouvrirIdees() {
   try { r = await lireJSON('/idees'); } catch { zone.innerHTML = `<p class="erreur" role="alert">${t('reseau')}</p>`; return; }
   const par = Map.groupBy ? Map.groupBy(r.idees, i => i.theme) : r.idees.reduce((m, i) => m.set(i.theme, [...(m.get(i.theme) || []), i]), new Map());
   zone.innerHTML = [...par].map(([theme, idees]) => `<section class="carte"><h2>${esc(nomTheme(theme))}</h2>${idees.map(i => `<div class="idee"><h3>${esc(i.idee)}</h3>
-      <p>${esc(i.apport)}</p><details><summary>${t('idees.origine')}</summary>${carteFait(i.fait)}</details></div>`).join('')}</section>`).join('')
+      <p>${esc(i.apport)}</p><div class="ciel-boutons" role="group" aria-label="${esc(t('idees.avis'))}">${[[1, 'idees.utile'], [-1, 'idees.pasUtile']].map(([v, cle]) => `<button type="button" class="second" data-avis="${v}" data-fait="${esc(i.fait.id)}" aria-pressed="${i.avis === v}">${t(cle)}</button>`).join('')}</div><p class="detail" role="status"></p><details><summary>${t('idees.origine')}</summary>${carteFait(i.fait)}</details></div>`).join('')}</section>`).join('')
     || `<section class="carte"><p>${t('idees.vide')}</p></section>`;
 }
+$('listeIdees').addEventListener('click', async ev => {
+  const b = ev.target.closest('button[data-avis]');
+  if (!b) return;
+  const groupe = b.parentElement, dit = groupe.nextElementSibling, avis = b.getAttribute('aria-pressed') === 'true' ? 0 : +b.dataset.avis;
+  try { await api('/idee_avis', {fait: b.dataset.fait, avis}); } catch { dit.textContent = t('reseau'); return; }
+  for (const x of groupe.children) x.setAttribute('aria-pressed', String(+x.dataset.avis === avis));
+  dit.textContent = avis ? t(avis > 0 ? 'idees.noteUtile' : 'idees.notePas') : '';
+});
 /* Pourquoi Argoveil attend, et le seul bouton utile : [phrase, texte du bouton, action]. Une action = une route, ou un endroit de la page (« onglet#bloc »). */
 const heure = s => s ? new Date(s * 1000).toLocaleTimeString(LANGUE === 'en' ? 'en-US' : 'fr-FR', {hour: '2-digit', minute: '2-digit'}) : '';
 function pourquoi(e) {
