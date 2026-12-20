@@ -45,7 +45,13 @@ OFFICIELLES_OUTILS = (
     ("docs.nvidia.com/", ("nvidia", "cuda", "nemo", "tensorrt", "nvenc")),
     ("huggingface.co/docs/", ("hugging face", "huggingface", "transformers", "sentence-transformers", "tokenizers", "peft", "trl")),
     ("learn.microsoft.com/minecraft/", ("minecraft",)),
-    ("learn.microsoft.com/", ("microsoft", "windows", "azure", "powershell", "directx", "visual studio", "wsl")))
+    ("learn.microsoft.com/", ("microsoft", "windows", "azure", "powershell", "directx", "visual studio", "wsl")),
+    ("docs.docker.com/", ("docker",)), ("git-scm.com/docs/", ("git",)), ("git-scm.com/book/", ("git",)),
+    ("docs.gitlab.com/", ("gitlab",)), ("docs.github.com/", ("github", "copilot")), ("docs.python.org/", ("python",)),
+    ("developer.mozilla.org/", ("css", "html", "javascript", "svg", "webgl", "webgpu")), ("docs.vulkan.org/", ("vulkan",)),
+    ("ffmpeg.org/", ("ffmpeg",)), ("documents.blackmagicdesign.com/", ("davinci", "blackmagic")),
+    ("auto-editor.com/docs/", ("auto-editor",)), ("docs.openclaw.ai/", ("openclaw",)),
+    ("support.google.com/youtube/", ("youtube",)), ("docs.bentobox.world/", ("bentobox", "bskyblock")))
 CHAMPS = ("theme", "sujet", "texte", "type", "source", "statut", "preuve", "note")
 KEENABLE = "https://api.keenable.ai/mcp"  # moteur de recherche web public, sans clé
 MIN_EXPERT = 15  # faits vérifiés minimum avant de dire « à jour »

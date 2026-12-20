@@ -635,6 +635,7 @@ def test_lecture():
     llama, azure = {"sujet": "-t", "texte": "cœurs", "source": {"video": "doc_llama_cpp"}}, "https://learn.microsoft.com/fr-fr/azure/x"
     assert C.niveau(azure, llama) == "autre" and C.niveau(azure, {"texte": "Sous Windows 11"}) == "officielle"
     assert C.niveau("https://github.com/ggml-org/llama.cpp/blob/master/docs/x.md", llama) == "officielle"
+    assert C.niveau("https://git-scm.com/docs/git-commit", {"texte": "git commit --amend"}) == "officielle" and C.niveau("https://git-scm.com/docs/git-commit", llama) == "autre"
     assert C.niveau("https://code.claude.com/docs/x", llama) == "autre" and C.niveau("https://code.claude.com/docs/x", {"theme": "outils-ia", "texte": "x"}) == "officielle"
     corps = "Ouvrez le menu puis cliquez sur Exporter pour rendre la vidéo. " * 1500
     assert qwen_doc.apres_sommaire(corps) == 0 and qwen_doc.apres_sommaire("Chapitre du montage 12 " * 1300 + corps) >= 28_000
