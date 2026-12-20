@@ -23,13 +23,17 @@ Elle sert à la base de connaissances de l'utilisateur. Ses buts :
 Relève seulement les faits concrets et réutilisables pour ces buts : un outil, une commande, un réglage,
 une technique, un chiffre. Pas d'intro, pas de « abonnez-vous ». Une opinion = type « avis », une pub = « pub ».
 Pour les commandes, chemins, noms de réglages et valeurs, recopie exactement ce qui est affiché à l'écran.
+Un fait = UNE seule idée, en une phrase courte (moins de 150 caractères), qui reste vraie et utile sans avoir vu la vidéo.
+Nomme toujours le logiciel, le plugin ou le jeu concerné dans la phrase. Plusieurs réglages ou plusieurs idées = plusieurs faits.
+Ne relève pas ce qui n'est vrai que dans la démonstration : nom d'un fichier ou d'un compte de l'auteur, résultat d'un essai,
+durée d'un montage, position des panneaux, valeur choisie par l'auteur (sauf s'il la conseille : dis alors « valeur conseillée »).
 Chaque "texte" doit contenir l'information elle-même (la commande exacte, la valeur, le résultat).
 "vu" : "dit" si c'est dit à voix haute, "montre" si c'est seulement montré à l'écran, "les_deux" sinon.
-Relève aussi les notions importantes citées SANS être expliquées (mot technique, plugin, technique).
+Relève aussi les notions citées SANS être expliquées, seulement si les comprendre aide directement à atteindre un de ces buts (3 au plus).
 N'invente rien : si tu ne peux pas lire la vidéo, réponds {"faits": [], "notions": [], "lue": false}.
 Réponds en JSON seulement, sans texte autour :
 {"faits": [{"theme": "@THEMES@",
- "sujet": "court", "texte": "1 ou 2 phrases", "type": "outil|astuce|chiffre|avis|pub", "minutage": "mm:ss", "vu": "dit|montre|les_deux"}],
+ "sujet": "court", "texte": "1 phrase courte", "type": "outil|astuce|chiffre|avis|pub", "minutage": "mm:ss", "vu": "dit|montre|les_deux"}],
  "notions": [{"notion": "terme en anglais pour une recherche", "pourquoi": "court"}], "lue": true}"""
 
 

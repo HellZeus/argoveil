@@ -329,7 +329,7 @@ def test():
         return f
 
     vrai_verifier_fait = qwen_verif.verifier_fait
-    qwen_verif.utile = lambda *a: True
+    qwen_verif.utile = qwen_verif.notion_utile = lambda *a: True
     vrai_vide, qwen_verif.vide = qwen_verif.vide, lambda serveur, f: f["texte"] == "vide"
     assert a_faire()["verif"] == 4
     qwen_verif.verifier_fait = faux_verifier(3)  # arrêt au 3e fait (v2, s0)
@@ -408,6 +408,21 @@ def test():
     court = {"sujet": "Arrêt", "texte": "/stop", "citation": "Run /stop to end the session."}
     assert qwen_doc.complet(court) == "Arrêt : /stop (page : « Run /stop to end the session. »)"
     assert qwen_doc.complet({**court, "texte": "La commande /stop arrête la session."}) == "La commande /stop arrête la session."
+    assert qwen_doc.titrer("Valeur minimale", "/spreadplayers") == "/spreadplayers : Valeur minimale" and qwen_doc.titrer("/stop : arrêt", "/stop") == "/stop : arrêt"
+    assert qwen_doc.complet({"sujet": "/x : minimum", "texte": "La valeur doit être au moins 0.0"}) == "/x : minimum : La valeur doit être au moins 0.0"
+    class Coupee:  # connexion coupée en route : la partie reçue est gardée, l'étape continue
+        url, headers = "https://exemple.org/a", __import__("email.message").message.Message()
+        __enter__, __exit__ = lambda self: self, lambda self, *a: None
+
+        def read(self, n):
+            raise qwen_doc.http.client.IncompleteRead(("<p>" + "Le plugin garde les objets du joueur. " * 40).encode())
+    avant_ouvrir, qwen_doc.ouvrir = qwen_doc.ouvrir, lambda *a, **k: Coupee()
+    try:
+        assert "garde les objets" in qwen_doc.telecharger("https://exemple.org/a")
+    finally:
+        qwen_doc.ouvrir = avant_ouvrir
+    refus = {"statut": "non_verifie", "note": "Aucune page ne le confirme.", "texte": "Le plugin protège les objets."}
+    assert [qwen_verif.a_repousser({**refus, **k}) for k in ({}, {"texte": "Durée 600"}, {"texte": "m" * qwen_verif.LONG}, {"statut": "conflit", "texte": "Durée 600"})] == [True, False, False, True]
     assert [qwen_doc.decoder("é".encode(), c) for c in (None, "none", "utf-8")] == ["é"] * 3
     qwen_doc.chercher_page = lambda notion, sites, but="": f"http://x/{notion}"
     lus = []

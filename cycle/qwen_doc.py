@@ -304,7 +304,10 @@ def telecharger(url):
             ARRIVEES.pop(url, None)
         if not PDF_PERMIS and (r.headers.get_content_type() == "application/pdf" or urllib.parse.urlparse(r.url).path.lower().endswith(".pdf")):
             return ignorer_pdf(url)  # rien n'est lu de plus
-        brut = r.read(3_000_000)
+        try:
+            brut = r.read(3_000_000)
+        except http.client.IncompleteRead as e:  # connexion coupée avant la fin : la page reçue suffit (sinon toute l'étape tombait)
+            brut = e.partial
         if brut[:1024].lstrip().startswith(b"%PDF-"):  # un PDF n'est pas une page web
             if not PDF_PERMIS:
                 return ignorer_pdf(url)
@@ -426,9 +429,21 @@ def citation_ok(citation, texte_page):
 def complet(fait):
     """Un fait trop court (« /stop », « 60 seconds ») ne se comprend pas seul : on y joint son sujet et la phrase de la page."""
     texte, sujet, citation = (str(fait.get(k) or "").strip() for k in ("texte", "sujet", "citation"))
+    if VAGUE.match(texte) and sujet:
+        return f"{sujet} : {texte}"
     if len(re.findall(r"(?<![\w/$.-])[^\W\d_]{2,}(?![\w/(=.-]*[\w(=])", texte)) >= 4:  # de vrais mots, pas des commandes
         return texte
     return f"{sujet} : {texte}" + ("" if norm(citation) in norm(texte) else f" (page : « {citation} »)")
+
+
+def titrer(sujet, notion):
+    """« Valeur minimale » ne dit pas de quoi : la notion lue passe devant."""
+    sujet = str(sujet or "").strip()
+    return sujet if not sujet or norm(notion) in norm(sujet) else f"{notion} : {sujet}"
+
+
+# une phrase qui commence ainsi ne dit pas de quoi elle parle (« La valeur doit être au moins 0.0 ») : 350 faits sur 5 200 le 20/12
+VAGUE = re.compile(r"(?:la valeur|les valeurs|doit|cette|cet|ces?|ils?(?! (?:faut|existe|y a)\b)|elles?|le paramètre|le système|un exemple)\b", re.I)
 
 
 def chiffres_ok(fait, texte_page):
@@ -552,6 +567,7 @@ def lire_paquet(demarrer, maxi=15):
                     if phrase and norm(str(x.get("citation"))) in norm(phrase):  # Qwen répète la ligne déjà gardée
                         continue
                     if citation_ok(x.get("citation"), texte):
+                        x["sujet"] = titrer(x.get("sujet"), m["notion"])
                         x["theme"], x["texte"] = m["theme"], complet(x)
                         x["source"] = {"doc": url, "citation": x["citation"], "page": f"docs/{nom}.txt"}
                         if not chiffres_ok(x, texte):  # chiffre absent de la page : vérification normale

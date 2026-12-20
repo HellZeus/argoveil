@@ -133,7 +133,9 @@ def candidates(mots, deja):
         url = f"https://www.tiktok.com/{a[1]}/video/{a[2]}"; i = recherche.ident(url)
         if i in deja: continue
         d = re.search(r"· (\d+):(\d\d)\b", e.get("snippet", "")); s = int(d[1])*60 + int(d[2]) if d else 0
-        if not s: s = int(float((re.match(r"[\d.]+", "".join(recherche._yt(["--print", "%(duration)s", url], 60)[:1])) or ["0"])[0]))  # durée absente de l'extrait : lue à la source
+        if not s:  # durée absente de l'extrait : lue à la source
+            try: s = int(float((re.match(r"[\d.]+", "".join(recherche._yt(["--print", "%(duration)s", url], 60)[:1])) or ["0"])[0]))
+            except subprocess.SubprocessError: continue  # vidéo effacée ou privée : la suivante
         if 0 < s <= recherche.DUREE_MAX: L[i] = (i, url, e.get("title") or "", a[1], s)
     return [x for x in L.values() if x[0] not in deja]
 

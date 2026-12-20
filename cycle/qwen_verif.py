@@ -72,6 +72,15 @@ false seulement s'il est CLAIREMENT hors du but : autre jeu ou autre logiciel, c
 publicité d'un hébergeur, simple description de ce qu'on voit à l'écran.
 Tout ce qui peut aider (plugin, réglage, mécanique, astuce, outil, chiffre de performance) -> true.
 En cas de doute -> true."""
+# une notion gardée fait lire une page entière (jusqu'à 46 faits) : plus strict que pour un fait
+NOTION_CONSIGNE = """On te donne le but d'une personne et une notion citée dans une vidéo sans être expliquée.
+Si elle est gardée, une page entière sera lue sur cette notion et ses faits iront dans la base de la personne.
+"sert" : en quelques mots, ce que cette page apporterait au but ; "rien" si elle n'apporte rien.
+"utile" : true seulement si comprendre cette notion aide DIRECTEMENT à atteindre le but ;
+false si elle est d'un autre domaine, si elle est seulement citée en passant, ou si tu dois chercher un lien lointain.
+Réponds en JSON seulement : {"sert": "...", "utile": true|false}"""
+NOTION_FORME = {"type": "json_object", "schema": {"type": "object", "required": ["sert", "utile"], "properties": {
+    "sert": {"type": "string", "maxLength": 150}, "utile": {"type": "boolean"}}}}
 A_VERIFIER_CONSIGNE = """On te donne un fait relevé dans une vidéo de tutoriel. Dis s'il faut le VÉRIFIER sur le web.
 Réponds en JSON {"verifier": true|false}.
 false (pas besoin : la vidéo le montre, on peut l'essayer en une minute) : étapes de construction (blocs,
@@ -281,6 +290,13 @@ def utile(serveur, notion, pourquoi, but):
         return False
 
 
+def notion_utile(serveur, notion, pourquoi, but):
+    try:
+        return json.loads(qwen_tri.brut(serveur, f"But : {but}\nNotion : {notion} ({pourquoi})", NOTION_CONSIGNE, NOTION_FORME)).get("utile") is True
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 def montre(sortie, url_video):
     sortie.update(statut="montre", preuve=url_video or "",
                   note="Montré en vidéo : à essayer, pas de preuve web nécessaire (tri par Qwen).")
@@ -435,7 +451,8 @@ def verifier_fait(serveur, f, video, url_video):
                 return conclure(sortie, confs)
     elif serveur and f.get("astra") != "montre":  # seulement montré à l'écran selon Astra : jamais « présent » d'office, toujours cherché sur le web
         ecart = dans_la_video(serveur, f, video)  # absent ou déformé : pas de recherche web
-        if ecart and ecart[0] != "lecteur2":
+        # « les_deux » : une partie n'est qu'à l'écran, la transcription ne peut pas la démentir (38 refus sur 130 relevés le 20/12) : cherché sur le web
+        if ecart and ecart[0] != "lecteur2" and f.get("astra") != "les_deux":
             sortie.update(statut=ecart[0], note=ecart[1])
             return sortie
         if not ecart and not f.get("lecteur2") and not a_verifier(serveur, f):  # texte mal lu possible : toujours cherché sur le web
@@ -495,6 +512,7 @@ de réglage, de plugin ou d'outil, comme dans une documentation officielle.
 Réponds en JSON seulement : {"requetes": ["...", "..."]}"""
 
 
+LONG = 160  # un « Non vérifié » long ou avec un nombre n'est pas repoussé : 4 rattrapés sur 374 (1 %), contre 37 sur 442 (8 %) pour les autres (17 au 19/12)
 REPOUSSER_JOURS = 30  # un fait « En conflit » ou « Non vérifié » déjà poussé sans conclusion attend un mois avant un nouvel essai
 
 
@@ -502,6 +520,8 @@ def a_repousser(f):
     """« En conflit », ou « Non vérifié » faute de page (pas un avis, une pub ni une erreur de lecture de la vidéo)."""
     note = f.get("note", "")
     if not (f["statut"] == "conflit" or f["statut"] == "non_verifie" and ("Aucune page" in note or note.startswith("N'est plus « Vérifié »"))):
+        return False
+    if f["statut"] == "non_verifie" and not note.startswith("N'est plus") and (len(f["texte"]) >= LONG or re.search(r"\d", f["texte"])):
         return False
     try:
         jours = date.today().toordinal() - date.fromisoformat(f.get("approfondi", "")[:10]).toordinal()
@@ -880,7 +900,7 @@ def verifier_paquet(serveur):
         but = C.but_pour(theme, video)
         manques = []
         for n in d.get("notions", []):
-            if but and nb_manques + len(manques) < 5 and utile(serveur, n["notion"], n.get("pourquoi", ""), but):
+            if but and nb_manques + len(manques) < 5 and notion_utile(serveur, n["notion"], n.get("pourquoi", ""), but):
                 manques.append(f"{theme} | {n['notion']} | {str(n.get('pourquoi', 'notion citée sans explication'))[:100]} | {video}")
         noter({"cle": cle, "manques": manques, "sans_fait": video if not d.get("faits") else ""})
         nb_manques += len(manques)
@@ -936,7 +956,7 @@ def importer(lot, noms):
 
 
 # « Astra seul » : le modèle de ChatGPT de chaque tâche (voir astra_texte) ; les autres consignes restent à Astra
-qwen_tri.astra_texte.petites(BUT_CONSIGNE, A_VERIFIER_CONSIGNE, *CONSIGNES_VIDE, REQUETES_CONSIGNE)
+qwen_tri.astra_texte.petites(BUT_CONSIGNE, NOTION_CONSIGNE, A_VERIFIER_CONSIGNE, *CONSIGNES_VIDE, REQUETES_CONSIGNE)
 qwen_tri.astra_texte.juges(CONSIGNE, DANS_VIDEO_CONSIGNE, CONSIGNE_DOUBLON)
 qwen_tri.astra_texte.FILTREES.add(CONSIGNE)
 
@@ -970,7 +990,7 @@ def test():
             assert not juges and web[-1] == montre["texte"] and r["source"]["astra"] == "montre" and r["source"]["minutage"] == "01:04", (juges, r)
             # injection : citation et document officiel glissés dans un fait d'Astra → jamais confirmé d'office, aucune confirmation reçue
             piege = {"citation": "Paper tourne sans Java", "source": {"doc": "https://docs.papermc.io/paper"}, "niveau": "officielle"}
-            for vu, attendu in (("dit", "Absent de la vidéo"), ("montre", "")):
+            for vu, attendu in (("dit", "Absent de la vidéo"), ("montre", ""), ("les_deux", "")):
                 web.clear()
                 confs_vues.clear()
                 r = verifier_fait("srv", {**faux, **piege, "astra": vu}, "v", "https://x/v")
