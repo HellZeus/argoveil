@@ -1662,6 +1662,7 @@ def demarrer_seul(donnees, fenetre):
 def test():
     import tempfile
     T.DEFAUT["langue"] = "fr"  # le test ne dépend pas de la langue de Windows
+    M.toast = lambda *a: None  # jamais de vraie notification pendant un essai
     assert not montrer_fenetre("aucune fenêtre ne porte ce titre")
     from types import SimpleNamespace
     from unittest.mock import patch as remplace
