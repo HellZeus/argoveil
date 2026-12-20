@@ -155,8 +155,31 @@ def get_short(identifier):
             titre = carrousel(identifier, url, path)
         if titre and titre.strip():
             (lot / f"{identifier}.titre.txt").write_text(titre.strip(), encoding="utf-8")
+    if "tiktok.com" in source_video(identifier):
+        image_fixe(identifier, path)
     garder_description(identifier)
     return path
+
+
+def image_fixe(identifier, path):
+    """Publication TikTok en photos : seul le son est donné. On y ajoute l'image de couverture, la seule que TikTok fournit."""
+    if run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=index",
+            "-of", "csv=p=0", path], capture=True).strip():
+        return
+    dossier = lot / f"{identifier}_photos"
+    dossier.mkdir(exist_ok=True)
+    run([Path(sys.executable).with_name("python.exe"), "-m", "yt_dlp", "--no-playlist", "--ignore-no-formats-error",
+         "--write-thumbnail", "--skip-download", "--convert-thumbnails", "jpg",
+         "-o", dossier / "couverture.%(ext)s", source_video(identifier)], timeout=300)
+    couverture = next(iter(sorted(dossier.glob("couverture.jp*g"))), None)  # « .jpeg » quand TikTok donne déjà ce format
+    if not couverture:
+        raise ValueError("Publication TikTok en photos sans image téléchargeable")
+    complet = dossier / "complet.mp4"
+    run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-loop", 1, "-framerate", 1, "-i", couverture, "-i", path,
+         "-map", "0:v", "-map", "1:a", "-vf",
+         "scale=1080:1350:force_original_aspect_ratio=decrease,pad=1080:1350:(ow-iw)/2:(oh-ih)/2",
+         "-c:v", "h264_nvenc", "-pix_fmt", "yuv420p", "-c:a", "copy", "-shortest", complet], timeout=300)
+    complet.replace(path)
 
 
 def carrousel(identifier, url, path):

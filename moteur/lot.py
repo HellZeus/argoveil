@@ -533,6 +533,30 @@ def test_liberer():
     (LOT / "abcdefghijk.titre.txt").unlink()
 
 
+def test_image_fixe():
+    """Publication TikTok en photos (son seul) : la couverture devient l'image ; une vraie vidéo n'est pas touchée."""
+    vrai, video, appels = base.run, LOT / "_tiktok.mp4", []
+    video.write_bytes(b"son")
+
+    def faux(args, timeout=90, capture=False):
+        appels.append(str(args[0]))
+        if args[0] == "ffprobe":
+            return pistes
+        Path(args[-1] if args[0] == "ffmpeg" else LOT / "_tiktok_photos" / "couverture.jpeg").write_bytes(b"complet")
+    base.run = faux
+    try:
+        pistes = "0\n"
+        base.image_fixe("_tiktok", video)
+        assert appels == ["ffprobe"] and video.read_bytes() == b"son"
+        pistes = ""
+        base.image_fixe("_tiktok", video)
+        assert len(appels) == 4 and video.read_bytes() == b"complet"
+    finally:
+        base.run = vrai
+        video.unlink()
+        shutil.rmtree(LOT / "_tiktok_photos", ignore_errors=True)
+
+
 def test_decrire():
     assert sans_demi_emoji({"t": ["a\ud83d", "é🚀"]}) == {"t": ["a?", "é🚀"]}
     TEXTES_PLEINS[0] = 20  # petite limite, pour essayer la relecture d'un groupe plein
@@ -688,6 +712,7 @@ def test_astra():
 if __name__ == "__main__" and sys.argv[1:] == ["test"]:
     test_astra()
     test_liberer()
+    test_image_fixe()
     test_decrire()
     second_lecteur.test()
 elif __name__ == "__main__":
