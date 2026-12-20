@@ -10,6 +10,7 @@ import connaissances as C  # noqa: E402
 from liens import PAS_DEPOT, api  # noqa: E402 — {} si introuvable, une panne remonte
 
 PAQUET, ATTENTE_H = 25, 1  # sans compte, GitHub accepte 60 demandes par heure ; un projet en prend 2 au plus
+ETOILES, ENTRE_RECHERCHES = 200, 7  # GitHub accepte 10 recherches par minute, comptées à part
 PREUVE = re.compile(r"https?://(?:www\.)?(?:github\.com|raw\.githubusercontent\.com)/([\w-]+)/([\w.-]+)", re.I)
 
 
@@ -37,6 +38,17 @@ def a_suivre(faits=None):
     return sorted((n for n in noms if vus.get(n, {}).get("vu_le", "") < jour), key=lambda n: (vus.get(n, {}).get("vu_le", ""), n))
 
 
+def est_original(d, api=api):
+    """Vrai si ce projet n'est pas une copie : ni « fork », ni un nom repris d'un projet plus connu (des copies piégées existent). Peu connu : faux, dans le doute."""
+    if d.get("fork") or (d.get("stargazers_count") or 0) < ETOILES:
+        return False
+    nom = d["full_name"].partition("/")[2].lower()
+    time.sleep(ENTRE_RECHERCHES)
+    res = api(f"search/repositories?q={nom}+in:name+fork:true&sort=stars&per_page=20").get("items") or []
+    memes = [x["full_name"].lower() for x in res if x["full_name"].partition("/")[2].lower() == nom]
+    return memes[:1] == [d["full_name"].lower()]
+
+
 def regarder(nom, avant, api=api):
     """Nouvel état du projet. « repere » change quand il faut recontrôler les faits ; « repere_le » = depuis quand."""
     jour, d = date.today().isoformat(), api(f"repos/{nom}")
@@ -46,6 +58,8 @@ def regarder(nom, avant, api=api):
     if avant.get("id") and avant["id"] != d["id"]:  # même adresse, autre projet : une copie piégée peut prendre un nom libéré
         return {**r, "etat": "remplace", **({} if avant.get("etat") == "remplace" else {"repere": "remplace", "repere_le": jour})}
     r.update(id=d["id"], nom=d["full_name"], etat="archive" if d.get("archived") else "renomme" if d["full_name"].lower() != nom else "suivi")
+    if "original" not in avant:
+        r["original"] = est_original(d, api)
     if "version" in avant and avant.get("pousse") == d.get("pushed_at"):  # rien n'a bougé : une seule demande
         return r
     v = api(f"repos/{d['full_name']}/releases/latest")
@@ -59,6 +73,22 @@ def bouge(f, suivis):
     """Vrai si le projet de la preuve a changé depuis le dernier contrôle du fait. « version » = le repère déjà contrôlé."""
     d = suivis.get(depot(f)) or {}
     return bool(d.get("repere")) and f.get("version") != d["repere"] and d["repere_le"] >= str(f.get("verifie_le") or f.get("date") or "")
+
+
+def confirmer_par_projet():
+    """Un fait « Probable » dont la seule preuve est la page du projet qu'il décrit devient « Vérifié », dès que ce projet est reconnu comme l'original."""
+    faits, n = C.lire(C.base() / "faits.jsonl"), 0
+    for f in faits:
+        note = str(f.get("note") or "")
+        if f["statut"] == "probable" and f.get("type") not in ("avis", "pub") and not f.get("remplace_par") and "Citation" in note and C.page_du_projet(f.get("preuve") or "", f):
+            f.update(statut="verifie", verifie_le=date.today().isoformat(),
+                     note=re.sub(r"\[(?:autre|reconnue)\](?= " + re.escape(f["preuve"]) + ")", "[officielle]", note.removeprefix("Une seule source, pas officielle : "), count=1))
+            f.pop("avant", None)
+            n += 1
+    if n:
+        C.ecrire_jsonl(C.base() / "faits.jsonl", faits)
+        C.generer()
+    return n
 
 
 def suivre_paquet(maxi=PAQUET, api=api):
@@ -78,6 +108,7 @@ def suivre_paquet(maxi=PAQUET, api=api):
     else:
         if len(choix) == maxi:  # le reste dans une heure : jamais plus de 60 demandes par heure
             C.ecrire_atomique(C.base() / "depots_pause.txt", "attente\n")
+    confirmer_par_projet()
     suivi.fin()
     return len(choix)
 
@@ -115,6 +146,30 @@ def test():
         assert parti["etat"] == "introuvable" and bouge(faits[0], {"bon/outil": parti})
         assert regarder("bon/outil", {**parti, "repere_le": "2026-03-01"}, lambda c: {})["repere_le"] == "2026-03-01"
         assert regarder("bon/outil", d, lambda c: {**faux(c), "id": 8})["etat"] == "remplace"
+
+        # page du projet : officielle pour lui seul, jamais pour une copie, un ticket, un commit, un autre outil ni une vantardise
+        globals()["ENTRE_RECHERCHES"] = 0
+        sosie = {"full_name": "Faux/Super-Outil", "stargazers_count": 600}
+        vrai = {"full_name": "Bon/Super-Outil", "stargazers_count": 900}
+        cherche = lambda c: {"items": [vrai, sosie]}  # noqa: E731
+        assert est_original(vrai, cherche) and not est_original(sosie, cherche) and not est_original({**vrai, "fork": True}, cherche) and not est_original({**vrai, "stargazers_count": 3}, cherche)
+        C.ecrire_jsonl(fichier(), [{"depot": "bon/super-outil", "etat": "suivi", "original": True}, {"depot": "faux/super-outil", "etat": "suivi", "original": False}])
+        dit, page = {"sujet": "Super Outil", "texte": "Super-Outil s'installe avec pip."}, "https://github.com/Bon/Super-Outil"
+        for u in ("", "/", ".git", "?tab=readme", "/blob/main/README.md", "/tree/main", "/releases/tag/v1"):
+            assert C.niveau(page + u, dit) == "officielle", u
+        assert C.niveau("https://raw.githubusercontent.com/bon/super-outil/main/README.md", dit) == "officielle"
+        for u in ("/issues/4", "/wiki/x", "/discussions/1", "/pull/2", "/commit/abcdef1", "/blob/" + "a1" * 20 + "/R.md", "s"):
+            assert C.niveau(page + u, dit) != "officielle", u
+        for u in ("https://raw.githubusercontent.com/bon/super-outil/" + "a1" * 20 + "/R.md", "https://github.com/faux/super-outil", "https://github.com.mal.com/bon/super-outil", "http://github.com/bon/super-outil"):
+            assert C.niveau(u, dit) != "officielle", u
+        for t in ("Super-Outil réduit les jetons de 90 %.", "Super-Outil est 3 fois plus rapide.", "Super-Outil est meilleur que les autres.", "Cet outil s'installe avec pip.", "Super-Outil répond en 15.3 ms.", "Commande : npx skills add Bom/Super-Outil"):
+            assert C.niveau(page, {"sujet": "x", "texte": t}) != "officielle", t
+        appui = f"Une seule source, pas officielle : [autre] {page} : Qwen : oui Citation : « pip install »"
+        C.ecrire_jsonl(C.base() / "faits.jsonl", [{**f("F1", page), **dit, "type": "outil", "statut": "probable", "note": appui, "source": {"video": "v"}},
+                                                  {**f("F2", page), "sujet": "x", "texte": "Un autre outil.", "type": "outil", "statut": "probable", "note": appui, "source": {"video": "v"}}])
+        assert confirmer_par_projet() == 1 and confirmer_par_projet() == 0
+        a, b = C.lire(C.base() / "faits.jsonl")
+        assert (a["statut"], b["statut"]) == ("verifie", "probable") and a["note"].startswith(f"[officielle] {page} : "), a
 
         # limite de GitHub atteinte : rien n'est perdu ni conclu, et on attend
         def refuse(c):

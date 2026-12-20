@@ -592,6 +592,52 @@ def doc_outil(url, fait):
                for debut, mots in OFFICIELLES_OUTILS)
 
 
+def projet_de(url):
+    """« auteur/projet » si l'adresse est l'accueil, un fichier ou une version d'un projet GitHub, sinon "". Pas les tickets, discussions et wikis
+    (tout le monde y écrit), ni un commit précis : GitHub y montre aussi ceux des copies."""
+    hote, _, reste = url.partition("://")[2].partition("/")
+    m = [x for x in re.split(r"[?#]", reste)[0].split("/") if x]
+    if not url.startswith("https://") or hote.lower() not in ("github.com", "www.github.com", "raw.githubusercontent.com") or len(m) < 2:
+        return ""
+    suite = ["blob", *m[2:]] if hote.lower().startswith("raw.") else m[2:]
+    if suite and (suite[0] not in ("blob", "tree", "raw", "releases") or suite[0] != "releases" and re.fullmatch(r"[0-9a-f]{7,40}", (suite + [""])[1], re.I)):
+        return ""
+    return f"{m[0]}/{m[1].removesuffix('.git')}".lower()
+
+
+NOMS_COMMUNS = {"skills", "docs", "app", "server", "plugin", "plugins", "agent", "agents", "tools", "core", "client", "desktop", "website", "templates", "examples", "claude", "minecraft"}
+# un projet n'est pas juge de lui-même : gains, records et comparaisons restent à confirmer ailleurs
+VANTE = re.compile(r"\d\s*%|\d\s*ms\b|\d\s*(?:x|×|fois)(?!\w)|\bmeilleure?s?\b|\bmieux que\b|\b(?:plus|moins) \w+ que\b|\bpremière?s?\b|\brecord|\bétoiles\b|\bstars\b|\b(?:réduit|divise|économise|accélère|garanti)\w*", re.I)
+_PROJETS = {}
+
+
+def projets_originaux():
+    """Projets reconnus comme l'original et non une copie (cycle\\depots.py) ; relu seulement quand le fichier change."""
+    f = base() / "depots.jsonl"
+    try:
+        cle = str(f), f.stat().st_mtime_ns
+    except OSError:
+        return frozenset()
+    if _PROJETS.get("cle") != cle:
+        _PROJETS.update(cle=cle, noms=frozenset(d["depot"] for d in lire(f) if d.get("original") and d.get("etat") in ("suivi", "archive")))
+    return _PROJETS["noms"]
+
+
+def nomme(nom, fait):
+    """Vrai si le fait nomme ce projet (« claude-mem » = « Claude Mem »), par un nom assez particulier."""
+    plat = lambda t: re.sub(r"[\W_]+", " ", str(t).lower()).strip()  # noqa: E731
+    n = plat(nom)
+    return len(n) >= 3 and n not in NOMS_COMMUNS and f" {n} " in f" {plat(fait.get('sujet', ''))} {plat(fait.get('texte', ''))} "
+
+
+def page_du_projet(url, fait):
+    """Vrai si l'adresse est la page du projet GitHub dont parle ce fait, et que le fait dit comment il marche, pas combien il est bon."""
+    p, texte = projet_de(url), str(fait.get("texte", ""))
+    auteur, _, nom = p.partition("/")
+    autres = {a.lower() for a, b in re.findall(r"([\w-]+)/([\w.-]+)", texte) if b.lower().rstrip(".").removesuffix(".git") == nom} - {auteur}  # auteur mal recopié : la commande installerait une copie
+    return p in projets_originaux() and nomme(nom, fait) and not autres and not VANTE.search(texte)
+
+
 def source(url, fait):
     """Comme site(), mais la doc officielle de l'outil compte à part : elle peut confirmer un fait venu d'un autre projet GitHub."""
     return "doc officielle " + site(url) if doc_outil(url, fait) else site(url)
@@ -603,7 +649,7 @@ def site(url):
 
 
 def niveau(url, fait=None):
-    if fait and doc_outil(url, fait):
+    if fait and (doc_outil(url, fait) or page_du_projet(url, fait)):
         return "officielle"
     s = site(url)
     fin = lambda d: s == d or s.endswith("." + d)  # noqa: E731
