@@ -43,7 +43,7 @@ FENETRE = 6000  # caractères de page donnés à Qwen (le passage qui parle le p
 CONSIGNE_PASSAGE = "Instruct: Trouve le passage de la page qui confirme ou contredit ce fait\nQuery: "
 MORCEAU_SENS, PAS_SENS, GARDES_SENS = 1200, 800, 4
 MORCEAUX_CPU = 24  # au processeur, le modèle de sens ne lit que ceux-là ; mesuré sur 141 vraies preuves : bon passage gardé 132 fois, contre 133 en lisant toute la page, environ 2,5 fois plus vite
-MORCEAUX_CARTE = 48  # sur la carte graphique : une page de 2 000 morceaux bloquait tout ; phrase de la preuve encore là 113 fois sur 115 (20/12/2026)
+MORCEAUX_CARTE = 150  # sur la carte graphique : seules les pages géantes (jusqu'à 2 000 morceaux) sont triées par les mots. Pas moins : à 48, un fait français ratait sa phrase dans une page anglaise de 143 morceaux (20/12/2026)
 CONSIGNE = """Tu vérifies UN fait pour une base de connaissances. On te donne le fait, puis un extrait d'une page web.
 1. Découpe le fait en éléments : chaque nom (commande, plugin, réglage, outil, menu), chaque chiffre, version ou
    unité, chaque condition (plateforme, version, « seulement si »), et l'affirmation principale.
