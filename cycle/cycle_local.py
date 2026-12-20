@@ -555,13 +555,39 @@ def test_sens():
     qwen_tri.brut = lambda *a: '{"verdict": "doublon"}'
     try:
         assert "montre le coût" in qwen_verif.passage_sens(longue, f) and len(qwen_verif.passage_sens(longue, f)) < len(longue)
-        enorme = "a " * 60000 + " montre le coût " + "b " * 60000
-        for cpu in (False, True):  # les mots trient d'abord : 150 morceaux (24 au processeur) lus par le modèle de sens, et le fait, pas toute la page
+        enorme = "a " * 30000 + " montre le coût " + "b " * 30000
+        for cpu in (False, True):  # au processeur, les mots trient d'abord : 24 morceaux (et le fait) ; sur la carte, toute la page est lue
             calcules.clear()
             qwen_verif._empreintes_page.cache_clear()
             sens._etat["processeur"] = cpu
             assert "montre le coût" in qwen_verif.passage_sens(enorme, f)
-            assert len(calcules) == (qwen_verif.MORCEAUX_CPU if cpu else qwen_verif.MORCEAUX_CARTE) + 1
+            assert len(calcules) == qwen_verif.MORCEAUX_CPU + 1 if cpu else len(calcules) > 100
+        for n in (6001, 6800, 7399, 7400, 7401, 9999):  # les derniers signes de la page sont lus aussi (il en manquait jusqu'à 200)
+            calcules.clear()
+            qwen_verif._empreintes_page.cache_clear()
+            page = "".join(chr(0x4E00 + i) for i in range(n))
+            sens._etat["processeur"] = False
+            qwen_verif.passage_sens(page, f)
+            assert set(page) <= set("".join(calcules)), n
+            lus = len(calcules)
+            qwen_verif.passage_sens(page, {"sujet": "autre", "texte": "fait"})
+            assert len(calcules) == lus + 1, "page relue"
+            garde_txt = qwen_verif.passage_sens(page, f).replace("\n[…]\n", "")
+            assert garde_txt and len(garde_txt) == len(set(garde_txt)) and garde_txt == "".join(sorted(garde_txt)), "passages en double ou en désordre"
+        # un texte trop dense refusé par le modèle : lu en deux moitiés, les autres du paquet gardent leur empreinte
+        import io
+        import urllib.error
+        def dense(r, timeout):
+            textes = json.loads(r.data)["input"]
+            if any(len(t) > 600 for t in textes):
+                raise urllib.error.HTTPError("u", 400, "trop long", None, None)
+            return io.BytesIO(json.dumps({"data": [{"index": i, "embedding": [3.0, 4.0] if "x" in t else [0.0, 2.0]} for i, t in enumerate(textes)]}).encode())
+        vrai_local, C.ouvrir_local = C.ouvrir_local, dense
+        try:
+            v = garde[1]("http://127.0.0.1:1", ["x", "y" * 1200, "y"])
+            assert [[round(n, 3) for n in x] for x in v] == [[0.6, 0.8], [0.0, 1.0], [0.0, 1.0]], v
+        finally:
+            C.ouvrir_local = vrai_local
         sens._etat["processeur"] = False
         ix = sens.Index.ouvrir([f])
         n = len(calcules)

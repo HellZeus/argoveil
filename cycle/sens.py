@@ -17,6 +17,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 from array import array
 from pathlib import Path
@@ -168,14 +169,25 @@ atexit.register(fermer)
 
 def empreintes(url, textes):
     """Une liste de nombres par texte, ramenée à la longueur 1."""
-    res = []
-    for i in range(0, len(textes), PAQUET):
-        req = requete(url, "/v1/embeddings", {"input": textes[i:i + PAQUET]})
-        with C.ouvrir_local(req, timeout=600) as r:
-            for d in sorted(json.load(r)["data"], key=lambda d: d["index"]):
-                n = math.hypot(*d["embedding"]) or 1.0
-                res.append(array("f", (x / n for x in d["embedding"])))
-    return res
+    return [v for i in range(0, len(textes), PAQUET) for v in _paquet(url, textes[i:i + PAQUET])]
+
+
+def _unite(v):
+    n = math.hypot(*v) or 1.0
+    return array("f", (x / n for x in v))
+
+
+def _paquet(url, textes):
+    try:
+        with C.ouvrir_local(requete(url, "/v1/embeddings", {"input": textes}), timeout=600) as r:
+            return [_unite(d["embedding"]) for d in sorted(json.load(r)["data"], key=lambda d: d["index"])]
+    except urllib.error.HTTPError as e:  # un texte trop dense (tableau de chiffres, chinois…) faisait refuser tout le paquet : il est lu en deux moitiés
+        if e.code not in (400, 500) or len(textes) == 1 and len(textes[0]) < 100:
+            raise
+    if len(textes) > 1:
+        return [v for t in textes for v in _paquet(url, [t])]
+    m = len(textes[0]) // 2
+    return [_unite([x + y for x, y in zip(*_paquet(url, [textes[0][:m], textes[0][m:]]))])]
 
 
 def proche(a, b):

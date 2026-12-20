@@ -286,6 +286,9 @@ def ignorer_pdf(url):
     return ""
 
 
+PAGE_MAX = 10_000_000  # 3 Mo avant le 20/12/2026 : la fin était perdue sans rien dire. Le serveur de la base commune et lue_sans_session restent à 3 Mo
+
+
 def telecharger(url):
     _ARRIVEE.url = url
     if m := FICHE_MODRINTH.match(url):
@@ -305,7 +308,7 @@ def telecharger(url):
         if not PDF_PERMIS and (r.headers.get_content_type() == "application/pdf" or urllib.parse.urlparse(r.url).path.lower().endswith(".pdf")):
             return ignorer_pdf(url)  # rien n'est lu de plus
         try:
-            brut = r.read(3_000_000)
+            brut = r.read(PAGE_MAX)
         except http.client.IncompleteRead as e:  # connexion coupée avant la fin : la page reçue suffit (sinon toute l'étape tombait)
             brut = e.partial
         if brut[:1024].lstrip().startswith(b"%PDF-"):  # un PDF n'est pas une page web
@@ -313,6 +316,8 @@ def telecharger(url):
                 return ignorer_pdf(url)
             brut += r.read(PDF_MAX)
             return pdf_en_texte(brut) if len(brut) < PDF_MAX else ""
+        if len(brut) == PAGE_MAX and r.read(1):
+            journal(f"Page de plus de {PAGE_MAX // 1_000_000} Mo, fin pas lue : {url[:200]}")
         charset = r.headers.get_content_charset()
     texte = html_en_texte(decoder(brut, charset))
     return texte if lisible(texte) else ""

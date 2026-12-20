@@ -24,7 +24,7 @@ import re
 import shutil
 import sys
 import threading
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -41,9 +41,8 @@ FENETRE_VIDEO = 4000  # extrait court de l'analyse de la vidéo
 RANG = {"officielle": 0, "reconnue": 1, "autre": 2}
 FENETRE = 6000  # caractères de page donnés à Qwen (le passage qui parle le plus du fait)
 CONSIGNE_PASSAGE = "Instruct: Trouve le passage de la page qui confirme ou contredit ce fait\nQuery: "
-MORCEAU_SENS, PAS_SENS, GARDES_SENS = 1200, 800, 4
+MORCEAU_SENS, PAS_SENS, GARDES_SENS, GARDES_CPU = 1200, 800, 8, 4  # 277 vraies pages le 20/12/2026, bonne phrase gardée : 242 avec 4 passages, 258 avec 8
 MORCEAUX_CPU = 24  # au processeur, le modèle de sens ne lit que ceux-là ; mesuré sur 141 vraies preuves : bon passage gardé 132 fois, contre 133 en lisant toute la page, environ 2,5 fois plus vite
-MORCEAUX_CARTE = 150  # sur la carte graphique : seules les pages géantes (jusqu'à 2 000 morceaux) sont triées par les mots. Pas moins : à 48, un fait français ratait sa phrase dans une page anglaise de 143 morceaux (20/12/2026)
 CONSIGNE = """Tu vérifies UN fait pour une base de connaissances. On te donne le fait, puis un extrait d'une page web.
 1. Découpe le fait en éléments : chaque nom (commande, plugin, réglage, outil, menu), chaque chiffre, version ou
    unité, chaque condition (plateforme, version, « seulement si »), et l'affirmation principale.
@@ -147,14 +146,18 @@ def passage(texte, fait, fenetre=FENETRE):
     return max(morceaux, key=lambda m: sum(m.lower().count(x) for x in mots))
 
 
-@functools.lru_cache(maxsize=8)
-def _empreintes_page(url, morceaux):
-    """La même page sert souvent à plusieurs faits de suite : ses empreintes ne sont calculées qu'une fois."""
-    return sens.empreintes(url, list(morceaux))
+_empreintes_page = functools.lru_cache(maxsize=64)(lambda url, morceaux: sens.empreintes(url, list(morceaux)))
+_verrous_pages = defaultdict(threading.Lock)
+
+
+def empreintes_page(url, morceaux):
+    """La même page sert souvent à plusieurs faits : lue en entier, mais une seule fois, même si deux faits la demandent ensemble."""
+    with _verrous_pages[hash(morceaux)]:
+        return _empreintes_page(url, morceaux)
 
 
 def tri_mots(morceaux, fait, n):
-    """Les n morceaux qui partagent le plus de mots avec le fait, dans l'ordre de la page ; un mot rare compte plus (BM25)."""
+    """Rangs des n morceaux qui partagent le plus de mots avec le fait, dans l'ordre de la page ; un mot rare compte plus (BM25)."""
     def mots(t):
         return re.findall(r"[^\W_]{3,}|\d+", t.lower())
     comptes = [Counter(mots(m)) for m in morceaux]
@@ -165,21 +168,26 @@ def tri_mots(morceaux, fait, n):
         poids = math.log(1 + (len(comptes) - avec + 0.5) / (avec + 0.5))
         for i, c in enumerate(comptes):
             notes[i] += poids * c[mot] * 2.2 / (c[mot] + 1.2 * (0.25 + 0.75 * c.total() / moyenne))
-    return [morceaux[i] for i in sorted(sorted(range(len(notes)), key=lambda i: -notes[i])[:n])]
+    return sorted(sorted(range(len(notes)), key=lambda i: -notes[i])[:n])
 
 
 def passage_sens(texte, fait):
-    """Les 4 morceaux de 1200 caractères les plus proches du fait par le sens, dans l'ordre de la page ; sans le modèle de sens, par les mots."""
+    """Les 8 morceaux de 1200 caractères (4 au processeur) les plus proches du fait par le sens, dans l'ordre de la page, voisins recollés ; sans le modèle de sens, par les mots."""
     url = sens.serveur() if len(texte) > FENETRE else None
     if not url:
         return passage(texte, fait)
     try:
-        morceaux = [texte[i:i + MORCEAU_SENS] for i in range(0, max(1, len(texte) - MORCEAU_SENS // 2), PAS_SENS)]
-        if len(morceaux) > (n := MORCEAUX_CPU if sens._etat["processeur"] else MORCEAUX_CARTE):
-            morceaux = tri_mots(morceaux, fait, n)
-        q, v = sens.empreintes(url, [CONSIGNE_PASSAGE + fait.get("sujet", "") + " : " + fait.get("texte", "")])[0], _empreintes_page(url, tuple(morceaux))
-        gardes = sorted(sorted(range(len(v)), key=lambda i: -sens.proche(q, v[i]))[:GARDES_SENS])
-        return "\n[…]\n".join(morceaux[i] for i in gardes)
+        debuts = range(0, max(1, len(texte) - (MORCEAU_SENS - PAS_SENS)), PAS_SENS)
+        morceaux = [texte[i:i + MORCEAU_SENS] for i in debuts]
+        if sens._etat["processeur"] and len(morceaux) > MORCEAUX_CPU:  # sur la carte graphique, toute la page est lue : trié par les mots, un fait français ratait sa phrase dans une page anglaise (20/12/2026)
+            debuts = [debuts[i] for i in tri_mots(morceaux, fait, MORCEAUX_CPU)]
+            morceaux = [texte[i:i + MORCEAU_SENS] for i in debuts]
+        q, v = sens.empreintes(url, [CONSIGNE_PASSAGE + fait.get("sujet", "") + " : " + fait.get("texte", "")])[0], empreintes_page(url, tuple(morceaux))
+        extrait, fin = "", None
+        for d in sorted(debuts[i] for i in sorted(range(len(v)), key=lambda i: -sens.proche(q, v[i]))[:GARDES_CPU if sens._etat["processeur"] else GARDES_SENS]):
+            extrait += texte[fin:d + MORCEAU_SENS] if fin and d <= fin else "\n[…]\n" * bool(extrait) + texte[d:d + MORCEAU_SENS]
+            fin = d + MORCEAU_SENS
+        return extrait
     except (OSError, ValueError, KeyError):
         return passage(texte, fait)
 
