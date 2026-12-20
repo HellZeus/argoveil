@@ -44,7 +44,7 @@ Modèle de recherche par le sens, téléchargé avec le moteur sur une grande ca
 Modèle qui classe les réponses les plus utiles en premier, téléchargé avec le modèle de sens. Modèle de [BAAI](https://huggingface.co/BAAI/bge-reranker-v2-m3), licence Apache-2.0 ; adresse et empreinte exactes du fichier : `app/catalogue.json`.
 
 ## Relecteur des preuves (non livré)
-Petit modèle facultatif, téléchargé si la personne clique dans Réglages. Son fichier `programme.zip` contient ce qu'il faut pour le faire marcher, non modifié, avec les textes des licences dans `licences/` :
+Petit modèle facultatif, téléchargé si la personne clique dans Réglages. Licence du modèle : CC BY-SA 4.0. Il part de [mdeberta-v3-base](https://huggingface.co/microsoft/mdeberta-v3-base) (Microsoft, MIT) et a appris sur MultiNLI, PAWS-X, la documentation de Kubernetes (CC BY 4.0) et MDN Web Docs (CC BY-SA 2.5 ou plus récente) ; crédits complets et liste des pages : `CREDITS.md` et `pages.txt`, publiés [avec le modèle](../../releases/tag/relecteur-1). Son fichier `programme.zip` contient ce qu'il faut pour le faire marcher, non modifié, avec les textes des licences dans `licences/` :
 - [Python](https://www.python.org) 3.13 (PSF), [ONNX Runtime](https://github.com/microsoft/onnxruntime) 1.32.0 (MIT), [NumPy](https://numpy.org) 2.5.5 (BSD-3-Clause et autres), [tokenizers](https://github.com/huggingface/tokenizers) 0.23.3 (Apache-2.0).
 
 ## pypdfium2 5.15.2 et PDFium

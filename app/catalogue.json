@@ -746,5 +746,37 @@
   "verifie": "2026-12-18",
   "compression": "Q4_K_M",
   "famille": "qwen"
+ },
+ {
+  "id": "argoveil-relecteur",
+  "nom": "Relecteur des preuves",
+  "role": "relecteur",
+  "taille_go": 0.41,
+  "vram_min_go": 0,
+  "fichiers": [
+   {
+    "url": "depot:relecteur-1/modele.onnx",
+    "nom": "modele.onnx",
+    "taille": 351632794,
+    "sha256": "a267bc8428c45211fdaa5498ad0971a79af05097cbf36f12362b71e417813d1b"
+   },
+   {
+    "url": "depot:relecteur-1/tokenizer.json",
+    "nom": "tokenizer.json",
+    "taille": 16316381,
+    "sha256": "38e661b60b7885a1c50fd9508ac717aa5ce6d1c55b770a04814653dc1d535bbb"
+   },
+   {
+    "url": "depot:relecteur-1/programme.zip",
+    "nom": "programme.zip",
+    "taille": 41665405,
+    "sha256": "1412970e095cfd8ef5ff4198ceab186cc3404562d295e05d5a5ead8d42d6d812"
+   }
+  ],
+  "licence": "CC BY-SA 4.0",
+  "source": "depot:relecteur-1/CREDITS.md",
+  "verifie": "2026-12-20",
+  "compression": "8 bits",
+  "famille": "mdeberta"
  }
 ]

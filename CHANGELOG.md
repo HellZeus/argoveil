@@ -11,6 +11,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 - **Plus de documentations officielles reconnues** : Docker, Git, GitLab, GitHub, Python, MDN, Vulkan, FFmpeg, DaVinci Resolve, Auto-Editor, OpenClaw, aide de YouTube et BentoBox. Chacune compte seulement pour son propre outil.
 - **Moins de notions hors de tes buts**, et moins de temps perdu à rechercher des faits longs ou chiffrés que le web ne confirme presque jamais.
 - **Les publications TikTok en photos sont analysées** avec leur image de couverture, leur son et leur texte. Elles tombaient en erreur. TikTok ne donne pas les autres photos.
+- **Nouveau, en option : un petit modèle relit les preuves** (Réglages, 0,41 Go, au processeur). Avec l'IA des petits PC, sur 448 faits faux de notre examen, 40 sont acceptés au lieu de 162 ; en échange, 363 faits justes sur 448 sont gardés au lieu de 399. Avec le plus gros modèle, le gain n'est pas net.
 - **Une vidéo effacée ou une page coupée n'arrête plus l'étape en cours.**
 
 ## 0.9.34 — 19/12/2026

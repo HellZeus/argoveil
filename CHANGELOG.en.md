@@ -11,6 +11,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 - **More official documentation recognized**: Docker, Git, GitLab, GitHub, Python, MDN, Vulkan, FFmpeg, DaVinci Resolve, Auto-Editor, OpenClaw, YouTube Help and BentoBox. Each one counts only for its own tool.
 - **Fewer topics outside your goals**, and less time lost searching again for long facts or facts with numbers that the web almost never confirms.
 - **TikTok photo posts are analyzed** with their cover image, sound and text. They used to fail. TikTok does not provide the other photos.
+- **New, optional: a small model rereads the evidence** (Settings, 0.41 GB, on the processor). With the AI for small PCs, out of 448 false facts in our exam, 40 are accepted instead of 162; in exchange, 363 correct facts out of 448 are kept instead of 399. With the largest model, the gain is not clear.
 - **A deleted video or a page cut short no longer stops the current step.**
 
 ## 0.9.34 — 2026-12-19
