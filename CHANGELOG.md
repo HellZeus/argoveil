@@ -4,6 +4,10 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.37 — 20/12/2026
+
+- **Une vidéo que YouTube refuse au hasard n'est plus classée en échec dès le premier refus.** Argoveil réessaie jusqu'à 3 fois. Une vidéo supprimée est toujours signalée tout de suite.
+
 ## 0.9.36 — 20/12/2026
 
 - **Nouvelle page « Idées ».** Une fois par jour, l'IA choisit au plus 3 idées à essayer par sujet, dans ce que tes vidéos montrent. Chaque idée garde sa vidéo d'origine. Ce sont des pistes, pas des faits vérifiés.

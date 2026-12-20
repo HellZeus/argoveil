@@ -43,9 +43,15 @@ def preparer():
 def ytdlp(args, delai):
     import connaissances as C
     outils = Path(os.environ["CYCLE_YT2MD"]).parent
-    return subprocess.run([*C.commande_ytdlp(), "--ignore-config", "--no-playlist", "--retries", "2", "--fragment-retries", "2",
-                           "--js-runtimes", f"node:{outils / 'node' / 'node.exe'}", "--ffmpeg-location", str(outils / "ffmpeg" / "bin"), *args],
-                          check=True, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=delai, creationflags=SANS_FENETRE)
+    for reste in (3, 2, 1, 0):  # YouTube refuse parfois au hasard (403), puis accepte (comme base_lot.telecharger)
+        try:
+            return subprocess.run([*C.commande_ytdlp(), "--ignore-config", "--no-playlist", "--retries", "2", "--fragment-retries", "2",
+                                   "--js-runtimes", f"node:{outils / 'node' / 'node.exe'}", "--ffmpeg-location", str(outils / "ffmpeg" / "bin"), *args],
+                                  check=True, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=delai, creationflags=SANS_FENETRE)
+        except subprocess.CalledProcessError as e:
+            if not reste or "HTTP Error 403" not in (e.stderr or ""):
+                raise
+            time.sleep(2)
 
 
 def lire_sous_titres(texte):
@@ -132,6 +138,16 @@ def test():
     import tempfile
     from unittest.mock import patch
     assert lire_sous_titres('{"events": [{"tStartMs": 61000, "segs": [{"utf8": "Installez"}, {"utf8": " Java 21."}]}, {"segs": [{"utf8": "\\n"}]}]}') == [(61000, "Installez Java 21.")]
+    import connaissances as C
+    for erreurs, essais in ((["HTTP Error 403: Forbidden"] * 2, 3), (["HTTP Error 403: Forbidden"] * 9, 4), (["Video unavailable"], 1)):
+        suite = [subprocess.CalledProcessError(1, "x", stderr=e) for e in erreurs] + ["fini"]
+        with (patch.dict(os.environ, {"CYCLE_YT2MD": "x"}), patch.object(C, "commande_ytdlp", lambda: ["x"]), patch.object(time, "sleep"),
+              patch.object(subprocess, "run", side_effect=suite) as appel):
+            try:
+                assert ytdlp([], 1) == "fini" and essais == 3
+            except subprocess.CalledProcessError:
+                assert essais != 3
+            assert appel.call_count == essais, (erreurs, appel.call_count)
     with tempfile.TemporaryDirectory() as tmp:
         d = Path(tmp)
         (d / "liens").mkdir()

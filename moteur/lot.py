@@ -533,6 +533,30 @@ def test_liberer():
     (LOT / "abcdefghijk.titre.txt").unlink()
 
 
+def test_telecharger():
+    """Refus 403 de YouTube : 3 nouveaux essais ; une vidéo supprimée échoue tout de suite."""
+    vrais = base.run, base.sleep
+    base.sleep = lambda s: None
+    try:
+        for erreurs, essais in ((["HTTP Error 403: Forbidden"] * 2, 3), (["HTTP Error 403: Forbidden"] * 9, 4), (["Video unavailable"], 1)):
+            n = [0]
+
+            def faux(args, timeout=90, capture=False):
+                n[0] += 1
+                if n[0] > len(erreurs):
+                    return "titre"
+                print(erreurs[n[0] - 1], file=base.log)
+                raise base.subprocess.CalledProcessError(1, "x")
+            base.run = faux
+            try:
+                assert base.telecharger(["x"]) == "titre" and essais == 3
+            except base.subprocess.CalledProcessError:
+                assert essais != 3
+            assert n[0] == essais, (erreurs, n)
+    finally:
+        base.run, base.sleep = vrais
+
+
 def test_image_fixe():
     """Publication TikTok en photos (son seul) : la couverture devient l'image ; une vraie vidéo n'est pas touchée."""
     vrai, video, appels = base.run, LOT / "_tiktok.mp4", []
@@ -712,6 +736,7 @@ def test_astra():
 if __name__ == "__main__" and sys.argv[1:] == ["test"]:
     test_astra()
     test_liberer()
+    test_telecharger()
     test_image_fixe()
     test_decrire()
     second_lecteur.test()

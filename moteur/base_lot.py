@@ -138,6 +138,20 @@ def garder_description(identifier):
         traceback.print_exc(file=log)
 
 
+def telecharger(args, essais=4):
+    """YouTube refuse parfois un téléchargement au hasard (403), puis l'accepte : 3 nouveaux essais. Toute autre erreur remonte tout de suite."""
+    for reste in reversed(range(essais)):
+        debut = Path(log.name).stat().st_size
+        try:
+            return run(args, timeout=300, capture=True)
+        except subprocess.CalledProcessError:
+            with open(log.name, "rb") as f:
+                f.seek(debut)
+                if not reste or b"HTTP Error 403" not in f.read():
+                    raise
+            sleep(2)
+
+
 def get_short(identifier):
     path = lot / f"{identifier}.mp4"
     if not path.exists() and not copier_partage(identifier, path):
@@ -145,11 +159,11 @@ def get_short(identifier):
         url = source_video(identifier)
         format_video = "bv*[ext=mp4][height<=1280]+ba[ext=m4a]/b[ext=mp4]/b"
         try:
-            titre = run([Path(sys.executable).with_name("python.exe"), "-m", "yt_dlp", "--no-playlist",
-                         "--print", "after_move:%(title)s", "--js-runtimes", f"node:{node}",
-                         "--retries", "2", "--fragment-retries", "2", "-f", format_video,
-                         "--merge-output-format", "mp4", "--remux-video", "mp4", "-o",
-                         lot / f"{identifier}.%(ext)s", url], timeout=300, capture=True)
+            titre = telecharger([Path(sys.executable).with_name("python.exe"), "-m", "yt_dlp", "--no-playlist",
+                                 "--print", "after_move:%(title)s", "--js-runtimes", f"node:{node}",
+                                 "--retries", "2", "--fragment-retries", "2", "-f", format_video,
+                                 "--merge-output-format", "mp4", "--remux-video", "mp4", "-o",
+                                 lot / f"{identifier}.%(ext)s", url])
         except subprocess.CalledProcessError:
             if "instagram.com" not in url:
                 raise

@@ -4,6 +4,10 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.37 — 2026-12-20
+
+- **A video that YouTube refuses at random no longer fails at the first refusal.** Argoveil tries again up to 3 times. A deleted video is still reported right away.
+
 ## 0.9.36 — 2026-12-20
 
 - **New “Ideas” page.** Once a day, the AI picks at most 3 ideas to try per topic, from what your videos show. Each idea keeps its source video. They are leads, not verified facts.
