@@ -4,6 +4,15 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.35 — 2026-12-20
+
+- **Shorter, clearer facts when ChatGPT watches your videos.** One sentence = one idea, and the software it is about is always named.
+- **A fact seen on screen is no longer thrown away because nobody says it aloud.** It is now searched on the web, like the others.
+- **More official documentation recognized**: Docker, Git, GitLab, GitHub, Python, MDN, Vulkan, FFmpeg, DaVinci Resolve, Auto-Editor, OpenClaw, YouTube Help and BentoBox. Each one counts only for its own tool.
+- **Fewer topics outside your goals**, and less time lost searching again for long facts or facts with numbers that the web almost never confirms.
+- **TikTok photo posts are analyzed** with their cover image, sound and text. They used to fail. TikTok does not provide the other photos.
+- **A deleted video or a page cut short no longer stops the current step.**
+
 ## 0.9.34 — 2026-12-19
 
 - **Argoveil keeps working when its window is hidden behind others.** Windows and Edge can put a window to sleep when you no longer see it: Argoveil thought it was closed, stopped, and “Resume” did nothing. It now asks Windows whether its window is still open.

@@ -4,6 +4,15 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.35 — 20/12/2026
+
+- **Des faits plus courts et plus clairs quand ChatGPT regarde tes vidéos.** Une phrase = une seule idée, et le logiciel dont on parle est toujours nommé.
+- **Un fait vu à l'écran n'est plus jeté parce qu'il n'est pas dit à voix haute.** Il est maintenant cherché sur le web, comme les autres.
+- **Plus de documentations officielles reconnues** : Docker, Git, GitLab, GitHub, Python, MDN, Vulkan, FFmpeg, DaVinci Resolve, Auto-Editor, OpenClaw, aide de YouTube et BentoBox. Chacune compte seulement pour son propre outil.
+- **Moins de notions hors de tes buts**, et moins de temps perdu à rechercher des faits longs ou chiffrés que le web ne confirme presque jamais.
+- **Les publications TikTok en photos sont analysées** avec leur image de couverture, leur son et leur texte. Elles tombaient en erreur. TikTok ne donne pas les autres photos.
+- **Une vidéo effacée ou une page coupée n'arrête plus l'étape en cours.**
+
 ## 0.9.34 — 19/12/2026
 
 - **Argoveil continue de travailler quand sa fenêtre est cachée derrière d'autres.** Windows et Edge peuvent endormir une fenêtre que tu ne vois plus : Argoveil la croyait fermée, s'arrêtait, et « Reprendre » n'y changeait rien. Il demande maintenant à Windows si sa fenêtre est encore ouverte.

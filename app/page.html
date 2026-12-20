@@ -549,7 +549,7 @@
         <p class="detail" data-t="r.sensP2">Un deuxième petit modèle relit les 20 premières réponses et met les plus utiles en haut. Il marche sur tous les PC, en quelques secondes par question.</p>
         <div id="blocSens"></div></section>
       <section class="carte cache" id="carteRelecteur"><h2 data-t="r.relecteur">Relecteur des preuves</h2>
-        <p class="detail" data-t="r.relecteurP">Un petit modèle relit la phrase de la page avant chaque « Vérifié » ou « Probable » donné par l'IA de ton PC. Si la phrase ne prouve pas tout le fait, il est refusé. Il marche au processeur, sur tous les PC, et ne sert pas quand ChatGPT fait la vérification.</p>
+        <p class="detail" data-t="r.relecteurP">Un petit modèle relit la phrase de la page avant chaque « Vérifié » ou « Probable » donné par l'IA de ton PC. Si la phrase ne prouve pas tout le fait, il est refusé. Il marche au processeur, sur tous les PC, et ne sert pas quand ChatGPT fait la vérification. Il est surtout utile avec un petit modèle ; avec le plus gros, il refuse aussi quelques faits justes.</p>
         <div id="blocRelecteur"></div></section>
       <section class="carte"><h2 data-t="r.machine">Ma machine et le banc d'essai</h2><div id="blocR"></div>
         <p class="detail" data-t="r.machineP">Pour installer le moteur vidéo et choisir son disque, clique sur « Aide » en haut, puis va à l'étape « Le moteur vidéo ». Si tu as déjà déplacé le moteur, indique son dossier dans « Réglage avancé ». Pour changer d'IA, utilise le bouton « Retester ma machine » ci-dessus.</p></section></div>
@@ -1095,7 +1095,7 @@ const TEXTES = {fr: {
   "r.sens": "Recherche par le sens",
   "r.sensP1": "Un petit modèle qui reconnaît deux phrases de même sens, même sans les mêmes mots : de meilleures réponses dans « Savoir » et pour ton IA, moins de doublons, et le bon passage des longues pages. Il reste sur ton ordinateur. Il lui faut une carte NVIDIA de 10 Go ou plus pour préparer la base ; sans lui, le logiciel compare les mots.",
   "r.relecteur": "Relecteur des preuves",
-  "r.relecteurP": "Un petit modèle relit la phrase de la page avant chaque « Vérifié » ou « Probable » donné par l'IA de ton PC. Si la phrase ne prouve pas tout le fait, il est refusé. Il marche au processeur, sur tous les PC, et ne sert pas quand ChatGPT fait la vérification.",
+  "r.relecteurP": "Un petit modèle relit la phrase de la page avant chaque « Vérifié » ou « Probable » donné par l'IA de ton PC. Si la phrase ne prouve pas tout le fait, il est refusé. Il marche au processeur, sur tous les PC, et ne sert pas quand ChatGPT fait la vérification. Il est surtout utile avec un petit modèle ; avec le plus gros, il refuse aussi quelques faits justes.",
   "r.sensP2": "Un deuxième petit modèle relit les 20 premières réponses et met les plus utiles en haut. Il marche sur tous les PC, en quelques secondes par question.",
   "r.signaler": "Signaler un problème",
   "rap.copie": "Rapport copié.",
@@ -1882,7 +1882,7 @@ en: {
   "r.sens": "Search by meaning",
   "r.sensP1": "A small model that recognizes two sentences with the same meaning, even without the same words: better answers in “Knowledge” and for your AI, fewer duplicates, and the right passage of long pages. It stays on your computer. It needs an NVIDIA card with 10 GB or more to prepare the base; without it, the software compares words.",
   "r.relecteur": "Proof reviewer",
-  "r.relecteurP": "A small model rereads the sentence from the page before each “Verified” or “Probable” given by the AI on your PC. If the sentence does not prove the whole fact, it is refused. It runs on the processor, on every PC, and is not used when ChatGPT does the checking.",
+  "r.relecteurP": "A small model rereads the sentence from the page before each “Verified” or “Probable” given by the AI on your PC. If the sentence does not prove the whole fact, it is refused. It runs on the processor, on every PC, and is not used when ChatGPT does the checking. It helps most with a small model; with the largest one, it also refuses a few correct facts.",
   "r.sensP2": "A second small model rereads the first 20 answers and puts the most useful ones at the top. It works on every PC, in a few seconds per question.",
   "r.signaler": "Report a problem",
   "rap.copie": "Report copied.",
