@@ -75,12 +75,14 @@ def bouge(f, suivis):
     return bool(d.get("repere")) and f.get("version") != d["repere"] and d["repere_le"] >= str(f.get("verifie_le") or f.get("date") or "")
 
 
-def confirmer_par_projet():
-    """Un fait « Probable » dont la seule preuve est la page du projet qu'il décrit devient « Vérifié », dès que ce projet est reconnu comme l'original."""
+def confirmer_officiel():
+    """Un fait « Probable » dont la preuve est devenue officielle (projet reconnu comme l'original, doc ajoutée à la liste) devient « Vérifié »,
+    sauf si le juge n'y a pas tout retrouvé, ou si l'éditeur se vante."""
     faits, n = C.lire(C.base() / "faits.jsonl"), 0
     for f in faits:
         note = str(f.get("note") or "")
-        if f["statut"] == "probable" and f.get("type") not in ("avis", "pub") and not f.get("remplace_par") and "Citation" in note and C.page_du_projet(f.get("preuve") or "", f):
+        if f["statut"] == "probable" and f.get("type") not in ("avis", "pub") and not f.get("remplace_par") and "Citation" in note and not note.startswith("Doc officielle, mais") \
+                and not C.VANTE.search(f["texte"]) and C.niveau(f.get("preuve") or "", f) == "officielle":
             f.update(statut="verifie", verifie_le=date.today().isoformat(),
                      note=re.sub(r"\[(?:autre|reconnue)\](?= " + re.escape(f["preuve"]) + ")", "[officielle]", note.removeprefix("Une seule source, pas officielle : "), count=1))
             f.pop("avant", None)
@@ -108,7 +110,7 @@ def suivre_paquet(maxi=PAQUET, api=api):
     else:
         if len(choix) == maxi:  # le reste dans une heure : jamais plus de 60 demandes par heure
             C.ecrire_atomique(C.base() / "depots_pause.txt", "attente\n")
-    confirmer_par_projet()
+    confirmer_officiel()
     suivi.fin()
     return len(choix)
 
@@ -164,11 +166,15 @@ def test():
             assert C.niveau(u, dit) != "officielle", u
         for t in ("Super-Outil réduit les jetons de 90 %.", "Super-Outil est 3 fois plus rapide.", "Super-Outil est meilleur que les autres.", "Cet outil s'installe avec pip.", "Super-Outil répond en 15.3 ms.", "Commande : npx skills add Bom/Super-Outil"):
             assert C.niveau(page, {"sujet": "x", "texte": t}) != "officielle", t
+        git = "https://git-scm.com/docs/git-log"
         appui = f"Une seule source, pas officielle : [autre] {page} : Qwen : oui Citation : « pip install »"
         C.ecrire_jsonl(C.base() / "faits.jsonl", [{**f("F1", page), **dit, "type": "outil", "statut": "probable", "note": appui, "source": {"video": "v"}},
-                                                  {**f("F2", page), "sujet": "x", "texte": "Un autre outil.", "type": "outil", "statut": "probable", "note": appui, "source": {"video": "v"}}])
-        assert confirmer_par_projet() == 1 and confirmer_par_projet() == 0
-        a, b = C.lire(C.base() / "faits.jsonl")
+                                                  {**f("F2", page), "sujet": "x", "texte": "Un autre outil.", "type": "outil", "statut": "probable", "note": appui, "source": {"video": "v"}},
+                                                  *({**f(i, git), "sujet": "git", "texte": t, "type": "astuce", "statut": "probable", "note": n + appui.replace(page, git), "source": {"video": "v"}}
+                                                    for i, t, n in (("F3", "git log liste les commits.", ""), ("F4", "git log est 3 fois plus rapide.", ""), ("F5", "git log liste tout.", "Doc officielle, mais le juge ne retrouve pas tout le fait ; ")))])
+        assert confirmer_officiel() == 2 and confirmer_officiel() == 0
+        a, b, *docs = C.lire(C.base() / "faits.jsonl")
+        assert [x["statut"] for x in docs] == ["verifie", "probable", "probable"], docs
         assert (a["statut"], b["statut"]) == ("verifie", "probable") and a["note"].startswith(f"[officielle] {page} : "), a
 
         # limite de GitHub atteinte : rien n'est perdu ni conclu, et on attend

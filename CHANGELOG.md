@@ -4,6 +4,11 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.38 — 20/12/2026
+
+- **Les anciens faits « Probable » sont recomptés.** Si la page qui les prouve est maintenant reconnue comme officielle, ils passent en « Vérifié ». Avant, seuls les nouveaux faits en profitaient. Un chiffre de performance ou un éloge n'est jamais recompté ainsi.
+- **15 documentations officielles de plus**, chacune seulement pour son outil : QGIS, DJI, Filmora, LTX, Meshy, PolyAI, Heroicons, TypeGPU, Phoenix, Hermes Agent, RedAmon, OpenAI, Chrome, LiteRT et Blender (développeurs).
+
 ## 0.9.37 — 20/12/2026
 
 - **Une vidéo que YouTube refuse au hasard n'est plus classée en échec dès le premier refus.** Argoveil réessaie jusqu'à 3 fois. Une vidéo supprimée est toujours signalée tout de suite.

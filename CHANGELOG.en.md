@@ -4,6 +4,11 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.38 — 2026-12-20
+
+- **Older “Likely” facts are counted again.** If the page that supports them is now recognized as official, they become “Verified”. Before, only new facts benefited. A performance figure or praise is never upgraded this way.
+- **15 more official documentation sites**, each one only for its own tool: QGIS, DJI, Filmora, LTX, Meshy, PolyAI, Heroicons, TypeGPU, Phoenix, Hermes Agent, RedAmon, OpenAI, Chrome, LiteRT and Blender (developers).
+
 ## 0.9.37 — 2026-12-20
 
 - **A video that YouTube refuses at random no longer fails at the first refusal.** Argoveil tries again up to 3 times. A deleted video is still reported right away.
