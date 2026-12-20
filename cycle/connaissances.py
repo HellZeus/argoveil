@@ -613,10 +613,10 @@ _PROJETS = {}
 
 def projets_originaux():
     """Projets reconnus comme l'original et non une copie (cycle\\depots.py) ; relu seulement quand le fichier change."""
-    f = base() / "depots.jsonl"
     try:
+        f = base() / "depots.jsonl"
         cle = str(f), f.stat().st_mtime_ns
-    except OSError:
+    except (OSError, RuntimeError):  # pas encore de liste, ou serveur commun (aucun dossier de données)
         return frozenset()
     if _PROJETS.get("cle") != cle:
         _PROJETS.update(cle=cle, noms=frozenset(d["depot"] for d in lire(f) if d.get("original") and d.get("etat") in ("suivi", "archive")))

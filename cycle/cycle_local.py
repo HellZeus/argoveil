@@ -11,8 +11,9 @@
   python -I cycle_local.py recherche  met de nouvelles vidéos courtes dans file\a_faire (chaînes fiables, puis manques sans page) ; sans Qwen
   python -I cycle_local.py revoir     revérifie jusqu'à 10 faits « Vérifié » (90 jours passés, ou nouveau fait très proche) ; remplace ceux dont la valeur a changé
   python -I cycle_local.py depots     regarde jusqu'à 25 projets GitHub qui servent de preuve (nouvelle version, archivé, disparu) ; sans Qwen
+  python -I cycle_local.py idees      une fois par jour et par sujet, quelques idées à essayer tirées des faits nouveaux
   python -I cycle_local.py ciel       place les nouveaux faits dans le ciel du savoir et nomme ses sous-sujets
-  python -I cycle_local.py a_faire  affiche {"tri": n, "verif": n, "pages": n, "questions": n, "conseils": n, "video_question": id, "veille": n, "approfondir": n, "recherche": n, "depots": n, "revoir": n, "bouge": n, "ciel": n} sans démarrer Qwen
+  python -I cycle_local.py a_faire  affiche {"tri": n, "verif": n, "pages": n, "questions": n, "conseils": n, "video_question": id, "veille": n, "approfondir": n, "recherche": n, "depots": n, "idees": n, "revoir": n, "bouge": n, "ciel": n} sans démarrer Qwen
   python -I cycle_local.py test     contrôle rapide, sans Qwen
 
 Variables d'environnement : CYCLE_DONNEES, CYCLE_REGLAGES, CYCLE_YT2MD, CYCLE_ANALYSES (voir REGLAGES_FORMAT.md).
@@ -35,6 +36,7 @@ import connaissances as C  # noqa: E402
 import conseil  # noqa: E402
 import depots  # noqa: E402
 import documents  # noqa: E402
+import idees  # noqa: E402
 import liens  # noqa: E402
 import lire_skill  # noqa: E402
 import questions  # noqa: E402
@@ -58,7 +60,7 @@ def a_faire():
     return {"tri": len(qwen_tri.a_trier()), "verif": qwen_verif.reste(), "pages": len(qwen_doc.a_lire()),
             "documents": len(documents.a_lire(C.donnees())),
             "questions": questions.reste(), "conseils": conseil.reste(), "video_question": questions.video_attendue(),
-            "veille": len(veille.a_faire()), "approfondir": len(qwen_verif.a_approfondir()), "recherche": recherche.reste(), "depots": len(depots.a_suivre()), **revoir(), "ciel": ciel.reste()}
+            "veille": len(veille.a_faire()), "approfondir": len(qwen_verif.a_approfondir()), "recherche": recherche.reste(), "depots": len(depots.a_suivre()), "idees": len(idees.faits_neufs()), **revoir(), "ciel": ciel.reste()}
 
 
 def avec_qwen(fonction):
@@ -99,6 +101,8 @@ def lancer(etape):
         return veille.passage()
     if etape == "ciel":
         return ciel.passage()
+    if etape == "idees":
+        return avec_qwen(idees.passage) if reste["idees"] else C.Suivi("idees", 0).fin()
     if etape == "depots":
         return depots.suivre_paquet()
     if etape == "recherche":
@@ -108,7 +112,7 @@ def lancer(etape):
         return recherche.passage_recherche() if reste["recherche"] else C.Suivi("recherche", 0).fin()
     if etape == "commune":
         return commune.passage()
-    raise SystemExit(f"étape inconnue : {etape} (commune, tri, verif, veille, pages, questions, conseils, approfondir, recherche, depots, revoir, ciel, a_faire, test)")
+    raise SystemExit(f"étape inconnue : {etape} (commune, tri, verif, veille, pages, questions, conseils, approfondir, recherche, depots, idees, revoir, ciel, a_faire, test)")
 
 
 # ---------- test sans Qwen ----------

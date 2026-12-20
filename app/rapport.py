@@ -17,6 +17,7 @@ ETAPES = {
     "Recherche poussée": "Recherche poussée",
     "Recherche de vidéos": "Recherche de vidéos",
     "Suivi des projets GitHub": "Suivi des projets GitHub",
+    "Idées à essayer": "Idées à essayer",
     "Revérification des vieux faits": "Nouvelle vérification des informations",
     "Je cherche ta réponse": "Je cherche ta réponse",
     "Lecture des documents": "Lecture des documents",
@@ -26,7 +27,7 @@ RESTES = {
     "tri": "Informations à trier", "verif": "Informations à vérifier",
     "ciel": "Ciel du savoir", "veille": "Actualité du jour", "pages": "Pages à lire",
     "questions": "Demandes à traiter", "approfondir": "Recherches poussées",
-    "recherche": "Recherches de vidéos", "depots": "Projets à suivre",
+    "recherche": "Recherches de vidéos", "depots": "Projets à suivre", "idees": "Sujets avec de nouvelles idées",
     "bouge": "Vérifications prioritaires", "revoir": "Informations à vérifier de nouveau",
 }
 ERREURS = {

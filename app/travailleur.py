@@ -320,7 +320,7 @@ class Travailleur:
         analyse = "Analyse des vidéos", [sys.executable if leger else self.python_moteur(r), "-I", str(RACINE / "moteur" / ("leger.py" if leger else "lot.py"))]
         for cle, nom in (ETAPE_CONSEILS, ("tri", "Tri par Qwen"), ("verif", "Vérification par Qwen"), ("ciel", "Ciel du savoir"), ("veille", "Actualité du jour"),
                          ("documents", "Lecture des documents"), ("pages", "Pages web"), ("questions", "Demandes de ton IA"),
-                         ("approfondir", "Recherche poussée"), ("depots", "Suivi des projets GitHub"),
+                         ("approfondir", "Recherche poussée"), ("depots", "Suivi des projets GitHub"), ("idees", "Idées à essayer"),
                          ("bouge", "Revérification des vieux faits"), ("revoir", "Revérification des vieux faits"),
                          ("video_question", ""), ("recherche", "Recherche de vidéos")):
             if cle == "video_question":  # la question de la personne passe avant le reste de la file

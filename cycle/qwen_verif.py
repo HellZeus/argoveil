@@ -80,6 +80,13 @@ Si elle est gardée, une page entière sera lue sur cette notion et ses faits ir
 "utile" : true seulement si comprendre cette notion aide DIRECTEMENT à atteindre le but ;
 false si elle est d'un autre domaine, si elle est seulement citée en passant, ou si tu dois chercher un lien lointain.
 Réponds en JSON seulement : {"sert": "...", "utile": true|false}"""
+# une vidéo sur la vérification cite aussi Minecraft : la notion va au sujet qu'elle sert, pas à celui de la vidéo
+NOTION_SUJET = """On te donne les sujets d'une personne, avec son but pour chacun, et une notion citée dans une vidéo sans être expliquée.
+Si elle est gardée, une page entière sera lue sur cette notion et ses faits iront dans le sujet choisi.
+"sert" : en quelques mots, ce que cette page apporterait à l'un de ces buts ; "rien" si elle n'apporte rien.
+"sujet" : le nom exact du sujet que cette notion aide DIRECTEMENT ; "aucun" si elle est d'un autre domaine, si elle est seulement
+citée en passant, ou si tu dois chercher un lien lointain. En cas de doute : "aucun".
+Réponds en JSON seulement : {"sert": "...", "sujet": "..."}"""
 NOTION_FORME = {"type": "json_object", "schema": {"type": "object", "required": ["sert", "utile"], "properties": {
     "sert": {"type": "string", "maxLength": 150}, "utile": {"type": "boolean"}}}}
 A_VERIFIER_CONSIGNE = """On te donne un fait relevé dans une vidéo de tutoriel. Dis s'il faut le VÉRIFIER sur le web.
@@ -300,6 +307,20 @@ def notion_utile(serveur, notion, pourquoi, but):
         return False
 
 
+def sujet_de_la_notion(serveur, notion, pourquoi, theme):
+    """Le sujet de la personne que cette notion aide, "" si aucun. Un seul sujet : simple oui ou non."""
+    buts = {n: b for n, b in C.buts().items() if str(b).strip() and C.actif(n)}
+    if len(buts) < 2 or not C.but_du_theme(theme):
+        return theme if notion_utile(serveur, notion, pourquoi, C.but_pour(theme)) else ""
+    forme = {"type": "json_object", "schema": {"type": "object", "required": ["sert", "sujet"], "properties": {
+        "sert": {"type": "string", "maxLength": 150}, "sujet": {"enum": [*buts, "aucun"]}}}}
+    try:
+        choix = json.loads(qwen_tri.brut(serveur, "SUJETS :\n" + "\n".join(f"- {n} : {b}" for n, b in buts.items()) + f"\n\nNotion : {notion} ({pourquoi})", NOTION_SUJET, forme)).get("sujet")
+    except (OSError, ValueError, AttributeError):
+        return ""
+    return choix if choix in buts else ""
+
+
 def montre(sortie, url_video):
     sortie.update(statut="montre", preuve=url_video or "",
                   note="Montré en vidéo : à essayer, pas de preuve web nécessaire (tri par Qwen).")
@@ -452,6 +473,8 @@ def verifier_fait(serveur, f, video, url_video):
             confs.append((doc, C.niveau(doc, f), f"Citation de la page : « {f['citation'][:300]} »"))
             if confs[0][1] == "officielle":
                 return conclure(sortie, confs)
+    elif serveur and ecran_decrit(serveur, f):
+        return montre(sortie, url_video)
     elif serveur and f.get("astra") != "montre":  # seulement montré à l'écran selon Astra : jamais « présent » d'office, toujours cherché sur le web
         ecart = dans_la_video(serveur, f, video)  # absent ou déformé : pas de recherche web
         # « les_deux » : une partie n'est qu'à l'écran, la transcription ne peut pas la démentir (38 refus sur 130 relevés le 20/12) : cherché sur le web
@@ -461,6 +484,17 @@ def verifier_fait(serveur, f, video, url_video):
         if not ecart and not f.get("lecteur2") and not a_verifier(serveur, f):  # texte mal lu possible : toujours cherché sur le web
             return montre(sortie, url_video)
     return chercher_preuves(serveur, sortie, f, confs)
+
+
+# Écran décrit (« un panneau à gauche liste les fichiers ») : aucune page web ne peut le confirmer, la vidéo le montre.
+# Une commande, une adresse, un nom de fichier, une version ou un prix se vérifie toujours : une erreur coûterait.
+PRECIS = re.compile(r"https?://|(?<![\w/])/[a-z][\w:-]+|(?<![\w-])--?[a-z][\w-]+|[`$€%]|\b[\w-]+\.(?:json|ya?ml|md|py|js|toml|properties|com|fr|app|io|dev|jar|exe|env|gguf)\b|\bv?\d+\.\d+"
+                    r"|\b(?:npm|npx|pip|git|docker|curl|brew|winget|ollama)\s+\w|\b(?:gratuit|payant|open source|github|compatible|version|licence|abonnement|prix|quota)", re.I)
+
+
+def ecran_decrit(serveur, f):
+    """Vrai si le fait décrit seulement ce qu'Astra a vu à l'écran : rien de précis à recopier, et l'IA juge qu'il ne se vérifie pas sur le web."""
+    return f.get("astra") in ("montre", "les_deux") and not f.get("lecteur2") and not PRECIS.search(f"{f.get('sujet', '')} {f.get('texte', '')}") and not a_verifier(serveur, f)
 
 
 # Doublons écartés AVANT la recherche web : le voisin le plus proche par le sens propose, Qwen tranche, et un fait dont les
@@ -899,12 +933,16 @@ def verifier_paquet(serveur):
         if cle in deja:
             continue
         themes = [theme_propre(f.get("theme")) for f in d.get("faits", [])]
-        theme = (C.videos_communes().get(video) or {}).get("theme") or (max(set(themes), key=themes.count) if themes else "divers")
+        commune = (C.videos_communes().get(video) or {}).get("theme")  # vidéo de la liste commune : ses notions restent dans son sujet
+        theme = commune or (max(set(themes), key=themes.count) if themes else "divers")
         but = C.but_pour(theme, video)
         manques = []
         for n in d.get("notions", []):
-            if but and nb_manques + len(manques) < 5 and notion_utile(serveur, n["notion"], n.get("pourquoi", ""), but):
-                manques.append(f"{theme} | {n['notion']} | {str(n.get('pourquoi', 'notion citée sans explication'))[:100]} | {video}")
+            if not but or nb_manques + len(manques) >= 5:
+                break
+            va = (theme if notion_utile(serveur, n["notion"], n.get("pourquoi", ""), but) else "") if commune else sujet_de_la_notion(serveur, n["notion"], n.get("pourquoi", ""), theme)
+            if va:
+                manques.append(f"{va} | {n['notion']} | {str(n.get('pourquoi', 'notion citée sans explication'))[:100]} | {video}")
         noter({"cle": cle, "manques": manques, "sans_fait": video if not d.get("faits") else ""})
         nb_manques += len(manques)
     total = importer(lot, noms)
@@ -959,7 +997,7 @@ def importer(lot, noms):
 
 
 # « Astra seul » : le modèle de ChatGPT de chaque tâche (voir astra_texte) ; les autres consignes restent à Astra
-qwen_tri.astra_texte.petites(BUT_CONSIGNE, NOTION_CONSIGNE, A_VERIFIER_CONSIGNE, *CONSIGNES_VIDE, REQUETES_CONSIGNE)
+qwen_tri.astra_texte.petites(BUT_CONSIGNE, NOTION_CONSIGNE, NOTION_SUJET, A_VERIFIER_CONSIGNE, *CONSIGNES_VIDE, REQUETES_CONSIGNE)
 qwen_tri.astra_texte.juges(CONSIGNE, DANS_VIDEO_CONSIGNE, CONSIGNE_DOUBLON)
 qwen_tri.astra_texte.FILTREES.add(CONSIGNE)
 
@@ -999,6 +1037,18 @@ def test():
                 r = verifier_fait("srv", {**faux, **piege, "astra": vu}, "v", "https://x/v")
                 assert r["statut"] == "non_verifie" and r["note"].startswith(attendu) and r["source"]["url"] == "https://x/v", r
                 assert confs_vues == ([] if vu == "dit" else [[]]), confs_vues  # « dit » : jugé absent ; « montre » : recherche web normale, sans confirmation
+            # écran décrit : classé « montré » si l'IA le juge invérifiable ; une commande, un fichier ou un prix part toujours au web
+            patch.object(qwen_tri, "brut", lambda *a: json.dumps({"verifier": False, "sujet": "b"})).start()
+            for texte, vu, attendu in (("Un panneau à gauche liste les fichiers.", "montre", "montre"), ("Un panneau à gauche liste les fichiers.", "les_deux", "montre"), ("Un panneau montre le fichier config.yml.", "montre", "non_verifie"),
+                                       ("Le bouton lance npm install.", "montre", "non_verifie"), ("Le plan affiché coûte 20 $.", "montre", "non_verifie")):
+                assert verifier_fait("srv", {**faux, "texte": texte, "astra": vu}, "v", "https://x/v")["statut"] == attendu, texte
+            assert verifier_fait("srv", {**faux, "texte": "Un panneau liste.", "astra": "montre", "lecteur2": True}, "v", "https://x/v")["statut"] == "non_verifie"
+            # la notion va au sujet qu'elle sert ; un sujet inconnu ou « aucun » : rien
+            with patch.object(C, "reglages", lambda: {"buts": {"a": "x", "b": "y"}}):
+                assert sujet_de_la_notion("srv", "n", "p", "a") == "b"
+                for rep in ('{"sujet": "aucun"}', '{"sujet": "z"}', "[]", "rien"):
+                    qwen_tri.brut = lambda *a, rep=rep: rep
+                    assert sujet_de_la_notion("srv", "n", "p", "a") == "", rep
     print("qwen_verif.py : test ok")
 
 
