@@ -306,7 +306,11 @@ def charger_modules():
 
 
 def catalogue():
-    return T.lire_json(ICI / "catalogue.json", []) or []
+    """Une adresse « depot:version/fichier » est un fichier publié avec Argoveil : le nom du dépôt n'est écrit que dans version.json."""
+    entrees, depot = T.lire_json(ICI / "catalogue.json", []) or [], M.ici().get("depot")
+    for f in (f for e in entrees for f in e["fichiers"] if f["url"].startswith("depot:")):
+        f["url"] = f"{M.SITE}/{depot}/releases/download/{f['url'][6:]}"
+    return entrees
 
 
 def besoin_go():
@@ -830,17 +834,21 @@ def telecharger_verif_cpu(t):
     return True
 
 
-def etat_sens(r):
-    manque = manque_sens(r)
-    return {"installe": bool(r["yt2md"]) and not manque, "taille_go": round(sum(e["taille_go"] for e in manque), 1), **S.get("sens", {"texte": "", "pourcent": None})}
+FACULTATIFS = {"sens": ("sens", "classement"), "relecteur": ("relecteur",)}  # modèles que la personne télécharge si elle veut, dans Réglages
 
 
-def fil_sens(t):
-    dire = lambda texte, pc=None: S.update(sens={"texte": texte, "pourcent": pc})  # noqa: E731
+def etat_sens(r, cle="sens"):
+    manque = manque_sens(r, FACULTATIFS[cle])
+    return {"disponible": any(e.get("role") in FACULTATIFS[cle] for e in catalogue()), "installe": bool(r["yt2md"]) and not manque,
+            "taille_go": round(sum(e["taille_go"] for e in manque), 1), **S.get(cle, {"texte": "", "pourcent": None})}
+
+
+def fil_sens(t, cle="sens"):
+    dire = lambda texte, pc=None: S.update({cle: {"texte": texte, "pourcent": pc}})  # noqa: E731
     try:
         dire("Téléchargement…", 0)
         r = t.reglages()
-        entrees = manque_sens(r)
+        entrees = manque_sens(r, FACULTATIFS[cle])
         modeles = Path(r["yt2md"]) / "models" / "native-vision" / "models"
         tel = MODS["telechargement"]
         tel.verifier_adresses((e, modeles) for e in entrees)
@@ -848,19 +856,20 @@ def fil_sens(t):
             tel.telecharger(e, modeles, verifier=False,
                             avance=lambda f, tot, e=e: dire(f"Téléchargement de {e['nom']}…", int(100 * f / (tot or 1))))
         dire("")
-        t.noter("modèles de la recherche téléchargés")
+        t.noter("modèles de la recherche téléchargés" if cle == "sens" else "relecteur téléchargé")
     except Exception as err:  # noqa: BLE001
         dire(str(err) or type(err).__name__)
 
 
-def telecharger_sens(t):
+def telecharger_sens(t, cle="sens"):
     r = t.reglages()
     if "telechargement" not in MODS or not r["yt2md"]:
         return "Le moteur d'analyse n'est pas encore installé."
-    if etat_sens(r)["installe"] or etat_sens(r)["pourcent"] is not None:
+    e = etat_sens(r, cle)
+    if not e["disponible"] or e["installe"] or e["pourcent"] is not None:
         return None
-    S["sens"] = {"texte": "Téléchargement…", "pourcent": 0}
-    threading.Thread(target=fil_sens, args=(t,), daemon=True).start()
+    S[cle] = {"texte": "Téléchargement…", "pourcent": 0}
+    threading.Thread(target=fil_sens, args=(t, cle), daemon=True).start()
     return None
 
 
@@ -917,7 +926,7 @@ def etat(t, avec_videos=False):
                       "transcription": (video.get("transcription") or [])[-3:], "images": (video.get("images") or [])[-3:],
                       "vivante": video_vivante, "id": video_id},
             "commune_ouverte": bool(T.commune.invitation(d)), "apports": T.commune.lire_etat(d).get("apports"), "pc": pc_public(), "banc": etat_banc(t), "ia": ia_publique(t, t.reglages()), "connexion": C.etat(d),
-            "questions": questions_publiques(d), "conseils": conseils_publics(d), "sens": etat_sens(t.reglages()),
+            "questions": questions_publiques(d), "conseils": conseils_publics(d), "sens": etat_sens(t.reglages()), "relecteur": etat_sens(t.reglages(), "relecteur"),
             "maj": M.public(), "moteur": etat_moteur(t.reglages())}
 
 
@@ -1263,8 +1272,8 @@ def fabrique(t):
                 erreur = action_banc(t, self.path, corps)
                 if erreur:
                     return self.envoyer(json.dumps({**etat(t), "erreur": erreur}, ensure_ascii=False).encode("utf-8"))
-            elif self.path in ("/question", "/sens/telecharger", "/moteur"):
-                erreur = arreter_question(t, corps) if self.path == "/question" else action_moteur(t, corps) if self.path == "/moteur" else telecharger_sens(t)
+            elif self.path in ("/question", "/sens/telecharger", "/relecteur/telecharger", "/moteur"):
+                erreur = arreter_question(t, corps) if self.path == "/question" else action_moteur(t, corps) if self.path == "/moteur" else telecharger_sens(t, self.path.split("/")[1])
                 if erreur:
                     return self.envoyer(json.dumps({**etat(t), "erreur": erreur}, ensure_ascii=False).encode("utf-8"))
             elif self.path == "/commune/invitation":
@@ -1612,7 +1621,7 @@ def demarrer_seul(donnees, fenetre):
 
     def maj_avant():
         if (t.reglages()["maj_auto"] is not True or B.en_cours(t.donnees) or S["moteur"]["etat"] == "en_cours" or S.get("verif_cpu")
-                or S.get("sens", {}).get("pourcent") is not None):  # un modèle se télécharge : ne pas le couper
+                or any(S.get(c, {}).get("pourcent") is not None for c in FACULTATIFS)):  # un modèle se télécharge : ne pas le couper
             return False
         if not M.avant_tache(t.donnees / "mises_a_jour"):
             return False
@@ -1845,6 +1854,28 @@ def test():
         e = poster("/question", {})
         assert "erreur" not in e and e["questions"][0]["etat"] == "reçue"
         assert "pas encore installé" in poster("/sens/telecharger", {})["erreur"] and not e["sens"]["installe"]
+        assert "pas encore installé" in poster("/relecteur/telecharger", {})["erreur"]
+        # relecteur : téléchargement réel depuis une adresse locale, puis « Installé » ; l'adresse « depot: » ne contient jamais le nom du dépôt
+        import hashlib
+        import http.server
+        with tempfile.TemporaryDirectory() as m:
+            (Path(m) / "a.bin").write_bytes(b"modele")
+            fichiers = http.server.ThreadingHTTPServer(("127.0.0.1", 0), lambda *a: type("F", (http.server.SimpleHTTPRequestHandler,), {"log_message": lambda *b: None})(*a, directory=m))
+            threading.Thread(target=fichiers.serve_forever, daemon=True).start()
+            entree = {"id": "argoveil-relecteur", "nom": "Relecteur", "role": "relecteur", "taille_go": 0.4, "fichiers": [
+                {"url": "depot:relecteur-1/a.bin", "nom": "a.bin", "taille": 6, "sha256": hashlib.sha256(b"modele").hexdigest()}]}
+            (Path(m) / "catalogue.json").write_text(json.dumps([entree]), encoding="utf-8")
+            with remplace.dict(globals(), ICI=Path(m)), remplace.object(M, "ici", lambda: {"depot": "a/b"}):
+                assert catalogue()[0]["fichiers"][0]["url"] == f"{M.SITE}/a/b/releases/download/relecteur-1/a.bin"
+            entree["fichiers"][0]["url"] = f"http://127.0.0.1:{fichiers.server_port}/a.bin"
+            faux, notes = {"yt2md": m}, []
+            with remplace.dict(globals(), catalogue=lambda: [entree]):
+                assert etat_sens(faux, "relecteur") == {"disponible": True, "installe": False, "taille_go": 0.4, "texte": "", "pourcent": None}
+                fil_sens(SimpleNamespace(reglages=lambda: faux, noter=notes.append), "relecteur")
+                assert etat_sens(faux, "relecteur")["installe"] and notes == ["relecteur téléchargé"], (S.get("relecteur"), notes)
+            S.pop("relecteur")
+            fichiers.shutdown()
+            fichiers.server_close()
         poster("/reglages", {"buts": {}})
         # Deux blocs du même nom se volent leur mise en page (« Mes buts » flottait sur tout l'écran, 17/12/2026).
         noms = re.findall(r'\bid="([^"$]+)"', "".join((ICI / n).read_text(encoding="utf-8") for n in ("page.html", "savoir.js", "skills.js")))

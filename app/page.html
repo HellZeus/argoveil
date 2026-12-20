@@ -548,6 +548,9 @@
         <p class="detail" data-t="r.sensP1">Un petit modèle qui reconnaît deux phrases de même sens, même sans les mêmes mots : de meilleures réponses dans « Savoir » et pour ton IA, moins de doublons, et le bon passage des longues pages. Il reste sur ton ordinateur. Il lui faut une carte NVIDIA de 10 Go ou plus pour préparer la base ; sans lui, le logiciel compare les mots.</p>
         <p class="detail" data-t="r.sensP2">Un deuxième petit modèle relit les 20 premières réponses et met les plus utiles en haut. Il marche sur tous les PC, en quelques secondes par question.</p>
         <div id="blocSens"></div></section>
+      <section class="carte cache" id="carteRelecteur"><h2 data-t="r.relecteur">Relecteur des preuves</h2>
+        <p class="detail" data-t="r.relecteurP">Un petit modèle relit la phrase de la page avant chaque « Vérifié » ou « Probable » donné par l'IA de ton PC. Si la phrase ne prouve pas tout le fait, il est refusé. Il marche au processeur, sur tous les PC, et ne sert pas quand ChatGPT fait la vérification.</p>
+        <div id="blocRelecteur"></div></section>
       <section class="carte"><h2 data-t="r.machine">Ma machine et le banc d'essai</h2><div id="blocR"></div>
         <p class="detail" data-t="r.machineP">Pour installer le moteur vidéo et choisir son disque, clique sur « Aide » en haut, puis va à l'étape « Le moteur vidéo ». Si tu as déjà déplacé le moteur, indique son dossier dans « Réglage avancé ». Pour changer d'IA, utilise le bouton « Retester ma machine » ci-dessus.</p></section></div>
     <div data-page="skills" class="cache" id="pageSkills">
@@ -1091,6 +1094,8 @@ const TEXTES = {fr: {
   "r.sauvegardesP": "Garde une copie de ta base, de tes analyses, de ta file et de tes réglages dans un fichier ZIP. Ce ZIP contient aussi les documents que tu as ajoutés. Ne le donne à personne.",
   "r.sens": "Recherche par le sens",
   "r.sensP1": "Un petit modèle qui reconnaît deux phrases de même sens, même sans les mêmes mots : de meilleures réponses dans « Savoir » et pour ton IA, moins de doublons, et le bon passage des longues pages. Il reste sur ton ordinateur. Il lui faut une carte NVIDIA de 10 Go ou plus pour préparer la base ; sans lui, le logiciel compare les mots.",
+  "r.relecteur": "Relecteur des preuves",
+  "r.relecteurP": "Un petit modèle relit la phrase de la page avant chaque « Vérifié » ou « Probable » donné par l'IA de ton PC. Si la phrase ne prouve pas tout le fait, il est refusé. Il marche au processeur, sur tous les PC, et ne sert pas quand ChatGPT fait la vérification.",
   "r.sensP2": "Un deuxième petit modèle relit les 20 premières réponses et met les plus utiles en haut. Il marche sur tous les PC, en quelques secondes par question.",
   "r.signaler": "Signaler un problème",
   "rap.copie": "Rapport copié.",
@@ -1876,6 +1881,8 @@ en: {
   "r.sauvegardesP": "Keep a copy of your base, your analyses, your queue and your settings in a ZIP file. This ZIP also contains the documents you added. Don't give it to anyone.",
   "r.sens": "Search by meaning",
   "r.sensP1": "A small model that recognizes two sentences with the same meaning, even without the same words: better answers in “Knowledge” and for your AI, fewer duplicates, and the right passage of long pages. It stays on your computer. It needs an NVIDIA card with 10 GB or more to prepare the base; without it, the software compares words.",
+  "r.relecteur": "Proof reviewer",
+  "r.relecteurP": "A small model rereads the sentence from the page before each “Verified” or “Probable” given by the AI on your PC. If the sentence does not prove the whole fact, it is refused. It runs on the processor, on every PC, and is not used when ChatGPT does the checking.",
   "r.sensP2": "A second small model rereads the first 20 answers and puts the most useful ones at the top. It works on every PC, in a few seconds per question.",
   "r.signaler": "Report a problem",
   "rap.copie": "Report copied.",
@@ -3184,9 +3191,12 @@ function dessinerQuestions() {
     <div class="detail">${esc(TEXTES.fr['q.etat.' + q.etat] ? t('q.etat.' + q.etat) : q.etat)} · ${t((LANGUE === 'en' ? q.videos !== 1 : q.videos > 1) ? 'q.videos' : 'q.video', {n: q.videos})}${q.faits.length ? ' · ' + t('q.preuve', {x: q.faits.map(esc).join(', ')}) : ''}</div>
     ${q.projets.map(x => `<div class="detail">${t('q.projet', {nom: esc(x.nom), licence: esc(x.licence)})} ${esc(x.phrase)} ${x.alertes.length ? t('q.surveiller', {x: x.alertes.map(esc).join(' ')}) : t('q.rienTrouve')}</div>`).join('')}
     ${q.etat === 'ouverte' ? `<button class="second" data-arreter="${esc(q.id)}">${t('arreter')}</button>` : ''}</article>`).join('') || `<p class="detail">${t('rien')}</p>`);
-  const s = E.sens;
-  poser('blocSens', s.installe ? `<p class="ok">${t('sens.installe')}</p>` : s.pourcent !== null ? `<p role="status">${esc(s.texte)} ${s.pourcent} %</p>`
-    : `${s.texte ? `<p class="erreur">${esc(s.texte)}</p>` : ''}<button onclick="api('/sens/telecharger', {}).then(() => { if (E.erreur) alert(E.erreur); dessiner(); })">${t('sens.telecharger', {n: s.taille_go})}</button>`);
+  for (const [cle, bloc] of [['sens', 'blocSens'], ['relecteur', 'blocRelecteur']]) {
+    const s = E[cle];
+    poser(bloc, s.installe ? `<p class="ok">${t('sens.installe')}</p>` : s.pourcent !== null ? `<p role="status">${esc(s.texte)} ${s.pourcent} %</p>`
+      : `${s.texte ? `<p class="erreur">${esc(s.texte)}</p>` : ''}<button onclick="api('/${cle}/telecharger', {}).then(() => { if (E.erreur) alert(E.erreur); dessiner(); })">${t('sens.telecharger', {n: s.taille_go})}</button>`);
+  }
+  $('carteRelecteur').classList.toggle('cache', !E.relecteur.disponible);
 }
 $('mesQuestions').onclick = e => { const b = e.target.closest('[data-arreter]'); if (b) api('/question', {arreter: b.dataset.arreter}).then(dessiner); };
 function dessinerMaj() {
