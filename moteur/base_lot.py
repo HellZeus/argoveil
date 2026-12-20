@@ -10,6 +10,7 @@ import subprocess
 import sys
 from time import perf_counter, sleep
 import traceback
+from urllib.parse import urlparse
 
 import numpy as np
 
@@ -155,7 +156,7 @@ def get_short(identifier):
             titre = carrousel(identifier, url, path)
         if titre and titre.strip():
             (lot / f"{identifier}.titre.txt").write_text(titre.strip(), encoding="utf-8")
-    if "tiktok.com" in source_video(identifier):
+    if (urlparse(source_video(identifier)).hostname or "").endswith("tiktok.com"):
         image_fixe(identifier, path)
     garder_description(identifier)
     return path
