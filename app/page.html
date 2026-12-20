@@ -118,7 +118,7 @@
   @media (width < 768px) { .accueil-bas { grid-template-columns:minmax(0,1fr); } .accueil-bas > div { padding:8px 0 20px; } .accueil-bas > section { padding:20px 0 16px; border-left:0; border-top:1px solid var(--filet); } }
   .fait { border-top:1px solid var(--bord); padding:14px 0; overflow-wrap:anywhere; }
   .idee { border-top:1px solid var(--bord); padding:14px 0; overflow-wrap:anywhere; } .idee h3 { font-size:19px; margin:0 0 4px; } .idee > p { margin:4px 0; max-width:72ch; }
-  .idee > details > summary { min-height:44px; display:flex; align-items:center; cursor:pointer; color:var(--gris); } #listeIdees { display:grid; gap:16px; }
+  .idee > details > summary { padding:10px 0; cursor:pointer; color:var(--gris); } #listeIdees { display:grid; gap:16px; }
   #lecteur { position:fixed; right:16px; bottom:16px; z-index:50; width:min(480px,calc(100vw - 32px)); background:var(--carte); border:1px solid var(--accent); border-radius:var(--rayon); padding:10px; box-shadow:0 12px 40px #000a; }
   #lecteur.debout { width:min(300px,calc(100vw - 32px)); } #lecteur[hidden] { display:none; }
   #lecteur iframe { display:block; width:100%; aspect-ratio:16/9; border:0; background:#000; } #lecteur.debout iframe { aspect-ratio:9/16; max-height:calc(100vh - 110px); }
@@ -310,7 +310,6 @@
     </nav>
     <span id="etat" class="etat" role="status" data-t="etat.pasPret">Pas encore prêt</span>
     <button id="bPause" class="second" type="button" disabled data-t="etat.pause">Pause</button>
-    <button id="bPause2h" class="second cache" type="button" data-t="pause.2h">Pause 2 heures</button>
     <button id="bAide" class="second" title="Revoir l'explication" data-t-title="aide.title" onclick="montrerTuto(0)" data-t="aide">Aide</button>
   </header>
   <section id="majBloc" class="carte hl cache" role="status" style="margin-bottom:16px"></section>
@@ -347,6 +346,7 @@
             <p id="maintenant" role="status">…</p>
             <div class="barre cache" id="barreMaintenant"><i></i></div>
             <div id="pourquoi"></div>
+            <button id="bPause2h" class="second cache" type="button" data-t="pause.2h" style="margin-top:10px">Pause 2 heures</button>
           </section>
         </div>
         <section aria-labelledby="titreTonCiel">
