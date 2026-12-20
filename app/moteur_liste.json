@@ -19,10 +19,10 @@
    "sha256": "60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba"
   },
   {
-   "url": "https://github.com/ggml-org/llama.cpp/releases/download/b11576/llama-b11576-bin-win-cuda-12.4-x64.zip",
+   "url": "https://github.com/ggml-org/llama.cpp/releases/download/b11960/llama-b11960-bin-win-cuda-12.4-x64.zip",
    "nom": "llama.zip",
-   "taille": 265226205,
-   "sha256": "a564489ac9e28b9236fa5aa73eef746508e28101157c5189962fc114a100d8cd"
+   "taille": 279763224,
+   "sha256": "8d9d819261de10cc2f03921b8b79c779c5c458e21edb60c170ee30a7d462d684"
   },
   {
    "url": "https://github.com/ggml-org/llama.cpp/releases/download/b11576/cudart-llama-bin-win-cuda-12.4-x64.zip",

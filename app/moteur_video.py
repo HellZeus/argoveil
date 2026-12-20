@@ -44,9 +44,15 @@ def liste():
     return lire(ICI / "moteur_liste.json")
 
 
-def signature():
-    """Change quand Argoveil apporte d'autres programmes ou bibliothèques : le moteur est alors à mettre à jour."""
+def signature(profil=""):
+    """Change quand Argoveil apporte d'autres programmes ou bibliothèques : le moteur est alors à mettre à jour.
+    La version légère ne regarde que sa propre partie : un changement pour les cartes NVIDIA ne lui fait plus tout retélécharger."""
+    if profil == "potato":
+        return hashlib.sha256(json.dumps(liste()["potato"]).encode()).hexdigest()[:16]
     return hashlib.sha256((ICI / "moteur_liste.json").read_bytes().replace(b"\r\n", b"\n")).hexdigest()[:16]
+
+
+POTATO_AVANT_0941 = "84103f955d57fa28"  # signature de tout moteur_liste.json en 0.9.40 ; sa partie légère n'a pas changé en 0.9.41
 
 
 def controle_gpu(mesure):
@@ -116,7 +122,9 @@ def gere(code):
 
 def a_mettre_a_jour(code):
     code = _code_gere(code)
-    return code is not None and (lire(code / MARQUE, {}) or {}).get("signature") != signature()
+    marque = (lire(code / MARQUE, {}) or {}) if code is not None else {}
+    profil = marque.get("profil", "")
+    return code is not None and marque.get("signature") not in (signature(profil), *([POTATO_AVANT_0941] if profil == "potato" else []))
 
 
 def lier(proc):
@@ -436,7 +444,7 @@ def installer_potato(dossier, telecharger, dire=lambda texte, fait, total: None,
         telecharger(entree, str(ou), avance=avance)
         avant += octets(entree)
     _extraire(tel / "programmes" / "llama.zip", nv / "bin")
-    _ecrire(code / MARQUE, {"signature": signature(), "profil": "potato", "modeles": {k: m["id"] for k, m in modeles.items()}})
+    _ecrire(code / MARQUE, {"signature": signature("potato"), "profil": "potato", "modeles": {k: m["id"] for k, m in modeles.items()}})
     shutil.rmtree(tel, ignore_errors=True)
     return {"yt2md": str(code), "dossier_modeles": str(nv / "models"), "disque": dossier.drive[:1], "profil": "potato"}
 
@@ -531,8 +539,13 @@ def test():
         modele.touch()
         assert modele not in fichiers_manquants(d / "code")
         sens = next(m for m in cat if m["role"] == "sens")  # version légère : une archive de llama.cpp + le modèle de sens, rien d'autre
-        _ecrire(d / "pc" / "code" / MARQUE, {"signature": signature(), "profil": "potato", "modeles": {"sens": sens["id"]}})
-        assert len(fichiers_manquants(d / "pc" / "code")) == 2
+        _ecrire(d / "pc" / "code" / MARQUE, {"signature": signature("potato"), "profil": "potato", "modeles": {"sens": sens["id"]}})
+        assert len(fichiers_manquants(d / "pc" / "code")) == 2 and not a_mettre_a_jour(d / "pc" / "code")
+        for sig, vieux in ((POTATO_AVANT_0941, False), ("autre", True)):  # une version légère de la 0.9.40 n'a rien à retélécharger
+            _ecrire(d / "pc" / "code" / MARQUE, {"signature": sig, "profil": "potato", "modeles": {"sens": sens["id"]}})
+            assert a_mettre_a_jour(d / "pc" / "code") == vieux
+        _ecrire(d / "pc" / "code" / MARQUE, {"signature": POTATO_AVANT_0941, "modeles": {"vue": vue["id"]}})
+        assert a_mettre_a_jour(d / "pc" / "code")  # carte NVIDIA : le moteur corrigé est à prendre
         def faux(entree, ou, avance):  # « télécharge » sans Internet : une archive avec llama-server.exe, un fichier de modèle
             for f in entree["fichiers"]:
                 cible = Path(ou) / ("" if entree["id"] == "programmes" else entree["id"]) / ("programmes" if entree["id"] == "programmes" else "") / f["nom"]

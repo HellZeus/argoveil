@@ -2092,7 +2092,7 @@ def test_moteur(d):
         appels.append(dossier)
         (leger / "models" / "native-vision" / "bin").mkdir(parents=True, exist_ok=True)
         (leger / "models" / "native-vision" / "bin" / "llama-server.exe").write_bytes(b"x")
-        T.ecrire_json(leger / V.MARQUE, {"signature": V.signature(), "profil": "potato", "modeles": {}})
+        T.ecrire_json(leger / V.MARQUE, {"signature": V.signature("potato"), "profil": "potato", "modeles": {}})
         return {"yt2md": str(leger), "profil": "potato"}
     V.installer_potato = faux_potato
     info, calcul = None, None

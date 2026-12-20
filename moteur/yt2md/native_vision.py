@@ -125,7 +125,7 @@ def native_lock(config):
             raise RuntimeError(f"Fichier du moteur absent : {path.name}. Réinstaller le moteur vidéo depuis Argoveil.")
     if not projector:
         raise RuntimeError("Ce modèle ne lit pas les images (fichier mmproj absent).")
-    return {"engine": "b11576", "binary": str(directory / "bin/llama-server.exe"), "model": str(model), "projector": str(projector),
+    return {"engine": "b11960", "binary": str(directory / "bin/llama-server.exe"), "model": str(model), "projector": str(projector),
             "bytes": model.stat().st_size, "backend": "llama_cpp", "quantization": model.stem}
 
 

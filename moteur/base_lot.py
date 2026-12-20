@@ -170,7 +170,7 @@ def get_short(identifier):
             titre = carrousel(identifier, url, path)
         if titre and titre.strip():
             (lot / f"{identifier}.titre.txt").write_text(titre.strip(), encoding="utf-8")
-    if (urlparse(source_video(identifier)).hostname or "").endswith("tiktok.com"):
+    if (urlparse(source_video(identifier)).hostname or "") in ("tiktok.com", "www.tiktok.com", "vm.tiktok.com", "m.tiktok.com"):
         image_fixe(identifier, path)
     garder_description(identifier)
     return path

@@ -4,6 +4,13 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.41 — 2026-12-20
+
+- **A faster AI engine for NVIDIA graphics cards.** The small model that picks passages from pages reads almost twice as fast (41 chunks per second instead of 23). On 70 real facts, checking goes from about 17 min 30 to 13 min 30. On 48 groups of images from 6 real videos and on 60 facts to judge, accuracy stays the same, with no false proof accepted.
+- **An engine update, started from Argoveil.** The “Update the engine” button downloads the programs again, about 880 MB. Until you click it, Argoveil keeps using the old engine.
+- **The light version has nothing to download again.** Before, any engine change for NVIDIA cards made it start over.
+- **Security: a TikTok address is checked in full**, not only by its ending.
+
 ## 0.9.40 — 2026-12-20
 
 - **Checking is faster.** On 70 real facts, with an 11 GB graphics card: 17 min 30 instead of 26 min, with just as many “Verified” facts. Argoveil no longer reads pages that cannot change the result, and a page already read is not read again for the next fact.

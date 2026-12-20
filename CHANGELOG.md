@@ -4,6 +4,13 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.41 — 20/12/2026
+
+- **Un moteur d'IA plus rapide pour les cartes NVIDIA.** Le petit modèle qui choisit les passages des pages lit presque deux fois plus vite (41 morceaux par seconde au lieu de 23). Sur 70 vrais faits, la vérification passe d'environ 17 min 30 à 13 min 30. Sur 48 groupes d'images de 6 vraies vidéos et sur 60 faits à juger, la justesse reste la même, sans aucune fausse preuve acceptée.
+- **Une mise à jour du moteur, à lancer depuis Argoveil.** Le bouton « Mettre à jour le moteur » retélécharge les programmes, environ 880 Mo. Avant ce clic, Argoveil continue avec l'ancien moteur.
+- **La version légère n'a rien à retélécharger.** Avant, tout changement du moteur pour les cartes NVIDIA lui faisait tout reprendre.
+- **Sécurité : une adresse TikTok est contrôlée en entier**, et plus seulement par sa fin.
+
 ## 0.9.40 — 20/12/2026
 
 - **La vérification est plus rapide.** Sur 70 vrais faits, avec une carte graphique de 11 Go : 17 min 30 au lieu de 26 min, avec autant de faits « Vérifié ». Argoveil ne lit plus les pages qui ne peuvent rien changer au résultat, et une page déjà lue n'est pas relue pour le fait suivant.
