@@ -123,7 +123,7 @@ def demarrer(nv=None, processeur=False, classement=False):
     cle, fichier_cle = cle_fichier(nv)
     try:  # le fichier de la clé est effacé dès que le moteur est prêt (il l'a lue au démarrage), ou s'il ne démarre pas
         proc = subprocess.Popen([str(nv / "bin" / "llama-server.exe"), *options, "--api-key-file", str(fichier_cle),
-                                 "--host", "127.0.0.1", "--port", str(port), *(("-ngl", "0", "--device", "none") if processeur else ("-ngl", "99")), "-b", "1024", "-ub", "1024", "-lv", "0"],
+                                 "--host", "127.0.0.1", "--port", str(port), *(("-ngl", "0", "--device", "none") if processeur else ("-ngl", "99")), "-b", "1024", "-ub", "1024", "--cache-ram", "0", "-lv", "0"],
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
                                 | (getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0) if classement else 0))
         proc.job = lier(proc, exigee=True)
