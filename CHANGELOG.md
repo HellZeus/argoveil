@@ -4,6 +4,13 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.40 — 20/12/2026
+
+- **La vérification est plus rapide.** Sur 70 vrais faits, avec une carte graphique de 11 Go : 17 min 30 au lieu de 26 min, avec autant de faits « Vérifié ». Argoveil ne lit plus les pages qui ne peuvent rien changer au résultat, et une page déjà lue n'est pas relue pour le fait suivant.
+- **Le bon passage est trouvé plus souvent.** Avec une carte graphique de 10 Go ou plus, l'IA reçoit 8 passages de la page au lieu de 4, sans texte en double. Sur 277 vraies pages, la bonne phrase est dedans 258 fois au lieu de 242.
+- **Les longues pages sont mieux lues.** La toute fin d'une page pouvait être oubliée, et un tableau de chiffres ou un texte en chinois pouvait faire abandonner la lecture par le sens. C'est corrigé.
+- **Les très grandes pages sont lues jusqu'à 10 Mo**, au lieu de 3 Mo. Au-delà, Argoveil le note dans son journal.
+
 ## 0.9.39 — 20/12/2026
 
 - **Des idées mieux choisies.** Un second contrôle écarte les idées banales, vagues ou d'un autre domaine. S'il n'y a rien de vraiment utile, Argoveil ne propose rien.

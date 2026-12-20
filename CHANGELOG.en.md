@@ -4,6 +4,13 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.40 — 2026-12-20
+
+- **Checking is faster.** On 70 real facts, with an 11 GB graphics card: 17 min 30 instead of 26 min, with just as many “Verified” facts. Argoveil no longer reads pages that cannot change the result, and a page already read is not read again for the next fact.
+- **The right passage is found more often.** With a graphics card of 10 GB or more, the AI receives 8 passages of the page instead of 4, with no repeated text. On 277 real pages, the right sentence is included 258 times instead of 242.
+- **Long pages are read better.** The very end of a page could be missed, and a table of numbers or a text in Chinese could make Argoveil give up reading by meaning. This is fixed.
+- **Very large pages are read up to 10 MB**, instead of 3 MB. Beyond that, Argoveil notes it in its log.
+
 ## 0.9.39 — 2026-12-20
 
 - **Better ideas.** A second check drops ideas that are obvious, vague or from another field. If nothing is really useful, Argoveil suggests nothing.
