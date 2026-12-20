@@ -102,7 +102,7 @@ def lancer(etape):
     if etape == "ciel":
         return ciel.passage()
     if etape == "idees":
-        return avec_qwen(idees.passage) if reste["idees"] else C.Suivi("idees", 0).fin()
+        return idees.lancer(avec_qwen) if reste["idees"] else C.Suivi("idees", 0).fin()
     if etape == "depots":
         return depots.suivre_paquet()
     if etape == "recherche":

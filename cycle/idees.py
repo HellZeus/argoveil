@@ -3,6 +3,7 @@ Une idée n'est pas un fait vérifié : elle renvoie toujours au fait (et à sa 
 Fichiers : base\\idees.jsonl (les idées), base\\idees_etat.json (faits déjà lus), base\\idees_avis.json ({fait: 1 utile, -1 pas utile}, écrit par la fenêtre seule). Test : python -I idees.py"""
 import json
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
 
@@ -17,7 +18,7 @@ Choisis les 6 informations, au plus, qui donnent les meilleures idées À ESSAYE
 Une bonne idée est concrète, faisable par une personne seule, et change vraiment quelque chose pour ce but.
 Propose ce qui ressemble aux idées jugées utiles ; évite le genre de celles jugées pas utiles.
 Écarte ce qui n'a pas de lien direct avec le but, la publicité, et ce qui ressemble à une idée déjà proposée. Aucune bonne idée : liste vide.
-"numero" : le numéro de l'information. "idee" : une phrase courte qui commence par un verbe et dit quoi faire.
+"numero" : le numéro de l'information. "idee" : une phrase courte qui commence par un verbe à l'infinitif et dit quoi faire.
 "apport" : une phrase courte, ce que ça apporterait pour ce but. N'ajoute aucun chiffre, nom ou résultat absent de l'information.
 Réponds en français, en JSON seulement : {"idees": [{"numero": 1, "idee": "...", "apport": "..."}]}"""
 FORME = {"type": "json_object", "schema": {"type": "object", "required": ["idees"], "properties": {"idees": {
@@ -32,8 +33,7 @@ JUGE = """On te donne le but d'une personne, une idée à essayer pour ce but, e
 Réponds en français, en JSON seulement : {"geste": "...", "domaine": true, "banal": false, "effet": true}"""
 FORME_JUGE = {"type": "json_object", "schema": {"type": "object", "required": ["geste", "domaine", "banal", "effet"], "properties": {
     "geste": {"type": "string", "maxLength": 160}, "domaine": {"type": "boolean"}, "banal": {"type": "boolean"}, "effet": {"type": "boolean"}}}}
-qwen_tri.astra_texte.petites(CONSIGNE)
-qwen_tri.astra_texte.juges(JUGE)
+qwen_tri.astra_texte.juges(CONSIGNE, JUGE)  # mesuré le 20/12/2026 sur 7 listes de faits : Sol garde 25 idées sur 37, Qwen 13 sur 39 et plus faibles
 
 
 def fichier():
@@ -73,7 +73,7 @@ def choisir(serveur, but, faits, deja):
     liste = lambda v: "\n".join(f"- {i['idee']}" for i in deja if notes.get(i["fait"]) == v)[-1500:] or "(aucune)"  # noqa: E731
     texte = (f"BUT : {but}\n\nJUGÉES UTILES PAR LA PERSONNE :\n{liste(1)}\n\nJUGÉES PAS UTILES :\n{liste(-1)}\n\nIDÉES DÉJÀ PROPOSÉES :\n" + ("\n".join(f"- {i['idee']}" for i in deja[-20:]) or "(aucune)")
              + "\n\nINFORMATIONS :\n" + "\n".join(f"{n}. {f['sujet']} : {f['texte'][:300]}" for n, f in enumerate(faits, 1)))
-    bonnes, pris = [], set()
+    proposees, pris = [], set()
     for x in json.loads(qwen_tri.brut(serveur, texte, CONSIGNE, FORME)).get("idees", []):
         n = x.get("numero")
         idee, apport = (" ".join(str(x.get(k) or "").split())[:220] for k in ("idee", "apport"))
@@ -83,11 +83,21 @@ def choisir(serveur, but, faits, deja):
         if qwen_tri.chiffres(f"{idee} {apport}") - qwen_tri.chiffres(f"{f['sujet']} {f['texte']} {but}"):  # chiffre inventé
             continue
         pris.add(n)
-        if bonne(serveur, but, f, {"idee": idee, "apport": apport}):
-            bonnes.append({"fait": f["id"], "idee": idee, "apport": apport})
-        if len(bonnes) == PAR_PASSAGE:
-            break
-    return bonnes
+        proposees.append((f, {"fait": f["id"], "idee": idee, "apport": apport}))
+    with ThreadPoolExecutor(CANDIDATES) as ex:  # ensemble : un seul appel avec ChatGPT
+        garde = list(ex.map(qwen_tri.astra_texte.actif(lambda x: bonne(serveur, but, *x)), proposees))
+    return [i for (_, i), oui in zip(proposees, garde) if oui][:PAR_PASSAGE]
+
+
+def lancer(avec_qwen):
+    """Si ChatGPT regarde déjà les vidéos (« astra »), il choisit aussi les idées ; sans quota ou sans Codex, l'IA du PC prend les sujets qui restent."""
+    if C.reglages().get("analyse") == "astra":
+        try:
+            return passage(qwen_tri.astra_texte.demarrer()[1])
+        except qwen_tri.astra_texte.Erreur:
+            if not faits_neufs():
+                return 0
+    return avec_qwen(passage)
 
 
 def passage(serveur):
@@ -114,10 +124,12 @@ def passage(serveur):
 def test():
     import os
     import tempfile
+    from unittest.mock import patch
     with tempfile.TemporaryDirectory() as tmp:
         os.environ["CYCLE_DONNEES"], os.environ["CYCLE_REGLAGES"] = tmp, str(Path(tmp) / "reglages.json")
         Path(tmp, "reglages.json").write_text('{"buts": {"a": "mieux jardiner", "b": "cuisiner"}, "pauses": ["b"]}', encoding="utf-8")
         C.base().mkdir(parents=True, exist_ok=True)
+        R = C.reglages()
         f = lambda i, **x: {"id": f"F{i}", "theme": "a", "sujet": "s", "texte": f"Arroser {i} fois.", "type": "astuce", "statut": "verifie", "date": "2026-01-01", "source": {"video": "v"}, **x}  # noqa: E731
         bons = [f(i) for i in range(NEUFS)]
         assert not faits_neufs(bons[1:]) and not faits_neufs([{**x, "theme": "b"} for x in bons]) and len(faits_neufs(bons)["a"]) == NEUFS
@@ -144,6 +156,14 @@ def test():
             vus.clear()
             choisir("srv", "but", bons, [{"fait": "F7", "idee": "Bêche"}, {"fait": "F8", "idee": "Chante"}])
             assert "PERSONNE :\n- Bêche\n" in vus[0] and "PAS UTILES :\n- Chante\n" in vus[0], vus[0]
+            A = qwen_tri.astra_texte
+            for analyse, quota, attendu in (("qwen", True, "srv"), ("astra", True, A.URL), ("astra", False, "srv")):  # qui choisit, et le repli
+                def demarrer(quota=quota):
+                    if not quota:
+                        raise A.Erreur("plus de quota", "attendre")
+                    return None, A.URL
+                with patch.object(A, "demarrer", demarrer), patch.dict(globals(), passage=lambda s: s), patch.object(C, "reglages", lambda a=analyse: {**R, "analyse": a}):
+                    assert lancer(lambda f: f("srv")) == attendu, (analyse, quota)
             assert passage("srv") == 1 and not faits_neufs()
         finally:
             qwen_tri.brut = avant

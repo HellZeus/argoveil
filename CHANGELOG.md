@@ -4,6 +4,13 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.39 — 20/12/2026
+
+- **Des idées mieux choisies.** Un second contrôle écarte les idées banales, vagues ou d'un autre domaine. S'il n'y a rien de vraiment utile, Argoveil ne propose rien.
+- **Deux boutons sous chaque idée : « Utile » et « Pas utile ».** Une idée « Pas utile » n'est plus montrée, et l'IA tient compte de tes avis pour les suivantes.
+- **Avec « Astra + Qwen », ChatGPT choisit aussi les idées**, au plus une fois par jour et par sujet, dans la limite de quota choisie. Il reçoit tes buts et des faits tirés de tes vidéos. Sans quota, Qwen le fait sur ton PC. Avec « Qwen seul », rien n'est envoyé.
+- **L'installation du moteur d'analyse ne s'arrête plus** quand Windows bloque un fichier un instant.
+
 ## 0.9.38 — 20/12/2026
 
 - **Les anciens faits « Probable » sont recomptés.** Si la page qui les prouve est maintenant reconnue comme officielle, ils passent en « Vérifié ». Avant, seuls les nouveaux faits en profitaient. Un chiffre de performance ou un éloge n'est jamais recompté ainsi.

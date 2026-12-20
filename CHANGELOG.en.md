@@ -4,6 +4,13 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.39 — 2026-12-20
+
+- **Better ideas.** A second check drops ideas that are obvious, vague or from another field. If nothing is really useful, Argoveil suggests nothing.
+- **Two buttons under each idea: “Useful” and “Not useful”.** A “Not useful” idea is no longer shown, and the AI takes your opinions into account for the next ones.
+- **With “Astra + Qwen”, ChatGPT also picks the ideas**, at most once a day per topic, within the quota limit you chose. It receives your goals and facts taken from your videos. Without quota, Qwen does it on your PC. With “Qwen only”, nothing is sent.
+- **Installing the analysis engine no longer stops** when Windows briefly locks a file.
+
 ## 0.9.38 — 2026-12-20
 
 - **Older “Likely” facts are counted again.** If the page that supports them is now recognized as official, they become “Verified”. Before, only new facts benefited. A performance figure or praise is never upgraded this way.

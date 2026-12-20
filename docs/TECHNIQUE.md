@@ -120,7 +120,9 @@ Tout : Supprimer le dossier `Logiciel_Cycle` (et `Logiciel_Cycle_essai` s'il exi
 - **Annuler** : retirer `site/`, `app/savoir.js`, `app/maj.py`, `app/version.json` et remettre `page.html`, `serveur.py`, `chercher.py`, `travailleur.py` d'avant.
 
 ## Idées à essayer (`cycle/idees.py`)
-- Une fois par jour et par sujet, s'il y a au moins 12 faits neufs : l'IA locale choisit 3 idées au plus. Une idée qui contient un chiffre absent du fait est refusée. Résultat : `base/idees.jsonl`.
+- Une fois par jour et par sujet, s'il y a au moins 12 faits neufs : l'IA en propose 6 au plus, puis un second regard les juge une par une (`JUGE` : concrète, du même domaine, pas banale, avec un effet) ; 3 au plus sont gardées, souvent moins. Une idée qui contient un chiffre absent du fait est refusée. Résultat : `base/idees.jsonl`.
+- **Qui choisit** (`lancer`) : ChatGPT (Sol) si `analyse` vaut `astra` ou `astra_seul`, sinon Qwen. En `astra`, sans quota (`quota_fond`) ou sans Codex, Qwen prend le relais. Envoyé : le but, les idées passées et leurs avis, 40 faits au plus.
+- **Avis** : `POST /idee_avis` `{fait, avis: 1 | -1 | 0}` écrit `base/idees_avis.json`. « Pas utile » : l'idée n'est plus montrée ; les deux listes sont données à l'IA au choix suivant.
 
 ## Suivi des projets GitHub (`cycle/depots.py`)
 - Une fois par jour, chaque projet GitHub qui sert de preuve est regardé (25 par heure au plus, sans compte ni IA). Résultat : `base/depots.jsonl`.
