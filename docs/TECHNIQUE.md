@@ -119,6 +119,9 @@ Tout : Supprimer le dossier `Logiciel_Cycle` (et `Logiciel_Cycle_essai` s'il exi
 - **Images de la présentation** : faites avec une base d'exemple inventée. La fouille ne lit pas les images : les regarder une par une avant chaque envoi.
 - **Annuler** : retirer `site/`, `app/savoir.js`, `app/maj.py`, `app/version.json` et remettre `page.html`, `serveur.py`, `chercher.py`, `travailleur.py` d'avant.
 
+## Idées à essayer (`cycle/idees.py`)
+- Une fois par jour et par sujet, s'il y a au moins 12 faits neufs : l'IA locale choisit 3 idées au plus. Une idée qui contient un chiffre absent du fait est refusée. Résultat : `base/idees.jsonl`.
+
 ## Suivi des projets GitHub (`cycle/depots.py`)
 - Une fois par jour, chaque projet GitHub qui sert de preuve est regardé (25 par heure au plus, sans compte ni IA). Résultat : `base/depots.jsonl`.
 - Nouvelle version publiée, projet disparu, ou autre projet à la même adresse : ses faits « Vérifié » repassent en premier dans la revérification. Archivé ou renommé : c'est seulement affiché.

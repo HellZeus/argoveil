@@ -4,6 +4,18 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.36 — 2026-12-20
+
+- **New “Ideas” page.** Once a day, the AI picks at most 3 ideas to try per topic, from what your videos show. Each idea keeps its source video. They are leads, not verified facts.
+- **A GitHub project's own page counts as official for that project**, if it is well known enough and not a copy. It never confirms a performance figure or praise: the project is talking about itself.
+- **A plain description of a screen that the web cannot confirm is filed as “shown in the video”** instead of “not verified”.
+- **A notion is filed under the topic it really serves**, or set aside if it serves none.
+- **The sentence used as evidence is highlighted** when you open the source page, if the browser can find it.
+- **Videos open in a small window**, at the right moment, without leaving Argoveil (YouTube and TikTok).
+- **2-hour pause**: Argoveil then starts again by itself.
+- **A Windows notification** when your videos are done or when Argoveil needs you. You can turn it off in Settings.
+- **The form to report a problem is now in English too.**
+
 ## 0.9.35 — 2026-12-20
 
 - **Shorter, clearer facts when ChatGPT watches your videos.** One sentence = one idea, and the software it is about is always named.
