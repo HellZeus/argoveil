@@ -519,6 +519,9 @@ def test_paralleles(tmp):
             raise AssertionError("erreur attendue")
         except OSError:
             assert len(vus) <= 3, vus
+        debut = time.monotonic()  # un long et quatre courts : 0,3 s ; avant, l'autre fil attendait la fin du long
+        assert [r for _, r in qwen_tri.en_parallele(lambda x: (time.sleep(x), x)[1], [0.3, 0.06, 0.06, 0.06, 0.06])] == [0.3, 0.06, 0.06, 0.06, 0.06]
+        assert time.monotonic() - debut < 0.4
         s = C.Suivi("essai", 60)
         list(qwen_tri.en_parallele(lambda x: s.en_cours(str(x)), range(60)))
         garde = qwen_verif.verifier_fait, qwen_verif.vide
@@ -553,12 +556,12 @@ def test_sens():
     try:
         assert "montre le coût" in qwen_verif.passage_sens(longue, f) and len(qwen_verif.passage_sens(longue, f)) < len(longue)
         enorme = "a " * 30000 + " montre le coût " + "b " * 30000
-        for cpu in (False, True):  # au processeur, les mots trient d'abord : 24 morceaux lus par le modèle de sens (et le fait), pas toute la page
+        for cpu in (False, True):  # les mots trient d'abord : 48 morceaux (24 au processeur) lus par le modèle de sens, et le fait, pas toute la page
             calcules.clear()
             qwen_verif._empreintes_page.cache_clear()
             sens._etat["processeur"] = cpu
             assert "montre le coût" in qwen_verif.passage_sens(enorme, f)
-            assert len(calcules) == qwen_verif.MORCEAUX_CPU + 1 if cpu else len(calcules) > 100
+            assert len(calcules) == (qwen_verif.MORCEAUX_CPU if cpu else qwen_verif.MORCEAUX_CARTE) + 1
         sens._etat["processeur"] = False
         ix = sens.Index.ouvrir([f])
         n = len(calcules)
@@ -1033,6 +1036,16 @@ def test_defauts(tmp):
         qwen_tri.brut, qwen_doc.telecharger = lent, lambda u, *a, **k: phrase
         r = qwen_verif.chercher_preuves("s", {**f, "statut": "non_verifie", "preuve": "", "note": ""}, f, confs_ := [], pages=["https://docs.papermc.io/lente", "https://minecraft.wiki/w/prix"])
         assert len(confs_) == 1 and "minecraft.wiki" in confs_[0][0], (r, confs_)
+        # déjà une preuve : une page quelconque n'est plus lue (elle ne peut rien changer), une officielle l'est ; sans preuve, ou pour la base commune, tout est lu
+        quelconque, lues = ["https://blog.exemple.fr/a", "https://autre.exemple.org/b"], []
+        qwen_tri.brut, qwen_doc.telecharger = confirme, lambda u, *a, **k: lues.append(u) or phrase
+        deja = lambda: [("https://un.exemple.com/x", "autre", "n")]  # noqa: E731
+        for confs_, pages, contre, attendu in ((deja(), quelconque, None, []), (deja(), [*quelconque, "https://docs.papermc.io/prix"], None, ["https://docs.papermc.io/prix"]),
+                                               ([], quelconque, None, quelconque[:1]), (deja(), quelconque, [], quelconque)):
+            lues.clear()
+            r = qwen_verif.chercher_preuves("s", {**f, "statut": "non_verifie", "preuve": "", "note": ""}, f, confs_, pages=pages, contre_out=contre)
+            assert lues == attendu and r["statut"] == ("verifie" if "papermc" in str(attendu) else "probable"), (lues, r)
+        qwen_doc.telecharger = lambda u, *a, **k: phrase
         def arrete(*a, **k):
             raise ConnectionRefusedError("moteur arrêté")
         qwen_tri.brut = arrete

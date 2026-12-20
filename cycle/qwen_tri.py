@@ -83,13 +83,14 @@ def paralleles():
 
 
 def en_parallele(fonction, choses):
-    """Résultats dans l'ordre, au fur et à mesure. Après un arrêt ou une erreur, rien de nouveau n'est lancé."""
+    """Résultats dans l'ordre, au fur et à mesure. Après un arrêt ou une erreur, rien de nouveau n'est lancé.
+    Quelques demandes d'avance : un fait long ne laisse plus l'autre fil attendre sans rien faire."""
     fonction = astra_texte.actif(fonction)
     with ThreadPoolExecutor(paralleles()) as ex:
         attente, suite = deque(), iter(choses)
         try:
             while True:
-                while len(attente) < paralleles() and (c := next(suite, None)) is not None:
+                while len(attente) < 3 * paralleles() and (c := next(suite, None)) is not None:
                     attente.append((c, ex.submit(fonction, c)))
                 if not attente:
                     return

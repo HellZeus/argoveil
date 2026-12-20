@@ -43,6 +43,7 @@ FENETRE = 6000  # caractères de page donnés à Qwen (le passage qui parle le p
 CONSIGNE_PASSAGE = "Instruct: Trouve le passage de la page qui confirme ou contredit ce fait\nQuery: "
 MORCEAU_SENS, PAS_SENS, GARDES_SENS = 1200, 800, 4
 MORCEAUX_CPU = 24  # au processeur, le modèle de sens ne lit que ceux-là ; mesuré sur 141 vraies preuves : bon passage gardé 132 fois, contre 133 en lisant toute la page, environ 2,5 fois plus vite
+MORCEAUX_CARTE = 48  # sur la carte graphique : une page de 2 000 morceaux bloquait tout ; phrase de la preuve encore là 113 fois sur 115 (20/12/2026)
 CONSIGNE = """Tu vérifies UN fait pour une base de connaissances. On te donne le fait, puis un extrait d'une page web.
 1. Découpe le fait en éléments : chaque nom (commande, plugin, réglage, outil, menu), chaque chiffre, version ou
    unité, chaque condition (plateforme, version, « seulement si »), et l'affirmation principale.
@@ -174,8 +175,8 @@ def passage_sens(texte, fait):
         return passage(texte, fait)
     try:
         morceaux = [texte[i:i + MORCEAU_SENS] for i in range(0, max(1, len(texte) - MORCEAU_SENS // 2), PAS_SENS)]
-        if sens._etat["processeur"] and len(morceaux) > MORCEAUX_CPU:
-            morceaux = tri_mots(morceaux, fait, MORCEAUX_CPU)
+        if len(morceaux) > (n := MORCEAUX_CPU if sens._etat["processeur"] else MORCEAUX_CARTE):
+            morceaux = tri_mots(morceaux, fait, n)
         q, v = sens.empreintes(url, [CONSIGNE_PASSAGE + fait.get("sujet", "") + " : " + fait.get("texte", "")])[0], _empreintes_page(url, tuple(morceaux))
         gardes = sorted(sorted(range(len(v)), key=lambda i: -sens.proche(q, v[i]))[:GARDES_SENS])
         return "\n[…]\n".join(morceaux[i] for i in gardes)
@@ -400,6 +401,10 @@ def chercher_preuves(serveur, sortie, f, confs, pages=None, maxi_pages=3, sauf=f
     raisons, contres, vus = [], [], {C.source(c[0], f) for c in confs} | sauf
     pages = sorted((u for u in pages if C.source(u, f) not in vus), key=lambda u: RANG[C.niveau(u, f)])[:maxi_pages]  # tri stable
     for i, url in enumerate(pages):
+        # déjà une confirmation : une page ni officielle ni reconnue ne change plus le statut, dans aucun sens (voir conclure) ; les suivantes non plus (triées).
+        # 83 % des lectures de la recherche poussée le 20/12/2026. La base commune (contre_out) garde toutes ses preuves.
+        if confs and contre_out is None and C.niveau(url, f) == "autre":
+            break
         try:
             page, lue = qwen_doc.lire_page(url, lectures)
             extrait = passage_sens(page, f)
@@ -605,7 +610,7 @@ def approfondir_paquet(serveur, maxi=20):
                     return {"approfondi_essai": date.today().isoformat()}
                 break
             nouveau = chercher_preuves(serveur, {**f}, f, confs, pages=pages, maxi_pages=3, sauf=frozenset(deja))
-            lues += min(len(pages), 3)
+            lues += len([u for u in pages if not confs or C.niveau(u, f) != "autre"][:3])
             deja |= {C.source(u, f) for u in sorted(pages, key=lambda u: RANG[C.niveau(u, f)])[:3]}
             if nouveau["statut"] in ("verifie", "conflit"):
                 break
