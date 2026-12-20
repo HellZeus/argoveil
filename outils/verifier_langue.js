@@ -59,5 +59,20 @@ h = preuve({note: '[reconnue] https://a.org/x : Citation : « <img src=x onerror
 assert(!h.includes('<img') && h.includes('&lt;img'), 'HTML de la note échappé');
 h = preuve({note: '<script>x</script>'}, 'verifie');
 assert(!h.includes('<script>') && h.includes('&lt;script&gt;'), 'HTML d’une note inconnue échappé');
+// Preuve surlignée : l'adresse ouvre la page sur la phrase citée ; jamais de caractère de mise en forme, ni de commande ajoutée à l'adresse
+const sur = (u, c) => vm.runInContext(`surPhrase(${JSON.stringify(u)}, ${JSON.stringify(c)})`, ctx);
+assert.strictEqual(sur('https://a.org/x', 'Wait 24 h-long, please'), 'https://a.org/x#:~:text=Wait%2024%20h%2Dlong%2C%20please');
+assert.strictEqual(sur('https://a.org/x#y', 'a b c d e f g h i j k l m'), 'https://a.org/x#y:~:text=a%20b%20c%20d%20e,i%20j%20k%20l%20m');
+assert.strictEqual(sur('https://a.org/x', 'Run `npm install now` first'), 'https://a.org/x#:~:text=npm%20install%20now');
+for (const c of ['', null, 'deux mots']) assert.strictEqual(sur('https://a.org/x', c), 'https://a.org/x');
+// Petite fenêtre vidéo : seulement les lecteurs de YouTube et de TikTok, avec un identifiant contrôlé
+const pg = scripts.find(x => x[1].includes('function adresseLecteur'))[1];
+vm.runInContext(pg.slice(pg.indexOf('function adresseLecteur'), pg.indexOf('let avantLecteur')), ctx);
+const lecteur = u => vm.runInContext(`adresseLecteur(${JSON.stringify(u)})`, ctx), yt = 'https://www.youtube-nocookie.com/embed/abcdefghijk?autoplay=1&start=';
+assert.strictEqual(lecteur('https://www.youtube.com/watch?v=abcdefghijk&t=62s'), yt + 62);
+assert.strictEqual(lecteur('https://www.youtube.com/shorts/abcdefghijk'), yt + 0);
+assert.strictEqual(lecteur('https://youtu.be/abcdefghijk'), yt + 0);
+assert.strictEqual(lecteur('https://www.tiktok.com/@a.b/video/7300000000000000000?x=1'), 'https://www.tiktok.com/player/v1/7300000000000000000?autoplay=1');
+for (const u of ['', 'x', 'https://vm.tiktok.com/abc', 'https://www.tiktok.com/@a/photo/7300000000000000000', 'https://youtube.com.mal.fr/watch?v=abcdefghijk', 'https://www.youtube.com/watch?v=abc"onload', 'https://docs.test.fr/x']) assert.strictEqual(lecteur(u), '', u);
 if (erreurs.length) { console.error(erreurs.join('\n')); process.exit(1); }
 console.log(`ok : ${Object.keys(TEXTES.fr).length} clés en fr et en, ${scripts.length} scripts sans erreur de syntaxe, preuves en phrase simple contrôlées`);

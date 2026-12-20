@@ -68,6 +68,13 @@ const ICONES_STATUT = {
 const nomSource = (url, repli) => /^https?:\/\//i.test(url || '') && URL.canParse(url)
   ? new URL(url).hostname.replace(/^www\./i, '') : repli;
 
+/* Ouvre la page sur la phrase citée, surlignée par le navigateur (« #:~:text= »). Phrase introuvable ou site qui le refuse : la page s'ouvre, sans surlignage. */
+function surPhrase(url, citation) {
+  const morceau = String(citation || '').split(/[*_`#|<>[\]…\n]+/).map(m => m.trim().split(/\s+/)).sort((a, b) => b.length - a.length)[0];
+  if (morceau.length < 3 || String(url).includes(':~:')) return url;
+  const code = mots => encodeURIComponent(mots.join(' ')).replaceAll('-', '%2D');
+  return `${url}${url.includes('#') ? '' : '#'}:~:text=${morceau.length > 12 ? `${code(morceau.slice(0, 5))},${code(morceau.slice(-5))}` : code(morceau)}`;
+}
 /* Note de contrôle → « Confirmé par SITE : « phrase » » (« Appuyé par » si seulement « Probable »), un par source. Seulement pour « Vérifié » et « Probable », et seulement si
    chaque morceau de la note a la forme [niveau] adresse : … Citation : « … » (cycle/qwen_verif.py, conclure). Sinon null : la phrase
    savoir.raison.STATUT est affichée à la place, et la note reste lisible en entier dans « Détail du contrôle ». */
@@ -75,7 +82,7 @@ const PREUVE_NOTE = /^\[(?:officielle|reconnue|autre)\] (https?:\/\/\S+) : [^«]
 function sourcesConfirmees(note, statut) {
   if (statut !== 'verifie' && statut !== 'probable') return null;
   const morceaux = String(note || '').replace(/^Une seule source, pas officielle : /, '').split(/ ; (?=\[(?:officielle|reconnue|autre)\] https?:\/\/)/);
-  const lues = morceaux.map(m => PREUVE_NOTE.exec(m)).map(m => m && {site: nomSource(m[1], ''), citation: m[2]});
+  const lues = morceaux.map(m => PREUVE_NOTE.exec(m)).map(m => m && {site: nomSource(m[1], ''), citation: m[2], url: m[1]});
   return lues.every(x => x && x.site) ? lues : null;
 }
 /* Preuve d'un fait en phrases simples ; la note brute est gardée dans un détail. */
@@ -94,7 +101,8 @@ function carteFait(f, avecTitre = true) {
   const s = f.source || {};
   const statut = statutDe(f), prive = statut === 'document_prive';
   const origine = /^doc_/.test(s.video || '') ? t('savoir.origine.page') : t('savoir.origine.video');
-  const preuve = f.preuve === s.url ? '' : lien(f.preuve, `${t('savoir.preuve')} · ${nomSource(f.preuve, t('savoir.sourceWeb'))}`);
+  const citee = (sourcesConfirmees(String(f.note || '').trim(), statut) || []).find(x => x.url === f.preuve);
+  const preuve = f.preuve === s.url && !citee ? '' : lien(surPhrase(f.preuve, citee?.citation), `${t('savoir.preuve')} · ${nomSource(f.preuve, t('savoir.sourceWeb'))}`);
   const moment = !/^doc_/.test(s.video || '') && auMoment(s) !== s.url && /^(?:\d+:)?\d+:\d+/.exec(s.minutage || '')?.[0];
   const actions = prive ? '' : moment ? lien(auMoment(s), '▶ ' + t('savoir.voirA', {m: moment}), 'moment') + preuve : preuve + lien(auMoment(s), `${origine} · ${nomSource(s.url, t('savoir.sourceOriginale'))}`);
   return `<article class="fait" data-id="${esc(f.id || '')}">${avecTitre ? `${badge(f)}<h3>${esc(f.sujet)}</h3>` : ''}

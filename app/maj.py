@@ -4,6 +4,7 @@ alors avant chaque nouvelle tâche, et installe la nouvelle version avant de la 
 se fait sans fenêtre et Argoveil se rouvre tout seul, avec les mêmes données. version.json : « depot » vide = pas encore de version publique, aucune demande ne part.
 Test : python -I maj.py test"""
 import hashlib
+import html
 import json
 import os
 import base64
@@ -138,16 +139,22 @@ def script_installation(fichier, app, python, args):
             f"Start-Process -FilePath {ps(python)} -ArgumentList {ps(relance)} -WorkingDirectory {ps(app)}\n")
 
 
-def notifier(version, lien):
-    """Notification Windows ; un clic ouvre « lien » (installation puis relance). Sans effet si Windows la refuse."""
-    xml = (f'<toast launch="{lien}" activationType="protocol"><visual><binding template="ToastGeneric">'
-           f'<text>Argoveil {version} est prêt</text><text>Clique pour l\'installer : Argoveil se ferme et se rouvre tout seul.</text>'
-           f'</binding></visual><actions><action content="Installer maintenant" activationType="protocol" arguments="{lien}"/></actions></toast>')
+def toast(titre, texte, lien="", bouton=""):
+    """Notification Windows ; un clic ouvre « lien ». Sans effet si Windows la refuse."""
+    x = lambda t: html.escape(str(t), quote=True)  # noqa: E731
+    xml = (f'<toast launch="{x(lien)}" activationType="protocol">' if lien else "<toast>") + (
+        f'<visual><binding template="ToastGeneric"><text>{x(titre)}</text><text>{x(texte)}</text></binding></visual>'
+        + (f'<actions><action content="{x(bouton)}" activationType="protocol" arguments="{x(lien)}"/></actions>' if bouton else "") + "</toast>")
     lancer_ps("[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null\n"
               "[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] > $null\n"
               f"$x = New-Object Windows.Data.Xml.Dom.XmlDocument; $x.LoadXml({ps(xml)})\n"
               "$id = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe'\n"
               "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($id).Show([Windows.UI.Notifications.ToastNotification]::new($x))\n")
+
+
+def notifier(version, lien):
+    """Nouvelle version prête ; un clic l'installe puis relance Argoveil."""
+    toast(f"Argoveil {version} est prêt", "Clique pour l'installer : Argoveil se ferme et se rouvre tout seul.", lien, "Installer maintenant")
 
 
 def fenetre_ouverte():

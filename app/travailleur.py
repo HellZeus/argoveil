@@ -51,6 +51,7 @@ DEFAUT = {"langue": langue_windows(), "premier_lancement_fait": False, "base": "
           "quota_fond": 50, "quota_videos": 20,  # % du quota ChatGPT où il s'arrête : travail de fond (« astra_seul »), vidéos et demandes de la personne (aussi en mode « astra »)
           # phase 2 (banc d'essai) : jamais de clé ici, elle va dans le coffre de Windows
           "maj_auto": False,  # installer aussi la nouvelle version sans clic avant une nouvelle tâche (app\\maj.py, avant_tache) : jamais sans l'accord de la personne
+          "notifications": True,  # notification Windows : file de vidéos finie, ou Argoveil a besoin de la personne
           "maj": True,  # avis de mise à jour : une demande par jour à GitHub, sans donnée de la personne
           "ia_reliee": "aucune", "ia_url": "", "ia_modele": "", "disque": "", "dossier_modeles": "", "banc": {"fait": False}}
 
@@ -124,7 +125,9 @@ class Travailleur:
         for d in ("a_faire", "fini", "erreurs"):
             (self.file / d).mkdir(parents=True, exist_ok=True)
         self.proc, self.etape = None, ""
-        self.pause_main = False
+        self.pause_main, self.pause_jusqua = False, 0.0  # heure de reprise choisie (« Pause 2 h ») ; 0 = jusqu'au clic
+        self.prevenir = lambda titre, texte: None  # posé par le serveur : notification Windows
+        self.file_avant, self.besoin_avant = None, ""
         self.banc_requis = False     # posé par le serveur si le banc d'essai est installé : pas de travail avant qu'il soit fait
         self.banc_en_cours = False   # le banc ou le téléchargement du modèle prend la carte graphique et le disque
         self.maj_avant = lambda: False  # posé par le serveur : vrai si une mise à jour sans clic s'installe avant la tâche
@@ -463,7 +466,43 @@ class Travailleur:
         self.etat = "travail"
         return True
 
+    def pauser(self, minutes=0):
+        """Pause demandée ; avec une durée, le travail repart tout seul."""
+        self.pause_main, self.pause_jusqua = True, time.time() + minutes * 60 if minutes else 0.0
+        self.reveil.set()
+
+    def reprendre(self):
+        self.pause_main, self.pause_jusqua, self.accord = False, 0.0, True
+        self.reveil.set()
+
+    def besoin(self):
+        """Ce qui attend une action de la personne, "" si rien."""
+        if any(q.get("etat") == "attente" for q in C.fiches_conseils(self.donnees)):
+            return "question"
+        return "accord" if self.etat.startswith("attente de ton accord") else "panne" if self.etat.startswith("en panne") else ""
+
+    def annoncer(self):
+        """Une notification quand la file de vidéos vient de se vider, et quand Argoveil a besoin de la personne ; jamais deux fois la même chose de suite."""
+        file, besoin = len(list((self.file / "a_faire").glob("*.txt"))), self.besoin()
+        avant, self.file_avant = self.file_avant, file
+        besoin_avant, self.besoin_avant = self.besoin_avant, besoin
+        r = self.reglages()
+        if not r["notifications"]:
+            return
+        en = r.get("langue") == "en"
+        if avant and not file:
+            self.prevenir("Your videos are done" if en else "Tes vidéos sont finies",
+                          "Argoveil has watched the whole queue. The facts are in “Knowledge”." if en else "Argoveil a regardé toute la file. Les faits arrivent dans « Savoir ».")
+        if besoin and besoin != besoin_avant:
+            self.prevenir("Argoveil needs you" if en else "Argoveil a besoin de toi", {
+                "question": "It has a question before it can answer you." if en else "Il a une question à te poser avant de pouvoir te répondre.",
+                "accord": "It is waiting for your OK to resume." if en else "Il attend ton accord pour reprendre.",
+                "panne": "A step failed several times. Open Argoveil to see why." if en else "Une étape a échoué plusieurs fois. Ouvre Argoveil pour voir pourquoi."}[besoin])
+
     def tour(self):
+        if self.pause_main and self.pause_jusqua and time.time() >= self.pause_jusqua:
+            self.noter("fin de la pause choisie")
+            self.reprendre()
         r = self.reglages()
         if self.commune_d_abord(r):
             return
@@ -551,6 +590,7 @@ class Travailleur:
                 with self.verrou_tour:
                     if not sauvegardes.en_cours(self.donnees):
                         self.tour()
+                        self.annoncer()
             except Exception as e:  # noqa: BLE001 — la boucle ne doit jamais s'arrêter seule
                 self.noter(f"erreur du travailleur : {type(e).__name__} {e}")
             # Le connecteur IA tourne dans un autre programme et écrit directement dans la boîte.
@@ -561,7 +601,7 @@ class Travailleur:
             self.arreter("logiciel fermé")
 
     def etat_public(self):
-        return {"etat": self.etat, "etape": self.etape, "raison": self.raison, "pause_main": self.pause_main, "restes": self.restes or {}, "astra": self.attente_astra(self.reglages(), "texte"),
+        return {"etat": self.etat, "etape": self.etape, "raison": self.raison, "pause_main": self.pause_main, "pause_jusqua": self.pause_jusqua if self.pause_main else 0, "restes": self.restes or {}, "astra": self.attente_astra(self.reglages(), "texte"),
                 "file": {d: sum(1 for _ in (self.file / d).glob("*.txt")) for d in ("a_faire", "fini", "erreurs")},
                 "journal": self.journal[-15:]}
 
@@ -706,6 +746,38 @@ def test():
         t.pause_main = True
         t.tour()
         assert t.etat == "pause" and t.raison == "pause demandée"
+        # « Pause 2 heures » : repart tout seul à l'heure dite, jamais avant ; une pause sans durée ne finit pas seule
+        t.pauser(120)
+        t.tour()
+        assert t.pause_main and 7100 < t.etat_public()["pause_jusqua"] - time.time() <= 7200
+        t.pauser()
+        t.tour()
+        assert t.pause_main and t.pause_jusqua == 0
+        t.pauser(120)
+        t.pause_jusqua = time.time() - 1
+        with simule.object(garde, "raison_pause", lambda r, p=False: "x" if not p else "pause demandée"):
+            t.tour()
+        assert not t.pause_main and t.raison == "x"
+        # notifications : file qui vient de se vider, besoin nouveau ; une seule fois, et jamais si la case est décochée
+        dits, n = [], Travailleur(Path(d) / "notifications")  # sa propre file, vide
+        n.prevenir, n.etat = lambda a, b: dits.append(a), "travail"
+        seule = n.file / "a_faire" / "n.txt"
+        with simule.object(C, "fiches_conseils", lambda d: []):
+            n.annoncer()
+            seule.write_text("u", encoding="utf-8")
+            n.annoncer()
+            seule.unlink()
+            for _ in range(3):
+                n.annoncer()
+            assert dits == ["Tes vidéos sont finies"], dits
+            n.etat = "en panne, nouvel essai dans 3 min"
+            n.annoncer()
+            n.annoncer()
+            assert dits[1:] == ["Argoveil a besoin de toi"], dits
+            n.regler(notifications=False, langue="en")
+            n.etat = "attente de ton accord pour reprendre"
+            n.annoncer()
+            assert len(dits) == 2
         t.pause_main = False
         vrai, garde.raison_pause = garde.raison_pause, lambda *a: ""  # le test ne dépend pas d'un jeu ouvert sur ce PC
         ecrire_json(t.chemin_reglages, {"premier_lancement_fait": True, "reprise": "demander"})

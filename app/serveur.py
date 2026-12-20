@@ -209,7 +209,7 @@ TRADUCTIONS = {
 _MODELES = [(re.compile("".join("(.+?)" if p == "{}" else re.escape(p) for p in re.split(r"(\{\})", fr)) + r"\Z", re.S), en)
             for fr, en in TRADUCTIONS.items() if "{}" in fr]
 _CLES_TEXTE = ("erreur", "message", "message_gpu", "raison", "texte")
-_SANS_TRADUIRE = ("faits", "questions", "conseils", "videos", "resultats", "documents", "fichiers", "rapport")  # données, jamais des messages
+_SANS_TRADUIRE = ("faits", "idees", "questions", "conseils", "videos", "resultats", "documents", "fichiers", "rapport")  # données, jamais des messages
 
 
 def tr(texte, langue="en"):
@@ -1038,7 +1038,7 @@ def outils_donnees(t, corps):
                     return {"message": "Sauvegarde créée dans le dossier Sauvegardes."}
                 B.restaurer(d, corps.get("choix"))
                 t.etape, t.etat, t.restes = "", "pause", None
-                t.raison, t.accord, t.libre_depuis = "pause demandée", False, None
+                t.raison, t.accord, t.libre_depuis, t.pause_jusqua = "pause demandée", False, None, 0.0
                 t.echecs, t.panne_fin = {}, 0.0
                 return {"message": "Restauration terminée. L’ancien état est dans le dossier Sauvegardes. Clique sur Reprendre quand tu veux."}
             finally:
@@ -1146,6 +1146,12 @@ def fabrique(t):
                 faits = D.faits(t.donnees) if i.startswith("D") else T.commune.faits(t.donnees) if i.startswith("C") else R.lire(base / "faits.jsonl")
                 faits = R.avec_categories([f for f in faits if f.get("id") == i], base)
                 return self.envoyer(json.dumps(R.chercher(faits, ""), ensure_ascii=False).encode("utf-8"))
+            if self.path == "/idees":  # chaque idée avec le fait dont elle vient ; sans lui (retiré, remplacé), elle n'est plus montrée
+                base = t.donnees / "base"
+                faits = {f["id"]: f for f in R.lire(base / "faits.jsonl") if f.get("id") and not f.get("remplace_par") and f.get("statut") != "faux"}
+                idees = [{k: i.get(k, "") for k in ("theme", "idee", "apport", "date")} | {"fait": R.chercher([faits[i["fait"]]], "")["faits"][0]}
+                         for i in T.commune.C.lire(base / "idees.jsonl")[-60:] if i.get("fait") in faits]
+                return self.envoyer(json.dumps({"idees": idees[::-1]}, ensure_ascii=False).encode("utf-8"))
             if self.path.startswith("/etat"):
                 avec_videos = parse_qs(urlparse(self.path).query).get("videos") == ["1"]
                 return self.envoyer(json.dumps(etat(t, avec_videos), ensure_ascii=False).encode("utf-8"))
@@ -1253,7 +1259,7 @@ def fabrique(t):
                 if corps.get("commune_choix", "commune") not in ("commune", "chez_moi") or corps.get("profil", "potato") not in ("potato", "complet") \
                         or corps.get("analyse", "qwen") not in ("qwen", "astra", "astra_seul") or corps.get("reprise", "auto") not in ("auto", "demander") \
                         or corps.get("langue", "fr") not in ("fr", "en") \
-                        or any(type(corps.get(k, False)) is not bool for k in ("commune_videos", "chercher_videos", "maj_auto")):
+                        or any(type(corps.get(k, False)) is not bool for k in ("commune_videos", "chercher_videos", "maj_auto", "notifications")):
                     return self.envoyer(json.dumps({**etat(t), "erreur": "Choix inconnu."}, ensure_ascii=False).encode("utf-8"))
                 if any(type(corps.get(k, 50)) is not int or not 0 <= corps.get(k, 50) <= 95 for k in ("quota_fond", "quota_videos")):
                     return self.envoyer(json.dumps({**etat(t), "erreur": QUOTA_FAUX}, ensure_ascii=False).encode("utf-8"))
@@ -1300,11 +1306,11 @@ def fabrique(t):
                     t.reveil.set()
                     return self.envoyer(json.dumps(etat(t, True), ensure_ascii=False).encode("utf-8"))
             elif self.path == "/pause":
-                t.pause_main = True
-                t.reveil.set()
+                minutes = corps.get("minutes", 0)
+                t.pauser(minutes if type(minutes) is int and 0 < minutes <= 1440 else 0)
             elif self.path == "/reprendre":
-                t.pause_main, t.accord, t.panne_fin = False, True, 0.0  # « Réessayer maintenant » après une panne : même bouton
-                t.reveil.set()
+                t.panne_fin = 0.0  # « Réessayer maintenant » après une panne : même bouton
+                t.reprendre()
             self.envoyer(json.dumps(etat(t), ensure_ascii=False).encode("utf-8"))
 
         def log_message(self, *a):
@@ -1517,10 +1523,7 @@ def page_privee(t, jeton):
             if (PORT == 8771 and self.headers.get("Origin") == "http://127.0.0.1:8771"
                     and self.path in ("/pause", "/reprendre")):
                 def commande():
-                    t.pause_main = self.path == "/pause"
-                    if not t.pause_main:
-                        t.accord = True
-                    t.reveil.set()
+                    t.pauser() if self.path == "/pause" else t.reprendre()
                     self.envoyer(b'{"ok":true}')
 
                 self.close_connection = True
@@ -1628,6 +1631,7 @@ def demarrer_seul(donnees, fenetre):
         fermer_pour_maj(t)
         return True
     t.maj_avant = maj_avant
+    t.prevenir = M.toast
 
     def travailler():
         if "machine" in MODS:
@@ -1945,6 +1949,18 @@ def test():
         assert "message" in outils({"action": "restaurer", "choix": choix, "confirme": True})
         assert lire("/etat")["pause_main"]
         poster("/reprendre", {})
+        for minutes, duree in ((120, 7200), (0, 0), ("120", 0), (-5, 0), (99999, 0), (True, 0)):
+            fin = poster("/pause", {"minutes": minutes})["pause_jusqua"]
+            assert abs(fin - (time.time() + duree if duree else 0)) < 60, (minutes, fin)
+        poster("/reprendre", {})
+        assert lire("/etat")["pause_jusqua"] == 0
+        base = Path(d) / "base"
+        avant = (base / "faits.jsonl").read_bytes() if (base / "faits.jsonl").exists() else None
+        T.commune.C.ecrire_jsonl(base / "faits.jsonl", [{"id": "F1", "theme": "a", "sujet": "s", "texte": "t", "statut": "montre", "source": {}}, {"id": "F2", "theme": "a", "sujet": "s", "texte": "t", "statut": "faux", "source": {}}])
+        T.commune.C.ecrire_jsonl(base / "idees.jsonl", [{"theme": "a", "idee": f"i{n}", "apport": "x", "date": "2026-01-01", "fait": f"F{n}"} for n in (1, 2, 3)])
+        assert [(i["idee"], i["fait"]["id"]) for i in lire("/idees")["idees"]] == [("i1", "F1")]  # fait faux ou disparu : idée cachée
+        (base / "idees.jsonl").unlink()
+        (base / "faits.jsonl").unlink() if avant is None else (base / "faits.jsonl").write_bytes(avant)
         test_banc(d)
         test_moteur(d)
         assert lire("/etat")["moteur"]["a_reparer"], "le faux moteur installé n'a pas ses programmes"

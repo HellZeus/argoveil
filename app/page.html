@@ -117,6 +117,12 @@
   #tonCiel dt { font:500 26px var(--titre); text-align:right; font-variant-numeric:tabular-nums; } #tonCiel dd { margin:0; color:var(--gris); }
   @media (width < 768px) { .accueil-bas { grid-template-columns:minmax(0,1fr); } .accueil-bas > div { padding:8px 0 20px; } .accueil-bas > section { padding:20px 0 16px; border-left:0; border-top:1px solid var(--filet); } }
   .fait { border-top:1px solid var(--bord); padding:14px 0; overflow-wrap:anywhere; }
+  .idee { border-top:1px solid var(--bord); padding:14px 0; overflow-wrap:anywhere; } .idee h3 { font-size:19px; margin:0 0 4px; } .idee > p { margin:4px 0; max-width:72ch; }
+  .idee > details > summary { min-height:44px; display:flex; align-items:center; cursor:pointer; color:var(--gris); } #listeIdees { display:grid; gap:16px; }
+  #lecteur { position:fixed; right:16px; bottom:16px; z-index:50; width:min(480px,calc(100vw - 32px)); background:var(--carte); border:1px solid var(--accent); border-radius:var(--rayon); padding:10px; box-shadow:0 12px 40px #000a; }
+  #lecteur.debout { width:min(300px,calc(100vw - 32px)); } #lecteur[hidden] { display:none; }
+  #lecteur iframe { display:block; width:100%; aspect-ratio:16/9; border:0; background:#000; } #lecteur.debout iframe { aspect-ratio:9/16; max-height:calc(100vh - 110px); }
+  #lecteur > div:first-child { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px; }
   .fait h3 { font-size:17px; margin:0 0 4px; display:inline; } .fait p { margin:6px 0; max-width:72ch; }
   .badge { display:inline-block; font:14px var(--corps); margin-right:8px; color:var(--gris); }
   .badge::before { content:"\25CB\FE0E  "; }
@@ -292,6 +298,7 @@
       <button aria-current="page" data-onglet="accueil" data-t="nav.accueil">Accueil</button>
       <button data-onglet="demander" data-t="nav.demander">Demander conseil</button>
       <button data-onglet="savoir" data-t="nav.savoir">Savoir</button>
+      <button data-onglet="idees" data-t="nav.idees">Idées</button>
       <button data-onglet="reglages" data-t="nav.reglages">Réglages</button>
       <details id="menuPlus"><summary data-t="nav.plus">Plus</summary>
         <div>
@@ -303,6 +310,7 @@
     </nav>
     <span id="etat" class="etat" role="status" data-t="etat.pasPret">Pas encore prêt</span>
     <button id="bPause" class="second" type="button" disabled data-t="etat.pause">Pause</button>
+    <button id="bPause2h" class="second cache" type="button" data-t="pause.2h">Pause 2 heures</button>
     <button id="bAide" class="second" title="Revoir l'explication" data-t-title="aide.title" onclick="montrerTuto(0)" data-t="aide">Aide</button>
   </header>
   <section id="majBloc" class="carte hl cache" role="status" style="margin-bottom:16px"></section>
@@ -444,6 +452,10 @@
         <section class="carte" id="rFaits" aria-label="Résultats" data-t-aria-label="s.resultats"></section>
         </div></div>
       </div>
+    </div>
+    <div data-page="idees" class="cache">
+      <div><h1 data-t="idees.titre">Idées à essayer</h1><p class="detail" data-t="idees.aide"></p></div>
+      <div id="listeIdees" aria-live="polite"></div>
     </div>
     <div data-page="monia" class="cache">
       <h1 data-t="m.titre">Ton IA lit ta base avant de répondre</h1>
@@ -590,6 +602,7 @@
   </main>
 </div>
 
+<aside id="lecteur" hidden aria-label="Vidéo" data-t-aria-label="lecteur.titre"><div><a id="lecteurLien" target="_blank" rel="noopener noreferrer" data-t="lecteur.ouvrir">Ouvrir sur le site</a><button type="button" class="second" id="lecteurFermer" data-t="lecteur.fermer">Fermer</button></div><div id="lecteurVideo"></div></aside>
 <script id="textes">
 /* Langue de l'interface (0.9.2) : dictionnaire unique fr/en ; t('cle', {var: valeur}) remplace {var}. Pas d'échappement HTML ici. */
 const TEXTES = {fr: {
@@ -1030,6 +1043,21 @@ const TEXTES = {fr: {
   "mo.taCarte": "Ta carte : <b>{nom}</b> ({n} Go). Argoveil a choisi une IA qui tient dedans et comprend le son et les images.",
   "mo.taille": "11 à 18 Go à télécharger (17 à 24 Go une fois installé) ; garde au moins 25 Go libres.",
   "mo.titre": "Le moteur",
+  "idees.aide": "Choisies par l’IA dans ce que tes vidéos montrent, pour chacun de tes sujets. Ce sont des pistes à essayer, pas des faits vérifiés : chaque idée garde sa vidéo d’origine.",
+  "idees.origine": "D’où vient cette idée",
+  "idees.titre": "Idées à essayer",
+  "idees.vide": "Pas encore d’idée. Argoveil en propose quand tes vidéos ont apporté au moins 12 faits nouveaux sur un sujet, une fois par jour au plus.",
+  "etape.idees": "Idées à essayer",
+  "etat.fait.idees": "Cherche des idées à essayer",
+  "lecteur.fermer": "Fermer",
+  "lecteur.ouvrir": "Ouvrir sur le site",
+  "lecteur.titre": "Vidéo",
+  "nav.idees": "Idées",
+  "pause.2h": "Pause 2 heures",
+  "rg.notif": "Me prévenir quand mes vidéos sont finies ou quand Argoveil a besoin de moi",
+  "rg.notifP": "Une notification Windows. Rien ne part sur internet.",
+  "rg.notifs": "Notifications",
+  "w.pauseHeure": "Tu as mis Argoveil en pause. Il repart tout seul à {h}.",
   "nav.accueil": "Accueil",
   "nav.buts": "Mes sujets",
   "nav.demander": "Demander conseil",
@@ -1817,6 +1845,21 @@ en: {
   "mo.taCarte": "Your card: <b>{nom}</b> ({n} GB). Argoveil chose an AI that fits in it and understands sound and images.",
   "mo.taille": "11 to 18 GB to download (17 to 24 GB once installed); keep at least 25 GB free.",
   "mo.titre": "The engine",
+  "idees.aide": "Picked by the AI from what your videos show, for each of your topics. These are things to try, not verified facts: each idea keeps its original video.",
+  "idees.origine": "Where this idea comes from",
+  "idees.titre": "Ideas to try",
+  "idees.vide": "No ideas yet. Argoveil suggests some once your videos have brought at least 12 new facts on a topic, once a day at most.",
+  "etape.idees": "Ideas to try",
+  "etat.fait.idees": "Looking for ideas to try",
+  "lecteur.fermer": "Close",
+  "lecteur.ouvrir": "Open on the site",
+  "lecteur.titre": "Video",
+  "nav.idees": "Ideas",
+  "pause.2h": "Pause 2 hours",
+  "rg.notif": "Let me know when my videos are done or when Argoveil needs me",
+  "rg.notifP": "A Windows notification. Nothing is sent over the internet.",
+  "rg.notifs": "Notifications",
+  "w.pauseHeure": "You paused Argoveil. It resumes on its own at {h}.",
   "nav.accueil": "Home",
   "nav.buts": "My topics",
   "nav.demander": "Get advice",
@@ -2539,6 +2582,8 @@ function formReglages(r) {
       <label for="hFin">${t('rg.a')}<input id="hFin" type="time" value="${r.heures.fin}"></label></div>
     <label for="progs">${t('rg.progs')}</label>
     <textarea id="progs" rows="2">${esc(r.pause_programmes.join('\n'))}</textarea>
+    <label>${t('rg.notifs')}</label><div class="choix">
+      <label><input type="checkbox" id="rNotifs" ${r.notifications ? 'checked' : ''}> ${t('rg.notif')}<small>${t('rg.notifP')}</small></label></div>
     <label>${t('rg.majs')}</label><div class="choix">
       <label><input type="checkbox" id="rMaj" ${r.maj ? 'checked' : ''}> ${t('rg.prevenir')}<small>${t('rg.prevenirP', {version: esc(E.maj.version)})}</small></label>
       <label><input type="checkbox" id="rMajAuto" ${r.maj_auto ? 'checked' : ''}> ${t('rg.majAuto')}<small>${t('rg.majAutoP')}</small></label></div>
@@ -2564,7 +2609,7 @@ function lireButs() {
 function lireReglages() {
   return {langue: $('rLangue').value, profil: coche1('version'), analyse: coche1('analyse'), ...lireQuota(), commune_choix: coche1('communeChoix'), commune_videos: $('rCommuneVideos').checked, reprise: coche1('reprise'), delai_reprise_min: +$('delai').value || 0,
     heures: {debut: $('hDebut').value || '00:00', fin: $('hFin').value || '23:59'},
-    pause_programmes: $('progs').value.split('\n').map(x => x.trim()).filter(Boolean), ...($('yt2md').value !== $('yt2md').defaultValue ? {yt2md: $('yt2md').value.trim()} : {}), maj: $('rMaj').checked, maj_auto: $('rMajAuto').checked};
+    pause_programmes: $('progs').value.split('\n').map(x => x.trim()).filter(Boolean), ...($('yt2md').value !== $('yt2md').defaultValue ? {yt2md: $('yt2md').value.trim()} : {}), notifications: $('rNotifs').checked, maj: $('rMaj').checked, maj_auto: $('rMajAuto').checked};
 }
 function montrerChoix() {
   $('formButs').innerHTML = '';  // mêmes noms de champs : un seul formulaire à la fois
@@ -2623,6 +2668,7 @@ function ouvrir(o) {
   scrollTo(0, 0);
   if (o === 'savoir') { montrerCarte(false); choisirBase(E.reglages.commune_choix === 'commune' ? CIEL.base : ''); }
   if (o === 'demander') dessinerConseils();
+  if (o === 'idees') ouvrirIdees();
   if (o === 'monia') ficheIA();
   if (o === 'skills') ouvrirSkills();
   if (o === 'videos') { actualiserDocuments(); maj(); }
@@ -2666,12 +2712,56 @@ $('reponseA').onclick = e => {
   if (e.target.closest('[data-lancer]')) { $('conseilQuestion').value = $('aQ').value; ouvrir('demander'); $('conseilForm').requestSubmit(); }
 };
 $('bPause').onclick = () => agir($('bPause').dataset.action || '/pause');
+$('bPause2h').onclick = () => api('/pause', {minutes: 120}).then(dessiner);
+/* Petite fenêtre vidéo : la liste des faits reste utilisable à côté. Lien inconnu (photo, adresse courte) : le navigateur l'ouvre comme avant. */
+function adresseLecteur(adresse) {
+  if (!URL.canParse(adresse)) return '';
+  const u = new URL(adresse), hote = u.hostname.replace(/^(www|m)\./, '');
+  const yt = hote === 'youtu.be' ? u.pathname.slice(1) : hote === 'youtube.com' ? u.searchParams.get('v') || /^\/shorts\/([\w-]+)/.exec(u.pathname)?.[1] : '';
+  if (/^[\w-]{11}$/.test(yt || '')) return `https://www.youtube-nocookie.com/embed/${yt}?autoplay=1&start=${parseInt(u.searchParams.get('t')) || 0}`;
+  const tk = hote === 'tiktok.com' && /^\/@[^/]+\/video\/(\d{8,25})$/.exec(u.pathname);
+  return tk ? `https://www.tiktok.com/player/v1/${tk[1]}?autoplay=1` : '';
+}
+let avantLecteur = null;
+function fermerLecteur() {
+  $('lecteur').hidden = true;
+  $('lecteurVideo').replaceChildren();
+  if (avantLecteur?.isConnected) avantLecteur.focus({preventScroll: true});
+}
+$('lecteurFermer').onclick = fermerLecteur;
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('lecteur').hidden) fermerLecteur(); });
+document.addEventListener('click', e => {
+  const a = e.target.closest('.fait a[href]'), adresse = a && !e.ctrlKey && !e.shiftKey && !e.metaKey && adresseLecteur(a.href);
+  if (!adresse) return;
+  e.preventDefault();
+  const f = document.createElement('iframe');
+  f.src = adresse; f.title = t('lecteur.titre');
+  f.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
+  f.referrerPolicy = 'strict-origin-when-cross-origin';  // YouTube refuse une page qui ne dit pas d'où elle vient ; l'adresse complète n'est pas envoyée
+  f.sandbox = 'allow-scripts allow-same-origin allow-presentation allow-popups';
+  $('lecteurVideo').replaceChildren(f);
+  $('lecteur').classList.toggle('debout', /\/shorts\/|tiktok/.test(a.href));
+  $('lecteurLien').href = a.href;
+  if (!$('lecteur').contains(document.activeElement)) avantLecteur = a;
+  $('lecteur').hidden = false;
+  $('lecteurFermer').focus({preventScroll: true});
+});
+async function ouvrirIdees() {
+  const zone = $('listeIdees');
+  let r;
+  try { r = await lireJSON('/idees'); } catch { zone.innerHTML = `<p class="erreur" role="alert">${t('reseau')}</p>`; return; }
+  const par = Map.groupBy ? Map.groupBy(r.idees, i => i.theme) : r.idees.reduce((m, i) => m.set(i.theme, [...(m.get(i.theme) || []), i]), new Map());
+  zone.innerHTML = [...par].map(([theme, idees]) => `<section class="carte"><h2>${esc(nomTheme(theme))}</h2>${idees.map(i => `<div class="idee"><h3>${esc(i.idee)}</h3>
+      <p>${esc(i.apport)}</p><details><summary>${t('idees.origine')}</summary>${carteFait(i.fait)}</details></div>`).join('')}</section>`).join('')
+    || `<section class="carte"><p>${t('idees.vide')}</p></section>`;
+}
 /* Pourquoi Argoveil attend, et le seul bouton utile : [phrase, texte du bouton, action]. Une action = une route, ou un endroit de la page (« onglet#bloc »). */
+const heure = s => s ? new Date(s * 1000).toLocaleTimeString(LANGUE === 'en' ? 'en-US' : 'fr-FR', {hour: '2-digit', minute: '2-digit'}) : '';
 function pourquoi(e) {
   const s = e.etat, r = e.raison || '';
   if (s === 'attente de ton accord pour reprendre') return ['w.accord', 'w.b.reprendre', '/reprendre'];
   if (s.startsWith('reprise dans')) return ['w.reprise', 'w.b.reprendre', '/reprendre'];
-  if (s === 'pause') return r === 'pause demandée' ? ['w.pause', 'w.b.reprendre', '/reprendre'] : r.startsWith('en dehors des heures') ? ['w.heures', 'w.b.heures', 'reglages#hDebut'] : ['w.prete'];
+  if (s === 'pause') return r === 'pause demandée' ? [e.pause_jusqua ? 'w.pauseHeure' : 'w.pause', 'w.b.reprendre', '/reprendre'] : r.startsWith('en dehors des heures') ? ['w.heures', 'w.b.heures', 'reglages#hDebut'] : ['w.prete'];
   if (s.startsWith('en panne')) return ['w.panne', 'w.b.reessayer', '/reprendre'];
   if (s === "attente du banc d'essai") return ['w.banc', 'w.b.banc', 'reglages#blocR'];
   if (s === 'moteur vidéo à installer') return ['', 'w.b.moteur', 'accueil#moteurBloc'];
@@ -3170,7 +3260,7 @@ function dessinerIA() {
 
 const ligneClaire = l => l.replace(/\[([a-z_]+)\]/, (_, c) => `[${c === 'hors_but' ? t('et.horsSujets') : Object.hasOwn(STATUTS, c) ? STATUTS[c] : c.replaceAll('_', ' ')}]`);
 // noms d'étapes envoyés par le serveur (protocole, en français) ; l'affichage passe par t('etape.<cle>')
-const ETAPES = {conseils: 'Je cherche ta réponse', tri: 'Tri par Qwen', verif: 'Vérification par Qwen', pages: 'Pages web', documents: 'Lecture des documents', questions: 'Demandes de ton IA', veille: 'Actualité du jour', approfondir: 'Recherche poussée', recherche: 'Recherche de vidéos', depots: 'Suivi des projets GitHub', revoir: 'Revérification des vieux faits', ciel: 'Ciel du savoir', commune: 'Base commune'};
+const ETAPES = {conseils: 'Je cherche ta réponse', tri: 'Tri par Qwen', verif: 'Vérification par Qwen', pages: 'Pages web', documents: 'Lecture des documents', questions: 'Demandes de ton IA', veille: 'Actualité du jour', approfondir: 'Recherche poussée', recherche: 'Recherche de vidéos', depots: 'Suivi des projets GitHub', idees: 'Idées à essayer', revoir: 'Revérification des vieux faits', ciel: 'Ciel du savoir', commune: 'Base commune'};
 const NOMS = {tri: 'Tri par ton IA locale', verif: 'Vérification par ton IA locale', depots: 'Suivi de logiciels'};
 const toutAstra = () => E?.reglages?.analyse === 'astra_seul';
 const nomEtape = cle => toutAstra() ? t('etape.' + cle).replace(t('et.iaLocale'), 'ChatGPT') : t('etape.' + cle);
@@ -3229,6 +3319,7 @@ function dessiner() {
   boutonPause.disabled = false;
   boutonPause.textContent = !pret ? (e.moteur.etat === 'en_cours' ? t('w.b.moteurEnCours') : t('w.b.moteur')) : enPause ? t('reprendre') : t('etat.pause');
   boutonPause.dataset.action = !pret ? 'accueil#moteurBloc' : enPause ? '/reprendre' : '/pause';
+  $('bPause2h').classList.toggle('cache', !pret || enPause);
   const v = e.video, a = e.avancement || {};
   const analyse = e.etat === 'travail' && e.etape.startsWith('Analyse');
   const travail = e.etat === 'travail'
@@ -3243,7 +3334,7 @@ function dessiner() {
     attenteAstra(e), chatgptSeul() && t('an.arret', {f: e.reglages.quota_fond, v: e.reglages.quota_videos}), reste.length && t('et.enAttente', {x: reste.join(', ')})].filter(Boolean).join(' · ');
   if ($('maintenant').textContent !== resume) $('maintenant').textContent = resume;
   const [phrase, bouton, action] = pourquoi(e);
-  poser('pourquoi', (phrase ? `<p class="detail">${t(phrase)}</p>` : '') + (bouton ? `<button type="button" data-action="${action}">${t(bouton)}</button>` : ''));
+  poser('pourquoi', (phrase ? `<p class="detail">${t(phrase, {h: heure(e.pause_jusqua)})}</p>` : '') + (bouton ? `<button type="button" data-action="${action}">${t(bouton)}</button>` : ''));
   dessinerTonCiel(e);
   dessinerVideos(e);
   let html = '';
@@ -3276,8 +3367,8 @@ function dessiner() {
     + etape(t('cy.recherche'), 'recherche', t('cy.recherches'), f.a_faire ? t('cy.apresVideos') : aJour));
   poser('cycle2', etape(t('cy.documents'), 'documents', t('cy.docsALire')) + etape(t('etape.questions'), 'questions', t('cy.questions'))
     + etape(t('etape.veille'), 'veille', t('cy.sujets')) + etape(t('etape.approfondir'), 'approfondir', t('cy.creuser'))
-    + etape(t('etape.depots'), 'depots', t('cy.logiciels')) + etape(t('cy.vieux'), 'revoir', t('cy.aRevoir')));
-  const autre = e.etat === 'travail' && ['documents', 'questions', 'veille', 'approfondir', 'depots', 'revoir'].includes(cle) && cle;
+    + etape(t('etape.depots'), 'depots', t('cy.logiciels')) + etape(t('idees.titre'), 'idees', t('cy.sujets')) + etape(t('cy.vieux'), 'revoir', t('cy.aRevoir')));
+  const autre = e.etat === 'travail' && ['documents', 'questions', 'veille', 'approfondir', 'depots', 'idees', 'revoir'].includes(cle) && cle;
   if (autre && memo.autre !== autre) $('autres').open = true;
   memo.autre = autre;
   const b = e.faits;

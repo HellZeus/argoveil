@@ -1,35 +1,41 @@
-name: Signaler un bug
-description: Quelque chose ne marche pas comme prévu dans Argoveil
+name: Signaler un bug / Report a bug
+description: Quelque chose ne marche pas dans Argoveil / Something does not work in Argoveil
 labels: [bug]
 body:
   - type: markdown
     attributes:
-      value: "Merci ! Pour une **faille de sécurité**, n'ouvre pas de ticket : utilise l'onglet Security, puis « Report a vulnerability ». Pour une idée ou une question : l'onglet Discussions, en français ou en anglais."
+      value: |
+        Merci ! Tu peux écrire en français ou en anglais. Pour une **faille de sécurité**, n'ouvre pas de ticket : utilise l'onglet Security, puis « Report a vulnerability ». Pour une idée ou une question : l'onglet Discussions.
+
+        Thank you! You can write in French or in English. For a **security flaw**, do not open an issue: use the Security tab, then “Report a vulnerability”. For an idea or a question: the Discussions tab.
   - type: input
     id: version
     attributes:
-      label: Version d'Argoveil
-      description: Dans Réglages, en bas de la page.
-      placeholder: "0.9.0"
+      label: Version d'Argoveil / Argoveil version
+      description: Dans Réglages, en bas de la page. / In Settings, at the bottom of the page.
+      placeholder: "0.9.35"
     validations:
       required: true
   - type: dropdown
     id: version_type
     attributes:
-      label: Version complète ou légère ?
-      options: ["Complète (carte graphique NVIDIA)", "Légère (sans carte graphique)", "Je ne sais pas"]
+      label: Version complète ou légère ? / Full or light version?
+      options:
+        - Complète (carte graphique NVIDIA) / Full (NVIDIA graphics card)
+        - Légère (sans carte graphique) / Light (no graphics card)
+        - Je ne sais pas / I don't know
     validations:
       required: true
   - type: textarea
     id: quoi
     attributes:
-      label: Ce qui s'est passé
-      description: Ce que tu as fait, ce que tu attendais, ce qui s'est passé à la place. Une capture aide beaucoup.
+      label: Ce qui s'est passé / What happened
+      description: Ce que tu as fait, ce que tu attendais, ce qui s'est passé à la place. Une capture aide beaucoup. / What you did, what you expected, what happened instead. A screenshot helps a lot.
     validations:
       required: true
   - type: textarea
     id: journal
     attributes:
-      label: Message d'erreur (facultatif)
-      description: Relis-le avant d'envoyer pour enlever ton nom ou tes chemins personnels.
+      label: Message d'erreur (facultatif) / Error message (optional)
+      description: Relis-le avant d'envoyer pour enlever ton nom ou tes chemins personnels. / Read it before sending, to remove your name or personal folder paths.
       render: text
