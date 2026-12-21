@@ -4,6 +4,10 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.42 — 2026-12-21
+
+- **The ChatGPT limit follows your weekly quota.** The share you keep (for example 50%) now counts on the weekly quota. The 5-hour quota is used to the end: Argoveil only stops when it is empty, then resumes when it comes back. Before, the same limit applied to both, and Argoveil often stopped while plenty of weekly quota was left.
+
 ## 0.9.41 — 2026-12-20
 
 - **A faster AI engine for NVIDIA graphics cards.** The small model that picks passages from pages reads almost twice as fast (41 chunks per second instead of 23). On 70 real facts, checking goes from about 17 min 30 to 13 min 30. On 48 groups of images from 6 real videos and on 60 facts to judge, accuracy stays the same, with no false proof accepted.

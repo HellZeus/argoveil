@@ -969,7 +969,7 @@ def quota_chatgpt():
     if not codex:
         return "Codex introuvable sur ce PC"
     restes = astra.quota(codex, 15)
-    return "reste " + " et ".join(f"{r} %" for r, _ in restes) if restes else "quota illisible, Codex est sans doute déconnecté"
+    return "reste " + " et ".join(f"{r} % ({'semaine' if s else '5 heures'})" for r, _, s in restes) if restes else "quota illisible, Codex est sans doute déconnecté"
 
 
 def envoyer_rapport(t):

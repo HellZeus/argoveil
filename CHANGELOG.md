@@ -4,6 +4,10 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.42 — 21/12/2026
+
+- **La limite de ChatGPT suit ton quota de la semaine.** La part que tu gardes (par exemple 50 %) se compte maintenant sur le quota de la semaine. Le quota de 5 heures sert jusqu'au bout : Argoveil s'arrête seulement quand il est vide, puis reprend quand il revient. Avant, la même limite s'appliquait aux deux, et Argoveil s'arrêtait souvent alors qu'il restait beaucoup de quota pour la semaine.
+
 ## 0.9.41 — 20/12/2026
 
 - **Un moteur d'IA plus rapide pour les cartes NVIDIA.** Le petit modèle qui choisit les passages des pages lit presque deux fois plus vite (41 morceaux par seconde au lieu de 23). Sur 70 vrais faits, la vérification passe d'environ 17 min 30 à 13 min 30. Sur 48 groupes d'images de 6 vraies vidéos et sur 60 faits à juger, la justesse reste la même, sans aucune fausse preuve acceptée.

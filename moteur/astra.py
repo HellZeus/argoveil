@@ -14,7 +14,7 @@ import threading
 from pathlib import Path
 
 MODELE = "gpt-6.3-astra"
-GARDE = 20  # % du quota ChatGPT (5 heures et semaine) laissés à la personne en « astra_seul »
+GARDE = 20  # % du quota ChatGPT de la semaine laissés à la personne en « astra_seul » ; celui de 5 heures sert jusqu'au bout
 SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 CONSIGNE = """Réponds en français. Dans ce dossier il y a video.mp4.
 Regarde la vidéo elle-même (image ET son), pas seulement ce qui est dit.
@@ -74,7 +74,8 @@ def trouver_codex():
 
 
 def quota(codex, delai=40):
-    """[(% restant, retour en secondes)] des limites ChatGPT, lu par Codex sans rien consommer ; [] si illisible."""
+    """[(% restant, retour en secondes, semaine ?)] des limites ChatGPT, lu par Codex sans rien consommer ; [] si illisible.
+    Une fenêtre d'un jour ou plus compte comme la semaine ; durée inconnue = semaine (plus prudent)."""
     try:
         p = subprocess.Popen([codex, "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                              text=True, encoding="utf-8", errors="replace", creationflags=SANS_FENETRE)
@@ -94,7 +95,8 @@ def quota(codex, delai=40):
                 dire(id=2, method="account/rateLimits/read")
             elif m.get("id") == 2:
                 limites = (m.get("result") or {}).get("rateLimits") or {}
-                return [(100 - round(x["usedPercent"]), x.get("resetsAt") or 0) for x in (limites.get("primary"), limites.get("secondary")) if x]
+                return [(100 - round(x["usedPercent"]), x.get("resetsAt") or 0, (x.get("windowDurationMins") or 1440) >= 1440)
+                        for x in (limites.get("primary"), limites.get("secondary")) if x]
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         pass
     finally:
@@ -120,7 +122,8 @@ def verifier_pret(codex=None, lire=quota, part=GARDE):
     limites = lire(codex)
     if not limites:
         raise Erreur("quota ChatGPT illisible (ouvre Codex et vérifie que tu es connecté)", "attendre")
-    basses = [(reste, retour) for reste, retour in limites if reste <= part]
+    # 0.9.42 : la part gardée vaut pour le quota de la semaine ; celui de 5 heures arrête seulement quand il est vide
+    basses = [(reste, retour) for reste, retour, *semaine in limites if reste <= (part if not semaine or semaine[0] else 0)]
     if basses:
         raise Erreur(f"il reste {min(b[0] for b in basses)} % de ton quota ChatGPT, gardés pour toi", "attendre", max(b[1] for b in basses))
 
@@ -248,6 +251,13 @@ def test():
         except Erreur as e:
             assert e.cause == "attendre"
         verifier_pret("codex.exe", lambda c: [(11, 5)], part=10)
+        verifier_pret("codex.exe", lambda c: [(5, 5, False), (60, 9, True)], part=50)  # 5 heures presque vide, semaine large : il continue
+        for limites in ([(0, 5, False), (60, 9, True)], [(60, 5, False), (50, 9, True)]):  # 5 heures vide, ou semaine à la part gardée : il attend
+            try:
+                verifier_pret("codex.exe", lambda c: limites, part=50)
+                raise AssertionError("aurait dû attendre")
+            except Erreur as e:
+                assert e.cause == "attendre"
         for limites, attendu, retour in (([(60, 5), (GARDE, 9)], f"reste {GARDE} %", 9), ([(3, 5), (10, 9)], "reste 3 %", 9), ([], "illisible", 0)):
             try:
                 verifier_pret("codex.exe", lambda c: limites)
