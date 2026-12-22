@@ -67,7 +67,7 @@
   .chiffre { background:#ffffff0d; border-radius:var(--rayon); padding:10px 14px; }
   .chiffre b { display:block; font-size:26px; line-height:1.2; color:var(--texte); } .chiffre small { color:var(--gris); font-size:14px; }
   textarea, input[type=text], input[type=password], input[type=number], input[type=time], select { background:var(--carte2); color:var(--texte);
-     border:1.5px solid var(--bord); border-radius:var(--rayon); padding:10px 14px; min-height:46px; font:16px var(--corps); width:100%; }
+     border:1.5px solid var(--trait); border-radius:var(--rayon); padding:10px 14px; min-height:46px; font:16px var(--corps); width:100%; }
   ::placeholder { color:var(--gris); opacity:1; }
   label { display:block; margin:14px 0 6px; font-weight:600; font-size:15px; }
   input[type=radio], input[type=checkbox] { accent-color:var(--accent); width:17px; height:17px; vertical-align:-3px; }
@@ -688,7 +688,7 @@ const TEXTES = {fr: {
   "c.ajoute": "C’est suivi. Première lecture dans quelques minutes.",
   "c.retire": "Ce compte n’est plus suivi. Ses faits restent dans ta base.",
   "c.jamais": "Pas encore lu",
-  "c.lu": "Lu à {h}",
+  "c.lu": "Dernière lecture : {h}",
   "c.ajoutees": "{n} vidéos ajoutées",
   "c.ajoutee": "1 vidéo ajoutée",
   "c.panne": "Page illisible pour l’instant, nouvel essai dans une heure.",
@@ -1548,7 +1548,7 @@ en: {
   "c.ajoute": "Now following. First check in a few minutes.",
   "c.retire": "No longer following. Its facts stay in your base.",
   "c.jamais": "Not read yet",
-  "c.lu": "Read at {h}",
+  "c.lu": "Last read: {h}",
   "c.ajoutees": "{n} videos added",
   "c.ajoutee": "1 video added",
   "c.panne": "Page can’t be read right now, trying again in an hour.",
@@ -2547,7 +2547,11 @@ function montrerMoteur() {
 const chatgptSeul = () => E.reglages.analyse === 'astra_seul';
 function dessinerMoteur(id) {
   const m = E.moteur, pret = m.installe && m.a_jour && !m.a_reparer;
-  if (id === 'tMoteur') $('tSuite').textContent = m.etat === 'inactif' && !m.installe && !m.bloque_gpu ? t('mo.plusTard') : t(E.reglages.premier_lancement_fait ? 'continuer' : 'tu.demarrer');
+  if (id === 'tMoteur') {
+    const plusTard = m.etat === 'inactif' && !m.installe && !m.bloque_gpu;
+    $('tSuite').textContent = plusTard ? t('mo.plusTard') : t(E.reglages.premier_lancement_fait ? 'continuer' : 'tu.demarrer');
+    $('tSuite').classList.toggle('second', plusTard);  // un seul bouton principal : installer d'abord, démarrer ensuite
+  }
   if (id === 'moteurBloc') {
     const masquer = pret && m.etat !== 'en_cours';
     $(id).classList.toggle('cache', masquer);
