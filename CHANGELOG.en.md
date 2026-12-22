@@ -4,6 +4,10 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.45 — 2026-12-22
+
+- **Broken NVIDIA card next to another card: Argoveil picks the light version.** When an NVIDIA card is present but does not respond (missing driver, or card error), Argoveil thought it was “unknown” and offered the full version, which cannot work. It now offers the light version and says so clearly. A full version chosen by mistake, with no engine installed, switches to the light version on its own.
+
 ## 0.9.44 — 2026-12-22
 
 - **Refused certificate: the new attempt really works.** In 0.9.43, Windows did add the missing root, but Argoveil kept its old list of roots until it was restarted, so the error came back. Each attempt now reads Windows' roots again.

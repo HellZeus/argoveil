@@ -34,6 +34,8 @@ def _lancer(cmd, delai=8, absent=None):
 def _gpu(lancer=_lancer):
     fmt = "--format=csv,noheader,nounits"
     txt = lancer(["nvidia-smi", "--query-gpu=index,name,memory.total,driver_version,uuid", fmt], absent=False)
+    if txt is None:  # nvidia-smi là mais en échec (carte en erreur, droits) : un second essai écarte une lenteur passagère
+        txt = lancer(["nvidia-smi", "--query-gpu=index,name,memory.total,driver_version,uuid", fmt], absent=False)
     if txt is None or txt is False or txt.strip() == "No devices were found":
         ids = lancer(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
                       "$ErrorActionPreference = 'Stop'; "
@@ -41,7 +43,7 @@ def _gpu(lancer=_lancer):
         if ids is None:
             return [], "inconnue"
         if "VEN_10DE&" in ids.upper():  # identifiant PCI NVIDIA, même sans pilote
-            return [], "sans_pilote" if txt is False else "inconnue"
+            return [], "sans_pilote" if txt is False or txt is None else "inconnue"  # carte NVIDIA inutilisable (vu : code 43 à côté d'une AMD)
         return [], "absente"
     cartes = []
     for ligne in (txt or "").splitlines():
@@ -211,6 +213,7 @@ def _test():
 
     assert gpu(False, windows=r"PCI\VEN_1002&DEV_1234") == ([], "absente")
     assert gpu(False, windows=r"PCI\VEN_10DE&DEV_1234") == ([], "sans_pilote")
+    assert gpu(None, windows="PCI\\VEN_10DE&DEV_13F1\nPCI\\VEN_1002&DEV_731F") == ([], "sans_pilote")  # NVIDIA en panne + AMD : version légère
     assert gpu(False, windows="") == ([], "absente")
     assert gpu(False) == gpu(None) == gpu("sortie illisible") == ([], "inconnue")
     info = "7, NVIDIA GeForce, 6144, 570.12, GPU-a"

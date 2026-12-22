@@ -64,7 +64,7 @@ def controle_gpu(mesure):
             return None, ("Ta carte graphique ne convient pas : il faut une carte NVIDIA de 6 Go au moins. "
                           "Tu peux quand même lire et chercher dans une base."), True
         if mesure.get("etat_gpu") == "sans_pilote":
-            return None, ("Ta carte NVIDIA est là, mais son pilote manque. "
+            return None, ("Ta carte NVIDIA ne répond pas : son pilote manque ou la carte est en erreur. "
                           "Installe le pilote depuis le site de NVIDIA, puis rouvre Argoveil."), True
     else:
         pilote = re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", carte.get("pilote", ""))

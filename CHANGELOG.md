@@ -4,6 +4,10 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.45 — 22/12/2026
+
+- **Carte NVIDIA en panne à côté d'une autre carte : Argoveil choisit la version légère.** Quand une carte NVIDIA est présente mais ne répond pas (pilote absent, ou carte en erreur), Argoveil la croyait « inconnue » et proposait la version complète, qui ne peut pas marcher. Il propose maintenant la version légère et le dit clairement. Une version complète déjà choisie par erreur, sans moteur installé, passe d'elle-même en version légère.
+
 ## 0.9.44 — 22/12/2026
 
 - **Certificat refusé : le nouvel essai marche vraiment.** En 0.9.43, Windows ajoutait bien la racine manquante, mais Argoveil gardait l'ancienne liste de racines jusqu'à son redémarrage, et l'erreur revenait. Chaque essai relit maintenant les racines de Windows.

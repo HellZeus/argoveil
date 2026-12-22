@@ -125,8 +125,8 @@ TRADUCTIONS = {
         "I couldn't check your card.",
     "Ta carte graphique ne convient pas : il faut une carte NVIDIA de 6 Go au moins. Tu peux quand même lire et chercher dans une base.":
         "Your graphics card isn't suitable: you need an NVIDIA card with at least 6 GB. You can still read and search a base.",
-    "Ta carte NVIDIA est là, mais son pilote manque. Installe le pilote depuis le site de NVIDIA, puis rouvre Argoveil.":
-        "Your NVIDIA card is there, but its driver is missing. Install the driver from the NVIDIA website, then reopen Argoveil.",
+    "Ta carte NVIDIA ne répond pas : son pilote manque ou la carte est en erreur. Installe le pilote depuis le site de NVIDIA, puis rouvre Argoveil.":
+        "Your NVIDIA card does not respond: its driver is missing or the card has an error. Install the driver from the NVIDIA website, then reopen Argoveil.",
     "Ton pilote NVIDIA est trop ancien. Mets-le à jour, puis rouvre Argoveil.":
         "Your NVIDIA driver is too old. Update it, then reopen Argoveil.",
     "Ta carte {} a {} Go de mémoire : il en faut au moins 6.":
@@ -351,9 +351,9 @@ def mesurer_machine():
 def corriger_profil(t):
     """Version complète gardée avec une carte que le moteur refuse (possible avant la 0.9.17) : rien ne s'installait. Elle devient légère."""
     r, m = t.reglages(), S["machine"] or {}
-    if r["profil"] == "complet" and not r["yt2md"] and m.get("gpu") and MODS["machine"].profil({}, m) == "potato":
+    if r["profil"] == "complet" and not r["yt2md"] and (m.get("gpu") or m.get("etat_gpu") in ("absente", "sans_pilote")) and MODS["machine"].profil({}, m) == "potato":
         t.regler(profil="potato")
-        t.noter("ta carte graphique est trop petite pour le moteur vidéo : version légère")
+        t.noter("ta carte graphique ne convient pas au moteur vidéo : version légère")
 
 
 def disques_publics():
@@ -2077,6 +2077,11 @@ def test_moteur(d):
     assert V.controle_gpu(p1000)[2] and M_.profil({}, p1000) == "potato"
     faux = types.SimpleNamespace(r={"profil": "complet", "yt2md": ""}, reglages=lambda: faux.r, regler=lambda **x: faux.r.update(x), noter=lambda x: None)
     with remplace.dict(S, machine=p1000), remplace.object(MODS["machine"], "profil", M_.profil):
+        corriger_profil(faux)
+        assert faux.r["profil"] == "potato"
+    panne = {"gpu": [], "etat_gpu": "sans_pilote"}  # NVIDIA en erreur à côté d'une AMD : la version complète proposée par erreur devient légère
+    faux.r.update(profil="complet", yt2md="")
+    with remplace.dict(S, machine=panne), remplace.object(MODS["machine"], "profil", M_.profil):
         corriger_profil(faux)
         assert faux.r["profil"] == "potato"
         seul = etat_moteur({"profil": "potato", "analyse": "astra_seul", "yt2md": "", "modele_gguf": ""})
