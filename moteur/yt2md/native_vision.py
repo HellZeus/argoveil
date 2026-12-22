@@ -23,6 +23,21 @@ SERVER_ARGS = ["-ngl", "99", "-fa", "on", "-c", "8192", "-np", "1", "--video-fps
 # Argoveil : température 0 (essai sur 3 vidéos : 90 % du texte écran confirmé contre 84 % à 0,7, même temps, lecture stable)
 SAMPLING = {"temperature": 0.0, "top_p": 0.8, "top_k": 20, "repeat_penalty": 1.1}
 PATH_FIELDS = ("binary", "model", "projector")
+
+
+def vulkan(binary):
+    return (Path(binary).parent / "ggml-vulkan.dll").is_file()
+
+
+def engine_args(binary):
+    """Argoveil, carte AMD : sans flash attention et par lots de 1024 (RX 5700 XT, 4 lectures : 13,1 s chacune contre 15,0)."""
+    if not vulkan(binary):
+        return SERVER_ARGS
+    args = [*SERVER_ARGS, "-ub", "1024"]
+    args[args.index("-fa") + 1] = "off"
+    return args
+
+
 # Scratch folders of a crashed worker are older than this process.
 PROCESS_STARTED = time.time()
 
@@ -121,7 +136,7 @@ def native_lock(config):
     model = directory / "models" / config["visionGguf"]
     projector = next(iter(sorted(model.parent.glob("mmproj*.gguf"))), None)
     binary = directory / "bin_images/llama-server.exe"  # Argoveil, carte AMD : un moteur à part, il lit mieux les images
-    if not binary.is_file():
+    if not binary.is_file() or not vulkan(directory / "bin/llama-server.exe"):  # resté là après un passage à une carte NVIDIA
         binary = directory / "bin/llama-server.exe"
     for path in (binary, model):
         if not path.is_file():
@@ -158,7 +173,7 @@ class NativeVision:
         self.previous_clip = None
 
     def server_args(self):
-        return [*SERVER_ARGS, "--image-max-tokens", str(self.config["visionMaxPixels"] // 1024), "--perf"]
+        return [*engine_args(self.lock["binary"]), "--image-max-tokens", str(self.config["visionMaxPixels"] // 1024), "--perf"]
 
     def start(self):
         with socket.socket() as reservation:
@@ -170,7 +185,7 @@ class NativeVision:
         key_file = self.scratch / "api-key.txt"
         key_file.write_text(self.key + "\n", encoding="utf-8")
         # Argoveil : sans CUDA (moteur Vulkan des cartes AMD), llama.cpp prend de lui-même la carte dédiée.
-        cuda = [] if (Path(self.lock["binary"]).parent / "ggml-vulkan.dll").is_file() else ["--device", "CUDA" + self.config["device"].split(":")[-1]]
+        cuda = [] if vulkan(self.lock["binary"]) else ["--device", "CUDA" + self.config["device"].split(":")[-1]]
         command = [self.lock["binary"], "-m", self.lock["model"], "--mmproj", self.lock["projector"],
                    "--host", "127.0.0.1", "--port", str(port), "--api-key-file", str(key_file),
                    *cuda, *self.server_args(), "-lv", "0"]
@@ -328,3 +343,23 @@ def voice_lock(directory, folder):
     if not projector or not model:
         raise RuntimeError("Modèle de la voix incomplet. Réinstaller le moteur vidéo depuis Argoveil.")
     return {"engine": "b13590", "binary": str(within_project(directory) / "bin/llama-server.exe"), "model": str(model), "projector": str(projector)}
+
+
+def test():
+    """Carte NVIDIA : options inchangées ; carte AMD : ses propres options ; un ancien moteur AMD ne sert pas à une NVIDIA."""
+    from unittest.mock import patch
+    with tempfile.TemporaryDirectory() as d, patch.dict(globals(), within_project=Path):
+        for nom in ("bin/llama-server.exe", "bin_images/llama-server.exe", "bin_images/ggml-vulkan.dll", "models/m.gguf", "models/mmproj.gguf"):
+            (Path(d) / nom).parent.mkdir(exist_ok=True)
+            (Path(d) / nom).touch()
+        choisi = lambda: Path(native_lock({"nativeVisionDir": d, "visionGguf": "m.gguf"})["binary"])  # noqa: E731
+        assert choisi().parent.name == "bin" and engine_args(choisi()) is SERVER_ARGS
+        (Path(d) / "bin/ggml-vulkan.dll").touch()
+        args = engine_args(choisi())
+        assert choisi().parent.name == "bin_images" and args[args.index("-fa") + 1] == "off" and args[args.index("-ub") + 1] == "1024"
+        assert SERVER_ARGS[3] == "on"
+    print("native_vision.py : test ok")
+
+
+if __name__ == "__main__":
+    test()
