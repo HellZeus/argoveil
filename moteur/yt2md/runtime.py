@@ -183,6 +183,9 @@ def model_locks(config: dict) -> dict:
         if not record or record.get("modelId") != model_id:
             raise RuntimeError(f"Poids {role} absents pour {model_id}. Réinstaller le moteur vidéo depuis Argoveil.")
         folder = within_project(record["path"])
+        if role == "asr" and folder.is_relative_to(directory) and record.get("revision") and any(folder.glob("*.gguf")):  # Argoveil : carte AMD
+            result[role] = {**record, "path": str(folder), "gguf": True}
+            continue
         if not folder.is_relative_to(directory) or not (folder / "config.json").is_file():
             raise RuntimeError(f"Poids {role} incomplets dans models/. Relancer models:download.")
         needs_hf_weights = role != "vision" or config.get("visionBackend", "transformers") == "transformers"
@@ -254,6 +257,7 @@ class LocalRuntime:
         self.model = self.processor = self.aligner = self.aligner_processor = self.vad = None
         self.tokenizer_data = None
         self.native = None
+        self.voice = None
 
     def update_config(self, config: dict):
         # Only fields outside MODEL_CONFIG_KEYS differ: loaded models stay on the GPU.
@@ -268,6 +272,9 @@ class LocalRuntime:
         if self.native is not None:
             self.native.close()
             self.native = None
+        if self.voice is not None:
+            self.voice.close()
+            self.voice = None
         self.model = self.processor = self.aligner = self.aligner_processor = self.tokenizer_data = self.vad = None
         self.role = None
         gc.collect()
@@ -295,6 +302,9 @@ class LocalRuntime:
                 self.native.start()
             self.role = role
             event("model.ready", "Modèle vidéo natif prêt pour l’inférence.", role=role, backend="llama_cpp")
+            return
+        if role == "asr" and self.locks["asr"].get("gguf"):
+            self._load_voice()
             return
         import torch
         from transformers import AutoProcessor, AutoModelForMultimodalLM, AutoModelForTokenClassification, BitsAndBytesConfig
@@ -338,6 +348,46 @@ class LocalRuntime:
                 self.model = AutoModelForMultimodalLM.from_pretrained(folder, **kwargs).eval()
         self.role = role
         event("model.ready", "Modèle prêt pour l’inférence.", role=role, **gpu_fields(torch, self.config["device"]))
+
+    def _load_voice(self):
+        """Argoveil, carte AMD : la voix par llama.cpp sur la carte, le calage par torch au processeur (605 s de son en 86 s sur l'essai)."""
+        import torch
+        from native_vision import NativeVoice, voice_lock
+        from transformers import AutoProcessor, AutoModelForTokenClassification
+        folder = self.locks["aligner"]["path"]
+        self.aligner_processor = AutoProcessor.from_pretrained(folder, local_files_only=True, trust_remote_code=False)
+        self.aligner = AutoModelForTokenClassification.from_pretrained(folder, dtype=torch.float32, local_files_only=True,
+                                                                       trust_remote_code=False, attn_implementation="sdpa").eval()
+        self.voice = NativeVoice(self.config, voice_lock(self.config["nativeVisionDir"], self.locks["asr"]["path"]))
+        self.role = "asr"  # avant start() : un échec laisse unload() tout fermer
+        try:
+            self.voice.start()
+        except Exception:
+            self.unload()
+            raise
+        event("model.ready", "Voix prête : llama.cpp sur la carte, calage au processeur.", role="asr", backend="llama_cpp")
+
+    def _recognize_native(self, clips: list, attempt: int) -> tuple[list[dict], int, int]:
+        import io
+        import numpy as np
+        from transformers.models.qwen3_asr.processing_qwen3_asr import _parse_single_output
+        results, input_tokens, output_tokens = [], 0, 0
+        for index, clip in enumerate(clips):
+            buffer = io.BytesIO()
+            with wave.open(buffer, "wb") as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(SAMPLE_RATE)
+                wav.writeframes((np.clip(clip, -1, 32767 / 32768) * 32768).astype(np.int16).tobytes())
+            limit = asr_token_budget(len(clip) / SAMPLE_RATE, attempt)
+            text, usage, cut = self.voice.transcribe(buffer.getvalue(), limit)
+            if cut and attempt < 1:  # comme _recognize : au 2e essai, la répétition est retirée et le texte gardé
+                raise ValueError(f"ASR : transcription tronquée après {limit} tokens (segment {index + 1}).")
+            parsed = _parse_single_output(text)
+            results.append({"text": parsed["transcription"], "language": parsed["language"]})
+            input_tokens += usage["prompt_tokens"]
+            output_tokens += usage["completion_tokens"]
+        return results, input_tokens, output_tokens
 
     def _compile_asr(self, torch):
         """Compiles the Qwen3-ASR text decoder, which runs once per generated token: about 2.4x on the audio stage.
@@ -389,7 +439,8 @@ class LocalRuntime:
         if not spans:
             event("audio.silence", "Aucune parole détectée ; transcription ignorée pour ce morceau.")
             return {"text": "", "words": [], "speechDetected": False, "inputTokens": 0, "outputTokens": 0}
-        torch.cuda.reset_peak_memory_stats(self.config["device"])
+        if self.voice is None:
+            torch.cuda.reset_peak_memory_stats(self.config["device"])
         clips = [samples[start:end] for start, end in spans]
         # A retry decodes one segment at a time with a doubled budget: no padding, no shared batch.
         batch_size = 1 if attempt else ASR_BATCH_SIZE
@@ -470,6 +521,8 @@ class LocalRuntime:
         return results
 
     def _recognize(self, clips: list, context: str, batch_size: int, attempt: int) -> tuple[list[dict], int, int]:
+        if self.voice is not None:  # la langue reste « auto » et le contexte vide dans Argoveil : rien de plus à transmettre
+            return self._recognize_native(clips, attempt)
         import torch
         language = asr_language(self.config)
         stop = set(self.model.generation_config.eos_token_id or [])

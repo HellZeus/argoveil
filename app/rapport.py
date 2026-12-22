@@ -154,7 +154,7 @@ def produire(donnees, phrase, version, machine, etape, restes, file, choisis=())
     cartes = machine.get("gpu") or []
     for carte in cartes[:8]:
         modele = CARTE.fullmatch(str(carte.get("nom", "")))
-        nom = f"NVIDIA {modele[1]}" if modele else "NVIDIA, modèle inconnu"
+        nom = "AMD" if carte.get("marque") == "amd" else f"NVIDIA {modele[1]}" if modele else "NVIDIA, modèle inconnu"
         texte.append(f"Carte graphique : {nom}, mémoire : {memoire(carte.get('vram_go'))}")
     if not cartes:
         texte.append("Carte graphique et mémoire de la carte : inconnues")

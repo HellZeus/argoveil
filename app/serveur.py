@@ -131,6 +131,10 @@ TRADUCTIONS = {
         "Your NVIDIA driver is too old. Update it, then reopen Argoveil.",
     "Ta carte {} a {} Go de mémoire : il en faut au moins 6.":
         "Your card {} has {} GB of memory: at least 6 are needed.",
+    "Ta carte {} a {} Go de mémoire : il en faut au moins 8 pour une carte AMD.":
+        "Your card {} has {} GB of memory: an AMD card needs at least 8.",
+    "La carte AMD n'est pas utilisable : mets à jour son pilote (application AMD ou amd.com), puis relance.":
+        "The AMD card can't be used: update its driver (AMD app or amd.com), then try again.",
     "Ta carte NVIDIA est trop ancienne pour le moteur.":
         "Your NVIDIA card is too old for the engine.",
     "Écris un chemin complet, par exemple D:\\Outils\\Argoveil_moteur.":
@@ -523,7 +527,7 @@ def modeles_moteur(r=None, mesure=None):
     carte, _, bloque = V.controle_gpu(mesure or {})
     if mesure is None or bloque:
         return None
-    mo = V.choisir(carte["vram_go"] if carte else V.VRAM_MIN, catalogue())
+    mo = V.choisir(carte["vram_go"] if carte else V.VRAM_MIN, catalogue(), bool(carte) and carte.get("marque") == "amd")
     choix = ((r or {}).get("banc") or {}).get("choix") or {}
     garde = next((m for m in catalogue() if m["id"] == choix.get("modele") and m.get("role") == "texte_images"), None)
     return {**mo, "vue": garde} if mo and garde and V.gere(r["yt2md"]) else mo

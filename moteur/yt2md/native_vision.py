@@ -120,12 +120,15 @@ def native_lock(config):
     directory = within_project(config["nativeVisionDir"])
     model = directory / "models" / config["visionGguf"]
     projector = next(iter(sorted(model.parent.glob("mmproj*.gguf"))), None)
-    for path in (directory / "bin/llama-server.exe", model):
+    binary = directory / "bin_images/llama-server.exe"  # Argoveil, carte AMD : un moteur à part, il lit mieux les images
+    if not binary.is_file():
+        binary = directory / "bin/llama-server.exe"
+    for path in (binary, model):
         if not path.is_file():
             raise RuntimeError(f"Fichier du moteur absent : {path.name}. Réinstaller le moteur vidéo depuis Argoveil.")
     if not projector:
         raise RuntimeError("Ce modèle ne lit pas les images (fichier mmproj absent).")
-    return {"engine": "b11960", "binary": str(directory / "bin/llama-server.exe"), "model": str(model), "projector": str(projector),
+    return {"engine": "b11960", "binary": str(binary), "model": str(model), "projector": str(projector),
             "bytes": model.stat().st_size, "backend": "llama_cpp", "quantization": model.stem}
 
 
@@ -154,6 +157,9 @@ class NativeVision:
         self.scratch = within_project(Path(tempfile.mkdtemp(prefix="native-vision-", dir=cache)))
         self.previous_clip = None
 
+    def server_args(self):
+        return [*SERVER_ARGS, "--image-max-tokens", str(self.config["visionMaxPixels"] // 1024), "--perf"]
+
     def start(self):
         with socket.socket() as reservation:
             reservation.bind(("127.0.0.1", 0))
@@ -163,10 +169,11 @@ class NativeVision:
         # The key never appears on a command line readable by other local processes.
         key_file = self.scratch / "api-key.txt"
         key_file.write_text(self.key + "\n", encoding="utf-8")
+        # Argoveil : sans CUDA (moteur Vulkan des cartes AMD), llama.cpp prend de lui-même la carte dédiée.
+        cuda = [] if (Path(self.lock["binary"]).parent / "ggml-vulkan.dll").is_file() else ["--device", "CUDA" + self.config["device"].split(":")[-1]]
         command = [self.lock["binary"], "-m", self.lock["model"], "--mmproj", self.lock["projector"],
                    "--host", "127.0.0.1", "--port", str(port), "--api-key-file", str(key_file),
-                   "--device", "CUDA" + self.config["device"].split(":")[-1], *SERVER_ARGS,
-                   "--image-max-tokens", str(self.config["visionMaxPixels"] // 1024), "--perf", "-lv", "0"]
+                   *cuda, *self.server_args(), "-lv", "0"]
         try:
             self.child = subprocess.Popen(command, stdout=self.log, stderr=self.log,
                                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -289,3 +296,35 @@ class NativeVision:
         if target != cache and target.is_relative_to(cache) and target.exists():
             shutil.rmtree(target)
         self.previous_clip = None
+
+
+class NativeVoice(NativeVision):
+    """Argoveil, carte AMD : Qwen3-ASR par llama.cpp au lieu de torch."""
+    def server_args(self):
+        return ["-ngl", "99", "-fa", "on", "-c", "4096", "-np", "1", "--jinja"]
+
+    def transcribe(self, wav: bytes, limit: int) -> tuple[str, dict, bool]:
+        """(texte brut « language X<asr_text>... », compte, coupé avant la fin)."""
+        if self.child is None or self.child.poll() is not None:
+            self.restart()
+        try:
+            response = self.request("/v1/chat/completions", {"messages": [{"role": "user", "content": [
+                {"type": "input_audio", "input_audio": {"data": base64.b64encode(wav).decode("ascii"), "format": "wav"}}]}],
+                "temperature": 0, "max_tokens": limit})
+        except (TimeoutError, urllib.error.URLError) as error:
+            self.restart()  # sinon le moteur finit la demande abandonnée avant la suivante
+            raise TransientVisionError("Moteur de la voix sans réponse : " + str(error)) from error
+        choice = response["choices"][0]
+        text, language = choice["message"].get("content") or "", (choice["message"].get("reasoning_content") or "").strip()
+        if "<asr_text>" not in text and language:  # llama.cpp range la langue à part depuis le 20/11/2026
+            text = language.removesuffix("<asr_text>") + "<asr_text>" + text
+        return text, response["usage"], choice.get("finish_reason") == "length"
+
+
+def voice_lock(directory, folder):
+    """Le moteur neuf et les deux fichiers de la voix."""
+    projector = next(iter(sorted(Path(folder).glob("mmproj*.gguf"))), None)
+    model = next((path for path in sorted(Path(folder).glob("*.gguf")) if path != projector), None)
+    if not projector or not model:
+        raise RuntimeError("Modèle de la voix incomplet. Réinstaller le moteur vidéo depuis Argoveil.")
+    return {"engine": "b13590", "binary": str(within_project(directory) / "bin/llama-server.exe"), "model": str(model), "projector": str(projector)}

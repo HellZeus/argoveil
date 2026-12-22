@@ -14,6 +14,7 @@ import sys
 import time
 
 ICI = os.path.dirname(os.path.abspath(__file__))
+VRAM_MIN_AMD = 7.9  # essayé sur une RX 5700 XT de 8 Go ; plus petit : pas mesuré
 VRAM_MIN_GO = 5.9  # le moteur vidéo refuse une carte plus petite (moteur_video.VRAM_MIN) ; un petit modèle qui y tient ne suffit pas
 MARGE_GO = 1.0  # place gardée libre sur la carte graphique en plus du minimum du modèle
 SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -31,7 +32,34 @@ def _lancer(cmd, delai=8, absent=None):
         return None
 
 
-def _gpu(lancer=_lancer):
+def _cartes_amd():
+    """Cartes AMD vues par Windows : (nom, mémoire en octets, pilote). Lu dans le registre, car Win32_VideoController s'arrête à 4 Go."""
+    res = []
+    if os.name != "nt":
+        return res
+    import winreg
+    classe = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"
+    for i in range(32):
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, f"{classe}\\{i:04}") as k:
+                lire = lambda n: winreg.QueryValueEx(k, n)[0]  # noqa: E731, B023
+                if "ven_1002&" in str(lire("MatchingDeviceId")).lower():
+                    res.append((str(lire("DriverDesc")), int(lire("HardwareInformation.qwMemorySize")), str(lire("DriverVersion"))))
+        except (OSError, ValueError, TypeError):
+            continue  # numéro absent ou carte sans mémoire annoncée
+    return res
+
+
+def _gpu(lancer=_lancer, amd=_cartes_amd):
+    """Les cartes NVIDIA utilisables ; à défaut, la carte AMD qui a le plus de mémoire (« marque » : « amd »)."""
+    cartes, etat = _nvidia(lancer)
+    if etat in ("absente", "sans_pilote") and (vues := amd()):
+        nom, memoire, pilote = max(vues, key=lambda c: c[1])
+        return [{"index": 0, "nom": nom, "vram_go": round(memoire / 2**30, 1), "vram_mio": memoire // 2**20, "pilote": pilote, "marque": "amd"}], ""
+    return cartes, etat
+
+
+def _nvidia(lancer):
     fmt = "--format=csv,noheader,nounits"
     txt = lancer(["nvidia-smi", "--query-gpu=index,name,memory.total,driver_version,uuid", fmt], absent=False)
     if txt is None:  # nvidia-smi là mais en échec (carte en erreur, droits) : un second essai écarte une lenteur passagère
@@ -190,7 +218,7 @@ def carte_suffit(mesure):
     def assez(g):
         calcul = str(g.get("calcul") or "").split(".")
         ancienne = len(calcul) == 2 and all(x.isdigit() for x in calcul) and tuple(map(int, calcul)) < (6, 1)
-        return g["vram_go"] >= VRAM_MIN_GO and not ancienne
+        return g["vram_go"] >= (VRAM_MIN_AMD if g.get("marque") == "amd" else VRAM_MIN_GO) and not ancienne
     return any(map(assez, mesure.get("gpu", [])))
 
 
@@ -204,17 +232,23 @@ def profil(reglages, mesure=None, catalogue=None):
 
 
 def _test():
-    def gpu(info, calcul=None, windows=None):
+    def gpu(info, calcul=None, windows=None, amd=()):
         def lancer(cmd, absent=None):
             if "Win32_VideoController" in cmd[-1]:
                 return windows
             return calcul if cmd[1] == "--query-gpu=index,compute_cap" else info
-        return _gpu(lancer)
+        return _gpu(lancer, lambda: amd)
 
     assert gpu(False, windows=r"PCI\VEN_1002&DEV_1234") == ([], "absente")
     assert gpu(False, windows=r"PCI\VEN_10DE&DEV_1234") == ([], "sans_pilote")
     assert gpu(None, windows="PCI\\VEN_10DE&DEV_13F1\nPCI\\VEN_1002&DEV_731F") == ([], "sans_pilote")  # NVIDIA en panne + AMD : version légère
     assert gpu(False, windows="") == ([], "absente")
+    rx = [("Radeon intégrée", 512 * 2**20, "31.0"), ("AMD Radeon RX 5700 XT", 8573157376, "32.0.21045.35002")]
+    for ids in (r"PCI\VEN_1002&DEV_731F", "PCI\\VEN_10DE&DEV_13F1\nPCI\\VEN_1002&DEV_731F"):  # AMD seule, puis à côté d'une NVIDIA en panne
+        cartes, etat = gpu(None if "10DE" in ids else False, windows=ids, amd=rx)
+        assert etat == "" and cartes == [{"index": 0, "nom": "AMD Radeon RX 5700 XT", "vram_go": 8.0, "vram_mio": 8176, "pilote": "32.0.21045.35002", "marque": "amd"}]
+        assert carte_suffit({"gpu": cartes}) and not carte_suffit({"gpu": [{**cartes[0], "vram_go": 6.0}]})
+    assert gpu("7, NVIDIA GeForce, 6144, 570.12, GPU-a", amd=rx)[0][0]["nom"] == "NVIDIA GeForce"  # une NVIDIA qui marche passe d'abord
     assert gpu(False) == gpu(None) == gpu("sortie illisible") == ([], "inconnue")
     info = "7, NVIDIA GeForce, 6144, 570.12, GPU-a"
     assert gpu(info, "7, 6.1") == ([{"index": 7, "nom": "NVIDIA GeForce", "vram_go": 6.0, "vram_mio": 6144,

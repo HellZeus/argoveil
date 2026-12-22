@@ -19,6 +19,7 @@ from string import ascii_letters
 ICI = Path(__file__).resolve().parent
 SOURCE = ICI.parent / "moteur" / "yt2md"
 SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+VRAM_MIN_AMD = 7.9  # comme machine.VRAM_MIN_AMD
 VRAM_MIN = 5.9     # une carte de 6 Go est annoncée entre 5,9 et 6,0
 PILOTE_MIN = (528, 33)  # pilote NVIDIA minimal sous Windows pour une application CUDA 12 (documentation de NVIDIA, « minor version compatibility »)
 PROVISOIRE_GO = 11  # bibliothèques installées (6), archives et vidéos en cours (5)
@@ -40,8 +41,21 @@ def lire(chemin, defaut=None):
         return defaut
 
 
-def liste():
-    return lire(ICI / "moteur_liste.json")
+def liste(amd=False):
+    """Programmes et bibliothèques. amd : deux moteurs Vulkan à la place de CUDA (l'ancien lit mieux les images, le neuf vérifie 3 fois plus vite et transcrit la voix).
+    Fichier à part : y toucher ne fait rien retélécharger aux cartes NVIDIA."""
+    li = lire(ICI / "moteur_liste.json")
+    if amd:  # shortcut: torch CUDA (2,6 Go) sert ici au processeur, pour le calage ; prendre torch « cpu » avant de publier
+        li["programmes"] = [f for f in li["programmes"] if f["nom"] not in ("llama.zip", "cudart.zip")] + lire(ICI / "moteur_liste_amd.json")["programmes"]
+    return li
+
+
+def voix_amd():
+    return lire(ICI / "moteur_liste_amd.json")["voix"]
+
+
+def pour_amd(modeles):
+    return modeles.get("son", {}).get("role") == "son_transcription_gguf"
 
 
 def signature(profil=""):
@@ -49,6 +63,8 @@ def signature(profil=""):
     La version légère ne regarde que sa propre partie : un changement pour les cartes NVIDIA ne lui fait plus tout retélécharger."""
     if profil == "potato":
         return hashlib.sha256(json.dumps(liste()["potato"]).encode()).hexdigest()[:16]
+    if profil == "amd":
+        return hashlib.sha256(json.dumps({k: v for k, v in liste(True).items() if k != "potato"}).encode()).hexdigest()[:16]
     return hashlib.sha256((ICI / "moteur_liste.json").read_bytes().replace(b"\r\n", b"\n")).hexdigest()[:16]
 
 
@@ -66,6 +82,10 @@ def controle_gpu(mesure):
         if mesure.get("etat_gpu") == "sans_pilote":
             return None, ("Ta carte NVIDIA ne répond pas : son pilote manque ou la carte est en erreur. "
                           "Installe le pilote depuis le site de NVIDIA, puis rouvre Argoveil."), True
+    elif carte.get("marque") == "amd":
+        if carte["vram_go"] < VRAM_MIN_AMD:
+            return carte, f"Ta carte {carte['nom']} a {carte['vram_go']:g} Go de mémoire : il en faut au moins 8 pour une carte AMD.", True
+        return carte, "", False  # Vulkan est contrôlé à la fin de l'installation
     else:
         pilote = re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", carte.get("pilote", ""))
         calcul = re.fullmatch(r"([0-9]+)\.([0-9]+)", carte.get("calcul", ""))
@@ -80,14 +100,14 @@ def controle_gpu(mesure):
     return carte, "Je n'ai pas pu vérifier ta carte.", False
 
 
-def choisir(vram, catalogue):
+def choisir(vram, catalogue, amd=False):
     """Modèles pour cette carte : {"vue", "son", "calage", "sens", "classement"}. None si la carte est trop petite."""
     if vram < VRAM_MIN:
         return None
     vues = sorted((m for m in catalogue if m["role"] == "texte_images" and m.get("famille") == "qwen" and m["vram_min_go"] + 1 <= vram + 0.1),
                   key=lambda m: -m["vram_min_go"])
     sons = sorted((m for m in catalogue if m["role"] == "son_transcription"), key=lambda m: m["vram_min_go"])
-    res = {"vue": vues[0], "son": sons[-1] if vram >= 7.9 else sons[0], "calage": next(m for m in catalogue if m["role"] == "son_alignement")}
+    res = {"vue": vues[0], "son": voix_amd() if amd else sons[-1] if vram >= 7.9 else sons[0], "calage": next(m for m in catalogue if m["role"] == "son_alignement")}
     if vram >= 9.9:  # la recherche par le sens tourne à côté de Qwen : il lui faut une grande carte
         res.update({role: next(m for m in catalogue if m["role"] == role) for role in ("sens", "classement")})
     return res
@@ -102,7 +122,7 @@ def place_go(modeles):
 
 
 def telechargement_go(modeles):
-    li = liste()
+    li = liste(pour_amd(modeles))
     return round((sum(octets(m) for m in modeles.values()) + sum(f["taille"] for f in li["programmes"] + li["bibliotheques"])) / 1e9, 1)
 
 
@@ -296,11 +316,11 @@ def _verifier_avant(dossier, modeles, systeme=None):
     return None
 
 
-def _programmes(code):
+def _programmes(code, amd=False):
     dossier = code.parent
     return (dossier / "python312" / "python.exe", dossier / "ffmpeg" / "bin" / "ffmpeg.exe",
             dossier / "ffmpeg" / "bin" / "ffprobe.exe", dossier / "node" / "node.exe",
-            code / "models" / "native-vision" / "bin" / "llama-server.exe")
+            *(code / "models" / "native-vision" / b / "llama-server.exe" for b in (("bin", "bin_images") if amd else ("bin",))))
 
 
 def fichiers_manquants(code, modele_gguf=""):
@@ -309,13 +329,13 @@ def fichiers_manquants(code, modele_gguf=""):
     if code is None:
         return []
     modeles = code / "models" / "native-vision" / "models"
-    catalogue = lire(ICI / "catalogue.json", []) or []
+    catalogue = [*(lire(ICI / "catalogue.json", []) or []), voix_amd()]
     marque = lire(code / MARQUE, {}) or {}
     ids = marque.get("modeles", {}).copy()
     if marque.get("profil") == "potato":  # version légère : ni python, ni vidéo, ni modèle vision
         return [p for p in (code / "models" / "native-vision" / "bin" / "llama-server.exe", *(modeles / m["id"] / f["nom"] for m in catalogue
                 if m["id"] in ids.values() for f in m["fichiers"])) if not p.is_file()]
-    fichiers = [*_programmes(code), code / ".venv" / "Scripts" / "python.exe", code / "worker" / "runtime.py"]
+    fichiers = [*_programmes(code, marque.get("profil") == "amd"), code / ".venv" / "Scripts" / "python.exe", code / "worker" / "runtime.py"]
     if modele_gguf:
         modele = modeles / modele_gguf
         fichiers.append(modele)
@@ -335,7 +355,8 @@ def installer(dossier, modeles, telecharger, dire=lambda texte, fait, total: Non
         raise RuntimeError(raison)
     code, tel = dossier / "code", dossier / "telechargements"
     nv = code / "models" / "native-vision"
-    li, tmp = liste(), tel / "tmp"
+    amd = pour_amd(modeles)
+    li, tmp = liste(amd), tel / "tmp"
     raison = _verifier_avant(dossier, modeles)
     if raison:
         raise RuntimeError(raison)
@@ -348,7 +369,7 @@ def installer(dossier, modeles, telecharger, dire=lambda texte, fait, total: Non
     version = {n: hashlib.sha256(json.dumps(li[n]).encode()).hexdigest()[:16] for n in li}
     py = code / ".venv" / "Scripts" / "python.exe"
     programmes_changes = etat.get("programmes") != version["programmes"]
-    faire_prog = programmes_changes or not all(p.is_file() for p in _programmes(code))
+    faire_prog = programmes_changes or not all(p.is_file() for p in _programmes(code, amd))
     faire_bib = programmes_changes or etat.get("bibliotheques") != version["bibliotheques"] or not py.is_file()
     if faire_prog and etat.pop("programmes", None):
         _ecrire(dossier / ETAPES, etat)
@@ -381,7 +402,9 @@ def installer(dossier, modeles, telecharger, dire=lambda texte, fait, total: Non
         dire("Mise en place des programmes", total, total)
         _extraire(a / "python.zip", dossier / "python312", lambda n: n[6:] if n.startswith("tools/") else None)
         _extraire(a / "ffmpeg.zip", dossier / "ffmpeg", lambda n: n.split("/", 1)[1] if n.endswith(("/ffmpeg.exe", "/ffprobe.exe", "/LICENSE")) else None)
-        _extraire([a / "llama.zip", a / "cudart.zip"], nv / "bin")
+        _extraire([a / "llama.zip"] if amd else [a / "llama.zip", a / "cudart.zip"], nv / "bin")
+        if amd:
+            _extraire(a / "llama_images.zip", nv / "bin_images")
         (dossier / "node").mkdir(exist_ok=True)
         shutil.copyfile(a / "node.exe", dossier / "node" / "node.exe")
         etat["programmes"] = version["programmes"]
@@ -410,9 +433,13 @@ def installer(dossier, modeles, telecharger, dire=lambda texte, fait, total: Non
         _lancer([dossier / "node" / "node.exe", "--version"], arret, env, 60)
         _lancer([nv / "bin" / "llama-server.exe", "--version"], arret, env, 120)
         vu = json.loads(_lancer([py, "-I", "-c", CONTROLE, code / "worker"], arret, env, 600).strip().splitlines()[-1])
-        if not vu["carte"]:
+        if amd:
+            for b in ("bin", "bin_images"):
+                if not re.search(r"Vulkan\d+:.*(?:Radeon|AMD)", _lancer([nv / b / "llama-server.exe", "--list-devices"], arret, env, 120)):
+                    raise RuntimeError("La carte AMD n'est pas utilisable : mets à jour son pilote (application AMD ou amd.com), puis relance.")
+        elif not vu["carte"]:
             raise RuntimeError("La carte graphique n'est pas utilisable : mets à jour le pilote NVIDIA (application NVIDIA ou nvidia.com), puis relance.")
-    _ecrire(code / MARQUE, {"signature": signature(), "modeles": {k: m["id"] for k, m in modeles.items()}})
+    _ecrire(code / MARQUE, {"signature": signature("amd" if amd else ""), **({"profil": "amd"} if amd else {}), "modeles": {k: m["id"] for k, m in modeles.items()}})
     shutil.rmtree(tel, ignore_errors=True)
     vue = modeles["vue"]
     gguf = next(f["nom"] for f in vue["fichiers"] if f.get("role_fichier") != "images")
@@ -493,7 +520,14 @@ def test():
         (Path(d) / "o" / "node" / "node.exe").unlink()
         installer_outils(Path(d) / "o", faux_tel)
         assert len(appels) == 2 and (Path(d) / "o" / "ytdlp" / "yt_dlp_ejs" / "__init__.py").is_file() and not (Path(d) / "o" / "telechargements_outils").exists()
-    for lot in liste().values():
+    amd = choisir(8.0, cat, amd=True)  # RX 5700 XT : le grand modèle essayé, la voix par llama.cpp, deux moteurs Vulkan et rien de CUDA
+    assert amd["vue"]["id"] == "qwen3.5-9b-q3km" and pour_amd(amd) and not pour_amd(choisir(8.0, cat)) and "sens" not in amd
+    noms = [f["nom"] for f in liste(True)["programmes"]]
+    assert noms.count("llama.zip") == noms.count("llama_images.zip") == 1 and "cudart.zip" not in noms and not any("cuda" in f["url"] for f in liste(True)["programmes"])
+    assert signature("amd") not in (signature(), signature("potato")) and "llama_images.zip" not in [f["nom"] for f in liste()["programmes"]]
+    rx = {"nom": "AMD Radeon RX 5700 XT", "vram_go": 8.0, "pilote": "32.0.21045.35002", "marque": "amd"}
+    assert controle_gpu({"gpu": [rx]}) == (rx, "", False) and "au moins 8" in controle_gpu({"gpu": [{**rx, "vram_go": 6.0}]})[1]
+    for lot in (*liste().values(), liste(True)["programmes"], voix_amd()["fichiers"]):
         assert all(f["url"].startswith("https://") and len(f["sha256"]) == 64 and f["taille"] > 0 for f in lot)
     for m in choisir(24, cat).values():  # les gros fichiers des modèles ont une empreinte
         assert all(f.get("sha256") for f in m["fichiers"] if f["taille"] > 10**6), m["id"]
@@ -538,6 +572,9 @@ def test():
         modele.parent.mkdir(parents=True)
         modele.touch()
         assert modele not in fichiers_manquants(d / "code")
+        _ecrire(d / "amd" / "code" / MARQUE, {"signature": signature("amd"), "profil": "amd", "modeles": {k: m["id"] for k, m in amd.items()}})
+        manque = {p.parent.name + "/" + p.name for p in fichiers_manquants(d / "amd" / "code")}
+        assert {"bin/llama-server.exe", "bin_images/llama-server.exe", "qwen3-asr-1.7b-gguf/Qwen3-ASR-1.7B-Q8_0.gguf"} <= manque and not a_mettre_a_jour(d / "amd" / "code")
         sens = next(m for m in cat if m["role"] == "sens")  # version légère : une archive de llama.cpp + le modèle de sens, rien d'autre
         _ecrire(d / "pc" / "code" / MARQUE, {"signature": signature("potato"), "profil": "potato", "modeles": {"sens": sens["id"]}})
         assert len(fichiers_manquants(d / "pc" / "code")) == 2 and not a_mettre_a_jour(d / "pc" / "code")
