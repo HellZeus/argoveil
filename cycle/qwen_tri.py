@@ -214,15 +214,50 @@ def nommer(fait, texte):
 
 
 ANGLAIS = re.compile(r"\b(?:the|is|are|with|for|and|to|of|can|you|this|when|your|from|by)\b", re.I)
-FRANCAIS = re.compile(r"\b(?:le|la|les|des|est|un|une|avec|pour|et|de|du|dans|sur|que|qui|en)\b|\b[ldnsc]['’]", re.I)
+ANGLAIS_COURT = re.compile(r"\b(?:not|enables?|disables?|default|value|sets?|uses?|runs?|allows?|adds?|removes?|requires?)\b", re.I)
+COMMANDE = re.compile(r"[/`<>_{}$=@~]|--|^(?:npx|npm|pip|git|claude|gh|docker|uv|winget)\b")  # « npx skills add x » ne se traduit pas
+FRANCAIS = re.compile(r"\b(?:le|la|les|des|est|un|une|avec|pour|et|de|du|dans|sur|que|qui|en|au|commandes?|nom|valeur|options?|menu|bouton)\b|\b[ldnsc]['’]", re.I)
 EN_FRANCAIS = """Traduis ce fait en français simple et exact. Ne résume pas, n'ajoute rien, n'enlève rien.
 Garde tels quels, en anglais, les noms de produits, commandes, réglages, chemins, unités, textes entre ` ` et valeurs à écrire :
 « Set to fork to run in a subagent » devient « Mettre la valeur fork pour lancer dans un sous-agent ».
 Réponds en JSON seulement : {"texte": "le fait en français"}"""
 
 
+astra_texte.petites(EN_FRANCAIS)
+
+
 def anglais(t):
-    return len(ANGLAIS.findall(str(t))) > len(FRANCAIS.findall(str(t)))
+    t = str(t)
+    return len(ANGLAIS.findall(t)) + (0 if COMMANDE.search(t) else len(ANGLAIS_COURT.findall(t))) > len(FRANCAIS.findall(t))
+
+
+NEGATION = re.compile(r"\b(?:not|no|never|cannot|without|none|neither|nor|nothing)\b|n['’]t\b"
+                      r"|\b(?:ne|pas|non|jamais|sans|aucune?|ni|rien|interdit|impossible)\b|\bn['’](?=[aeéèêiouyh])", re.I)
+SENS_FR = [(re.compile(rf"\b(?:{a})\b", re.I), re.compile(rf"(?<!\w)(?:{b})(?!\w)", re.I)) for a, b in (
+    ("milliseconds?|ms", "millisecondes?|ms"), ("seconds?|secs?", "secondes?|sec|s(?!['’])"), ("minutes?|mins?", "minutes?|min"), ("hours?", "heures?|h"), ("days?", "jours?|journées?"),
+    ("weeks?", "semaines?"), ("months?", "mois"), ("years?", "ans?|années?"), ("true", "true|vrai"), ("false", "false|faux"),
+    ("minimum", "minim\\w+"), ("maximum", "maxim\\w+"))]
+
+
+MARCHE = re.compile(r"\benabl(?:e[ds]?|ing)\b", re.I), re.compile(r"(?<!\w)(?:activ|allum|permet)\w+", re.I)
+ARRET = re.compile(r"\bdisabl(?:e[ds]?|ing)\b", re.I), re.compile(r"(?<!\w)(?:désactiv|coup|étein|bloqu)\w+", re.I)
+
+
+def suite(motifs, t):
+    """Ce que les motifs trouvent, dans l'ordre du texte."""
+    return [m.group().rstrip(".-_") for m in re.finditer("|".join(motifs), t)]
+
+
+def meme_sens(en, fr):
+    """Contrôle sans IA d'une traduction : mêmes nombres, commandes et options dans le même ordre, mêmes unités, négation gardée.
+    shortcut: deux idées échangées sans commande ni chiffre (« avant/après ») passent ; l'original reste dans le fait (« original »)."""
+    nombres = lambda t: re.findall(r"\d+", re.sub(r"(?<=\d)[ \u00a0\u202f,](?=\d{3}(?!\d))", "", t))  # noqa: E731
+    exacts = sorted({*(m.group().rstrip(".-_") for m in NOM_EXACT.finditer(en)), *re.findall(r"`([^`]+)`", en), *re.findall(r"(?<!\w)'([^']{3,}?)'(?!\w)", en), *re.findall(r'"([^"]{3,}?)"', en), *re.findall(r"(?<!\w)--?[a-z][\w-]*", en)}, key=len, reverse=True)
+    motifs = [r"(?<![\w-])" + re.escape(e) + r"(?![\w-])" for e in exacts]
+    return (chiffres(en) == chiffres(fr) and pourcents(en) == pourcents(fr) and nombres(en) == nombres(fr)
+            and (not motifs or suite(motifs, en) == suite(motifs, fr))  # « /limite » n'est pas « /limit », et « /stop puis /start » reste dans cet ordre
+            and bool(NEGATION.search(en)) == bool(NEGATION.search(fr)) and all(bool(a.search(en)) == bool(b.search(fr)) for a, b in SENS_FR)
+            and all(b.search(fr) or not a.search(en) for a, b in (MARCHE, ARRET)))
 
 
 def en_francais(url, texte):
@@ -231,18 +266,16 @@ def en_francais(url, texte):
         t = " ".join(str(json.loads(brut(url, texte, EN_FRANCAIS))["texte"]).split())
     except (ValueError, KeyError, TypeError):
         return ""
-    exacts = [*(m.group().rstrip(".-_") for m in NOM_EXACT.finditer(texte)), *re.findall(r"`([^`]+)`", texte), *re.findall(r"(?<!\w)--?[a-z][\w-]*", texte)]
-    memes = chiffres(t) == chiffres(texte) and pourcents(t) == pourcents(texte) and all(re.search(r"(?<![\w-])" + re.escape(e) + r"(?![\w-])", t) for e in exacts)  # « /limite » n'est pas « /limit »
-    return t if t and not anglais(t) and memes and len(texte) * 0.5 < len(t) < len(texte) * 2.2 + 40 else ""
+    return t if t and not anglais(t) and meme_sens(texte, t) and len(texte) * 0.5 < len(t) < len(texte) * 2.2 + 40 else ""
 
 
 def demander(url, texte, consigne_=None):
     faits, notions = lire_reponse(brut(url, texte, consigne_ or consigne(), LIMITE))
+    marquer_lecteur2(faits, texte)  # avant la traduction : il compare les mots du fait à ceux du texte reçu
     for f in faits:
-        if anglais(f["texte"]):
-            f["texte"] = en_francais(url, f["texte"]) or f["texte"]
+        if anglais(f["texte"]) and (t := en_francais(url, f["texte"])):
+            f["original"], f["texte"] = f["texte"], t
         nommer(f, texte)
-    marquer_lecteur2(faits, texte)
     return faits, notions
 
 
@@ -463,6 +496,17 @@ def test():
                 assert en_francais("u", en) == (rep if ok else ""), rep
         with patch.object(sys.modules[__name__], "brut", lambda u, t, c, f=None: json.dumps({"texte": "Mettre la limite à 30 pour le serveur."} if c == EN_FRANCAIS else {"faits": [{"texte": en}], "notions": []})):
             assert demander("u", "texte", "c")[0] == [{"texte": en}]  # traduction refusée : l'original reste
+        fr = "Mettre la limite à 25 avec /limit dans `config.yml` pour le serveur."
+        with patch.object(sys.modules[__name__], "brut", lambda u, t, c, f=None: json.dumps({"texte": fr} if c == EN_FRANCAIS else {"faits": [{"texte": en}], "notions": []})):
+            assert demander("u", "Set the limit | [lecteur 2] config.yml server", "c")[0] == [{"texte": fr, "original": en, "lecteur2": True}]
+        for a, b, ok in (("Do not set the value to 0.", "Mettre la valeur à 0.", False), ("Do not set the value to 0.", "Ne pas mettre la valeur à 0.", True),
+                         ("Wait 60 seconds.", "Attendre 60 minutes.", False), ("Wait 60 seconds.", "Attendre 60 secondes.", True), ("Wait 60 seconds.", "Attendre 60 s.", True),
+                         ("Click 'Add Model' to begin.", "Cliquer sur 'Ajouter un modèle' pour commencer.", False), ("Click 'Add Model' to begin.", "Cliquer sur 'Add Model' pour commencer.", True),
+                         ("Go from 5 to 10.", "Passer de 10 à 5.", False), ("Use /stop to end and /start to begin.", "Utiliser /start pour finir et /stop pour commencer.", False),
+                         ("Set to true to enable it.", "Mettre true pour le désactiver.", False), ("Up to 15,000 tokens.", "Jusqu'à 15 000 tokens.", True)):
+            assert meme_sens(a, b) == ok, (a, b)
+        for a, b in (("Enable hardware acceleration.", True), ("Default value: true", True), ("Commande : /set default", False), ("Le mode Default est actif.", False), ("npx skills add x/y", False), ("claude mcp add sentry", False)):
+            assert anglais(a) == b, a
     sens.CLES.clear()
     print("qwen_tri.py : test ok")
 
