@@ -121,7 +121,8 @@ def main():
             except Exception as e:  # noqa: BLE001 — cette vidéo seulement ; une panne de Codex arrête le lot
                 if isinstance(e, astra.Erreur) and e.cause != "video":
                     raise
-                erreurs[id_] = f"Astra : {e}"
+                dite = next((l.strip() for l in reversed(str(getattr(e, "stderr", None) or "").splitlines()) if "ERROR" in l), "")
+                erreurs[id_] = f"Astra : {dite[:300]} | {e}" if dite else f"Astra : {e}"
                 print(getattr(e, "stderr", "") or "", file=sys.stderr)
                 traceback.print_exc()
             finally:

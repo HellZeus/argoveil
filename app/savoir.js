@@ -92,9 +92,13 @@ function preuveFait(f, statut) {
     + (note ? `<details class="controle"><summary>${esc(t('savoir.detailControle'))}</summary><p class="detail">${esc(note)}</p></details>` : '');
 }
 const statutDe = f => (f.source || {}).document_prive || f.statut === 'document_prive' ? 'document_prive' : Object.hasOwn(STATUTS, f.statut) ? f.statut : 'non_verifie';
+/* Vérifié, mais seulement par la page d'où vient le fait (une documentation lue) : dit autrement que recoupé ailleurs. */
+const sansAncre = u => String(u || '').split('#')[0].replace(/\/$/, '');
+const parSonOrigine = f => statutDe(f) === 'verifie' && !!f.preuve && sansAncre(f.preuve) === sansAncre((f.source || {}).url)
+  && !(sourcesConfirmees(String(f.note || '').trim(), 'verifie') || []).some(x => sansAncre(x.url) !== sansAncre(f.preuve));
 function badge(f) {
   const s = statutDe(f);
-  return `<span class="badge ${esc(s)}"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${esc(ICONES_STATUT[s] || ICONES_STATUT.non_verifie)}"/></svg>${esc(libelleStatut(s === 'document_prive' ? s : f.statut))}</span>`;
+  return `<span class="badge ${esc(s)}"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${esc(ICONES_STATUT[s] || ICONES_STATUT.non_verifie)}"/></svg>${esc(s === 'verifie' ? t(parSonOrigine(f) ? 'savoir.statut.origine' : 'savoir.statut.recoupe') : libelleStatut(s === 'document_prive' ? s : f.statut))}</span>`;
 }
 /* Sans titre : le titre et le statut sont déjà dans la ligne de la liste. */
 function carteFait(f, avecTitre = true) {
@@ -107,7 +111,7 @@ function carteFait(f, avecTitre = true) {
   const actions = prive ? '' : moment ? lien(auMoment(s), '▶ ' + t('savoir.voirA', {m: moment}), 'moment') + preuve : preuve + lien(auMoment(s), `${origine} · ${nomSource(s.url, t('savoir.sourceOriginale'))}`);
   return `<article class="fait" data-id="${esc(f.id || '')}">${avecTitre ? `${badge(f)}<h3>${esc(f.sujet)}</h3>` : ''}
     <p>${esc(f.texte)}</p>
-    ${preuveFait(f, statut)}
+    ${preuveFait(f, statut)}${parSonOrigine(f) ? `<p class="detail">${esc(t('savoir.origineP'))}</p>` : ''}
     <div class="detail">${f.categorie_nom ? esc(f.categorie_nom) + ' · ' : ''}${esc(nomTheme(f.theme))}${s.minutage ? ' · ' + esc(t('savoir.minutage', {minutage: s.minutage})) : ''}${esc(quand(f))}${f.commune ? ' · ' + esc(t('savoir.baseCommune')) : ''}${f.perdu && !f.remplace_par ? ` · <b>${esc(t('savoir.plusConfirme'))}</b>` : ''}${f.par_sens ? ' · ' + esc(t('savoir.memeSens')) : f.proche ? ' · ' + esc(t('savoir.partie')) : ''}</div>
     ${prive ? `<details><summary>${esc(t('savoir.citation'))} · ${esc(s.nom || t('savoir.document'))}</summary><p style="white-space:pre-wrap">${esc(s.citation)}</p></details>` : ''}
     ${actions ? `<div class="actions">${actions}</div>` : ''}

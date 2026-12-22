@@ -24,6 +24,7 @@ from urllib.parse import urlsplit
 
 sys.path.append(str(Path(__file__).resolve().parent.parent / "cycle"))
 import categories as A  # noqa: E402
+import comptes  # noqa: E402
 import documents as D  # noqa: E402
 
 
@@ -47,7 +48,7 @@ MAX_FICHIERS = 20_000
 MAX_NOM = 500
 PORTABLES = {
     "premier_lancement_fait": bool, "base": str, "commune_lire": bool, "commune_demandee": str, "commune_choix": str, "commune_videos": bool, "chercher_videos": bool,
-    "buts": dict, "pauses": list, "priorites": list, "veille": dict,
+    "buts": dict, "pauses": list, "priorites": list, "veille": dict, "comptes": list,
     "reprise": str, "delai_reprise_min": (int, float), "pause_programmes": list,
     "heures": dict, "maj": bool, "maj_auto": bool, "notifications": bool, "videos_par_jour": int,
 }
@@ -212,6 +213,12 @@ def portables(r):
     for cle in ("pauses", "priorites", "pause_programmes"):
         if any(not isinstance(v, str) for v in r.get(cle, [])):
             raise Invalide("Les réglages dans le ZIP sont illisibles.")
+    for c in r.get("comptes", []):
+        try:
+            if type(c) is not dict or set(c) != {"cle", "url", "anciennes"} or type(c["anciennes"]) is not bool or comptes.lire_lien(c["url"]) != (c["cle"], c["url"]):
+                raise ValueError
+        except ValueError:
+            raise Invalide("Un compte suivi dans le ZIP est illisible.") from None
     heures = r.get("heures", {})
     if any(not isinstance(v, str) or not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", v) for v in heures.values()):
         raise Invalide("Les heures dans le ZIP sont illisibles.")

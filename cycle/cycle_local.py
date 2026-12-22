@@ -7,6 +7,7 @@
   python -I cycle_local.py questions  juge la question en cours de la personne, ou lui choisit une vidéo
   python -I cycle_local.py conseils  cherche des solutions pour une demande de conseil
   python -I cycle_local.py approfondir  jusqu'à 20 faits « Probable », puis « En conflit » ou « Non vérifié » faute de page, cherchés plus loin sur le web
+  python -I cycle_local.py comptes    toutes les 6 heures, nouvelles vidéos des comptes suivis (réglage « comptes ») ; sans Qwen
   python -I cycle_local.py veille     une fois par jour, pages récentes sur les mots suivis (réglage « veille ») ; sans Qwen
   python -I cycle_local.py recherche  met de nouvelles vidéos courtes dans file\a_faire (chaînes fiables, puis manques sans page) ; sans Qwen
   python -I cycle_local.py revoir     revérifie jusqu'à 10 faits « Vérifié » (90 jours passés, ou nouveau fait très proche) ; remplace ceux dont la valeur a changé
@@ -46,6 +47,7 @@ import qwen_tri  # noqa: E402
 import qwen_verif  # noqa: E402
 import sens  # noqa: E402
 import veille  # noqa: E402
+import comptes  # noqa: E402
 
 PAQUET_TRI, PAQUET_PAGES, PAQUET_POUSSE, PAQUET_REVOIR = 40, 15, 20, 10
 
@@ -64,7 +66,7 @@ def a_faire():
     return {"tri": len(qwen_tri.a_trier()), "verif": qwen_verif.reste(), "pages": len(qwen_doc.a_lire()),
             "documents": len(documents.a_lire(C.donnees())),
             "questions": questions.reste(), "conseils": conseil.reste(), "video_question": questions.video_attendue(),
-            "veille": len(veille.a_faire()), "approfondir": len(qwen_verif.a_approfondir()), "recherche": recherche.reste(), "depots": len(depots.a_suivre()), "idees": len(idees.faits_neufs()), **revoir(), "ciel": ciel.reste()}
+            "veille": len(veille.a_faire()), "comptes": len(comptes.a_faire()), "approfondir": len(qwen_verif.a_approfondir()), "recherche": recherche.reste(), "depots": len(depots.a_suivre()), "idees": len(idees.faits_neufs()), **revoir(), "ciel": ciel.reste()}
 
 
 def avec_qwen(fonction):
@@ -74,6 +76,12 @@ def avec_qwen(fonction):
     finally:
         proc.kill()
         proc.wait(timeout=30)
+
+
+def outils_video():
+    if C.reglages().get("profil") == "potato":  # version légère : yt-dlp n'est pas livré avec le moteur
+        import leger
+        leger.preparer()
 
 
 def lancer(etape):
@@ -103,6 +111,9 @@ def lancer(etape):
         return avec_qwen(lambda u: qwen_verif.revoir_paquet(u, PAQUET_REVOIR)) if reste["revoir"] else C.Suivi("revoir", 0).fin()
     if etape == "veille":
         return veille.passage()
+    if etape == "comptes":
+        outils_video()
+        return comptes.passage()
     if etape == "ciel":
         return ciel.passage()
     if etape == "idees":
@@ -110,13 +121,12 @@ def lancer(etape):
     if etape == "depots":
         return depots.suivre_paquet()
     if etape == "recherche":
-        if reste["recherche"] and C.reglages().get("profil") == "potato":  # version légère : yt-dlp n'est pas livré avec le moteur
-            import leger
-            leger.preparer()
+        if reste["recherche"]:
+            outils_video()
         return recherche.passage_recherche() if reste["recherche"] else C.Suivi("recherche", 0).fin()
     if etape == "commune":
         return commune.passage()
-    raise SystemExit(f"étape inconnue : {etape} (commune, tri, verif, veille, pages, questions, conseils, approfondir, recherche, depots, idees, revoir, ciel, a_faire, test)")
+    raise SystemExit(f"étape inconnue : {etape} (commune, tri, verif, veille, comptes, pages, questions, conseils, approfondir, recherche, depots, idees, revoir, ciel, a_faire, test)")
 
 
 # ---------- test sans Qwen ----------

@@ -24,7 +24,7 @@ for (const m of page.matchAll(/data-t(?:-[a-z-]+)?="([^"]+)"/g)) if (!existe(m[1
 const tout = page + scripts.map(s => s[1]).join('\n');
 for (const m of tout.matchAll(/\bt\('([^'<]+)'(?:\)|,)/g)) if (m[1] !== 'cle' && !existe(m[1])) erreurs.push(`t() sans clé : ${m[1]}`);
 for (const m of tout.matchAll(/\bt\('([^']+\.)' \+/g)) if (!Object.keys(TEXTES.fr).some(k => k.startsWith(m[1]))) erreurs.push(`famille sans clé : ${m[1]}`);
-for (const i of [1, 2, 3, 4, 5]) for (const s of ['titre', 'html']) if (!existe(`tuto.${i}.${s}`)) erreurs.push(`tuto.${i}.${s}`);
+for (const i of [1, 2, 3, 4]) for (const s of ['titre', 'html']) if (!existe(`tuto.${i}.${s}`)) erreurs.push(`tuto.${i}.${s}`);
 // t() remplace les variables et retombe sur le français
 ctx.LANGUE = 'en';
 assert.strictEqual(vm.runInContext("LANGUE = 'en'; t('tuto.etape', {n: 2, total: 9})", ctx), 'Step 2 of 9');

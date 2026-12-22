@@ -41,7 +41,7 @@ def langue_windows():
 
 
 DEFAUT = {"langue": langue_windows(), "premier_lancement_fait": False, "base": "les_deux", "commune_lire": True, "commune_demandee": "",
-          "buts": {}, "pauses": [], "priorites": [], "veille": {}, "reprise": "auto", "delai_reprise_min": 5,
+          "buts": {}, "pauses": [], "priorites": [], "veille": {}, "comptes": [], "reprise": "auto", "delai_reprise_min": 5,
           "commune_choix": "",  # « commune » (accès en échange du partage et de l'aide) ou « chez_moi » ; vide = pas encore répondu = chez moi
           "chercher_videos": False,  # version légère + « ChatGPT seul » : chercher aussi des vidéos sur les sujets de la personne (la version complète le fait toujours)
           "commune_videos": False,  # case « analyser aussi des vidéos de la liste commune » (carte graphique) : jamais sans l'accord de la personne
@@ -115,6 +115,19 @@ def vider_groupe(proc):
 
 def choix_ia(r):
     return [r.get(k) for k in ("analyse", "quota_fond", "quota_videos")]
+
+
+RAISONS_ECHEC = (("age", r"confirm your age|age.restricted"), ("robot", r"not a bot|HTTP Error 429|Too Many Requests"), ("bloquee", r"IP address is blocked|HTTP Error 403"),
+                 ("privee", r"private|members.only|log ?in|sign in"), ("pays", r"your country|geo.?restrict"),
+                 ("absente", r"unavailable|not available|removed|HTTP Error 404|does not exist|terminated"), ("sans_video", r"No video formats|sans vidéo|sans image|Unsupported URL"),
+                 ("sans_son", r"does not contain any stream|no audio|matches no streams|sans son"), ("place", r"No space left|not enough space|Errno 28|WinError 112"),
+                 ("reseau", r"getaddrinfo|timed out|Connection|Unable to download|résolution"), ("site", r"Unable to extract"))
+
+
+def raison_echec(texte):
+    """Code court d'un échec de vidéo ; la fenêtre en fait une phrase (v.raison.<code>)."""
+    dite = str(texte).split(" | Command ", 1)[0]
+    return next((code for code, motif in RAISONS_ECHEC if re.search(motif, dite, re.I)), "inconnue") if "Command '[" not in dite else "inconnue"
 
 
 class Travailleur:
@@ -269,7 +282,13 @@ class Travailleur:
                 self.noter(f"vidéo finie : {f.stem}")
             elif f.stem in echecs and self.proc is None and f.stat().st_mtime <= quand:  # remise dans la file après le bilan : on la refait
                 os.replace(f, self.file / "erreurs" / f.name)
+                self.noter_raison(f.stem, raison_echec(echecs[f.stem]))
                 self.noter(f"vidéo en échec : {f.stem} ({str(echecs[f.stem])[:120]})")
+
+    def noter_raison(self, video, code):
+        """Pourquoi une vidéo a échoué (code de RAISONS_ECHEC) : lu par la fenêtre."""
+        p = self.donnees / "video_echecs.json"
+        ecrire_json(p, dict(list({**(lire_json(p, {}) or {}), video: code}.items())[-500:]))
 
     def preparer_lot(self, seulement=()):
         """Écrit la liste des vidéos à analyser pour le moteur (ids_actifs.txt + liens\\<id>.txt) : LOT_MAX au plus, pour qu'une
@@ -329,7 +348,7 @@ class Travailleur:
             if r.get("chercher_videos") is not True:
                 restes.pop("recherche", None)
         analyse = "Analyse des vidéos", [sys.executable if leger else self.python_moteur(r), "-I", str(RACINE / "moteur" / ("leger.py" if leger else "lot.py"))]
-        for cle, nom in (ETAPE_CONSEILS, ("tri", "Tri par Qwen"), ("verif", "Vérification par Qwen"), ("ciel", "Ciel du savoir"), ("veille", "Actualité du jour"),
+        for cle, nom in (ETAPE_CONSEILS, ("tri", "Tri par Qwen"), ("verif", "Vérification par Qwen"), ("ciel", "Ciel du savoir"), ("veille", "Actualité du jour"), ("comptes", "Comptes suivis"),
                          ("documents", "Lecture des documents"), ("pages", "Pages web"), ("questions", "Demandes de ton IA"),
                          ("approfondir", "Recherche poussée"), ("depots", "Suivi des projets GitHub"), ("idees", "Idées à essayer"),
                          ("bouge", "Revérification des vieux faits"), ("revoir", "Revérification des vieux faits"),
@@ -337,7 +356,7 @@ class Travailleur:
             if cle == "video_question":  # la question de la personne passe avant le reste de la file
                 if video_permise and (ids := self.premiers() or ([restes[cle]] if restes.get(cle) else [])) and self.preparer_lot(ids):
                     return analyse
-            elif restes.get(cle) and (cle == "depots" or (video_permise if cle in ("documents", "questions") else fond_permis)):
+            elif restes.get(cle) and (cle in ("depots", "comptes") or (video_permise if cle in ("documents", "questions") else fond_permis)):
                 return nom, [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "revoir" if cle in ("bouge", "revoir") else cle]
         if video_permise and any((self.file / "a_faire").glob("*.txt")) and self.preparer_lot():
             return analyse
@@ -382,6 +401,7 @@ class Travailleur:
                 return os.utime(fiche)
             self.echecs_astra.pop(fiche.stem)
             os.replace(fiche, self.file / "erreurs" / fiche.name)
+            self.noter_raison(fiche.stem, "chatgpt")
             self.noter(f"vidéo en échec : {fiche.stem} (Astra a échoué {ESSAIS_MAX} fois dessus)")
 
     def noter_echec(self, code):
@@ -399,6 +419,7 @@ class Travailleur:
             fiche = self.file / "a_faire" / f"{video}.txt"
             if video and fiche.exists():
                 os.replace(fiche, self.file / "erreurs" / fiche.name)
+                self.noter_raison(video, "moteur")
                 self.noter(f"vidéo en échec : {video} (le moteur s'est arrêté {ESSAIS_MAX} fois dessus)")
                 self.echecs.pop(self.etape)
                 return
@@ -489,15 +510,29 @@ class Travailleur:
             return "question"
         return "accord" if self.etat.startswith("attente de ton accord") else "panne" if self.etat.startswith("en panne") else ""
 
+    def nouveautes(self):
+        """Vidéos que les comptes suivis viennent de publier (cycle\\comptes.py) : regardées en premier. Rend la liste, une seule fois."""
+        p = self.donnees / "comptes_avis.json"
+        if self.proc or not p.exists():  # l'étape peut encore y écrire
+            return []
+        liste = [a for a in lire_json(p, []) or [] if isinstance(a, dict) and a.get("url")]
+        p.unlink(missing_ok=True)
+        self.ajouter([a["url"] for a in liste], premier=True)
+        return liste
+
     def annoncer(self):
         """Une notification quand la file de vidéos vient de se vider, et quand Argoveil a besoin de la personne ; jamais deux fois la même chose de suite."""
         file, besoin = len(list((self.file / "a_faire").glob("*.txt"))), self.besoin()
         avant, self.file_avant = self.file_avant, file
         besoin_avant, self.besoin_avant = self.besoin_avant, besoin
-        r = self.reglages()
+        r, neuves = self.reglages(), self.nouveautes()
         if not r["notifications"]:
             return
         en = r.get("langue") == "en"
+        if neuves:
+            noms = ", ".join(dict.fromkeys(str(a.get("compte")) for a in neuves))[:80]
+            self.prevenir(("New video from " if en else "Nouvelle vidéo de ") + noms if len(neuves) == 1 else (f"{len(neuves)} new videos from " if en else f"{len(neuves)} nouvelles vidéos de ") + noms,
+                          str(neuves[0].get("titre", ""))[:120] + (" — Argoveil will watch it." if en else " — Argoveil va regarder ça."))
         if avant and not file:
             self.prevenir("Your videos are done" if en else "Tes vidéos sont finies",
                           "Argoveil has watched the whole queue. The facts are in “Knowledge”." if en else "Argoveil a regardé toute la file. Les faits arrivent dans « Savoir ».")
@@ -767,6 +802,20 @@ def test():
         with simule.object(garde, "raison_pause", lambda r, p=False: "x" if not p else "pause demandée"):
             t.tour()
         assert not t.pause_main and t.raison == "x"
+        for texte, code in (("Transcription ou préparation : ERROR: [TikTok] 7: Your IP address is blocked from accessing this post | Command '['x', 'private']' returned", "bloquee"),
+                            ("x : ERROR: [youtube] a: Private video. Sign in if you've been granted access", "privee"), ("ERROR: [youtube] a: Sign in to confirm you’re not a bot", "robot"),
+                            ("Transcription ou préparation : Command '['yt-dlp', '--no-check-connection']'", "inconnue"), ("ERROR: [Instagram] D: No video formats found!", "sans_video")):
+            assert raison_echec(texte) == code, (texte, raison_echec(texte))
+        c = Travailleur(Path(d) / "comptes")
+        c.regler(notifications=True, langue="fr")
+        dits_c = []
+        c.prevenir = lambda titre, texte: dits_c.append(titre)
+        c.ajouter(["https://youtu.be/aaaaaaaaaaa", "https://youtu.be/bbbbbbbbbbb"])
+        ecrire_json(c.donnees / "comptes_avis.json", [{"compte": "@x", "url": "https://youtu.be/bbbbbbbbbbb", "titre": "T"}])
+        c.annoncer(), c.annoncer()
+        assert dits_c == ["Nouvelle vidéo de @x"] and c.premiers() == ["bbbbbbbbbbb"] and not (c.donnees / "comptes_avis.json").exists(), dits_c
+        c.noter_raison("aaaaaaaaaaa", "privee")
+        assert lire_json(c.donnees / "video_echecs.json") == {"aaaaaaaaaaa": "privee"}
         # notifications : file qui vient de se vider, besoin nouveau ; une seule fois, et jamais si la case est décochée
         dits, n = [], Travailleur(Path(d) / "notifications")  # sa propre file, vide
         n.prevenir, n.etat = lambda a, b: dits.append(a), "travail"

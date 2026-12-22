@@ -33,6 +33,7 @@ import moteur_video as V  # noqa: E402
 import rapport as Rapport  # noqa: E402
 import sauvegardes as B  # noqa: E402
 import travailleur as T  # noqa: E402
+import comptes as suivis  # noqa: E402
 
 PORT = 8771
 EDGE = Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
@@ -41,6 +42,12 @@ CLE_INVITATION = re.compile(r"[A-Za-z0-9_-]{16,200}")
 
 # ---------- Langue (0.9.2) : le français est le texte d'origine, l'anglais vient de cette table (texte exact, ou modèle avec {}) ----------
 TRADUCTIONS = {
+    "Colle le lien d’une chaîne YouTube ou d’un compte TikTok.": "Paste the link of a YouTube channel or a TikTok account.",
+    "Instagram ne laisse pas suivre un compte sans s’y connecter. Beaucoup de créateurs publient aussi sur TikTok ou YouTube : colle plutôt ce lien-là.":
+        "Instagram doesn’t let you follow an account without signing in. Many creators also post on TikTok or YouTube: paste that link instead.",
+    "Ce lien ne mène pas à un compte. Ouvre la page de la chaîne ou du compte, puis copie son adresse.": "This link doesn’t lead to an account. Open the channel or account page, then copy its address.",
+    "Tu suis déjà ce compte.": "You already follow this account.",
+    "Tu suis déjà 50 comptes. Retires-en un d’abord.": "You already follow 50 accounts. Remove one first.",
     "Choix inconnu.": "Unknown choice.",
     "Une opération est déjà en cours.": "An operation is already running.",
     "Choisis d'abord un disque.": "Pick a drive first.",
@@ -891,8 +898,43 @@ def faite_par_astra(fichier, vus={}):  # noqa: B006 — mémoire voulue : une an
         return False
 
 
+_TITRES = {}
+
+
+def titres_videos(t):
+    """Titres des vidéos trouvées par Argoveil (recherche, comptes suivis) ; relus seulement si le fichier a changé."""
+    p = t.donnees / "base" / "recherche_ajoutees.jsonl"
+    try:
+        date = p.stat().st_mtime
+    except OSError:
+        return {}
+    if _TITRES.get(p, (0,))[0] != date:
+        _TITRES[p] = date, {a.get("id"): a["titre"] for a in T.commune.C.lire(p) if a.get("titre")}
+    return _TITRES[p][1]
+
+
+def action_compte(t, corps):
+    """Suivre un compte, ou ne plus le suivre (ses vidéos et ses faits restent). Rend un message d'erreur, ou ""."""
+    comptes = suivis.suivis(t.reglages())
+    if corps.get("retirer"):
+        t.regler(comptes=[c for c in comptes if c["cle"] != corps["retirer"]])
+        return ""
+    try:
+        cle, url = suivis.lire_lien(corps.get("lien"))
+    except ValueError as e:
+        return str(e)
+    if any(c["cle"] == cle for c in comptes):
+        return "Tu suis déjà ce compte."
+    if len(comptes) >= suivis.MAXI:
+        return "Tu suis déjà 50 comptes. Retires-en un d’abord."
+    t.regler(comptes=[*comptes, {"cle": cle, "url": url, "anciennes": corps.get("anciennes") is True}])
+    t.noter("compte suivi ajouté")
+    t.reveil.set()
+    return ""
+
+
 def suivi_videos(t):
-    videos = {}
+    videos, titres, raisons = {}, titres_videos(t), T.lire_json(t.donnees / "video_echecs.json", {}) or {}
     for dossier in ("fini", "a_faire", "erreurs"):
         for p in (t.file / dossier).glob("*.txt"):
             if p.stem in videos:
@@ -902,7 +944,8 @@ def suivi_videos(t):
             except (OSError, UnicodeError):
                 continue
             if url.startswith(("http://", "https://")):
-                videos[p.stem] = {"id": p.stem, "url": url, "etat": dossier}
+                videos[p.stem] = {"id": p.stem, "url": url, "etat": dossier, "titre": titres.get(p.stem, ""),
+                                  **({"raison": raisons.get(p.stem, "inconnue")} if dossier == "erreurs" else {})}
                 if dossier == "fini":
                     videos[p.stem]["astra"] = faite_par_astra(t.donnees / "analyses" / f"{p.stem}.json")
     return sorted(videos.values(), key=lambda v: {"a_faire": 0, "erreurs": 1, "fini": 2}[v["etat"]])
@@ -927,7 +970,7 @@ def etat(t, avec_videos=False):
                 s = json.loads(l).get("statut", "?")
                 faits[s] = faits.get(s, 0) + 1
     return {**t.etat_public(), "reglages": t.reglages(), "avancement": av, "faits": faits,
-            **({"videos": suivi_videos(t)} if avec_videos else {}),
+            **({"videos": suivi_videos(t), "comptes": suivis.public(d / "base", t.reglages())} if avec_videos else {}),
             "video": {**{k: video.get(k) for k in ("titre", "url", "phase", "fait", "total", "ecoule_s", "estime_s")},
                       "transcription": (video.get("transcription") or [])[-3:], "images": (video.get("images") or [])[-3:],
                       "vivante": video_vivante, "id": video_id},
@@ -1272,7 +1315,7 @@ def fabrique(t):
                     return self.envoyer(json.dumps({**etat(t), "erreur": QUOTA_FAUX}, ensure_ascii=False).encode("utf-8"))
                 r_avant = t.reglages()
                 avant = r_avant["commune_choix"]
-                t.regler(**{k: v for k, v in corps.items() if k in T.DEFAUT})
+                t.regler(**{k: v for k, v in corps.items() if k in T.DEFAUT and k != "comptes"})  # comptes : seulement par /compte, qui contrôle le lien
                 t.noter("réglages enregistrés")
                 if any(r_avant[k] != t.reglages()[k] for k in ("analyse", "quota_fond", "quota_videos")):
                     t.astra = {}  # nouvel essai tout de suite avec la nouvelle limite
@@ -1312,6 +1355,9 @@ def fabrique(t):
                 if corps.get("suivi") is True:
                     t.reveil.set()
                     return self.envoyer(json.dumps(etat(t, True), ensure_ascii=False).encode("utf-8"))
+            elif self.path == "/compte":
+                erreur = action_compte(t, corps)
+                return self.envoyer(json.dumps({**etat(t, True), **({"erreur": erreur} if erreur else {})}, ensure_ascii=False).encode("utf-8"))
             elif self.path == "/pause":
                 minutes = corps.get("minutes", 0)
                 t.pauser(minutes if type(minutes) is int and 0 < minutes <= 1440 else 0)

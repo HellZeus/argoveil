@@ -66,9 +66,19 @@ def status(step, detail):
 
 
 def run(args, timeout=90, capture=False):
-    return subprocess.run(list(map(str, args)), check=True, timeout=timeout, encoding="utf-8", errors="replace",
-                          stdout=subprocess.PIPE if capture else log, stderr=log,
-                          creationflags=subprocess.CREATE_NO_WINDOW).stdout
+    r = subprocess.run(list(map(str, args)), timeout=timeout, encoding="utf-8", errors="replace",
+                       stdout=subprocess.PIPE if capture else log, stderr=subprocess.PIPE,
+                       creationflags=subprocess.CREATE_NO_WINDOW)
+    log.write(r.stderr or "")
+    r.check_returncode()  # l'erreur garde le message de l'outil : cause() le met dans le bilan
+    return r.stdout
+
+
+def cause(exc):
+    """Ce que dit l'outil qui a échoué (yt-dlp, ffmpeg), avant le nom de la commande : la fenêtre en tire une phrase claire."""
+    lignes = [l.strip() for l in str(getattr(exc, "stderr", None) or "").splitlines() if l.strip()]
+    dite = next((l for l in reversed(lignes) if "ERROR" in l), lignes[-1] if lignes else "")
+    return f"{dite[:300]} | {exc}" if dite else str(exc)
 
 
 def source_video(identifier):

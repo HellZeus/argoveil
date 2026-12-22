@@ -418,7 +418,7 @@ def main():
                         transcrits += 1
                         audio_nouveau += 1
                     except Exception as exc:
-                        erreurs[identifier] = f"Transcription ou préparation : {exc}"
+                        erreurs[identifier] = f"Transcription ou préparation : {base.cause(exc)}"
                         traceback.print_exc(file=base.log)
                     statut("Transcription", identifier)
             finally:

@@ -124,6 +124,7 @@
   #lecteur iframe { display:block; width:100%; aspect-ratio:16/9; border:0; background:#000; } #lecteur.debout iframe { aspect-ratio:9/16; max-height:calc(100vh - 110px); }
   #lecteur > div:first-child { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px; }
   .fait h3 { font-size:17px; margin:0 0 4px; display:inline; } .fait p { margin:6px 0; max-width:72ch; }
+  .contredit { border-left:3px solid var(--rouge); padding-left:16px; margin-top:18px; }
   .badge { display:inline-block; font:14px var(--corps); margin-right:8px; color:var(--gris); }
   .badge::before { content:"\25CB\FE0E  "; }
   .badge.verifie { color:var(--accent); } .badge.verifie::before { content:"\2714\FE0E  "; }
@@ -350,6 +351,7 @@
             <h2 id="titreMaintenant" data-t="a.maintenant">En ce moment</h2>
             <p id="maintenant" role="status">…</p>
             <div class="barre cache" id="barreMaintenant"><i></i></div>
+            <p class="detail cache" id="avanceMaintenant"></p>
             <div id="pourquoi"></div>
           </section>
         </div>
@@ -466,6 +468,14 @@
         <textarea id="liens" rows="5"></textarea>
         <div style="margin-top:10px"><button onclick="ajouter()" data-t="v.ajouterFile">Ajouter à la file</button> <span id="ajoutOk" class="detail" role="status"></span></div>
         <p class="detail" data-t="v.toutSeul">Le logiciel cherche aussi des vidéos tout seul pour tes sujets.</p>
+        <h3 data-t="c.titre">Suivre une chaîne ou un compte</h3>
+        <p class="detail" data-t="c.aide">Argoveil regarde toutes les 6 heures si la personne a publié. Il te prévient et analyse la nouvelle vidéo.</p>
+        <form id="formCompte"><label for="compteLien" data-t="c.lien">Lien d’une chaîne YouTube ou d’un compte TikTok</label>
+          <input id="compteLien" type="text" maxlength="200" autocomplete="off" spellcheck="false" placeholder="https://www.youtube.com/@…" aria-describedby="compteInsta">
+          <p class="detail" id="compteInsta" data-t="c.insta">Instagram n’autorise pas le suivi automatique. Beaucoup de créateurs publient les mêmes vidéos sur TikTok ou YouTube.</p>
+          <div class="choix"><label><input type="checkbox" id="compteAnciennes"> <b data-t="c.anciennes">Analyser aussi ses anciennes vidéos</b><small data-t="c.anciennesP">Les 50 dernières au plus (jusqu’à 100 sur YouTube avec les vidéos courtes). Cela peut prendre plusieurs heures.</small></label></div>
+          <div class="actions"><button data-t="c.suivre">Suivre</button> <span id="compteEtat" class="detail" role="status"></span></div></form>
+        <div id="listeComptes"></div>
         <h3 id="titreSuiviVideos" tabindex="-1" data-t="v.suivi">Suivi des vidéos</h3>
         <div id="suiviVideos"></div>
         <section id="faitsVideo" class="cache" aria-labelledby="titreFaitsVideo">
@@ -646,6 +656,45 @@ const TEXTES = {fr: {
   "a.autres": "Autres tâches",
   "a.bonjour": "Que veux-tu savoir ?",
   "a.colleYoutube": "Colle un lien YouTube",
+  "a.contredit": "Attention, contredit",
+  "a.contreditP": "Argoveil a trouvé une page qui dit autre chose : ne t’y fie pas sans vérifier.",
+  "savoir.statut.origine": "Lu sur une page de référence",
+  "savoir.statut.recoupe": "Vérifié, recoupé ailleurs",
+  "savoir.origineP": "C’est la page d’où vient ce fait. Il n’a pas été recoupé avec un autre site.",
+  "v.raison.age": "Le site demande de prouver son âge en se connectant : Argoveil ne peut pas la lire.",
+  "v.raison.robot": "YouTube a pris Argoveil pour un robot et a refusé. Réessaie dans quelques heures.",
+  "v.raison.bloquee": "Le site refuse cette vidéo à ta connexion internet. Réessaie plus tard, ou cherche-la sur un autre site.",
+  "v.raison.privee": "Cette vidéo est privée ou réservée aux personnes connectées.",
+  "v.raison.pays": "Cette vidéo n’est pas disponible dans ton pays.",
+  "v.raison.absente": "Cette vidéo n’existe plus, ou elle a été retirée.",
+  "v.raison.sans_video": "Le site n’a donné aucune vidéo pour ce lien. Instagram demande souvent d’être connecté.",
+  "v.raison.sans_son": "Cette vidéo n’a pas de son lisible.",
+  "v.raison.place": "Il n’y a plus assez de place sur le disque. Libère de la place, puis réessaie.",
+  "v.raison.reseau": "La connexion a été coupée pendant le téléchargement. Réessaie.",
+  "v.raison.site": "Le site a changé et Argoveil ne sait plus lire cette page. Une mise à jour peut le régler.",
+  "v.raison.chatgpt": "ChatGPT n’a pas réussi à lire cette vidéo.",
+  "v.raison.moteur": "L’analyse s’est arrêtée plusieurs fois sur cette vidéo.",
+  "v.raison.inconnue": "La cause n’est pas connue. Réessaie une fois ; si ça recommence, laisse-la de côté.",
+  "an.iaPC": "l’IA du PC",
+  "et.lot": "{f} sur {n} pour cette étape",
+  "et.dernierFait": "dernier fait gardé : {x}",
+  "c.lien": "Lien d’une chaîne YouTube ou d’un compte TikTok",
+  "c.insta": "Instagram n’autorise pas le suivi automatique. Beaucoup de créateurs publient les mêmes vidéos sur TikTok ou YouTube.",
+  "c.anciennes": "Analyser aussi ses anciennes vidéos",
+  "c.anciennesP": "Les 50 dernières au plus (jusqu’à 100 sur YouTube avec les vidéos courtes). Cela peut prendre plusieurs heures.",
+  "c.suivre": "Suivre",
+  "c.retirer": "Ne plus suivre",
+  "c.retirerDe": "Ne plus suivre {nom}",
+  "c.ajoute": "C’est suivi. Première lecture dans quelques minutes.",
+  "c.retire": "Ce compte n’est plus suivi. Ses faits restent dans ta base.",
+  "c.jamais": "Pas encore lu",
+  "c.lu": "Lu à {h}",
+  "c.ajoutees": "{n} vidéos ajoutées",
+  "c.ajoutee": "1 vidéo ajoutée",
+  "c.panne": "Page illisible pour l’instant, nouvel essai dans une heure.",
+  "c.derniere": "Dernière :",
+  "c.legere": "Ta version légère ne regarde pas de vidéos : choisis « ChatGPT seul » ou la version complète dans Réglages pour que ce suivi marche.",
+  "etape.comptes": "Comptes suivis",
   "a.dansLesDeux": "Dans ta base et la base commune",
   "a.dansTaBase": "Dans ta base",
   "a.details": "Détails du travail",
@@ -667,9 +716,9 @@ const TEXTES = {fr: {
   "a.webCommune": "Argoveil cherche sur le web et te répond en 1 à 3 minutes. Ce qu’il vérifie rejoint aussi la base commune.",
   "a.webSeul": "Argoveil cherche sur le web et te répond en 1 à 3 minutes. La base commune répondrait peut-être : elle s’ouvre si tu choisis de la faire grandir (<a href=\"#reglages\">Réglages</a>).",
   "aide": "Aide",
-  "an.astra": "Astra + Qwen",
-  "an.astraP": "ChatGPT (GPT-6.3 Astra) regarde tes vidéos et choisit tes idées, par ton application Codex ; Qwen fait le reste sur ton PC. Envoyés à OpenAI : la vidéo, tes buts et, pour les idées, des faits tirés de tes vidéos. Environ 4 % de ton quota de 5 h par vidéo de 7 min, jusqu’à la limite que tu choisis. Ensuite, ou sans Codex, Qwen prend le relais.",
-  "an.astraSeul": "ChatGPT seul (Astra)",
+  "an.astra": "ChatGPT et l’IA du PC",
+  "an.astraP": "ChatGPT regarde tes vidéos et choisit tes idées, avec ton abonnement et l’application Codex d’OpenAI ; l’IA du PC fait le reste. Envoyés à OpenAI : la vidéo, tes buts et, pour les idées, des faits tirés de tes vidéos. Environ 4 % de ton quota de 5 h par vidéo de 7 min, jusqu’à la limite que tu choisis. Ensuite, ou sans Codex, l’IA du PC prend le relais.",
+  "an.astraSeul": "ChatGPT seul",
   "an.chercher": "Chercher aussi des vidéos sur mes sujets",
   "an.chercherP": "Pour la version légère (la version complète le fait déjà). Argoveil trouve des vidéos sur tes sujets (une par sujet et par jour au moins) et ChatGPT les regarde, dans la limite de quota choisie ici. Sans carte graphique ; 210 Mo d’outils à télécharger une fois.",
   "an.astraSeulP": "Ton abonnement ChatGPT fait tout, par Codex. Envoyés à OpenAI : les vidéos, tes buts, les faits et les pages lues. Il s’arrête à la limite de quota que tu choisis et repart tout seul. Le son est écrit et la recherche se fait toujours sur ton PC.",
@@ -679,10 +728,10 @@ const TEXTES = {fr: {
   "an.quotaVideos": "Tes vidéos",
   "an.quotaDemandes": "et tes demandes",
   "an.quotaAide": "De 0 à 95. 0 = sans limite : ChatGPT peut utiliser tout ton quota. Plus le nombre est haut, plus il en reste pour toi. La limite de 5 heures et celle de la semaine comptent toutes les deux. Il repart tout seul quand ton quota revient.",
-  "an.attente": "Tes vidéos et tes demandes attendent Astra : {raison}. Nouvel essai à {h}.",
-  "an.attenteFond": "Le travail de fond attend Astra : {raison}. Nouvel essai à {h}.",
+  "an.attente": "Tes vidéos et tes demandes attendent ChatGPT : {raison}. Nouvel essai à {h}.",
+  "an.attenteFond": "Le travail de fond attend ChatGPT : {raison}. Nouvel essai à {h}.",
   "an.par": "Analysée par {ia}",
-  "an.qwen": "Qwen seul",
+  "an.qwen": "L’IA du PC, seule (conseillé)",
   "an.qwenP": "Tout se fait sur ton PC. Gratuit, illimité. Rien n’est envoyé à une IA en ligne.",
   "an.titre": "Quelle IA travaille ?",
   "analyser": "Analyser",
@@ -696,7 +745,7 @@ const TEXTES = {fr: {
   "b.commune": "Base commune",
   "b.communeV": "Analyser aussi des vidéos pour la base commune",
   "b.communeVP": "Quand tu n’as plus de vidéo en attente, ton PC télécharge et analyse une vidéo YouTube publique de la liste commune (5 par jour au plus). Les faits trouvés sont rangés chez toi et partagés. Il faut « Base commune », et la version complète ou « ChatGPT seul » (210 Mo d’outils à télécharger une fois). Ta carte graphique, ou ton quota ChatGPT dans la limite réglée, sert donc plus souvent.",
-  "b.communeP": "Tu as accès aux faits vérifiés par tout le monde. En échange, les faits vérifiés que ton PC trouve sont partagés, et il aide de temps en temps à vérifier ceux des autres, fenêtre ouverte. Jamais partagés : tes documents, ni ce qui contient une donnée privée (adresse e-mail, dossier personnel, nom de ton compte Windows ou de ton PC). Ton PC dit aussi au serveur sa version d’Argoveil et s’il peut aider, sinon pourquoi (en pause, quota trop bas, Codex absent…).",
+  "b.communeP": "Tu as accès aux faits vérifiés par tout le monde. En échange, les faits vérifiés que ton PC trouve sont partagés, et il aide de temps en temps à vérifier ceux des autres, fenêtre ouverte. Jamais partagés : tes documents, ni ce qui contient une donnée privée (adresse e-mail, dossier personnel, nom de ton compte Windows ou de ton PC). Ton PC dit aussi au serveur sa version d’Argoveil et s’il peut aider, sinon pourquoi (en pause, quota trop bas, ChatGPT pas relié…).",
   "banc.amd": "Rien à tester avec une carte AMD : Argoveil choisit le modèle selon la mémoire de ta carte, quand il installe le moteur vidéo.",
   "banc.avant": "Avant de lancer : le banc utilise <b>ta carte graphique</b> et le disque <b>{ou}</b>. Ne lance pas de jeu pendant ce temps. Place utilisée : jusqu'à {place} Go sur {ou}.\n       Durée estimée : essais {banc} min, puis téléchargement du modèle choisi environ {tele} min (estimation à {debit} Mo/s). Le logiciel ne travaille pas pendant ce temps.",
   "banc.changer": "Changer",
@@ -707,18 +756,18 @@ const TEXTES = {fr: {
   "banc.disqueChoisi": "le disque choisi",
   "banc.etat": "État",
   "banc.installeMoteur": "Installe d'abord le moteur vidéo (Accueil).",
-  "banc.lancer": "Lancer le banc d'essai",
+  "banc.lancer": "Tester ma machine",
   "banc.modele": "Modèle",
   "banc.parIA": "par ton IA",
   "banc.parMoi": "par toi",
   "banc.parRegles": "par les règles du logiciel",
-  "banc.pasInstalle": "Le banc d'essai n'est pas encore installé dans cette version : rien à lancer pour le moment.",
+  "banc.pasInstalle": "Le test n’est pas encore installé dans cette version : rien à lancer pour le moment.",
   "banc.possible": "Possible",
   "banc.precision": "Précision",
   "banc.progression": "Progression",
   "banc.refuse": "Refusé : {raison}",
-  "banc.relancer": "Relancer le banc d'essai",
-  "banc.resultats": "Résultats du banc d'essai",
+  "banc.relancer": "Refaire le test",
+  "banc.resultats": "Résultats du test de ta machine",
   "banc.retester": "Retester ma machine",
   "banc.telecharge": "Le modèle choisi est téléchargé.",
   "banc.telecharger": "Télécharger le modèle choisi (environ {go} Go, {min} min estimées)",
@@ -730,7 +779,7 @@ const TEXTES = {fr: {
   "base.non_verifie": "Non vérifié",
   "base.probable": "Probable",
   "base.verifie": "Vérifié",
-  "c.aide": "Ton PC aide à vérifier, fenêtre ouverte.",
+  "c.aide": "Argoveil regarde toutes les 6 heures si la personne a publié. Il te prévient et analyse la nouvelle vidéo.",
   "c.chezMoi": "Tu as choisi « Garder chez moi » (ou pas encore choisi) : rien n’est partagé et la base commune n’est pas lue. Pour changer : Réglages.",
   "c.cleOubliee": "Clé oubliée. Avec « Base commune », Argoveil se réinscrit tout seul.",
   "c.colle": "Colle ici tout le contenu du fichier d’invitation. Il contient une clé : ne le montre à personne. Elle remplace l’inscription automatique.",
@@ -753,7 +802,7 @@ const TEXTES = {fr: {
   "c.reliee": "Reliée à {hote}.",
   "c.rienParti": "Rien n’est encore parti.",
   "c.source": "Source : {s}",
-  "c.titre": "La base commune",
+  "c.titre": "Suivre une chaîne ou un compte",
   "c.voirPartage": "Voir ce qui a été partagé",
   "chargement": "Chargement…",
   "chercher": "Chercher",
@@ -875,8 +924,8 @@ const TEXTES = {fr: {
   "enregistrer": "Enregistrer",
   "et.accord": "attente de ton accord pour reprendre",
   "et.analyseDe": "Analyse de « {titre} »",
-  "et.attenteBanc": "attente du banc d'essai",
-  "et.banc": "banc d'essai en cours",
+  "et.attenteBanc": "attente du test de ta machine",
+  "et.banc": "test de ta machine en cours",
   "et.changements": "Changements d'écran",
   "et.decoupage": "Découpage des images",
   "et.demarrage": "démarrage",
@@ -885,7 +934,7 @@ const TEXTES = {fr: {
   "et.enAttente": "en attente ({x})",
   "et.fenetreFermee": "en pause : la fenêtre d'Argoveil est fermée",
   "et.horsSujets": "Hors de tes sujets",
-  "et.iaLocale": "ton IA locale",
+  "et.iaLocale": "l’IA du PC",
   "et.images": "Images",
   "et.installation": "installation du moteur",
   "et.moteurAInstaller": "moteur vidéo à installer",
@@ -908,9 +957,9 @@ const TEXTES = {fr: {
   "etape.questions": "Demandes de ton IA",
   "etape.recherche": "Recherche de vidéos",
   "etape.revoir": "Revérification des vieux faits",
-  "etape.tri": "Tri par ton IA locale",
+  "etape.tri": "Tri par l’IA du PC",
   "etape.veille": "Actualité du jour",
-  "etape.verif": "Vérification par ton IA locale",
+  "etape.verif": "Vérification par l’IA du PC",
   "etat.aJour": "À jour",
   "etat.attend": "En attente",
   "etat.enPause": "En pause",
@@ -1128,7 +1177,6 @@ const TEXTES = {fr: {
   "od.pasPu": "Argoveil n’a pas pu faire cette opération.",
   "od.rouvre": "Ferme et rouvre Argoveil pour retrouver les données d’avant.",
   "pasPossible": "Pas possible sur ce PC : {raison}",
-  "pc.attends": "Attends la fin de la mesure.",
   "pc.aucuneCarte": "aucune carte NVIDIA ou AMD utilisable",
   "pc.carte": "Carte graphique : {nom}",
   "pc.disques": "Disques : {liste}",
@@ -1138,7 +1186,6 @@ const TEXTES = {fr: {
   "pc.pasTout": "Je n’ai pas pu tout mesurer. La version légère marche partout.",
   "pc.processeur": "Processeur : {nom} ({n} cœurs)",
   "pc.regarde": "Je regarde ton PC…",
-  "pc.suivant": "Suivant : je te propose ce qui marche sur ce PC.",
   "pc.titre": "Ton PC",
   "precedent": "Précédent",
   "q.enCours": "Recherche en cours.",
@@ -1406,21 +1453,19 @@ const TEXTES = {fr: {
   "tu.sansNom": "Donne un nom à ce sujet, ou efface ce que tu as écrit.",
   "tu.demarrer": "Démarrer",
   "tu.sujets": "Tes sujets (facultatif)",
-  "tuto.1.html": "<p>Il apprend à ta place, pendant que sa fenêtre est ouverte (tu peux la réduire).</p><ol>\n    <li><b>Il regarde des vidéos</b> de tutoriels sur les sujets que tu choisis : il écrit ce qui est dit et décrit ce qu'on voit.</li>\n    <li><b>Il en tire des faits</b> : commandes, réglages, astuces, chiffres.</li>\n    <li><b>Il vérifie chaque fait sur le web</b> : « Vérifié » s'il trouve une source officielle (ou deux sources reconnues), « Probable » s'il n'en trouve qu'une, « Montré en vidéo » pour ce qui se montre (construction, décor).</li>\n    <li><b>Il range tout dans ta base</b>, que tu peux consulter et réutiliser.</li></ol>",
-  "tuto.1.titre": "Ce que fait ce logiciel",
+  "tuto.1.html": "<ol>\n    <li><b>Il regarde des vidéos</b> sur les sujets que tu choisis et en tire des faits.</li>\n    <li><b>Il vérifie ces faits sur le web</b> et te dit à quel point t’y fier.</li>\n    <li><b>Tu lui poses tes questions</b> : il répond avec ses sources.</li></ol>\n    <p>Il travaille seulement quand sa fenêtre est ouverte (tu peux la réduire), et s’arrête tout seul quand tu joues.</p>",
+  "tuto.1.titre": "Argoveil apprend à ta place",
   "tuto.2.html": "<ul><li><b>Ta carte graphique</b> (version complète) ou <b>ton processeur</b> (version légère), seulement quand tu ne t'en sers pas, et seulement quand la fenêtre d’Argoveil est ouverte.</li>\n    <li><b>Internet</b>, pour télécharger les vidéos et lire des pages web.</li>\n    <li><b>De la place sur le disque</b> : version complète, 11 à 18 Go à télécharger (garde au moins 25 Go libres) ; version légère, 1,3 à 3,8 Go.</li>\n    <li><b>Ton IA locale</b> tourne sur ton ordinateur. Elle n’a pas besoin d’être connectée à Internet pour analyser tes vidéos.</li></ul>",
   "tuto.2.titre": "Ce qu’il utilise",
   "tuto.3.html": "<p>Dès que tu lances un jeu, qu'un programme passe en plein écran ou prend la carte graphique, <b>tout s'arrête en quelques secondes</b>.</p>\n    <p>Rien n'est perdu : chaque étape garde où elle en était (vidéo téléchargée, phrases écrites, images décrites, faits vérifiés) et <b>reprend au même endroit</b>, jamais depuis le début.</p>\n    <p>Tu choisis à la fin du guide ou dans <b>Réglages</b> : reprise toute seule après le délai prévu, ou une question « Je peux reprendre ? ».</p>",
   "tuto.3.titre": "Il s’efface quand tu joues",
   "tuto.4.html": "<ul><li>Argoveil lit seulement les documents que tu ajoutes. Les fichiers, leurs noms et ce qu’il en tire restent sur ton ordinateur.</li>\n    <li>Pour vérifier un fait, son texte est envoyé à un moteur de recherche public. Pour chercher une vidéo, quelques mots-clés partent sur YouTube et ce moteur, jamais une question entière. Le reste ne part pas sans ton accord. Avec « Garder chez moi », rien ne part vers la base commune. Avec « Base commune », seule la phrase publique qui prouve un fait part, avec l’adresse de sa page, et seulement si cette page est sur un site public connu (jamais tes documents, tes sujets, ni ce qui contient une donnée privée : e-mail, téléphone, adresse du réseau local, chemin de dossier, jeton, vidéo non publique). Les liens sont nettoyés avant l’envoi.</li>\n    <li>Il ne supprime rien en dehors de son propre dossier.</li></ul>",
   "tuto.4.titre": "Ce qui reste sur ton PC",
-  "tuto.5.html": "<p>La page <b>Accueil</b> montre l'étape en cours, ce qu'elle fait en ce moment, ce qui reste, et ta base.</p>\n    <p>Le texte en haut à droite dit ce qu'Argoveil fait (« Vérifie des faits », « À jour », « En pause »). Le bouton <b>Pause</b> à côté arrête tout, <b>Reprendre</b> relance, quand tu veux. Dans <b>Réglages</b>, la ligne <b>Aide</b> réaffiche cette explication.</p>\n    <p><b>Argoveil travaille seulement quand sa fenêtre est ouverte.</b> Tu peux la réduire ; si tu la fermes, tout s’arrête et reprend à sa réouverture.</p>\n    <p>Dans <b>Réglages</b>, « Relier mon IA » te permet de brancher une autre IA à ta base, pour qu'elle la lise avant de te répondre.</p>",
-  "tuto.5.titre": "Comment suivre",
   "tuto.etape": "Étape {n} sur {total}",
   "u.ceQue": "Ce que tu veux (plusieurs cases possibles)",
   "u.chercher": "Chercher des réponses dans ma base",
   "u.chercherP": "Toujours là, par les mots et par le sens. Léger : marche sur tous les PC.",
-  "u.comment": "Comment",
+  "u.comment": "Choisir l’IA et la reprise après un jeu (déjà réglé pour toi)",
   "u.commune": "Aider la base commune",
   "u.communeP": "Tu lis les faits vérifiés par tout le monde. En échange, tes faits vérifiés à source publique sont partagés (jamais tes documents ni tes données privées) et ton PC aide à vérifier ceux des autres. Pas cochée : rien ne part et la base commune n’est pas lue.",
   "u.fenetre": "Argoveil travaille seulement quand sa fenêtre est ouverte (tu peux la réduire). Si tu la fermes, Argoveil se ferme complètement. Il se met en pause tout seul quand tu joues.",
@@ -1440,7 +1485,7 @@ const TEXTES = {fr: {
   "v.colleYoutube": "Colle un lien YouTube.",
   "v.complete": "Complète : analyse de tes vidéos, et tout ce que fait la légère",
   "v.completeP": "Ton PC regarde les vidéos de tes sujets, en tire des faits et les vérifie sur le web. Il cherche aussi dans ta base et vérifie des faits : c’est les deux à la fois. Télécharge 11 à 18 Go. Demande ta carte graphique NVIDIA (6 Go au moins) ou AMD (8 Go au moins), quand tu ne joues pas.",
-  "v.echec": "Échec",
+  "v.echec": "Pas pu être regardée",
   "v.echecFaits": "La recherche des faits a échoué. Réessaie.",
   "v.enCours": "En cours",
   "v.faits": "Faits de la vidéo",
@@ -1471,6 +1516,45 @@ en: {
   "a.autres": "Other tasks",
   "a.bonjour": "What do you want to know?",
   "a.colleYoutube": "Paste a YouTube link",
+  "a.contredit": "Careful, contradicted",
+  "a.contreditP": "Argoveil found a page that says otherwise: don’t rely on this without checking.",
+  "savoir.statut.origine": "Read on a reference page",
+  "savoir.statut.recoupe": "Verified, confirmed elsewhere",
+  "savoir.origineP": "This is the page the fact comes from. It was not checked against another site.",
+  "v.raison.age": "The site asks you to sign in to prove your age: Argoveil can’t read it.",
+  "v.raison.robot": "YouTube took Argoveil for a robot and refused. Try again in a few hours.",
+  "v.raison.bloquee": "The site refuses this video to your internet connection. Try again later, or look for it on another site.",
+  "v.raison.privee": "This video is private or only for signed-in people.",
+  "v.raison.pays": "This video isn’t available in your country.",
+  "v.raison.absente": "This video no longer exists, or it was removed.",
+  "v.raison.sans_video": "The site gave no video for this link. Instagram often requires signing in.",
+  "v.raison.sans_son": "This video has no readable sound.",
+  "v.raison.place": "The disk is full. Free some space, then try again.",
+  "v.raison.reseau": "The connection dropped during the download. Try again.",
+  "v.raison.site": "The site changed and Argoveil can no longer read this page. An update may fix it.",
+  "v.raison.chatgpt": "ChatGPT couldn’t read this video.",
+  "v.raison.moteur": "The analysis stopped several times on this video.",
+  "v.raison.inconnue": "The cause isn’t known. Try once more; if it fails again, leave it aside.",
+  "an.iaPC": "the AI on your PC",
+  "et.lot": "{f} of {n} for this step",
+  "et.dernierFait": "last fact kept: {x}",
+  "c.lien": "Link to a YouTube channel or a TikTok account",
+  "c.insta": "Instagram doesn’t allow automatic following. Many creators post the same videos on TikTok or YouTube.",
+  "c.anciennes": "Also analyze their older videos",
+  "c.anciennesP": "The last 50 at most (up to 100 on YouTube with short videos). This can take several hours.",
+  "c.suivre": "Follow",
+  "c.retirer": "Unfollow",
+  "c.retirerDe": "Unfollow {nom}",
+  "c.ajoute": "Now following. First check in a few minutes.",
+  "c.retire": "No longer following. Its facts stay in your base.",
+  "c.jamais": "Not read yet",
+  "c.lu": "Read at {h}",
+  "c.ajoutees": "{n} videos added",
+  "c.ajoutee": "1 video added",
+  "c.panne": "Page can’t be read right now, trying again in an hour.",
+  "c.derniere": "Latest:",
+  "c.legere": "Your light version doesn’t watch videos: choose “ChatGPT only” or the full version in Settings for this to work.",
+  "etape.comptes": "Followed accounts",
   "a.dansLesDeux": "In your base and the shared base",
   "a.dansTaBase": "In your base",
   "a.details": "Work details",
@@ -1492,9 +1576,9 @@ en: {
   "a.webCommune": "Argoveil searches the web and answers you in 1 to 3 minutes. What it checks also joins the shared base.",
   "a.webSeul": "Argoveil searches the web and answers you in 1 to 3 minutes. The shared base might have the answer: it opens if you choose to help it grow (<a href=\"#reglages\">Settings</a>).",
   "aide": "Help",
-  "an.astra": "Astra + Qwen",
-  "an.astraP": "ChatGPT (GPT-6.3 Astra) watches your videos and picks your ideas, through your Codex app; Qwen does the rest on your PC. Sent to OpenAI: the video, your goals and, for the ideas, facts taken from your videos. About 4% of your 5-hour quota per 7-minute video, up to the limit you choose. After that, or without Codex, Qwen takes over.",
-  "an.astraSeul": "ChatGPT only (Astra)",
+  "an.astra": "ChatGPT and the AI on your PC",
+  "an.astraP": "ChatGPT watches your videos and picks your ideas, with your subscription and OpenAI’s Codex app; the AI on your PC does the rest. Sent to OpenAI: the video, your goals and, for the ideas, facts taken from your videos. About 4% of your 5-hour quota per 7-minute video, up to the limit you choose. After that, or without Codex, the AI on your PC takes over.",
+  "an.astraSeul": "ChatGPT only",
   "an.chercher": "Also look for videos on my topics",
   "an.chercherP": "For the light version (the full version already does it). Argoveil finds videos on your topics (at least one per topic per day) and ChatGPT watches them, within the quota limit chosen here. No graphics card needed; 210 MB of tools to download once.",
   "an.astraSeulP": "Your ChatGPT subscription does everything, through Codex. Sent to OpenAI: the videos, your goals, the facts and the pages read. It stops at the quota limit you choose and starts again on its own. Speech is still transcribed and search still runs on your PC.",
@@ -1504,10 +1588,10 @@ en: {
   "an.quotaVideos": "Your videos",
   "an.quotaDemandes": "and requests",
   "an.quotaAide": "From 0 to 95. 0 = no limit: ChatGPT can use all of your quota. The higher the number, the more is left for you. Both the 5-hour and the weekly limits count. It starts again on its own when your quota comes back.",
-  "an.attente": "Your videos and requests are waiting for Astra: {raison}. Next try at {h}.",
-  "an.attenteFond": "The background work is waiting for Astra: {raison}. Next try at {h}.",
+  "an.attente": "Your videos and requests are waiting for ChatGPT: {raison}. Next try at {h}.",
+  "an.attenteFond": "The background work is waiting for ChatGPT: {raison}. Next try at {h}.",
   "an.par": "Analyzed by {ia}",
-  "an.qwen": "Qwen only",
+  "an.qwen": "The AI on your PC, alone (recommended)",
   "an.qwenP": "Everything runs on your PC. Free, unlimited. Nothing is sent to an online AI.",
   "an.titre": "Which AI does the work?",
   "analyser": "Analyze",
@@ -1521,7 +1605,7 @@ en: {
   "b.commune": "Shared base",
   "b.communeV": "Also analyze videos for the shared base",
   "b.communeVP": "When you have no videos waiting, your PC downloads and analyzes a public YouTube video from the shared list (5 a day at most). The facts it finds are stored on your PC and shared. It needs “Shared base”, and the full version or “ChatGPT only” (210 MB of tools to download once). So your graphics card, or your ChatGPT quota within the limit you set, is used more often.",
-  "b.communeP": "You get access to facts verified by everyone. In return, the verified facts your PC finds are shared, and it now and then helps check other people's facts, while the window is open. Never shared: your documents, nor anything containing private data (e-mail address, personal folder, name of your Windows account or your PC). Your PC also tells the server its Argoveil version and whether it can help, and if not why (paused, quota too low, Codex missing…).",
+  "b.communeP": "You get access to facts verified by everyone. In return, the verified facts your PC finds are shared, and it now and then helps check other people's facts, while the window is open. Never shared: your documents, nor anything containing private data (e-mail address, personal folder, name of your Windows account or your PC). Your PC also tells the server its Argoveil version and whether it can help, and if not why (paused, quota too low, ChatGPT not connected…).",
   "banc.amd": "Nothing to test with an AMD card: Argoveil chooses the model from your card's memory when it installs the video engine.",
   "banc.avant": "Before you start: the benchmark uses <b>your graphics card</b> and the disk <b>{ou}</b>. Don't start a game in the meantime. Space used: up to {place} GB on {ou}.\n       Estimated time: tests {banc} min, then downloading the chosen model about {tele} min (estimated at {debit} MB/s). The software doesn't work during this time.",
   "banc.changer": "Change",
@@ -1532,18 +1616,18 @@ en: {
   "banc.disqueChoisi": "the chosen disk",
   "banc.etat": "Status",
   "banc.installeMoteur": "Install the video engine first (Home).",
-  "banc.lancer": "Run the benchmark",
+  "banc.lancer": "Test my machine",
   "banc.modele": "Model",
   "banc.parIA": "by your AI",
   "banc.parMoi": "by you",
   "banc.parRegles": "by the software's rules",
-  "banc.pasInstalle": "The benchmark isn't installed in this version yet: nothing to run for now.",
+  "banc.pasInstalle": "The test isn’t installed in this version yet: nothing to run for now.",
   "banc.possible": "Possible",
   "banc.precision": "Accuracy",
   "banc.progression": "Progress",
   "banc.refuse": "Rejected: {raison}",
-  "banc.relancer": "Run the benchmark again",
-  "banc.resultats": "Benchmark results",
+  "banc.relancer": "Run the test again",
+  "banc.resultats": "Results of your machine’s test",
   "banc.retester": "Retest my machine",
   "banc.telecharge": "The chosen model is downloaded.",
   "banc.telecharger": "Download the chosen model (about {go} GB, {min} min estimated)",
@@ -1555,7 +1639,7 @@ en: {
   "base.non_verifie": "Not verified",
   "base.probable": "Probable",
   "base.verifie": "Verified",
-  "c.aide": "Your PC helps check facts while the window is open.",
+  "c.aide": "Argoveil checks every 6 hours whether the person has posted. It tells you and analyzes the new video.",
   "c.chezMoi": "You chose “Keep it at home” (or haven't chosen yet): nothing is shared and the shared base isn't read. To change: Settings.",
   "c.cleOubliee": "Key forgotten. With “Shared base”, Argoveil signs up again on its own.",
   "c.colle": "Paste the whole content of the invitation file here. It contains a key: don't show it to anyone. It replaces the automatic sign-up.",
@@ -1578,7 +1662,7 @@ en: {
   "c.reliee": "Connected to {hote}.",
   "c.rienParti": "Nothing has been sent yet.",
   "c.source": "Source: {s}",
-  "c.titre": "The shared base",
+  "c.titre": "Follow a channel or an account",
   "c.voirPartage": "See what was shared",
   "chargement": "Loading…",
   "chercher": "Search",
@@ -1700,8 +1784,8 @@ en: {
   "enregistrer": "Save",
   "et.accord": "waiting for your OK to resume",
   "et.analyseDe": "Analyzing “{titre}”",
-  "et.attenteBanc": "waiting for the benchmark",
-  "et.banc": "benchmark running",
+  "et.attenteBanc": "waiting for your machine’s test",
+  "et.banc": "testing your machine",
   "et.changements": "Screen changes",
   "et.decoupage": "Splitting the images",
   "et.demarrage": "starting",
@@ -1710,7 +1794,7 @@ en: {
   "et.enAttente": "waiting ({x})",
   "et.fenetreFermee": "paused: the Argoveil window is closed",
   "et.horsSujets": "Outside your topics",
-  "et.iaLocale": "your local AI",
+  "et.iaLocale": "the AI on your PC",
   "et.images": "Images",
   "et.installation": "installing the engine",
   "et.moteurAInstaller": "video engine to install",
@@ -1733,9 +1817,9 @@ en: {
   "etape.questions": "Your AI's requests",
   "etape.recherche": "Searching for videos",
   "etape.revoir": "Rechecking old facts",
-  "etape.tri": "Sorting by your local AI",
+  "etape.tri": "Sorting by the AI on your PC",
   "etape.veille": "Today's news",
-  "etape.verif": "Checking by your local AI",
+  "etape.verif": "Checking by the AI on your PC",
   "etat.aJour": "Up to date",
   "etat.attend": "Waiting",
   "etat.enPause": "Paused",
@@ -1953,7 +2037,6 @@ en: {
   "od.pasPu": "Argoveil couldn't do this.",
   "od.rouvre": "Close and reopen Argoveil to get the earlier data back.",
   "pasPossible": "Not possible on this PC: {raison}",
-  "pc.attends": "Wait until the measurement is done.",
   "pc.aucuneCarte": "no usable NVIDIA or AMD card",
   "pc.carte": "Graphics card: {nom}",
   "pc.disques": "Disks: {liste}",
@@ -1963,7 +2046,6 @@ en: {
   "pc.pasTout": "I couldn't measure everything. The light version works everywhere.",
   "pc.processeur": "Processor: {nom} ({n} cores)",
   "pc.regarde": "Looking at your PC…",
-  "pc.suivant": "Next: I'll suggest what works on this PC.",
   "pc.titre": "Your PC",
   "precedent": "Previous",
   "q.enCours": "Search in progress.",
@@ -2231,21 +2313,19 @@ en: {
   "tu.sansNom": "Give this topic a name, or clear what you wrote.",
   "tu.demarrer": "Start",
   "tu.sujets": "Your topics (optional)",
-  "tuto.1.html": "<p>It learns for you while its window is open (you can minimize it).</p><ol>\n    <li><b>It watches tutorial videos</b> on the topics you choose: it writes down what is said and describes what is shown.</li>\n    <li><b>It pulls facts from them</b>: commands, settings, tips, numbers.</li>\n    <li><b>It checks each fact on the web</b>: “Verified” if it finds an official source (or two well-known sources), “Probable” if it finds only one, “Shown in a video” for things you show (building, decoration).</li>\n    <li><b>It files everything in your base</b>, which you can browse and reuse.</li></ol>",
-  "tuto.1.titre": "What this software does",
+  "tuto.1.html": "<ol>\n    <li><b>It watches videos</b> on the topics you choose and takes facts from them.</li>\n    <li><b>It checks those facts on the web</b> and tells you how far to trust them.</li>\n    <li><b>You ask it questions</b>: it answers with its sources.</li></ol>\n    <p>It only works while its window is open (you can minimize it), and stops by itself when you play a game.</p>",
+  "tuto.1.titre": "Argoveil learns for you",
   "tuto.2.html": "<ul><li><b>Your graphics card</b> (full version) or <b>your processor</b> (light version), only when you aren't using it, and only while the Argoveil window is open.</li>\n    <li><b>The internet</b>, to download videos and read web pages.</li>\n    <li><b>Disk space</b>: full version, 11 to 18 GB to download (keep at least 25 GB free); light version, 1.3 to 3.8 GB.</li>\n    <li><b>Your local AI</b> runs on your computer. It doesn't need to be online to analyze your videos.</li></ul>",
   "tuto.2.titre": "What it uses",
   "tuto.3.html": "<p>As soon as you start a game, or a program goes full screen or uses the graphics card, <b>everything stops within a few seconds</b>.</p>\n    <p>Nothing is lost: each step remembers where it was (downloaded video, written sentences, described images, checked facts) and <b>picks up at the same spot</b>, never from the start.</p>\n    <p>You choose at the end of the guide or in <b>Settings</b>: resume on its own after the set delay, or a question “Can I resume?”.</p>",
   "tuto.3.titre": "It steps aside when you play",
   "tuto.4.html": "<ul><li>Argoveil only reads the documents you add. The files, their names and what it takes from them stay on your computer.</li>\n    <li>To check a fact, its text is sent to a public search engine. To find a video, a few keywords go to YouTube and that engine, never a whole question. Nothing else leaves without your consent. With “Keep it at home”, nothing goes to the shared base. With “Shared base”, only the public sentence that proves a fact goes out, with the address of its page, and only if that page is on a known public site (never your documents, your topics, or anything containing private data: e-mail, phone, local network address, folder path, token, non-public video). Links are cleaned before sending.</li>\n    <li>It deletes nothing outside its own folder.</li></ul>",
   "tuto.4.titre": "What stays on your PC",
-  "tuto.5.html": "<p>The <b>Home</b> page shows the current step, what it is doing right now, what is left, and your base.</p>\n    <p>The text at the top right says what Argoveil is doing (“Checking facts”, “Up to date”, “Paused”). The <b>Pause</b> button next to it stops everything and <b>Resume</b> starts again, whenever you want. In <b>Settings</b>, the <b>Help</b> line shows this explanation again.</p>\n    <p><b>Argoveil only works while its window is open.</b> You can minimize it; if you close it, everything stops and resumes when you reopen it.</p>\n    <p>In <b>Settings</b>, “Connect my AI” lets you connect another AI to your base, so it reads it before answering you.</p>",
-  "tuto.5.titre": "How to follow along",
   "tuto.etape": "Step {n} of {total}",
   "u.ceQue": "What you want (you can tick several boxes)",
   "u.chercher": "Search for answers in my base",
   "u.chercherP": "Always there, by words and by meaning. Light: works on every PC.",
-  "u.comment": "How",
+  "u.comment": "Choose the AI and how it resumes after a game (already set for you)",
   "u.commune": "Help the shared base",
   "u.communeP": "You read facts verified by everyone. In return, your verified facts with a public source are shared (never your documents or your private data) and your PC helps check other people's facts. Unticked: nothing leaves and the shared base isn't read.",
   "u.fenetre": "Argoveil only works while its window is open (you can minimize it). If you close it, Argoveil shuts down completely. It pauses on its own when you play.",
@@ -2265,7 +2345,7 @@ en: {
   "v.colleYoutube": "Paste a YouTube link.",
   "v.complete": "Full: analyzes your videos, and everything the light version does",
   "v.completeP": "Your PC watches videos on your topics, pulls facts from them and checks them on the web. It also searches your base and checks facts: it does both. Downloads 11 to 18 GB. Needs your NVIDIA (at least 6 GB) or AMD (at least 8 GB) graphics card, when you're not playing.",
-  "v.echec": "Failed",
+  "v.echec": "Couldn’t be watched",
   "v.echecFaits": "Looking up the facts failed. Try again.",
   "v.enCours": "In progress",
   "v.faits": "Facts from the video",
@@ -2307,27 +2387,24 @@ function afficherArret(texte = '') {
 }
 
 /* ---------- Tuto du premier lancement ---------- */
-const ECRANS = () => [1, 2, 3, 4, 5].map(i => [t(`tuto.${i}.titre`), t(`tuto.${i}.html`)]);
 let positionAide = 0;
-const NB = 5, TOTAL = NB + 4;  // puis : ton PC (mesure), comment l'utiliser, le moteur, tes sujets
+const TOTAL = 4;  // ce que fait Argoveil, ce que tu veux, tes sujets (pas dans l'aide), puis le téléchargement : plus rien à répondre ensuite
 let tick = null, msgBanc = '';
 const arretBanc = () => { clearInterval(tick); tick = null; };
-const pas = (n, titre) => `<div class="pas">${t('tuto.etape', {n: n + 1, total: E.reglages.premier_lancement_fait ? TOTAL - 1 : TOTAL})}</div><h2>${titre}</h2>`;
+const pas = (n, titre) => `<div class="pas">${t('tuto.etape', E.reglages.premier_lancement_fait ? {n: Math.min(n + 1, TOTAL - 1), total: TOTAL - 1} : {n: n + 1, total: TOTAL})}</div><h2>${titre}</h2>`;
 const go = o => ((o || 0) / 1073741824).toFixed(1);
 const pct = x => x == null ? '–' : Math.round(100 * x) + ' %';
 function montrerTuto(n) {
   const aide = E.reglages.premier_lancement_fait;
   if (aide && $('tuto').classList.contains('cache')) positionAide = scrollY;
   arretBanc(); $('appli').classList.add('cache'); $('tuto').classList.remove('cache');
-  if (n < NB) {
-    const [titre, html] = ECRANS()[n];
-    $('tuto').innerHTML = `${pas(n, titre)}${html}
-      <div class="boutons"><button class="second" ${n || !aide ? '' : 'disabled'} onclick="${n ? `montrerTuto(${n - 1})` : 'montrerLangue()'}">${t('retour')}</button>
-      <button onclick="montrerTuto(${n + 1})">${t('suivant')}</button></div>`;
-  } else if (n === NB) montrerPC();
-  else if (n === NB + 1) montrerUsage();
-  else if (n === NB + 2) montrerMoteur();
-  else montrerChoix();
+  if (n === 0) $('tuto').innerHTML = `${pas(0, t('tuto.1.titre'))}${t('tuto.1.html')}
+      ${[2, 3, 4].map(i => `<details><summary>${t(`tuto.${i}.titre`)}</summary>${t(`tuto.${i}.html`)}</details>`).join('')}
+      <div class="boutons"><button class="second" ${aide ? 'disabled' : ''} onclick="montrerLangue()">${t('retour')}</button>
+      <button onclick="montrerTuto(1)">${t('suivant')}</button></div>`;
+  else if (n === 1) montrerUsage();
+  else if (n === 2) montrerChoix();
+  else montrerMoteur();
   if (aide) $('tuto').insertAdjacentHTML('afterbegin', `<button class="second" onclick="fermerTuto()">${t('fermerAide')}</button>`);
   scrollTo(0, 0);
   $('tuto').querySelector('.boutons button:last-child').focus({preventScroll: true});
@@ -2418,35 +2495,30 @@ function dessinerPC() {
   z.dataset.fait = '1';  // une seule fois : la personne choisit sans que la liste bouge
   z.innerHTML = (p.mesure ? `<ul><li>${t('pc.processeur', {nom: esc(p.processeur), n: p.coeurs})}</li><li>${t('pc.memoire', {n: p.memoire_go ?? '?'})}</li>
       <li>${t('pc.carte', {nom: esc(p.carte || t('pc.aucuneCarte'))})}</li><li>${t('pc.disques', {liste: p.disques.map(d => t('pc.libres', {lettre: esc(d.lettre), n: Math.round(d.libre_go)})).join(', ')})}</li></ul>`
-      : `<p>${t('pc.pasTout')}</p>`) + `<p>${t('pc.suivant')}</p>`;
-}
-function montrerPC() {
-  viderReglages();  // mêmes noms de champs : un seul formulaire à la fois
-  $('tuto').innerHTML = pas(NB, t('pc.titre')) + `<p>${t('pc.intro')}</p>
-    <div id="tPC" aria-live="polite"></div><p id="tPCErreur" class="erreur" role="alert"></p>
-    <div class="boutons"><button class="second" onclick="montrerTuto(${NB - 1})">${t('retour')}</button><button onclick="passerPC()">${t('suivant')}</button></div>`;
-  dessinerPC();
-  tick = setInterval(async () => { try { await api('/etat'); } catch { return; } dessinerPC(); }, 1000);
-}
-function passerPC() {
-  if (!E.pc.mesure && !E.pc.erreur) { $('tPCErreur').textContent = t('pc.attends'); return; }
-  montrerTuto(NB + 1);
+      : `<p>${t('pc.pasTout')}</p>`);
 }
 /* Comment veux-tu utiliser Argoveil ? Regroupe des réglages qui existent déjà (profil, commune_choix, analyse, reprise) ; tout se change dans Réglages. */
 function montrerUsage() {
   viderReglages();  // mêmes noms de champs : un seul formulaire à la fois
+  if (!E.pc.mesure && !E.pc.erreur) {  // la mesure prend quelques secondes : le choix proposé en dépend
+    $('tuto').innerHTML = pas(1, t('u.titre')) + `<p role="status">${t('pc.regarde')}</p><p class="detail">${t('pc.intro')}</p>
+      <div class="boutons"><button class="second" onclick="montrerTuto(0)">${t('retour')}</button></div>`;
+    tick = setInterval(async () => { try { await api('/etat'); } catch { return; } if (tick && (E.pc.mesure || E.pc.erreur)) montrerTuto(1); }, 1000);
+    return;
+  }
   const p = E.pc, r = E.reglages, raison = !p.mesure || p.capable ? '' : (p.raison || t('u.tropFaible'));
   const videos = !raison && (r.profil || 'complet') === 'complet';  // proposition par défaut : ce que la mesure permet
   const caseU = (id, coche, titre, texte, off = '') => `<label${off ? ' class="grise"' : ''}><input type="checkbox" id="${id}" ${coche ? 'checked' : ''} ${off ? 'disabled' : ''}> <b>${titre}</b><small>${texte}${off ? ' ' + t('pasPossible', {raison: esc(off)}) : ''}</small></label>`;
-  $('tuto').innerHTML = pas(NB + 1, t('u.titre')) + `<label>${t('u.ceQue')}</label><div class="choix">
+  $('tuto').innerHTML = pas(1, t('u.titre')) + `<details><summary>${t('pc.titre')}</summary><div id="tPC"></div></details><label>${t('u.ceQue')}</label><div class="choix">
     <label><input type="checkbox" checked disabled> <b>${t('u.chercher')}</b><small>${t('u.chercherP')}</small></label>
     ${caseU('uVideos', videos, t('u.videos'), t('u.videosP'), raison)}
     ${caseU('uCommune', r.commune_choix === 'commune', t('u.commune'), t('u.communeP'))}
     ${caseU('uCommuneVideos', r.commune_videos, t('b.communeV'), t('b.communeVP'))}</div>
-    <h2 style="margin-top:22px">${t('u.comment')}</h2>${formAnalyse(r, raison)}
-    <p class="detail">${t('u.fenetre')}</p>${formReprise(r, true)}
+    <details ${raison || (r.analyse || 'qwen') !== 'qwen' ? 'open' : ''} style="margin-top:18px"><summary>${t('u.comment')}</summary>${formAnalyse(r, raison)}${formReprise(r, true)}</details>
+    <p class="detail">${t('u.fenetre')}</p>
     <p class="detail">${t('u.toutSeChange')}</p><p id="tUsageErreur" class="erreur" role="alert"></p>
-    <div class="boutons"><button class="second" onclick="montrerTuto(${NB})">${t('retour')}</button><button onclick="choisirUsage()">${t('suivant')}</button></div>`;
+    <div class="boutons"><button class="second" onclick="montrerTuto(0)">${t('retour')}</button><button onclick="choisirUsage()">${t('suivant')}</button></div>`;
+  dessinerPC();
 }
 async function choisirUsage() {
   // partage seulement si la case « Aider la base commune » est cochée ; sinon « chez_moi »
@@ -2454,17 +2526,17 @@ async function choisirUsage() {
     analyse: coche1('analyse') || 'qwen', ...lireQuota(), reprise: coche1('reprise') || 'auto'};
   try { const x = await api('/reglages', corps); if (x.erreur) { $('tUsageErreur').textContent = x.erreur; return; } }
   catch { $('tUsageErreur').textContent = t('reseau'); return; }
-  montrerTuto(NB + 2);
+  montrerTuto(E.reglages.premier_lancement_fait ? 3 : 2);
 }
 
 /* ----- Moteur vidéo : même bloc dans le tuto et sur l'accueil ----- */
 let msgMoteur = '', disqueMoteur = '', cheminMoteur = null;  // null = pas encore touché : on reprend le dossier déjà commencé
 function montrerMoteur() {
-  const suite = E.reglages.premier_lancement_fait ? 'fermerTuto()' : `montrerTuto(${NB + 3})`;
-  $('tuto').innerHTML = pas(NB + 2, t('mo.titre')) + `<p>${t('mo.intro')}</p>
+  const suite = E.reglages.premier_lancement_fait ? 'fermerTuto()' : 'terminerTuto(this)';
+  $('tuto').innerHTML = pas(3, t('mo.titre')) + `<p>${t('mo.intro')}</p>
     <div id="tMoteur" data-moteur aria-live="polite"></div>
-    <p class="detail">${t('mo.fenetre')}</p>
-    <div class="boutons"><button class="second" onclick="montrerTuto(${NB + 1})">${t('retour')}</button><button id="tSuite" class="second" onclick="${suite}">${t('continuer')}</button></div>`;
+    <p class="detail">${t('mo.fenetre')}</p><p id="tFinErreur" class="erreur" role="alert"></p>
+    <div class="boutons"><button class="second" onclick="montrerTuto(${E.reglages.premier_lancement_fait ? 1 : 2})">${t('retour')}</button><button id="tSuite" class="second" onclick="${suite}">${t('continuer')}</button></div>`;
   memo.tMoteur = null; dessinerMoteur('tMoteur');
   tick = setInterval(async () => {
     try { await api('/etat'); afficherArret(); }
@@ -2475,7 +2547,7 @@ function montrerMoteur() {
 const chatgptSeul = () => E.reglages.analyse === 'astra_seul';
 function dessinerMoteur(id) {
   const m = E.moteur, pret = m.installe && m.a_jour && !m.a_reparer;
-  if (id === 'tMoteur') $('tSuite').textContent = m.etat === 'inactif' && !m.installe && !m.bloque_gpu ? t('mo.plusTard') : t('continuer');
+  if (id === 'tMoteur') $('tSuite').textContent = m.etat === 'inactif' && !m.installe && !m.bloque_gpu ? t('mo.plusTard') : t(E.reglages.premier_lancement_fait ? 'continuer' : 'tu.demarrer');
   if (id === 'moteurBloc') {
     const masquer = pret && m.etat !== 'en_cours';
     $(id).classList.toggle('cache', masquer);
@@ -2700,11 +2772,11 @@ function lireReglages() {
 }
 function montrerChoix() {
   $('formButs').innerHTML = '';  // mêmes noms de champs : un seul formulaire à la fois
-  $('tuto').innerHTML = `${pas(NB + 3, t('tu.sujets'))}${formButs(E.reglages, true)}
+  $('tuto').innerHTML = `${pas(2, t('tu.sujets'))}${formButs(E.reglages, true)}
     <p id="choixErreur" class="erreur" role="alert"></p>
-    <div class="boutons"><button class="second" onclick="montrerTuto(${NB + 2})">${t('retour')}</button><button onclick="finirTuto(this)">${t('tu.demarrer')}</button></div>`;
+    <div class="boutons"><button class="second" onclick="montrerTuto(1)">${t('retour')}</button><button onclick="garderSujets(this)">${t('suivant')}</button></div>`;
 }
-async function finirTuto(bouton) {
+async function garderSujets(bouton) {
   const c = lireButs(), info = $('choixErreur');
   // aucun sujet : permis (juste aider la base commune) ; un but écrit sans nom de sujet serait perdu sans le dire
   const oublie = [...document.querySelectorAll('#mesSujets .sujet')].find(l => l.querySelector('.sBut').value.trim() && !cleSujet(l.querySelector('.sNom').value));
@@ -2716,14 +2788,23 @@ async function finirTuto(bouton) {
   info.textContent = '';
   bouton.disabled = true;
   try {
-    const retour = await api('/reglages', {...c, premier_lancement_fait: true});
+    const retour = await api('/reglages', c);
     if (retour.erreur) info.textContent = retour.erreur;
-    else fermerTuto();
+    else montrerTuto(3);
   } catch {
     info.textContent = t('reseau');
   } finally {
     bouton.disabled = false;
   }
+}
+async function terminerTuto(bouton) {
+  bouton.disabled = true;
+  try {
+    const retour = await api('/reglages', {premier_lancement_fait: true});
+    if (retour.erreur) $('tFinErreur').textContent = retour.erreur;
+    else fermerTuto();
+  } catch { $('tFinErreur').textContent = t('reseau'); }
+  finally { bouton.disabled = false; }
 }
 
 /* ---------- Fenêtre principale ---------- */
@@ -2790,10 +2871,13 @@ $('formA').onsubmit = async e => {
   let r;
   try { r = await lireJSON('/chercher?' + new URLSearchParams({q, maxi: 8})); } catch { zone.innerHTML = `<p class="erreur">${t('reseau')}</p>`; return; }
   const bons = r.faits.filter(f => ['verifie', 'probable', 'montre'].includes(f.statut));
+  const contredits = r.faits.filter(f => ['faux', 'conflit'].includes(f.statut));
   const commune = E.reglages.commune_choix === 'commune';
   zone.innerHTML = (bons.length ? `<h2>${commune ? t('a.dansLesDeux') : t('a.dansTaBase')}</h2>` + bons.map(f => `
     <div class="detail">${esc(PROVENANCE(f))}</div>${carteFait(f)}`).join('')
-      : `<p>${commune ? t('a.rienLesDeux') : t('a.rienTaBase')}</p>`)
+      : contredits.length ? '' : `<p>${commune ? t('a.rienLesDeux') : t('a.rienTaBase')}</p>`)
+    + (contredits.length ? `<section class="contredit"><h2>${t('a.contredit')}</h2><p class="detail">${t('a.contreditP')}</p>` + contredits.map(f => `
+      <div class="detail">${esc(PROVENANCE(f))}</div>${carteFait(f)}`).join('') + '</section>' : '')
     + `<div class="actions">${bons.length ? `<button type="button" class="second" data-voir>${t('a.voirTout')}</button>` : ''}
       <button type="button" ${bons.length ? 'class="second"' : ''} data-lancer>${commune ? t('a.lancerGroupe') : t('a.lancer')}</button></div>
     <p class="detail">${commune ? t('a.webCommune') : t('a.webSeul')}</p>`;
@@ -2910,15 +2994,42 @@ async function ajouter() {
   }
 }
 
-const attenteAstra = e => e.astra ? t(e.astra.pour === 'texte' ? 'an.attenteFond' : 'an.attente', {raison: e.astra.texte, h: new Date(e.astra.reprise * 1000).toLocaleTimeString(LANGUE, {hour: '2-digit', minute: '2-digit'})}) : '';
+const heureCourte = s => new Date(s * 1000).toLocaleString(LANGUE, {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
+function dessinerComptes(e) {
+  if (!e.comptes) return;
+  const legere = e.reglages.profil === 'potato' && !chatgptSeul();
+  const avant = $('listeComptes').contains(document.activeElement);
+  poser('listeComptes', (legere && e.comptes.length ? `<p class="erreur">${t('c.legere')}</p>` : '') + (e.comptes.length ? '<ul>' + e.comptes.map(c => { const nom = c.url.replace(/^https:\/\/www\./, ''); return `
+    <li class="fait">${lien(c.url, nom)}
+      <p class="detail">${[c.panne ? t('c.panne') : c.quand ? t('c.lu', {h: heureCourte(c.quand)}) : t('c.jamais'), c.ajoutees ? t(c.ajoutees > 1 ? 'c.ajoutees' : 'c.ajoutee', {n: c.ajoutees}) : ''].filter(Boolean).join(' · ')}${c.derniere ? ` · ${t('c.derniere')} ${lien(c.derniere.url, c.derniere.titre || c.derniere.url)}` : ''}</p>
+      <button type="button" class="second" data-retirer-compte="${esc(c.cle)}" aria-label="${esc(t('c.retirerDe', {nom}))}">${t('c.retirer')}</button></li>`; }).join('') + '</ul>' : ''));
+  if (avant && !$('listeComptes').contains(document.activeElement)) $('compteLien').focus({preventScroll: true});
+}
+async function changerCompte(corps, fait) {
+  const info = $('compteEtat');
+  try {
+    const retour = await api('/compte', corps);
+    dessinerComptes(retour);
+    info.textContent = retour.erreur || fait;
+    return !retour.erreur;
+  } catch { info.textContent = t('reseau'); return false; }
+}
+$('formCompte').onsubmit = async e => {
+  e.preventDefault();
+  if (await changerCompte({lien: $('compteLien').value.trim(), anciennes: $('compteAnciennes').checked}, t('c.ajoute'))) { $('compteLien').value = ''; $('compteAnciennes').checked = false; }
+  else $('compteLien').focus();
+};
+$('listeComptes').onclick = e => { const b = e.target.closest('[data-retirer-compte]'); if (b) changerCompte({retirer: b.dataset.retirerCompte}, t('c.retire')); };
+const attenteAstra = e => e.astra ? t(e.astra.pour === 'texte' ? 'an.attenteFond' : 'an.attente', {raison: nomIALocale(e.astra.texte), h: new Date(e.astra.reprise * 1000).toLocaleTimeString(LANGUE, {hour: '2-digit', minute: '2-digit'})}) : '';
 function dessinerVideos(e) {
   if (!e.videos) return;
   const actif = e.video.vivante && e.etat === 'travail' && e.etape.startsWith('Analyse') ? e.video.id : '';
   const noms = {a_faire: t('v.attente'), fini: t('v.terminee'), erreurs: t('v.echec')};
   const idFocus = document.activeElement?.closest('#suiviVideos [data-video]')?.dataset.video;
   poser('suiviVideos', (e.astra?.pour === 'video' ? `<p class="detail" role="status">${esc(attenteAstra(e))}</p>` : '') + (e.videos.length ? '<ul>' + e.videos.map(v => `
-    <li class="fait" data-video="${esc(v.id)}">${lien(v.url, v.url)}
-      <p class="detail">${v.etat === 'a_faire' && v.id === actif ? t('v.enCours') : noms[v.etat]}${v.etat === 'fini' ? ' · ' + t('an.par', {ia: v.astra ? 'Astra' : 'Qwen'}) : ''}</p>
+    <li class="fait" data-video="${esc(v.id)}">${lien(v.url, v.titre || v.url)}
+      <p class="detail">${v.etat === 'a_faire' && v.id === actif ? t('v.enCours') : noms[v.etat]}${v.etat === 'fini' ? ' · ' + t('an.par', {ia: v.astra ? 'ChatGPT' : t('an.iaPC')}) : ''}</p>
+      ${v.etat === 'erreurs' ? `<p class="detail">${t('v.raison.' + v.raison)}</p>` : ''}
       ${v.etat === 'fini' ? `<a href="#faitsVideo" data-faits-video>${t('v.voirFaits')}</a>` : ''}
       ${v.etat === 'erreurs' ? `<button type="button" class="second" data-reessayer-video>${t('reessayer')}</button>` : ''}
     </li>`).join('') + '</ul>' : `<p class="detail">${t('v.aucune')}</p>`));
@@ -3364,11 +3475,11 @@ function dessinerIA() {
 
 const ligneClaire = l => l.replace(/\[([a-z_]+)\]/, (_, c) => `[${c === 'hors_but' ? t('et.horsSujets') : Object.hasOwn(STATUTS, c) ? STATUTS[c] : c.replaceAll('_', ' ')}]`);
 // noms d'étapes envoyés par le serveur (protocole, en français) ; l'affichage passe par t('etape.<cle>')
-const ETAPES = {conseils: 'Je cherche ta réponse', tri: 'Tri par Qwen', verif: 'Vérification par Qwen', pages: 'Pages web', documents: 'Lecture des documents', questions: 'Demandes de ton IA', veille: 'Actualité du jour', approfondir: 'Recherche poussée', recherche: 'Recherche de vidéos', depots: 'Suivi des projets GitHub', idees: 'Idées à essayer', revoir: 'Revérification des vieux faits', ciel: 'Ciel du savoir', commune: 'Base commune'};
-const NOMS = {tri: 'Tri par ton IA locale', verif: 'Vérification par ton IA locale', depots: 'Suivi de logiciels'};
+const ETAPES = {conseils: 'Je cherche ta réponse', tri: 'Tri par Qwen', verif: 'Vérification par Qwen', pages: 'Pages web', documents: 'Lecture des documents', questions: 'Demandes de ton IA', veille: 'Actualité du jour', comptes: 'Comptes suivis', approfondir: 'Recherche poussée', recherche: 'Recherche de vidéos', depots: 'Suivi des projets GitHub', idees: 'Idées à essayer', revoir: 'Revérification des vieux faits', ciel: 'Ciel du savoir', commune: 'Base commune'};
+const NOMS = {tri: 'Tri par l’IA du PC', verif: 'Vérification par l’IA du PC', depots: 'Suivi de logiciels'};
 const toutAstra = () => E?.reglages?.analyse === 'astra_seul';
 const nomEtape = cle => toutAstra() ? t('etape.' + cle).replace(t('et.iaLocale'), 'ChatGPT') : t('etape.' + cle);
-const nomIALocale = texte => String(texte ?? '').replace(/\bQwen\b(?![\d.-])/gi, toutAstra() ? 'ChatGPT' : t('et.iaLocale'));
+const nomIALocale = texte => String(texte ?? '').replace(/\bQwen\b(?![\d.-])/gi, toutAstra() ? 'ChatGPT' : t('et.iaLocale')).replace(/\bAstra( seul)?\b/g, 'ChatGPT$1');
 /* États du travailleur (protocole, en français) → texte affiché dans la langue choisie ; inconnu : tel quel. */
 const ETATS = [[/^rien à faire$/, 'et.rien'], [/^démarrage$/, 'et.demarrage'], [/^attente du premier lancement$/, 'et.premier'], [/^en pause : la fenêtre d'Argoveil est fermée$/, 'et.fenetreFermee'],
   [/^installation du moteur$/, 'et.installation'], [/^banc d'essai en cours$/, 'et.banc'], [/^pause$/, 'et.pause'], [/^attente de ton accord pour reprendre$/, 'et.accord'],
@@ -3442,6 +3553,7 @@ function dessiner() {
   poser('pourquoi', (phrase ? `<p class="detail">${t(phrase, {h: heure(e.pause_jusqua)})}</p>` : '') + (bouton ? `<button type="button" data-action="${action}">${t(bouton)}</button>` : ''));
   dessinerTonCiel(e);
   dessinerVideos(e);
+  dessinerComptes(e);
   let html = '';
   if (v.vivante && e.etape.startsWith('Analyse')) {
     const pc = v.total ? 100 * v.fait / v.total : 0;
@@ -3457,6 +3569,11 @@ function dessiner() {
   const ici = e.etat === 'travail' && (analyse ? v.vivante && v : a[cle]), part = ici && ici.total ? 100 * ici.fait / ici.total : null;
   $('barreMaintenant').classList.toggle('cache', part === null);
   $('barreMaintenant').firstChild.style.width = `${part || 0}%`;
+  // le dernier fait contrôlé : « 22:04  [probable]  Le texte. » → le texte seul ; les autres étapes ont des lignes techniques
+  const dernier = ['verif', 'approfondir', 'revoir'].includes(cle) && ici && (/\[(?:verifie|probable|montre)\]\s+(.+)$/.exec((ici.derniers || []).at(-1) || '') || [])[1];
+  const avance = part === null ? '' : t('et.lot', {f: ici.fait ?? 0, n: ici.total}) + (dernier ? ' · ' + t('et.dernierFait', {x: dernier}) : '');
+  $('avanceMaintenant').classList.toggle('cache', !avance);
+  if ($('avanceMaintenant').textContent !== avance) $('avanceMaintenant').textContent = avance;
   const f = e.file;
   $('premiereVideo').classList.toggle('cache', !pret || !!(f.fini || f.a_faire) && !$('etatPremiereVideo').textContent);
   poser('titrePremiereVideo', t('a.premiereVideo'));
