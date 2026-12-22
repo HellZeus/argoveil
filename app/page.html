@@ -468,13 +468,13 @@
         <textarea id="liens" rows="5"></textarea>
         <div style="margin-top:10px"><button onclick="ajouter()" data-t="v.ajouterFile">Ajouter à la file</button> <span id="ajoutOk" class="detail" role="status"></span></div>
         <p class="detail" data-t="v.toutSeul">Le logiciel cherche aussi des vidéos tout seul pour tes sujets.</p>
-        <h3 data-t="c.titre">Suivre une chaîne ou un compte</h3>
-        <p class="detail" data-t="c.aide">Argoveil regarde toutes les 6 heures si la personne a publié. Il te prévient et analyse la nouvelle vidéo.</p>
-        <form id="formCompte"><label for="compteLien" data-t="c.lien">Lien d’une chaîne YouTube ou d’un compte TikTok</label>
+        <h3 data-t="cs.titre">Suivre une chaîne ou un compte</h3>
+        <p class="detail" data-t="cs.aide">Argoveil regarde toutes les 6 heures si la personne a publié. Il te prévient et analyse la nouvelle vidéo.</p>
+        <form id="formCompte"><label for="compteLien" data-t="cs.lien">Lien d’une chaîne YouTube ou d’un compte TikTok</label>
           <input id="compteLien" type="text" maxlength="200" autocomplete="off" spellcheck="false" placeholder="https://www.youtube.com/@…" aria-describedby="compteInsta">
-          <p class="detail" id="compteInsta" data-t="c.insta">Instagram n’autorise pas le suivi automatique. Beaucoup de créateurs publient les mêmes vidéos sur TikTok ou YouTube.</p>
-          <div class="choix"><label><input type="checkbox" id="compteAnciennes"> <b data-t="c.anciennes">Analyser aussi ses anciennes vidéos</b><small data-t="c.anciennesP">Les 50 dernières au plus (jusqu’à 100 sur YouTube avec les vidéos courtes). Cela peut prendre plusieurs heures.</small></label></div>
-          <div class="actions"><button data-t="c.suivre">Suivre</button> <span id="compteEtat" class="detail" role="status"></span></div></form>
+          <p class="detail" id="compteInsta" data-t="cs.insta">Instagram n’autorise pas le suivi automatique. Beaucoup de créateurs publient les mêmes vidéos sur TikTok ou YouTube.</p>
+          <div class="choix"><label><input type="checkbox" id="compteAnciennes"> <b data-t="cs.anciennes">Analyser aussi ses anciennes vidéos</b><small data-t="cs.anciennesP">Les 50 dernières au plus (jusqu’à 100 sur YouTube avec les vidéos courtes). Cela peut prendre plusieurs heures.</small></label></div>
+          <div class="actions"><button data-t="cs.suivre">Suivre</button> <span id="compteEtat" class="detail" role="status"></span></div></form>
         <div id="listeComptes"></div>
         <h3 id="titreSuiviVideos" tabindex="-1" data-t="v.suivi">Suivi des vidéos</h3>
         <div id="suiviVideos"></div>
@@ -678,22 +678,23 @@ const TEXTES = {fr: {
   "an.iaPC": "l’IA du PC",
   "et.lot": "{f} sur {n} pour cette étape",
   "et.dernierFait": "dernier fait gardé : {x}",
-  "c.lien": "Lien d’une chaîne YouTube ou d’un compte TikTok",
-  "c.insta": "Instagram n’autorise pas le suivi automatique. Beaucoup de créateurs publient les mêmes vidéos sur TikTok ou YouTube.",
-  "c.anciennes": "Analyser aussi ses anciennes vidéos",
-  "c.anciennesP": "Les 50 dernières au plus (jusqu’à 100 sur YouTube avec les vidéos courtes). Cela peut prendre plusieurs heures.",
-  "c.suivre": "Suivre",
-  "c.retirer": "Ne plus suivre",
-  "c.retirerDe": "Ne plus suivre {nom}",
-  "c.ajoute": "C’est suivi. Première lecture dans quelques minutes.",
-  "c.retire": "Ce compte n’est plus suivi. Ses faits restent dans ta base.",
-  "c.jamais": "Pas encore lu",
-  "c.lu": "Dernière lecture : {h}",
-  "c.ajoutees": "{n} vidéos ajoutées",
-  "c.ajoutee": "1 vidéo ajoutée",
-  "c.panne": "Page illisible pour l’instant, nouvel essai dans une heure.",
-  "c.derniere": "Dernière :",
-  "c.legere": "Ta version légère ne regarde pas de vidéos : choisis « ChatGPT seul » ou la version complète dans Réglages pour que ce suivi marche.",
+  "cs.vide": "Aucune vidéo trouvée sur cette page. Vérifie que c’est la bonne adresse.",
+  "cs.lien": "Lien d’une chaîne YouTube ou d’un compte TikTok",
+  "cs.insta": "Instagram n’autorise pas le suivi automatique. Beaucoup de créateurs publient les mêmes vidéos sur TikTok ou YouTube.",
+  "cs.anciennes": "Analyser aussi ses anciennes vidéos",
+  "cs.anciennesP": "Les 50 dernières au plus (jusqu’à 100 sur YouTube avec les vidéos courtes). Cela peut prendre plusieurs heures.",
+  "cs.suivre": "Suivre",
+  "cs.retirer": "Ne plus suivre",
+  "cs.retirerDe": "Ne plus suivre {nom}",
+  "cs.ajoute": "C’est suivi. Première lecture dans quelques minutes.",
+  "cs.retire": "Ce compte n’est plus suivi. Ses faits restent dans ta base.",
+  "cs.jamais": "Pas encore lu",
+  "cs.lu": "Dernière lecture : {h}",
+  "cs.ajoutees": "{n} vidéos ajoutées",
+  "cs.ajoutee": "1 vidéo ajoutée",
+  "cs.panne": "Page illisible pour l’instant, nouvel essai dans une heure.",
+  "cs.derniere": "Dernière :",
+  "cs.legere": "Ta version légère ne regarde pas de vidéos : choisis « ChatGPT seul » ou la version complète dans Réglages pour que ce suivi marche.",
   "etape.comptes": "Comptes suivis",
   "a.dansLesDeux": "Dans ta base et la base commune",
   "a.dansTaBase": "Dans ta base",
@@ -779,7 +780,8 @@ const TEXTES = {fr: {
   "base.non_verifie": "Non vérifié",
   "base.probable": "Probable",
   "base.verifie": "Vérifié",
-  "c.aide": "Argoveil regarde toutes les 6 heures si la personne a publié. Il te prévient et analyse la nouvelle vidéo.",
+  "cs.aide": "Argoveil regarde toutes les 6 heures si la personne a publié. Il te prévient et analyse la nouvelle vidéo.",
+  "c.aide": "Ton PC aide à vérifier, fenêtre ouverte.",
   "c.chezMoi": "Tu as choisi « Garder chez moi » (ou pas encore choisi) : rien n’est partagé et la base commune n’est pas lue. Pour changer : Réglages.",
   "c.cleOubliee": "Clé oubliée. Avec « Base commune », Argoveil se réinscrit tout seul.",
   "c.colle": "Colle ici tout le contenu du fichier d’invitation. Il contient une clé : ne le montre à personne. Elle remplace l’inscription automatique.",
@@ -802,7 +804,8 @@ const TEXTES = {fr: {
   "c.reliee": "Reliée à {hote}.",
   "c.rienParti": "Rien n’est encore parti.",
   "c.source": "Source : {s}",
-  "c.titre": "Suivre une chaîne ou un compte",
+  "cs.titre": "Suivre une chaîne ou un compte",
+  "c.titre": "La base commune",
   "c.voirPartage": "Voir ce qui a été partagé",
   "chargement": "Chargement…",
   "chercher": "Chercher",
@@ -1538,22 +1541,23 @@ en: {
   "an.iaPC": "the AI on your PC",
   "et.lot": "{f} of {n} for this step",
   "et.dernierFait": "last fact kept: {x}",
-  "c.lien": "Link to a YouTube channel or a TikTok account",
-  "c.insta": "Instagram doesn’t allow automatic following. Many creators post the same videos on TikTok or YouTube.",
-  "c.anciennes": "Also analyze their older videos",
-  "c.anciennesP": "The last 50 at most (up to 100 on YouTube with short videos). This can take several hours.",
-  "c.suivre": "Follow",
-  "c.retirer": "Unfollow",
-  "c.retirerDe": "Unfollow {nom}",
-  "c.ajoute": "Now following. First check in a few minutes.",
-  "c.retire": "No longer following. Its facts stay in your base.",
-  "c.jamais": "Not read yet",
-  "c.lu": "Last read: {h}",
-  "c.ajoutees": "{n} videos added",
-  "c.ajoutee": "1 video added",
-  "c.panne": "Page can’t be read right now, trying again in an hour.",
-  "c.derniere": "Latest:",
-  "c.legere": "Your light version doesn’t watch videos: choose “ChatGPT only” or the full version in Settings for this to work.",
+  "cs.vide": "No video found on this page. Check that it is the right address.",
+  "cs.lien": "Link to a YouTube channel or a TikTok account",
+  "cs.insta": "Instagram doesn’t allow automatic following. Many creators post the same videos on TikTok or YouTube.",
+  "cs.anciennes": "Also analyze their older videos",
+  "cs.anciennesP": "The last 50 at most (up to 100 on YouTube with short videos). This can take several hours.",
+  "cs.suivre": "Follow",
+  "cs.retirer": "Unfollow",
+  "cs.retirerDe": "Unfollow {nom}",
+  "cs.ajoute": "Now following. First check in a few minutes.",
+  "cs.retire": "No longer following. Its facts stay in your base.",
+  "cs.jamais": "Not read yet",
+  "cs.lu": "Last read: {h}",
+  "cs.ajoutees": "{n} videos added",
+  "cs.ajoutee": "1 video added",
+  "cs.panne": "Page can’t be read right now, trying again in an hour.",
+  "cs.derniere": "Latest:",
+  "cs.legere": "Your light version doesn’t watch videos: choose “ChatGPT only” or the full version in Settings for this to work.",
   "etape.comptes": "Followed accounts",
   "a.dansLesDeux": "In your base and the shared base",
   "a.dansTaBase": "In your base",
@@ -1639,7 +1643,8 @@ en: {
   "base.non_verifie": "Not verified",
   "base.probable": "Probable",
   "base.verifie": "Verified",
-  "c.aide": "Argoveil checks every 6 hours whether the person has posted. It tells you and analyzes the new video.",
+  "cs.aide": "Argoveil checks every 6 hours whether the person has posted. It tells you and analyzes the new video.",
+  "c.aide": "Your PC helps check facts while the window is open.",
   "c.chezMoi": "You chose “Keep it at home” (or haven't chosen yet): nothing is shared and the shared base isn't read. To change: Settings.",
   "c.cleOubliee": "Key forgotten. With “Shared base”, Argoveil signs up again on its own.",
   "c.colle": "Paste the whole content of the invitation file here. It contains a key: don't show it to anyone. It replaces the automatic sign-up.",
@@ -1662,7 +1667,8 @@ en: {
   "c.reliee": "Connected to {hote}.",
   "c.rienParti": "Nothing has been sent yet.",
   "c.source": "Source: {s}",
-  "c.titre": "Follow a channel or an account",
+  "cs.titre": "Follow a channel or an account",
+  "c.titre": "The shared base",
   "c.voirPartage": "See what was shared",
   "chargement": "Loading…",
   "chercher": "Search",
@@ -2509,7 +2515,7 @@ function montrerUsage() {
   const p = E.pc, r = E.reglages, raison = !p.mesure || p.capable ? '' : (p.raison || t('u.tropFaible'));
   const videos = !raison && (r.profil || 'complet') === 'complet';  // proposition par défaut : ce que la mesure permet
   const caseU = (id, coche, titre, texte, off = '') => `<label${off ? ' class="grise"' : ''}><input type="checkbox" id="${id}" ${coche ? 'checked' : ''} ${off ? 'disabled' : ''}> <b>${titre}</b><small>${texte}${off ? ' ' + t('pasPossible', {raison: esc(off)}) : ''}</small></label>`;
-  $('tuto').innerHTML = pas(1, t('u.titre')) + `<details><summary>${t('pc.titre')}</summary><div id="tPC"></div></details><label>${t('u.ceQue')}</label><div class="choix">
+  $('tuto').innerHTML = pas(1, t('u.titre')) + `<details ${p.mesure ? '' : 'open'}><summary>${t('pc.titre')}</summary><div id="tPC"></div></details><label>${t('u.ceQue')}</label><div class="choix">
     <label><input type="checkbox" checked disabled> <b>${t('u.chercher')}</b><small>${t('u.chercherP')}</small></label>
     ${caseU('uVideos', videos, t('u.videos'), t('u.videosP'), raison)}
     ${caseU('uCommune', r.commune_choix === 'commune', t('u.commune'), t('u.communeP'))}
@@ -2593,6 +2599,8 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-agir]'); if (!b) return;
   const id = b.closest('[data-moteur]').id; msgMoteur = '';
   await api('/moteur', {action: b.dataset.agir, disque: disqueMoteur, dossier: cheminMoteur ?? E.moteur.dossier}); msgMoteur = E.erreur || '';
+  // téléchargement lancé au premier lancement : tout est répondu, le travail part seul à la fin même si la personne s'en va
+  if (id === 'tMoteur' && b.dataset.agir === 'installer' && !msgMoteur && !E.reglages.premier_lancement_fait) await api('/reglages', {premier_lancement_fait: true});
   if (msgMoteur.startsWith('Windows refuse')) { cheminMoteur = E.moteur.repli; memo[id] = null; }  // Windows accepte toujours le dossier personnel
   if ($(id)) dessinerMoteur(id);
 });
@@ -3003,10 +3011,10 @@ function dessinerComptes(e) {
   if (!e.comptes) return;
   const legere = e.reglages.profil === 'potato' && !chatgptSeul();
   const avant = $('listeComptes').contains(document.activeElement);
-  poser('listeComptes', (legere && e.comptes.length ? `<p class="erreur">${t('c.legere')}</p>` : '') + (e.comptes.length ? '<ul>' + e.comptes.map(c => { const nom = c.url.replace(/^https:\/\/www\./, ''); return `
+  poser('listeComptes', (legere && e.comptes.length ? `<p class="erreur">${t('cs.legere')}</p>` : '') + (e.comptes.length ? '<ul>' + e.comptes.map(c => { const nom = c.url.replace(/^https:\/\/www\./, ''); return `
     <li class="fait">${lien(c.url, nom)}
-      <p class="detail">${[c.panne ? t('c.panne') : c.quand ? t('c.lu', {h: heureCourte(c.quand)}) : t('c.jamais'), c.ajoutees ? t(c.ajoutees > 1 ? 'c.ajoutees' : 'c.ajoutee', {n: c.ajoutees}) : ''].filter(Boolean).join(' · ')}${c.derniere ? ` · ${t('c.derniere')} ${lien(c.derniere.url, c.derniere.titre || c.derniere.url)}` : ''}</p>
-      <button type="button" class="second" data-retirer-compte="${esc(c.cle)}" aria-label="${esc(t('c.retirerDe', {nom}))}">${t('c.retirer')}</button></li>`; }).join('') + '</ul>' : ''));
+      <p class="detail">${[c.panne ? t('cs.panne') : c.vide ? t('cs.vide') : c.quand ? t('cs.lu', {h: heureCourte(c.quand)}) : t('cs.jamais'), c.ajoutees ? t(c.ajoutees > 1 ? 'cs.ajoutees' : 'cs.ajoutee', {n: c.ajoutees}) : ''].filter(Boolean).join(' · ')}${c.derniere ? ` · ${t('cs.derniere')} ${lien(c.derniere.url, c.derniere.titre || c.derniere.url)}` : ''}</p>
+      <button type="button" class="second" data-retirer-compte="${esc(c.cle)}" aria-label="${esc(t('cs.retirerDe', {nom}))}">${t('cs.retirer')}</button></li>`; }).join('') + '</ul>' : ''));
   if (avant && !$('listeComptes').contains(document.activeElement)) $('compteLien').focus({preventScroll: true});
 }
 async function changerCompte(corps, fait) {
@@ -3020,10 +3028,10 @@ async function changerCompte(corps, fait) {
 }
 $('formCompte').onsubmit = async e => {
   e.preventDefault();
-  if (await changerCompte({lien: $('compteLien').value.trim(), anciennes: $('compteAnciennes').checked}, t('c.ajoute'))) { $('compteLien').value = ''; $('compteAnciennes').checked = false; }
+  if (await changerCompte({lien: $('compteLien').value.trim(), anciennes: $('compteAnciennes').checked}, t('cs.ajoute'))) { $('compteLien').value = ''; $('compteAnciennes').checked = false; }
   else $('compteLien').focus();
 };
-$('listeComptes').onclick = e => { const b = e.target.closest('[data-retirer-compte]'); if (b) changerCompte({retirer: b.dataset.retirerCompte}, t('c.retire')); };
+$('listeComptes').onclick = e => { const b = e.target.closest('[data-retirer-compte]'); if (b) changerCompte({retirer: b.dataset.retirerCompte}, t('cs.retire')); };
 const attenteAstra = e => e.astra ? t(e.astra.pour === 'texte' ? 'an.attenteFond' : 'an.attente', {raison: nomIALocale(e.astra.texte), h: new Date(e.astra.reprise * 1000).toLocaleTimeString(LANGUE, {hour: '2-digit', minute: '2-digit'})}) : '';
 function dessinerVideos(e) {
   if (!e.videos) return;

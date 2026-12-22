@@ -9,6 +9,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from urllib.parse import unquote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import connaissances as C  # noqa: E402
@@ -24,10 +25,10 @@ VUS_MAX = 1000
 def lire_lien(texte):
     """(clé, adresse) d'un compte à partir de son lien. ValueError avec la phrase à montrer."""
     lien = str(texte or "").strip()
-    m = re.match(r"(?:https?://)?(?:www\.|m\.)?(youtube\.com|tiktok\.com|instagram\.com)/([^?#]*)", lien, re.I)
+    m = re.match(r"(?:https?://)?(?:www\.|m\.|vm\.|vt\.)?(youtube\.com|tiktok\.com|instagram\.com)/([^?#]*)", lien, re.I)
     if not m:
         raise ValueError("Colle le lien d’une chaîne YouTube ou d’un compte TikTok.")
-    site, chemin = m[1].lower(), m[2].strip("/")
+    site, chemin = m[1].lower(), unquote(m[2]).strip("/")  # un nom accentué copié du navigateur arrive en %C3%89
     if site == "instagram.com":
         raise ValueError("Instagram ne laisse pas suivre un compte sans s’y connecter. Beaucoup de créateurs publient aussi sur TikTok ou YouTube : colle plutôt ce lien-là.")
     if site == "tiktok.com" and (n := re.match(r"@[\w.]{2,40}(?=/|$)", chemin)):
@@ -52,7 +53,8 @@ def lire_etat(base):
 def public(base, reglages):
     """Pour la fenêtre : chaque compte, sa dernière lecture et sa dernière vidéo."""
     etat = lire_etat(base)
-    return [{"cle": c["cle"], "url": c["url"], **{k: etat.get(c["cle"], {}).get(k) for k in ("quand", "panne", "ajoutees", "derniere")}} for c in suivis(reglages)]
+    return [{"cle": c["cle"], "url": c["url"], **{k: etat.get(c["cle"], {}).get(k) for k in ("quand", "panne", "ajoutees", "derniere")},
+             "vide": bool((e := etat.get(c["cle"], {})).get("quand") and not e.get("vus"))} for c in suivis(reglages)]
 
 
 def a_faire():
@@ -60,6 +62,13 @@ def a_faire():
     if not recherche.restant_jour():
         return []
     return [c for c in suivis(C.reglages()) if t - etat.get(c["cle"], {}).get("quand", 0) >= TOUS_LES and t - etat.get(c["cle"], {}).get("panne", 0) >= APRES_PANNE]
+
+
+def oublier(base, cle):
+    """Compte suivi de nouveau : il repart de zéro, sinon « anciennes vidéos » serait ignoré. Une vidéo déjà en file ou analysée n'est pas reprise (recherche.pris)."""
+    etat = lire_etat(base)
+    if etat.pop(cle, None) is not None:
+        C.ecrire_atomique(Path(base) / "comptes.json", json.dumps(etat, ensure_ascii=False))
 
 
 def lister(page, combien):
@@ -82,17 +91,21 @@ def passage():
     for c in comptes:
         nom = c["cle"].split(":", 1)[1]
         suivi.en_cours(nom)
-        etat = lire_etat(C.base())
-        e = dict(etat.get(c["cle"], {}))
+        e = dict(lire_etat(C.base()).get(c["cle"], {}))
         vus, lues, neuves, ratees = list(e.get("vus", [])), list(e.get("pages", [])), [], 0
         pages = [c["url"] + "/shorts", c["url"] + "/videos"] if c["cle"].startswith("yt:") else [c["url"]]
         for page in pages:
             premiere = page not in lues  # par page : une page en panne la première fois ne passe pas pour 50 nouveautés ensuite
             try:
                 videos = lister(page, ANCIENNES if premiere else NOUVELLES)
-            except (OSError, subprocess.SubprocessError):
-                ratees += 1  # une chaîne sans onglet « Shorts » fait aussi échouer yt-dlp
-                continue
+            except (OSError, subprocess.SubprocessError) as x:
+                if not re.search(r"does not have a \w+ tab", str(getattr(x, "stderr", None) or "")):
+                    ratees += 1
+                    continue
+                videos = []  # onglet qui n'existe pas encore : page lue et vide, sa première vidéo sera une nouveauté
+                if premiere:
+                    lues.append(page)
+            coupee = False
             for v in videos:
                 if v["id"] in vus:
                     continue
@@ -105,7 +118,9 @@ def passage():
                     neuves.append(v)
                     if not premiere:
                         avis.append({"compte": nom, "url": v["url"], "titre": v["titre"]})
-            if premiere and videos:
+                else:
+                    coupee = True
+            if premiere and videos and not coupee:  # coupée par la limite du jour : les anciennes qui restent seront reprises demain
                 lues.append(page)
         if ratees == len(pages):
             e["panne"] = time.time()
@@ -115,7 +130,7 @@ def passage():
                 e["derniere"] = {"titre": neuves[0]["titre"], "url": neuves[0]["url"]}
         if avis:
             C.ecrire_atomique(C.donnees() / "comptes_avis.json", json.dumps(avis, ensure_ascii=False))
-        C.ecrire_atomique(C.base() / "comptes.json", json.dumps({**etat, c["cle"]: e}, ensure_ascii=False))
+        C.ecrire_atomique(C.base() / "comptes.json", json.dumps({**lire_etat(C.base()), c["cle"]: e}, ensure_ascii=False))
         total += len(neuves)
         suivi.fait(f"{nom} : page illisible, nouvel essai dans une heure" if e.get("panne") else f"{nom} : {len(neuves)} vidéo(s) à regarder")
     suivi.fin()
@@ -127,9 +142,9 @@ def test():
     import tempfile
     from unittest.mock import patch
     for lien, cle, url in (("https://www.youtube.com/@Bon.Nom/videos?x=1", "yt:@bon.nom", "https://www.youtube.com/@Bon.Nom"), ("tiktok.com/@a_b/video/123", "tt:@a_b", "https://www.tiktok.com/@a_b"),
-                           ("https://youtube.com/channel/UC" + "a" * 22, "yt:channel/UC" + "a" * 22, "https://www.youtube.com/channel/UC" + "a" * 22)):
+                           ("https://www.youtube.com/@%C3%89milie", "yt:@émilie", "https://www.youtube.com/@Émilie"), ("https://youtube.com/channel/UC" + "a" * 22, "yt:channel/UC" + "a" * 22, "https://www.youtube.com/channel/UC" + "a" * 22)):
         assert lire_lien(lien) == (cle, url), lien
-    for lien, mot in (("https://www.instagram.com/x/", "Instagram"), ("https://www.youtube.com/watch?v=aaaaaaaaaaa", "compte"), ("https://evil.example/youtube.com/@x", "Colle"), ("--exec x", "Colle"), (None, "Colle")):
+    for lien, mot in (("https://www.instagram.com/x/", "Instagram"), ("https://www.youtube.com/watch?v=aaaaaaaaaaa", "compte"), ("https://evil.example/youtube.com/@x", "Colle"), ("https://vm.tiktok.com/ZMabc/", "compte"), ("https://www.youtube.com/@a%20--exec", "compte"), ("--exec x", "Colle"), (None, "Colle")):
         try:
             lire_lien(lien)
             raise AssertionError(lien)
@@ -177,7 +192,24 @@ def test():
             assert passage() == 2 and file() == ["c", "f", "g", "h"] and not a_faire()
             regler(True)
             encore()
-            assert passage() == 1 and "i" in file()
+            assert passage() == 1 and "i" in file() and not avis.exists()  # la fin des anciennes n'est pas une nouveauté
+            # jamais eu de Shorts, puis un premier : c'est une nouveauté
+            sans = subprocess.CalledProcessError(1, "x", stderr="ERROR: [youtube:tab] @x: This channel does not have a shorts tab")
+            oublier(C.base(), "yt:@x")
+            regler(False)
+            pages["shorts"] = sans
+            assert passage() == 0
+            pages["shorts"] = [ligne("n")]
+            encore()
+            assert passage() == 1 and "n" in file() and avis.exists()
+            # suivi de nouveau avec ses anciennes : la case compte
+            oublier(C.base(), "yt:@x")
+            regler(True)
+            pages["videos"] = [ligne("p"), ligne("g")]
+            assert passage() == 1 and "p" in file()
+            oublier(C.base(), "yt:@x")
+            pages["videos"] = pages["shorts"] = sans
+            assert passage() == 0 and public(C.base(), C.reglages())[0]["vide"]  # mauvaise adresse : la fenêtre le dit
     print("comptes.py : test ok")
 
 

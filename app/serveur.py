@@ -927,6 +927,7 @@ def action_compte(t, corps):
         return "Tu suis déjà ce compte."
     if len(comptes) >= suivis.MAXI:
         return "Tu suis déjà 50 comptes. Retires-en un d’abord."
+    suivis.oublier(t.donnees / "base", cle)
     t.regler(comptes=[*comptes, {"cle": cle, "url": url, "anciennes": corps.get("anciennes") is True}])
     t.noter("compte suivi ajouté")
     t.reveil.set()

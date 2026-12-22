@@ -6,11 +6,11 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 
 ## 0.9.50 — 23/12/2026
 
-- **Suivre une chaîne ou un compte.** Dans « Ajouter », colle le lien d'une chaîne YouTube ou d'un compte TikTok. Argoveil regarde toutes les 6 heures si une vidéo est sortie, te prévient et l'analyse en premier. Tu peux aussi demander ses 50 dernières vidéos. **Instagram n'est pas possible :** il exige d'être connecté et interdit la lecture automatique des comptes.
+- **Suivre une chaîne ou un compte.** Dans « Ajouter », colle le lien d'une chaîne YouTube ou d'un compte TikTok. Argoveil regarde toutes les 6 heures si une vidéo est sortie, te prévient et l'analyse avant les autres vidéos. Tu peux aussi demander ses 50 dernières vidéos. **Instagram n'est pas possible :** il exige d'être connecté et interdit la lecture automatique des comptes.
 - **Ce qui est contredit se voit.** Quand un fait faux ou contredit répond à ta question, l'Accueil le montre à part, sous « Attention, contredit ». Avant, il disait seulement n'avoir rien de bon.
-- **« Vérifié » est plus précis.** Tu lis maintenant « Lu sur une page de référence » quand la seule preuve est la page d'où vient le fait, et « Vérifié, recoupé ailleurs » quand une autre page le confirme. Aucun fait ne change de statut.
+- **« Vérifié » est plus précis.** Tu lis maintenant « Lu sur une page de référence » quand la seule preuve est la page d'où vient le fait, et « Vérifié, recoupé ailleurs » quand une page d'un autre site le confirme. Aucun fait ne change de statut.
 - **Une vidéo ratée dit pourquoi**, avec son titre et quoi faire : vidéo privée, refusée par le site, plus de place sur le disque… Les vidéos ratées avant cette version affichent souvent « cause inconnue ».
-- **Premier lancement en 4 écrans** au lieu de 9. Les choix conseillés sont déjà cochés et le téléchargement vient en dernier : tu n'as plus rien à faire ensuite.
+- **Premier lancement en 4 écrans** au lieu de 9. Les choix conseillés sont déjà cochés et le téléchargement vient en dernier : une fois lancé, le travail démarre tout seul à la fin.
 - **L'Accueil montre l'avancement** de l'étape en cours et le dernier fait gardé.
 - **Des mots plus simples :** « l'IA du PC » et « ChatGPT » partout à l'écran, à la place des noms techniques. Le bord des champs se voit mieux.
 

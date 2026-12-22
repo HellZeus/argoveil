@@ -95,10 +95,13 @@ const statutDe = f => (f.source || {}).document_prive || f.statut === 'document_
 /* Vérifié, mais seulement par la page d'où vient le fait (une documentation lue) : dit autrement que recoupé ailleurs. */
 const sansAncre = u => String(u || '').split('#')[0].replace(/\/$/, '');
 const parSonOrigine = f => statutDe(f) === 'verifie' && !!f.preuve && sansAncre(f.preuve) === sansAncre((f.source || {}).url)
-  && !(sourcesConfirmees(String(f.note || '').trim(), 'verifie') || []).some(x => sansAncre(x.url) !== sansAncre(f.preuve));
+  && !recoupe(f);
+/* Une page de preuve sur un autre site que celui d'où vient le fait. */
+const recoupe = f => [f.preuve, ...(sourcesConfirmees(String(f.note || '').trim(), 'verifie') || []).map(x => x.url)]
+  .some(u => nomSource(u, '') && nomSource(u, '') !== nomSource((f.source || {}).url, ''));
 function badge(f) {
   const s = statutDe(f);
-  return `<span class="badge ${esc(s)}"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${esc(ICONES_STATUT[s] || ICONES_STATUT.non_verifie)}"/></svg>${esc(s === 'verifie' ? t(parSonOrigine(f) ? 'savoir.statut.origine' : 'savoir.statut.recoupe') : libelleStatut(s === 'document_prive' ? s : f.statut))}</span>`;
+  return `<span class="badge ${esc(s)}"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${esc(ICONES_STATUT[s] || ICONES_STATUT.non_verifie)}"/></svg>${esc(s === 'verifie' ? t(recoupe(f) ? 'savoir.statut.recoupe' : parSonOrigine(f) ? 'savoir.statut.origine' : 'savoir.statut.verifie') : libelleStatut(s === 'document_prive' ? s : f.statut))}</span>`;
 }
 /* Sans titre : le titre et le statut sont déjà dans la ligne de la liste. */
 function carteFait(f, avecTitre = true) {

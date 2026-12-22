@@ -66,9 +66,13 @@ def status(step, detail):
 
 
 def run(args, timeout=90, capture=False):
-    r = subprocess.run(list(map(str, args)), timeout=timeout, encoding="utf-8", errors="replace",
-                       stdout=subprocess.PIPE if capture else log, stderr=subprocess.PIPE,
-                       creationflags=subprocess.CREATE_NO_WINDOW)
+    try:
+        r = subprocess.run(list(map(str, args)), timeout=timeout, encoding="utf-8", errors="replace",
+                           stdout=subprocess.PIPE if capture else log, stderr=subprocess.PIPE,
+                           creationflags=subprocess.CREATE_NO_WINDOW)
+    except subprocess.TimeoutExpired as e:
+        log.write(e.stderr.decode("utf-8", "replace") if isinstance(e.stderr, bytes) else e.stderr or "")
+        raise
     log.write(r.stderr or "")
     r.check_returncode()  # l'erreur garde le message de l'outil : cause() le met dans le bilan
     return r.stdout

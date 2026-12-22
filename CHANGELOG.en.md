@@ -6,11 +6,11 @@ The most recent version is at the top. The installer is on the [releases](../../
 
 ## 0.9.50 — 23/12/2026
 
-- **Follow a channel or an account.** In "Add", paste the link of a YouTube channel or a TikTok account. Argoveil checks every 6 hours for a new video, tells you and analyzes it first. You can also ask for the last 50 videos. **Instagram isn't possible:** it requires signing in and forbids reading accounts automatically.
+- **Follow a channel or an account.** In "Add", paste the link of a YouTube channel or a TikTok account. Argoveil checks every 6 hours for a new video, tells you and analyzes it before the other videos. You can also ask for the last 50 videos. **Instagram isn't possible:** it requires signing in and forbids reading accounts automatically.
 - **Contradicted facts are visible.** When a false or contradicted fact answers your question, Home shows it separately, under "Careful, contradicted". Before, it only said it had nothing good.
-- **"Verified" is more precise.** You now read "Read on a reference page" when the only proof is the page the fact comes from, and "Verified, confirmed elsewhere" when another page confirms it. No fact changes status.
+- **"Verified" is more precise.** You now read "Read on a reference page" when the only proof is the page the fact comes from, and "Verified, confirmed elsewhere" when a page on another site confirms it. No fact changes status.
 - **A failed video says why**, with its title and what to do: private video, refused by the site, disk full… Videos that failed before this version often show "cause not known".
-- **First start in 4 screens** instead of 9. Recommended choices are already ticked and the download comes last: nothing left to do after that.
+- **First start in 4 screens** instead of 9. Recommended choices are already ticked and the download comes last: once started, the work begins by itself when it ends.
 - **Home shows the progress** of the current step and the last fact kept.
 - **Simpler words:** "the AI on your PC" and "ChatGPT" everywhere on screen, instead of technical names. Field borders are easier to see.
 

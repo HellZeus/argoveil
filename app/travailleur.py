@@ -140,6 +140,7 @@ class Travailleur:
         self.proc, self.etape = None, ""
         self.pause_main, self.pause_jusqua = False, 0.0  # heure de reprise choisie (« Pause 2 h ») ; 0 = jusqu'au clic
         self.prevenir = lambda titre, texte: None  # posé par le serveur : notification Windows
+        self.neuves = []  # nouvelles vidéos des comptes suivis, à annoncer
         self.file_avant, self.besoin_avant = None, ""
         self.banc_requis = False     # posé par le serveur si le banc d'essai est installé : pas de travail avant qu'il soit fait
         self.banc_en_cours = False   # le banc ou le téléchargement du modèle prend la carte graphique et le disque
@@ -348,7 +349,7 @@ class Travailleur:
             if r.get("chercher_videos") is not True:
                 restes.pop("recherche", None)
         analyse = "Analyse des vidéos", [sys.executable if leger else self.python_moteur(r), "-I", str(RACINE / "moteur" / ("leger.py" if leger else "lot.py"))]
-        for cle, nom in (ETAPE_CONSEILS, ("tri", "Tri par Qwen"), ("verif", "Vérification par Qwen"), ("ciel", "Ciel du savoir"), ("veille", "Actualité du jour"), ("comptes", "Comptes suivis"),
+        for cle, nom in (ETAPE_CONSEILS, ("comptes", "Comptes suivis"), ("tri", "Tri par Qwen"), ("verif", "Vérification par Qwen"), ("ciel", "Ciel du savoir"), ("veille", "Actualité du jour"),
                          ("documents", "Lecture des documents"), ("pages", "Pages web"), ("questions", "Demandes de ton IA"),
                          ("approfondir", "Recherche poussée"), ("depots", "Suivi des projets GitHub"), ("idees", "Idées à essayer"),
                          ("bouge", "Revérification des vieux faits"), ("revoir", "Revérification des vieux faits"),
@@ -517,15 +518,16 @@ class Travailleur:
             return []
         liste = [a for a in lire_json(p, []) or [] if isinstance(a, dict) and a.get("url")]
         p.unlink(missing_ok=True)
-        self.ajouter([a["url"] for a in liste], premier=True)
-        return liste
+        attend = [a for a in liste if (self.file / "a_faire" / f"{ident(a['url'])}.txt").exists()]  # déjà regardée ou ratée entre-temps : pas remise
+        self.ajouter([a["url"] for a in attend], premier=True)
+        return attend
 
     def annoncer(self):
         """Une notification quand la file de vidéos vient de se vider, et quand Argoveil a besoin de la personne ; jamais deux fois la même chose de suite."""
         file, besoin = len(list((self.file / "a_faire").glob("*.txt"))), self.besoin()
         avant, self.file_avant = self.file_avant, file
         besoin_avant, self.besoin_avant = self.besoin_avant, besoin
-        r, neuves = self.reglages(), self.nouveautes()
+        r, neuves, self.neuves = self.reglages(), self.neuves + self.nouveautes(), []
         if not r["notifications"]:
             return
         en = r.get("langue") == "en"
@@ -619,6 +621,7 @@ class Travailleur:
             self.etat = "attente du banc d'essai" if attend == "banc" else "moteur vidéo à installer"
             return
         self.ranger_videos()
+        self.neuves += self.nouveautes()  # avant de choisir la suite : la nouvelle vidéo passe devant les autres, annoncer() le dit juste après
         suite = self.prochaine_etape(r)
         if suite:
             self.lancer(*suite, r)
@@ -814,6 +817,23 @@ def test():
         ecrire_json(c.donnees / "comptes_avis.json", [{"compte": "@x", "url": "https://youtu.be/bbbbbbbbbbb", "titre": "T"}])
         c.annoncer(), c.annoncer()
         assert dits_c == ["Nouvelle vidéo de @x"] and c.premiers() == ["bbbbbbbbbbb"] and not (c.donnees / "comptes_avis.json").exists(), dits_c
+        # l'étape « comptes » vient de finir avec d'autres vidéos en attente : annoncée au même tour, et seule dans le lot
+        c.profil_mesure, fini = "complet", SimpleNamespace(returncode=0, poll=lambda: 0)
+        c.regler(premier_lancement_fait=True, yt2md=str(d), commune_choix="chez_moi")
+        c.ajouter(["https://youtu.be/ccccccccccc"])
+        ecrire_json(c.donnees / "comptes_avis.json", [{"compte": "@x", "url": f"https://youtu.be/{i * 11}", "titre": "T"} for i in "cz"])
+        (c.file / "en_premier.txt").unlink()
+        c.proc, c.etape, dits_c[:] = fini, "Comptes suivis", []
+        c.arreter = lambda raison: setattr(c, "proc", None)
+        c.fenetre_ouverte, c.commune_d_abord, c.attend, c.a_faire_cycle = lambda: True, lambda r: False, lambda r: "", lambda r: {}
+        c.lancer = lambda nom, cmd, r: setattr(c, "proc", fini)
+        with simule.object(garde, "raison_pause", lambda r, p=False: ""):
+            c.tour()
+        c.annoncer()
+        assert dits_c == ["Nouvelle vidéo de @x"] and (c.dossier_travail(c.reglages()) / "ids_actifs.txt").read_text(encoding="utf-8").split() == ["ccccccccccc"], dits_c
+        assert not (c.file / "a_faire" / "zzzzzzzzzzz.txt").exists()  # plus dans la file : pas remise
+        c.a_faire_cycle = lambda r: {"tri": 9, "verif": 99, "comptes": 1}
+        assert c.prochaine_etape(c.reglages())[0] == "Comptes suivis"  # quelques secondes : n'attend pas des milliers de faits à vérifier
         c.noter_raison("aaaaaaaaaaa", "privee")
         assert lire_json(c.donnees / "video_echecs.json") == {"aaaaaaaaaaa": "privee"}
         # notifications : file qui vient de se vider, besoin nouveau ; une seule fois, et jamais si la case est décochée
