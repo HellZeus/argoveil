@@ -10,6 +10,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 - **All the options in one place.** Settings fits in 8 lines, each with a one-sentence explanation and your current choice on the right. Click a line to open it. “My topics”, “My AI” (now “Connect my AI”), “AI instructions” (now “Examine a link”), “Pause 2 hours” and Help are there now. Your settings do not change.
 - **“Get advice”** opens from Home, under the question.
 - **Shorter texts** about sharing and ChatGPT. What is sent or shared is still written in full.
+- **AMD cards: no more dead end after switching to the full version.** Argoveil asked for a machine test that AMD cards cannot run, and nothing started. It now offers to install the video engine, and the test button no longer appears with these cards.
 - **Fixed:** seeing the opening explanation again emptied settings on screen, and saving right after could erase your topics. Changing the language no longer loses a topic you are still writing. The engine folder button no longer saves a sharing choice you have not confirmed yet.
 
 ## 0.9.47 — 2026-12-22

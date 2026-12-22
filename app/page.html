@@ -697,6 +697,7 @@ const TEXTES = {fr: {
   "b.communeV": "Analyser aussi des vidéos pour la base commune",
   "b.communeVP": "Quand tu n’as plus de vidéo en attente, ton PC télécharge et analyse une vidéo YouTube publique de la liste commune (5 par jour au plus). Les faits trouvés sont rangés chez toi et partagés. Il faut « Base commune », et la version complète ou « ChatGPT seul » (210 Mo d’outils à télécharger une fois). Ta carte graphique, ou ton quota ChatGPT dans la limite réglée, sert donc plus souvent.",
   "b.communeP": "Tu as accès aux faits vérifiés par tout le monde. En échange, les faits vérifiés que ton PC trouve sont partagés, et il aide de temps en temps à vérifier ceux des autres, fenêtre ouverte. Jamais partagés : tes documents, ni ce qui contient une donnée privée (adresse e-mail, dossier personnel, nom de ton compte Windows ou de ton PC). Ton PC dit aussi au serveur sa version d’Argoveil et s’il peut aider, sinon pourquoi (en pause, quota trop bas, Codex absent…).",
+  "banc.amd": "Rien à tester avec une carte AMD : Argoveil choisit le modèle selon la mémoire de ta carte, quand il installe le moteur vidéo.",
   "banc.avant": "Avant de lancer : le banc utilise <b>ta carte graphique</b> et le disque <b>{ou}</b>. Ne lance pas de jeu pendant ce temps. Place utilisée : jusqu'à {place} Go sur {ou}.\n       Durée estimée : essais {banc} min, puis téléchargement du modèle choisi environ {tele} min (estimation à {debit} Mo/s). Le logiciel ne travaille pas pendant ce temps.",
   "banc.changer": "Changer",
   "banc.changerModele": "Changer de modèle",
@@ -1521,6 +1522,7 @@ en: {
   "b.communeV": "Also analyze videos for the shared base",
   "b.communeVP": "When you have no videos waiting, your PC downloads and analyzes a public YouTube video from the shared list (5 a day at most). The facts it finds are stored on your PC and shared. It needs “Shared base”, and the full version or “ChatGPT only” (210 MB of tools to download once). So your graphics card, or your ChatGPT quota within the limit you set, is used more often.",
   "b.communeP": "You get access to facts verified by everyone. In return, the verified facts your PC finds are shared, and it now and then helps check other people's facts, while the window is open. Never shared: your documents, nor anything containing private data (e-mail address, personal folder, name of your Windows account or your PC). Your PC also tells the server its Argoveil version and whether it can help, and if not why (paused, quota too low, Codex missing…).",
+  "banc.amd": "Nothing to test with an AMD card: Argoveil chooses the model from your card's memory when it installs the video engine.",
   "banc.avant": "Before you start: the benchmark uses <b>your graphics card</b> and the disk <b>{ou}</b>. Don't start a game in the meantime. Space used: up to {place} GB on {ou}.\n       Estimated time: tests {banc} min, then downloading the chosen model about {tele} min (estimated at {debit} MB/s). The software doesn't work during this time.",
   "banc.changer": "Change",
   "banc.changerModele": "Change model",
@@ -2529,9 +2531,10 @@ function poser(id, html) { if (memo[id] !== html) { memo[id] = html; $(id).inner
 function majBancBloc(p) {
   const b = E.banc; if (!$(p + 'Est')) return;
   const occupe = b.etat === 'en_cours' || b.etat === 'telechargement', est = b.estimation, ou = b.disque ? b.disque + ':' : t('banc.disqueChoisi');
-  poser(p + 'Est', !b.installe ? t('banc.pasInstalle')
+  const amd = E.moteur.carte?.marque === 'amd';  // le serveur refuse l'essai : on le dit au lieu de proposer un bouton qui ne marche jamais
+  poser(p + 'Est', amd ? t('banc.amd') : !b.installe ? t('banc.pasInstalle')
     : t('banc.avant', {ou: esc(ou), place: est.place_go, banc: String(est.banc_min).replace(' à ', t('a')), tele: String(est.telechargement_min).replace(' à ', t('a')), debit: est.debit_mo_s}) + (b.disque ? '' : ` <b>${t('banc.installeMoteur')}</b>`));
-  const l = $(p + 'Lancer'); l.disabled = occupe || !b.installe;
+  const l = $(p + 'Lancer'); l.disabled = occupe || !b.installe; l.classList.toggle('cache', amd);
   l.textContent = p === 'r' ? t('banc.retester') : b.resultats ? t('banc.relancer') : t('banc.lancer');
   let h = '';
   if (occupe) {

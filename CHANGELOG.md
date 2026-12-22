@@ -10,6 +10,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 - **Toutes les options au même endroit.** Réglages tient en 8 lignes, avec une phrase d'explication et ton choix actuel à droite. Clique sur une ligne pour l'ouvrir. « Mes sujets », « Mon IA » (devenu « Relier mon IA »), « Consignes IA » (devenu « Examiner un lien »), « Pause 2 heures » et l'Aide y sont maintenant. Tes réglages ne changent pas.
 - **« Demander conseil »** s'ouvre depuis l'Accueil, sous la question.
 - **Textes plus courts** sur le partage et sur ChatGPT. Ce qui est envoyé ou partagé reste écrit en entier.
+- **Cartes AMD : plus de blocage après le passage à la version complète.** Argoveil réclamait un essai de la machine que les cartes AMD ne peuvent pas faire, et rien ne démarrait. Il propose maintenant d'installer le moteur vidéo, et le bouton d'essai n'apparaît plus avec ces cartes.
 - **Corrigé :** revoir l'explication du début vidait des réglages à l'écran, et enregistrer juste après pouvait effacer tes sujets. Changer de langue ne fait plus perdre un sujet en cours d'écriture. Le bouton du dossier du moteur n'enregistre plus un choix de partage pas encore confirmé.
 
 ## 0.9.47 — 22/12/2026

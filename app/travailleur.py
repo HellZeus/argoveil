@@ -194,6 +194,14 @@ class Travailleur:
         """Version légère + « ChatGPT seul » : ChatGPT fait tout, vidéos comprises, sans carte graphique ni moteur installé."""
         return r.get("analyse") == "astra_seul" and self.profil(r) == "potato"
 
+    def attend(self, r):
+        """Version complète : ce qui manque avant de travailler, « moteur », « banc », ou "". Le moteur de la version légère ne sait pas
+        regarder les vidéos : il ne compte pas. Cartes AMD : pas de banc d'essai, le modèle est choisi à l'installation."""
+        profil = (moteur_video.lire(Path(r["yt2md"]) / moteur_video.MARQUE, {}) or {}).get("profil") if r.get("yt2md") else "potato"
+        if profil == "potato":
+            return "moteur"
+        return "banc" if self.banc_requis and profil != "amd" and not (r.get("banc") or {}).get("fait") else ""
+
     def noter(self, texte):
         ligne = f"{datetime.now():%Y-%m-%d %H:%M:%S} {texte}"
         self.journal = (self.journal + [ligne])[-200:]
@@ -305,7 +313,7 @@ class Travailleur:
         leger = self.leger_chatgpt(r)
         if self.profil(r) == "potato" and not leger:  # sans carte graphique : ni moteur vidéo, ni Qwen, ni ciel ; seulement lire la base commune
             return ("Base commune", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "commune"]) if commune.a_faire(self.donnees, r) else None
-        if not leger and (not r.get("yt2md") or self.banc_requis and not (r.get("banc") or {}).get("fait")):
+        if not leger and self.attend(r):
             return None
         if video_permise and self.skills.en_attente():
             return "Explication d'un skill", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "skills"]
@@ -444,7 +452,7 @@ class Travailleur:
         l'explication, les gros téléchargements du moteur ni le banc d'essai. Vrai si ce tour s'en est occupé."""
         if r["commune_choix"] != "commune" or self.banc_en_cours and not self.installation or not self.fenetre_ouverte():
             return False
-        pret = self.leger_chatgpt(r) or r["yt2md"] and (self.profil(r) == "potato" or not self.banc_requis or (r["banc"] or {}).get("fait"))
+        pret = self.leger_chatgpt(r) or r["yt2md"] and (self.profil(r) == "potato" or not self.attend(r))
         if pret and r["premier_lancement_fait"] and not self.installation or garde.raison_pause(r, self.pause_main):
             return False  # la marche normale
         if self.proc:
@@ -570,9 +578,10 @@ class Travailleur:
             self.etape = ""
             self.etat = f"en panne, nouvel essai dans {int((self.panne_fin - time.time()) // 60) + 1} min (détail dans erreurs.log)"
             return
-        if self.banc_requis and not (r["banc"] or {}).get("fait") and not conseil_attend and self.profil(r) != "potato":
+        attend = self.profil(r) != "potato" and not conseil_attend and self.attend(r)
+        if attend and (self.banc_requis or r["yt2md"]):
             self.etape = ""
-            self.etat = "attente du banc d'essai" if r["yt2md"] else "moteur vidéo à installer"
+            self.etat = "attente du banc d'essai" if attend == "banc" else "moteur vidéo à installer"
             return
         self.ranger_videos()
         suite = self.prochaine_etape(r)
@@ -814,6 +823,13 @@ def test():
         t.banc_requis = True
         t.tour()
         assert t.etat == "moteur vidéo à installer", t.etat
+        # passé de la version légère à la complète (vu sur une RX 5700 XT, 22/12/2026) : le moteur léger reste branché, il faut installer le moteur vidéo, pas lancer un essai
+        faux = Path(d) / "moteur_marque"
+        faux.mkdir()
+        for profil, fait, voulu in (("potato", False, "moteur"), ("potato", True, "moteur"), ("amd", False, ""), ("", False, "banc"), ("", True, "")):
+            ecrire_json(faux / moteur_video.MARQUE, {"profil": profil} if profil else {})
+            assert t.attend({"yt2md": str(faux), "banc": {"fait": fait}}) == voulu, (profil, fait)
+        assert t.attend({"yt2md": ""}) == "moteur"
         t.banc_en_cours = True
         t.tour()
         assert t.etat == "banc d'essai en cours", t.etat
