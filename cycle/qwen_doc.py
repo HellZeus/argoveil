@@ -45,7 +45,7 @@ Pour chaque fait, "citation" = UNE phrase de la page recopiée MOT POUR MOT (au 
 N'invente rien : si la page ne dit rien d'utile, réponds {"faits": [], "notions": []}.
 Réponds en JSON seulement, en français (la citation reste dans la langue de la page) :
 {"faits": [{"theme": "...", "sujet": "court", "texte": "1 ou 2 phrases", "type": "outil|astuce|chiffre", "minutage": "", "citation": "..."}],
- "notions": []}""" + qwen_tri.PAS_VIDE
+ "notions": [], "produit": "nom du logiciel, du jeu ou du plugin que cette page documente, recopié de la page, ou vide"}""" + qwen_tri.PAS_VIDE
 
 
 # Modrinth : données lues par son API publique (ses règles l'autorisent, mais interdisent d'entraîner une IA avec).

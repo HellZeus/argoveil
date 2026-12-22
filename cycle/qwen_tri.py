@@ -41,7 +41,14 @@ Si rien d'utile : {"faits": [], "notions": []}."""
 # moins de faits vides dès la lecture
 PAS_VIDE = ('\nChaque "texte" doit contenir l\'information elle-même : la commande exacte, la valeur, le résultat. '
             "Jamais « Commande pour… » ou « Valeur par défaut de… » sans la donner : si la page ne la donne pas, ne relève pas ce fait.")
-CONSIGNE += PAS_VIDE
+# « La commande /config ouvre les réglages » : de quoi ? Le modèle donne le nom, le programme l'écrit (nommer).
+PRODUIT = ('\nDans chaque fait, ajoute "produit" : le nom du logiciel, du jeu, du plugin, du site ou de l’appareil dont il parle, recopié du texte reçu. '
+           'Mets "" si le texte ne le nomme pas : ne devine jamais.')
+PHRASE = """
+"texte" = une phrase complète en français, qui se comprend seule, sans la vidéo ni le sujet : elle nomme la chose et dit ce qu'elle fait ou vaut.
+Mauvais : « /stop », « 60 secondes », « Default: true », « Option : 0 ». Bon : « La commande /stop arrête la session en arrière-plan. »
+Une liste d'options ou de menus sans leur effet n'est pas un fait."""
+CONSIGNE += PAS_VIDE + PHRASE + PRODUIT
 
 
 # 2e lecture : le texte de l'écran seul, pour les commandes et valeurs exactes manquées à la première
@@ -183,7 +190,8 @@ def demarrer(processeur=False):
 # Qwen recopiait parfois un tableau sans fin : la limite est imposée par le serveur (écrite dans la consigne, elle était ignorée)
 LIMITE = {"type": "json_object", "schema": {"type": "object", "required": ["faits", "notions"], "properties": {
     "faits": {"type": "array", "maxItems": 25, "items": {"type": "object"}},
-    "notions": {"type": "array", "maxItems": 10, "items": {"type": "object"}}}}}
+    "notions": {"type": "array", "maxItems": 10, "items": {"type": "object"}},
+    "produit": {"type": "string"}}}}  # page de documentation : un seul produit, demandé après les faits (demandé dans chaque fait, il en faisait perdre la moitié)
 
 
 def brut(url, texte, consigne_, forme=None):
@@ -196,8 +204,44 @@ def brut(url, texte, consigne_, forme=None):
         return json.load(r)["choices"][0]["message"]["content"]
 
 
+def nommer(fait, texte):
+    """Écrit le produit devant un fait qui ne le nomme pas : « Claude Code : La commande /config… ». Seulement si le texte reçu écrit ce nom."""
+    nom = " ".join(str(fait.pop("produit", None) or "").split())
+    plat = lambda t: " ".join(re.findall(r"\w+", str(t).casefold()))  # noqa: E731
+    dans = lambda t: f" {plat(nom)} " in f" {plat(t)} "  # noqa: E731
+    if 2 <= len(nom) <= 40 and plat(nom) and dans(texte) and not dans(fait["texte"]):
+        fait["texte"] = f"{nom} : {fait['texte']}"
+
+
+ANGLAIS = re.compile(r"\b(?:the|is|are|with|for|and|to|of|can|you|this|when|your|from|by)\b", re.I)
+FRANCAIS = re.compile(r"\b(?:le|la|les|des|est|un|une|avec|pour|et|de|du|dans|sur|que|qui|en)\b|\b[ldnsc]['’]", re.I)
+EN_FRANCAIS = """Traduis ce fait en français simple et exact. Ne résume pas, n'ajoute rien, n'enlève rien.
+Garde tels quels, en anglais, les noms de produits, commandes, réglages, chemins, unités, textes entre ` ` et valeurs à écrire :
+« Set to fork to run in a subagent » devient « Mettre la valeur fork pour lancer dans un sous-agent ».
+Réponds en JSON seulement : {"texte": "le fait en français"}"""
+
+
+def anglais(t):
+    return len(ANGLAIS.findall(str(t))) > len(FRANCAIS.findall(str(t)))
+
+
+def en_francais(url, texte):
+    """Le fait traduit, ou "" si la traduction change un chiffre, un nom technique ou un morceau entre ` ` : l'original est alors gardé."""
+    try:
+        t = " ".join(str(json.loads(brut(url, texte, EN_FRANCAIS))["texte"]).split())
+    except (ValueError, KeyError, TypeError):
+        return ""
+    exacts = [*(m.group().rstrip(".-_") for m in NOM_EXACT.finditer(texte)), *re.findall(r"`([^`]+)`", texte), *re.findall(r"(?<!\w)--?[a-z][\w-]*", texte)]
+    memes = chiffres(t) == chiffres(texte) and pourcents(t) == pourcents(texte) and all(re.search(r"(?<![\w-])" + re.escape(e) + r"(?![\w-])", t) for e in exacts)  # « /limite » n'est pas « /limit »
+    return t if t and not anglais(t) and memes and len(texte) * 0.5 < len(t) < len(texte) * 2.2 + 40 else ""
+
+
 def demander(url, texte, consigne_=None):
     faits, notions = lire_reponse(brut(url, texte, consigne_ or consigne(), LIMITE))
+    for f in faits:
+        if anglais(f["texte"]):
+            f["texte"] = en_francais(url, f["texte"]) or f["texte"]
+        nommer(f, texte)
     marquer_lecteur2(faits, texte)
     return faits, notions
 
@@ -228,7 +272,8 @@ def lire_reponse(contenu):
             except ValueError:
                 continue
             d["notions" if "notion" in o else "faits"].append(o)
-    return [f for f in d.get("faits", []) if isinstance(f, dict) and f.get("texte")], \
+    page = {"produit": d["produit"]} if d.get("produit") else {}
+    return [{**page, **f} for f in d.get("faits", []) if isinstance(f, dict) and f.get("texte")], \
            [n for n in d.get("notions", []) if isinstance(n, dict) and n.get("notion")]
 
 
@@ -398,6 +443,26 @@ def test():
             assert c["url"] == "https://x/a1" and c["faits"] == [{"texte": "Java 21.", "astra": "dit"}]
             (ana / "q1.md").write_text("# Analyse vidéo q1\n", encoding="utf-8")
             assert not sans_qwen()
+        # produit : écrit devant le fait seulement si le texte reçu le nomme et que le fait ne le dit pas déjà
+        def dit(fait, texte="Avec Claude Code, tape /config."):
+            f = dict(fait)
+            nommer(f, texte)
+            assert "produit" not in f
+            return f["texte"]
+        assert dit({"texte": "La commande /config ouvre les réglages.", "produit": "Claude Code"}) == "Claude Code : La commande /config ouvre les réglages."
+        assert dit({"texte": "Dans claude code, /config marche.", "produit": "Claude Code"}) == "Dans claude code, /config marche."
+        for p in ("Cursor", "", None, 3, "Claude", "C"):  # « Claude » est bien écrit dans le texte
+            assert dit({"texte": "Ça marche.", "produit": p}) == ("Claude : Ça marche." if p == "Claude" else "Ça marche."), p
+        assert lire_reponse('{"faits": [{"texte": "a"}], "notions": [], "produit": "Paper"}')[0] == [{"produit": "Paper", "texte": "a"}]
+        # anglais : traduit, sauf si un chiffre, une commande ou une option a changé
+        en = "Set the limit to 25 with /limit in `config.yml` for the server."
+        assert anglais(en) and not anglais("Le plugin Set the Limit bloque les joueurs du serveur.") and not anglais("/mm reload")
+        for rep, ok in (("Mettre la limite à 25 avec /limit dans `config.yml` pour le serveur.", True), ("Mettre la limite à 30 avec /limit dans `config.yml` pour le serveur.", False),
+                        ("Mettre la limite à 25 avec /limite dans `config.yml` pour le serveur.", False), (en, False), ("", False)):
+            with patch.object(sys.modules[__name__], "brut", lambda *a: json.dumps({"texte": rep})):
+                assert en_francais("u", en) == (rep if ok else ""), rep
+        with patch.object(sys.modules[__name__], "brut", lambda u, t, c, f=None: json.dumps({"texte": "Mettre la limite à 30 pour le serveur."} if c == EN_FRANCAIS else {"faits": [{"texte": en}], "notions": []})):
+            assert demander("u", "texte", "c")[0] == [{"texte": en}]  # traduction refusée : l'original reste
     sens.CLES.clear()
     print("qwen_tri.py : test ok")
 
