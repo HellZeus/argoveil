@@ -603,10 +603,14 @@ class Suivi:
 # ---------- niveaux de source ----------
 
 
+PUB = re.compile(r"\bpub|promo|sponsor|annonce|advert|partenariat|affili")
+OPINION = re.compile(r"\bavis\b|opinion|ressenti|point de vue|t[ée]moignage|jugement|recomm[ae]nd|review|critique")
+
+
 def type_propre(t):
     """Le type d'un fait. L'IA en invente (« commande », « réglage », « règle ») : c'est un fait à vérifier, pas un avis ; classé « avis », il n'était jamais vérifié."""
     t = str(t or "").strip().lower()
-    return t if t in TYPES else "avis" if t.startswith(("opinion", "avis")) else "pub" if t.startswith(("pub", "promo")) else "outil"
+    return t if t in TYPES else "pub" if PUB.search(t) else "avis" if OPINION.search(t) else "outil"
 
 
 def doc_outil(url, fait):

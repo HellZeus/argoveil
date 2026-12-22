@@ -4,6 +4,14 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.47 — 22/12/2026
+
+- **Des faits classés « avis » par erreur sont enfin vérifiés.** L'IA range parfois un fait dans une catégorie inventée, comme « commande » ou « réglage ». Argoveil le prenait alors pour un simple avis et ne le vérifiait jamais. Il est maintenant vérifié comme les autres. Les anciens faits touchés repartent aussi en vérification, sans rien effacer ; ceux d'un sujet sans but, ou en pause, attendent que tu le reprennes.
+- **Preuves plus sûres.** Si un fait cite un paquet (`@auteur/nom`), un identifiant à points (`com.auteur.jeu`) ou une commande (`/nom`), la page doit l'écrire aussi, sinon elle ne compte pas comme preuve. Sur 178 preuves déjà acceptées et relues ainsi, 4 étaient fausses ou incomplètes.
+- **Moteur d'IA arrêté en pleine vérification : plus de faits mis de côté.** Argoveil s'arrête et reprend au même fait. Avant, il classait les suivants « hors sujet ».
+- **17 documentations officielles de plus** sont reconnues, dont Playwright, Next.js, Supabase, Blockbench, Fabric et NeoForge.
+- **Cartes AMD : essai plus long.** Toujours sur une seule carte, une Radeon RX 5700 XT : 6 autres vidéos regardées sans erreur, 973 mots dits sur 974 comme avec une carte NVIDIA, mais 619 mots écrits à l'écran sur 791. Le texte à l'écran reste donc moins complet.
+
 ## 0.9.46 — 22/12/2026
 
 - **Les cartes AMD d'au moins 8 Go peuvent regarder les vidéos (nouveau, encore jeune).** Argoveil reconnaît la carte et propose la version complète. Essayé sur une seule carte, une Radeon RX 5700 XT : sur 3 vidéos, 563 mots dits sur 566 et 397 mots écrits à l'écran sur 428 sont les mêmes qu'avec une carte NVIDIA. C'est plus lent : environ 9 minutes pour une vidéo d'une minute pleine de texte. Le banc d'essai ne connaît pas encore ces cartes.

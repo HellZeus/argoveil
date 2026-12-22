@@ -57,6 +57,10 @@ def revoir():
 
 
 def a_faire():
+    try:
+        qwen_verif.reprendre_faux_avis()  # une seule fois ; ici, entre deux étapes : personne d'autre n'écrit la base
+    except OSError:  # fichier occupé : au prochain passage
+        pass
     return {"tri": len(qwen_tri.a_trier()), "verif": qwen_verif.reste(), "pages": len(qwen_doc.a_lire()),
             "documents": len(documents.a_lire(C.donnees())),
             "questions": questions.reste(), "conseils": conseil.reste(), "video_question": questions.video_attendue(),

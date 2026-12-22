@@ -4,6 +4,14 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.47 — 2026-12-22
+
+- **Facts wrongly filed as "opinion" are now checked.** The AI sometimes puts a fact in a category it made up, such as "command" or "setting". Argoveil then took it for a mere opinion and never checked it. It is now checked like any other. Older facts affected by this are also sent back for checking, and nothing is deleted; those on a subject that has no goal, or is paused, wait until you resume it.
+- **Safer proof.** If a fact names a package (`@author/name`), a dotted identifier (`com.author.game`) or a command (`/name`), the page must contain it too, otherwise it does not count as proof. Out of 178 already accepted proofs rechecked this way, 4 were wrong or incomplete.
+- **AI engine stopped in the middle of checking: facts are no longer set aside.** Argoveil stops and resumes at the same fact. Before, it filed the following ones as "off topic".
+- **17 more official documentation sites** are recognized, including Playwright, Next.js, Supabase, Blockbench, Fabric and NeoForge.
+- **AMD cards: a longer test.** Still on a single card, a Radeon RX 5700 XT: 6 more videos watched without errors, with 973 of 974 spoken words matching an NVIDIA card, but only 619 of 791 on-screen words. On-screen text is therefore still less complete.
+
 ## 0.9.46 — 2026-12-22
 
 - **AMD cards with at least 8 GB can now watch videos (new, still young).** Argoveil recognizes the card and offers the full version. Tested on a single card, a Radeon RX 5700 XT: across 3 videos, 563 of 566 spoken words and 397 of 428 on-screen words match an NVIDIA card. It is slower: about 9 minutes for a one-minute video full of text. The benchmark does not support these cards yet.

@@ -557,9 +557,38 @@ LONG = 160  # un « Non vérifié » long ou avec un nombre n'est pas repoussé 
 REPOUSSER_JOURS = 30  # un fait « En conflit » ou « Non vérifié » déjà poussé sans conclusion attend un mois avant un nouvel essai
 
 
+JAMAIS_CHERCHE = "Jamais cherché : classé « avis » par erreur."
+
+
+def reprendre_faux_avis():
+    """Une seule fois : jusqu'à la 0.9.46, un fait dont l'IA avait inventé le type (« commande », « réglage ») était classé « avis », jamais vérifié.
+    Le relevé d'origine, gardé dans candidats\\verifies, dit lesquels : ils repartent en recherche poussée. Rien n'est effacé. Rend leur nombre."""
+    fait_deja = C.base() / "faux_avis_repris.txt"
+    if fait_deja.is_file() or (dossier_lots() / "lot_en_cours").exists():  # un lot commencé avant la mise à jour finit d'abord : ses faits sont repris aussi
+        return 0
+    faits, touches = C.lire(C.base() / "faits.jsonl"), set()
+    for p in (C.base() / "candidats" / "verifies").glob("*.json"):
+        try:
+            releve = json.loads(p.read_text(encoding="utf-8"))
+            touches |= {(str(releve.get("video")), str(f.get("texte"))) for f in releve["faits"] if isinstance(f, dict) and C.type_propre(f.get("type")) == "outil"}
+        except (ValueError, KeyError, TypeError, AttributeError):  # un relevé abîmé n'empêche pas les autres ; un fichier occupé (OSError) : tout sera refait au prochain passage
+            continue
+    repris = [f for f in faits if f.get("type") == "avis" and f.get("statut") == "non_verifie" and str(f.get("note")).startswith("Avis ou pub")
+              and (str((f.get("source") or {}).get("video")), str(f.get("texte"))) in touches]
+    for f in repris:
+        f.update(type="outil", note=JAMAIS_CHERCHE)
+    if repris:
+        C.ecrire_jsonl(C.base() / "faits.jsonl", faits)
+        C.generer()
+    C.ecrire_atomique(fait_deja, f"{date.today().isoformat()} : {len(repris)} faits\n")
+    return len(repris)
+
+
 def a_repousser(f):
     """« En conflit », ou « Non vérifié » faute de page (pas un avis, une pub ni une erreur de lecture de la vidéo)."""
     note = f.get("note", "")
+    if note == JAMAIS_CHERCHE:
+        return True
     if not (f["statut"] == "conflit" or f["statut"] == "non_verifie" and ("Aucune page" in note or note.startswith("N'est plus « Vérifié »"))):
         return False
     if f["statut"] == "non_verifie" and not note.startswith("N'est plus") and (len(f["texte"]) >= LONG or re.search(r"\d", f["texte"])):
@@ -636,7 +665,7 @@ def approfondir_paquet(serveur, maxi=20):
                 break
         marque = {"approfondi": f"{date.today().isoformat()} : {lues} pages, recherches {requetes[:n + 1]}"[:300]}
         return {**marque, **({**{k: nouveau[k] for k in ("statut", "preuve", "note")}, "verifie_le": date.today().isoformat()}
-                            if nouveau["statut"] in ("verifie", "conflit") or f["statut"] == "non_verifie" and nouveau["statut"] == "probable"
+                            if nouveau["statut"] in ("verifie", "conflit") or f["statut"] == "non_verifie" and nouveau["statut"] == "probable" or f.get("note") == JAMAIS_CHERCHE
                             else {})}  # sans conclusion, la date d'avant reste
 
     for f, change in qwen_tri.en_parallele(un, choix):
@@ -1054,10 +1083,31 @@ def test():
         with patch.object(C, "recherche_web", side_effect=OSError("coupé")):  # recherche en panne : à refaire, pas « montré »
             assert verifier_fait("srv", ecran, "v", "https://x/v")["statut"] == "non_verifie"
     patch.stopall()
-    assert [C.type_propre(t) for t in ("astuce", "commande", "Réglage", None, "opinion", "publicité", "Avis")] == ["astuce", "outil", "outil", "outil", "avis", "pub", "avis"]
+    assert [C.type_propre(t) for t in ("astuce", "commande", "Réglage", None, "opinion", "publicité", "Avis", "mon avis", "témoignage", "Sponsorisé", "annonce", "règle")] == ["astuce", "outil", "outil", "outil", "avis", "pub", "avis", "avis", "avis", "pub", "pub", "outil"]
+    with tempfile.TemporaryDirectory() as d, patch.object(C, "generer", lambda: None):
+        os.environ.update(CYCLE_DONNEES=d, CYCLE_ANALYSES=d, CYCLE_REGLAGES=str(Path(d, "reglages.json")))
+        Path(d, "reglages.json").write_text('{"buts": {"srv": "x"}}', encoding="utf-8")
+        (C.base() / "candidats" / "verifies").mkdir(parents=True)
+        note = "Avis ou pub : jamais vérifié."
+        f = lambda i, texte: {"id": i, "theme": "srv", "sujet": "s", "texte": texte, "type": "avis", "statut": "non_verifie", "preuve": "", "note": note, "date": "2026-12-01", "source": {"video": "v", "url": "u"}}  # noqa: E731
+        long = "/clear [player: target] [data: int] 64 " * 6
+        C.ecrire_jsonl(C.base() / "faits.jsonl", [f("F1", long), f("F2", "C'est le meilleur."), f("F3", "/time set day")])
+        Path(C.base(), "candidats", "verifies", "v.json").write_text(json.dumps({"video": "v", "faits": ["abîmé", {"type": "commande"}, {"texte": long, "type": "commande"}, {"texte": "C'est le meilleur.", "type": "avis"}]}), encoding="utf-8")
+        Path(C.base(), "candidats", "verifies", "x.json").write_text("[]", encoding="utf-8")  # relevé abîmé
+        (dossier_lots() / "lot_en_cours").mkdir(parents=True)
+        assert reprendre_faux_avis() == 0
+        (dossier_lots() / "lot_en_cours").rmdir()
+        assert reprendre_faux_avis() == 1 and reprendre_faux_avis() == 0 and [x["id"] for x in a_approfondir()] == ["F1"]
+        rate = {"statut": "non_verifie", "preuve": "", "note": "Aucune page ne le confirme."}
+        with patch.object(sys.modules[__name__], "requetes_poussees", lambda *a: ["q"]), patch.object(sys.modules[__name__], "pages_poussees", lambda *a: []), \
+                patch.object(sys.modules[__name__], "chercher_preuves", lambda *a, **k: dict(rate)):
+            assert approfondir_paquet("srv") == 1
+        repris = {x["id"]: x for x in C.lire(C.base() / "faits.jsonl")}
+        assert (repris["F1"]["type"], repris["F1"]["note"]) == ("outil", rate["note"]) and repris["F2"]["type"] == repris["F3"]["type"] == "avis" and not a_approfondir(), repris
     for fait, page, absents in (("Installer npx -y @auteur/serveur-code", "npx -y @auteur/serveur", ["@auteur/serveur-code"]), ("Installer @auteur/serveur.", "npm i `@Auteur/serveur`", []),
                                 ("Dossier : /data/com.jeu.app.patch/files", "/data/com.jeu.app/files", ["com.jeu.app.patch"]), ('href="/icone-32.png", www.site.sh, /nom_du_skill', "rien", []), ("Identifiant com.jeu.app.patch", "com.jeu.app", ["com.jeu.app.patch"]), ("Identifiant com.jeu.app", "com.jeu.app.patch", ["com.jeu.app"]),
-                                ("/say, /seed et /fly", "Commandes : say, /fly.", ["/seed"]), ("Une commande (ex : /seed)", "rien", []), ("Coût entrée/sortie, 24/7, et/ou", "rien", []), ("Voir https://a.b.fr/x", "rien", []), ("20 $/mois, 100 €/an, 5 Go /min, 3 essais (/jour), a.k.a. X, (p. ex. /seed)", "rien", [])):
+                                ("/say, /seed et /fly", "Commandes : say, /fly.", ["/seed"]), ("Une commande (ex : /seed)", "rien", []), ("Coût entrée/sortie, 24/7, et/ou", "rien", []), ("Voir https://a.b.fr/x", "rien", []), ("Le réglage server.max.players vaut 20", "server:\n  max:\n    players: 20", []), ("org.bukkit.Bukkit.getServer", "import org.bukkit.Bukkit; Bukkit.getServer()", []), ("5 € /trimestre, 2 $ /token, 3 /semaines, 4 /user", "rien", []),
+                                ("20 $/mois, 100 €/an, 5 Go /min, 3 essais (/jour), a.k.a. X, (p. ex. /seed)", "rien", [])):
         assert qwen_tri.noms_absents(fait, page) == absents, (fait, qwen_tri.noms_absents(fait, page))
     assert qwen_tri.noms_absents("La doc est sur docs.site.io", "rien", "https://docs.site.io/x") == []
     test_panne()

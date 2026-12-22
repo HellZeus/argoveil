@@ -59,15 +59,19 @@ Le texte à l'écran seul peut être un menu ou une interface sans intérêt : d
 # Un paquet (@auteur/nom), un identifiant à points (com.auteur.jeu) ou une commande (/nom) : à une lettre près, c'est autre chose.
 # Ne sont pas des commandes : « 20 $/mois », un chemin, un fichier, un nom à remplacer (/nom_du_skill).
 NOM_EXACT = re.compile(r"(?<![\w/.@-])@[a-z][\w.-]*/[a-z][\w.-]*|(?<![\w.@-])(?!www\.)[a-z][\w-]+(?:\.[a-z][\w-]+){2,}|"
-                       r"(?<![\w/.@<$€£%-])/(?!(?:nom|votre|mon|ma|your|my|name)[_-]|(?:mois|an|ans|année|jour|semaine|heure|h|min|minute|sec|seconde|month|mo|year|yr|day|week|hour)\b)[a-z][\w-]+(?![\w/-]|\.\w)", re.I)
+                       r"(?<![\w/.@<$€£%-])/(?!(?:nom|votre|mon|ma|your|my|name)[_-]|(?:mois|ans?|années?|jours?|semaines?|trimestres?|heures?|h|min|minutes?|sec|secondes?|months?|mo|years?|yr|days?|weeks?|hours?|tokens?|jetons?|users?|utilisateurs?|personnes?|requêtes?)\b)[a-z][\w-]+(?![\w/-]|\.\w)", re.I)
 EXEMPLE = re.compile(r"\(\s*(?:ex|par ex|p\. ?ex|exemple)\b[^)]*\)", re.I)
 
 
 def noms_absents(fait, page, url=""):
     """Noms techniques du fait que la page entière n'écrit nulle part, ni son adresse ; ceux donnés en exemple « (ex : …) » ne comptent pas."""
     fait, page = EXEMPLE.sub("", re.sub(r"https?://\S+", "", fait)), f"{page} {url}".lower()
-    return [n for n in dict.fromkeys(m.group().rstrip(".-_") for m in NOM_EXACT.finditer(fait))
-            if not re.search(r"(?<![\w-])" + re.escape(n.lower().lstrip("/")) + r"(?![\w-]|\.\w)", page)]
+    ecrit = lambda n: re.search(r"(?<![\w-])" + re.escape(n) + r"(?![\w-]|\.\w)", page)  # noqa: E731
+
+    def present(n):
+        bouts = n.split(".")
+        return ecrit(n) or len(bouts) > 2 and n[0] != "@" and (ecrit(".".join(bouts[-2:])) or all(re.search(rf"(?<![\w-]){re.escape(b)}\s*:", page) for b in bouts))  # « Bukkit.getServer », ou un YAML : une clé par ligne
+    return [n for n in dict.fromkeys(m.group().rstrip(".-_") for m in NOM_EXACT.finditer(fait)) if not present(n.lower().lstrip("/"))]
 
 
 def chiffres(t):
