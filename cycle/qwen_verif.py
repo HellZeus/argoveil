@@ -462,7 +462,7 @@ def verifier_fait(serveur, f, video, url_video):
     if C.prive(f):
         raise ValueError("Un document privé ne passe pas par la vérification web.")
     sortie = {"theme": theme_propre(f.get("theme")), "sujet": str(f.get("sujet", ""))[:120],
-              "texte": str(f.get("texte", "")), "type": f.get("type") if f.get("type") in C.TYPES else "avis",
+              "texte": str(f.get("texte", "")), "type": C.type_propre(f.get("type")),
               "source": {"video": video, "url": url_video, "minutage": str(f.get("minutage", ""))},
               "statut": "non_verifie", "preuve": "", "note": ""}
     if f.get("astra") in ("dit", "montre", "les_deux"):
@@ -914,7 +914,7 @@ def verifier_paquet(serveur):
             if not but_f or not utile(serveur, f.get("texte", ""), f.get("sujet", ""), but_f):
                 return {"hors_but": {**f, "video": video}}
             pareil = pareil or doublon_par_le_sens(serveur, f, index)
-            raison = f"doublon de {pareil}" if pareil else "vide" if f.get("type") not in ("avis", "pub") and vide(serveur, f) else ""
+            raison = f"doublon de {pareil}" if pareil else "vide" if C.type_propre(f.get("type")) not in ("avis", "pub") and vide(serveur, f) else ""
             if raison:  # gardé à part, rien n'est effacé
                 return {"ecarte": {**f, "video": video, "raison": raison}}
             fait = verifier_fait(serveur, f, video, url)
@@ -966,8 +966,7 @@ def importer(lot, noms):
             if u.get("sans_fait"):
                 sans_fait.append(u["sans_fait"])
     for f in faits:
-        if f.get("type") not in C.TYPES:
-            f["type"] = "avis"
+        f["type"] = C.type_propre(f.get("type"))
         try:
             C.valider(f)
         except ValueError:  # preuve ou type refusés : le fait reste en base, mais non vérifié
@@ -1055,6 +1054,7 @@ def test():
         with patch.object(C, "recherche_web", side_effect=OSError("coupé")):  # recherche en panne : à refaire, pas « montré »
             assert verifier_fait("srv", ecran, "v", "https://x/v")["statut"] == "non_verifie"
     patch.stopall()
+    assert [C.type_propre(t) for t in ("astuce", "commande", "Réglage", None, "opinion", "publicité", "Avis")] == ["astuce", "outil", "outil", "outil", "avis", "pub", "avis"]
     for fait, page, absents in (("Installer npx -y @auteur/serveur-code", "npx -y @auteur/serveur", ["@auteur/serveur-code"]), ("Installer @auteur/serveur.", "npm i `@Auteur/serveur`", []),
                                 ("Dossier : /data/com.jeu.app.patch/files", "/data/com.jeu.app/files", ["com.jeu.app.patch"]), ('href="/icone-32.png", www.site.sh, /nom_du_skill', "rien", []), ("Identifiant com.jeu.app.patch", "com.jeu.app", ["com.jeu.app.patch"]), ("Identifiant com.jeu.app", "com.jeu.app.patch", ["com.jeu.app"]),
                                 ("/say, /seed et /fly", "Commandes : say, /fly.", ["/seed"]), ("Une commande (ex : /seed)", "rien", []), ("Coût entrée/sortie, 24/7, et/ou", "rien", []), ("Voir https://a.b.fr/x", "rien", []), ("20 $/mois, 100 €/an, 5 Go /min, 3 essais (/jour), a.k.a. X, (p. ex. /seed)", "rien", [])):

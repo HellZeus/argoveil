@@ -603,6 +603,12 @@ class Suivi:
 # ---------- niveaux de source ----------
 
 
+def type_propre(t):
+    """Le type d'un fait. L'IA en invente (« commande », « réglage », « règle ») : c'est un fait à vérifier, pas un avis ; classé « avis », il n'était jamais vérifié."""
+    t = str(t or "").strip().lower()
+    return t if t in TYPES else "avis" if t.startswith(("opinion", "avis")) else "pub" if t.startswith(("pub", "promo")) else "outil"
+
+
 def doc_outil(url, fait):
     """Vrai si l'adresse est la doc officielle d'un outil dont parle ce fait."""
     adresse = site(url) + "/" + url.split("://", 1)[-1].partition("/")[2]
