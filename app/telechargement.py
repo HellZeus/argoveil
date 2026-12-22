@@ -13,6 +13,7 @@ import os
 import shutil
 import socket
 import ssl
+import subprocess
 import sys
 import tempfile
 import threading
@@ -98,11 +99,22 @@ def verifier_adresses(lots):
                 raise ErreurTelechargement(ADRESSE_MORTE)
 
 
+def _faire_valider_par_windows(url):
+    """Windows ajoute seul une racine de certificat manquante quand il valide lui-même une adresse ; le Python d'Argoveil ne lit que
+    les racines déjà là (vu le 22/12 : nouvelle chaîne Let's Encrypt de GitHub refusée sur un PC). L'empreinte de chaque fichier reste contrôlée."""
+    try:
+        subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", "Invoke-WebRequest -UseBasicParsing -Method Head -Uri $env:ARGOVEIL_URL | Out-Null"],
+                       env={**os.environ, "ARGOVEIL_URL": url}, capture_output=True, timeout=60, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def _un_fichier(f, destination, avance_octets):
     """Télécharge et vérifie un fichier. Garde sa partie reçue entre les essais."""
     _verifier_url(f["url"])
     part = destination + ".part"
     nom, taille = f["nom"], f["taille"]
+    windows_essaye = False
     for delai in (0, *DELAIS_REPRISE):
         # Le rappel vérifie aussi le bouton Arrêter, même sans octet reçu.
         for _ in range(delai * 4):
@@ -140,7 +152,10 @@ def _un_fichier(f, destination, avance_octets):
         except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.IncompleteRead) as e:
             raison = getattr(e, "reason", e)
             if isinstance(raison, ssl.SSLCertVerificationError):
-                raise ErreurTelechargement(f"Le certificat du serveur de {nom} est refusé.") from None
+                if windows_essaye:
+                    raise ErreurTelechargement(f"Le certificat du serveur de {nom} est refusé.") from None
+                windows_essaye = True
+                _faire_valider_par_windows(f["url"])
             probleme = f"La connexion s'est coupée pendant le téléchargement de {nom}."
         else:
             recu = os.path.getsize(part)
@@ -298,6 +313,26 @@ def _test():
             raise SystemExit("ECHEC : http accepté")
         except ErreurTelechargement as e:
             print("http refusé :", e)
+        # 7. certificat refusé : Windows est sollicité une fois, puis un nouvel essai ; refusé encore = message clair
+        global _faire_valider_par_windows
+        vrai_ouvrir, vrai_windows, appels = urllib.request.urlopen, _faire_valider_par_windows, []
+        refus = urllib.error.URLError(ssl.SSLCertVerificationError("racine absente"))
+        s3 = _serveur(donnees, {}); url3 = "http://127.0.0.1:%d/c.gguf" % s3.server_address[1]
+        try:
+            _faire_valider_par_windows = appels.append
+            urllib.request.urlopen = lambda *a, **k: (_ for _ in ()).throw(refus) if len(appels) == 0 else vrai_ouvrir(*a, **k)
+            telecharger({"id": "cert", "fichiers": [{"url": url3, "nom": "c.gguf", "taille": len(donnees), "sha256": sha}]}, dossier)
+            assert appels == [url3] and _sha256(os.path.join(dossier, "cert", "c.gguf")) == sha
+            urllib.request.urlopen = lambda *a, **k: (_ for _ in ()).throw(refus)
+            try:
+                telecharger({"id": "cert2", "fichiers": [{"url": url3, "nom": "c.gguf", "taille": 10}]}, dossier)
+                raise SystemExit("ECHEC : certificat refusé non vu")
+            except ErreurTelechargement as e:
+                assert "certificat" in str(e) and appels == [url3, url3], (e, appels)
+            print("certificat refusé : Windows sollicité une fois puis nouvel essai : OK")
+        finally:
+            urllib.request.urlopen, _faire_valider_par_windows = vrai_ouvrir, vrai_windows
+            s3.shutdown()
         print("telechargement.py : tests OK")
     finally:
         DELAIS_REPRISE = delais

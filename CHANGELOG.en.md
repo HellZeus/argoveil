@@ -4,6 +4,10 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.43 — 2026-12-22
+
+- **Engine download: a refused certificate no longer stops everything.** GitHub now serves its files with a new certificate. On some PCs, Windows did not yet have the root that validates it, and the download stopped with “The certificate of the ffmpeg.zip server is refused”. Argoveil now asks Windows to validate the address, which adds the missing root, then tries again. Every file's fingerprint is still checked.
+
 ## 0.9.42 — 2026-12-21
 
 - **The ChatGPT limit follows your weekly quota.** The share you keep (for example 50%) now counts on the weekly quota. The 5-hour quota is used to the end: Argoveil only stops when it is empty, then resumes when it comes back. Before, the same limit applied to both, and Argoveil often stopped while plenty of weekly quota was left.

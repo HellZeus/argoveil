@@ -4,6 +4,10 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.43 — 22/12/2026
+
+- **Téléchargement du moteur : un certificat refusé n'arrête plus tout.** GitHub sert maintenant ses fichiers avec un nouveau certificat. Sur certains PC, Windows n'avait pas encore la racine qui le valide, et le téléchargement s'arrêtait avec « Le certificat du serveur de ffmpeg.zip est refusé ». Argoveil demande alors à Windows de valider l'adresse, ce qui ajoute la racine manquante, puis réessaie. L'empreinte de chaque fichier est toujours contrôlée.
+
 ## 0.9.42 — 21/12/2026
 
 - **La limite de ChatGPT suit ton quota de la semaine.** La part que tu gardes (par exemple 50 %) se compte maintenant sur le quota de la semaine. Le quota de 5 heures sert jusqu'au bout : Argoveil s'arrête seulement quand il est vide, puis reprend quand il revient. Avant, la même limite s'appliquait aux deux, et Argoveil s'arrêtait souvent alors qu'il restait beaucoup de quota pour la semaine.
