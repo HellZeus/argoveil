@@ -50,9 +50,9 @@ If your base does not know, Argoveil offers to search. It reads several pages, c
 Claude, Codex, Cursor or another AI can read your base before answering, and cite the source. You copy a message, paste it into your AI, and it is connected. It never modifies your base.
 
 <details>
-<summary>See the “My AI” page</summary>
+<summary>See how to connect your AI (Settings, “Connect my AI”)</summary>
 
-<img src="docs/images/mon-ia.png" alt="The My AI page: pick your AI, copy a message, paste it" width="100%">
+<img src="docs/images/mon-ia.png" alt="Connect my AI: pick your AI, copy a message, paste it" width="100%">
 
 </details>
 

@@ -107,7 +107,7 @@
 
 ## Confidentialité
 - Aucune donnée de l'auteur dans le paquet. Fouille avant chaque version : le script de fouille ne doit trouver aucun chemin, adresse ou nom de l’auteur.
-- Une IA en ligne branchée à la base reçoit la question et les faits vérifiés trouvés. Le connecteur lit `base/faits.jsonl`. La fenêtre « Mon IA » explique ce partage.
+- Une IA en ligne branchée à la base reçoit la question et les faits vérifiés trouvés. Le connecteur lit `base/faits.jsonl`. Réglages, « Relier mon IA », explique ce partage.
 - La recherche web (Keenable, public) reçoit le texte des faits publics à vérifier. Les mots de la veille viennent des réglages.
 - Les documents privés, le texte extrait et les informations tirées sont gardés dans `documents_prives/`. Seuls les écrans locaux de « Savoir » lisent ces informations. Les citations sont cherchées dans le texte extrait avant que la fiche soit gardée.
 - `python -I cycle/test_documents.py test` vérifie les lecteurs et suit un document jusqu’à sa fiche. Le faux Qwen écoute sur cet ordinateur. Le test bloque les connexions vers toute autre adresse et vérifie aussi le refus d’une redirection.
@@ -172,7 +172,7 @@ Voir `installateur/README.md`.
 ## Logo, sujets libres et demandes de l'IA (16/12/2026, version 0.3.0)
 - **Logo** : `app\logo.png` (fenêtre, barre des tâches, en-tête) et `installateur\argoveil.ico` (raccourcis), tirés de `docs\images\logo.png`.
 - **Mes buts** : plus de sujets proposés, chacun écrit les siens. « J'aide la base commune » est coché au départ (`base` = `les_deux`) ; depuis la 0.8.0, la base commune est ouverte dès que `donnees/chef.json` (l'invitation) existe. Décoché, et vidéos finies : la question est reposée, une fois par mois au plus.
-- **Questions** : seule l'IA branchée demande, par l'outil `demander_recherche` de `connexion.py` (3 demandes ouvertes au plus, sujets de la personne seulement). La personne les voit et les arrête dans « Mon IA ».
+- **Questions** : seule l'IA branchée demande, par l'outil `demander_recherche` de `connexion.py` (3 demandes ouvertes au plus, sujets de la personne seulement). La personne les voit et les arrête dans Réglages, « Relier mon IA ».
 - **Écriture** : un fichier lu par la fenêtre pendant son remplacement arrêtait l'étape (vu une fois) ; nouvel essai pendant 2 s.
 - **YT2MD d'origine** : sans `transcribe_many`, le son est lu fenêtre par fenêtre.
 - **Annuler** : remettre `page.html`, `serveur.py`, `connexion.py`, `travailleur.py`, `lot.py` et `cycle\connaissances.py` d'avant.

@@ -50,9 +50,9 @@ Si ta base ne sait pas, Argoveil te propose de chercher. Il lit plusieurs pages,
 Claude, Codex, Cursor ou une autre IA peut lire ta base avant de te répondre, et citer la source. Tu copies un message, tu le colles dans ton IA, et c’est branché. Elle ne modifie jamais ta base.
 
 <details>
-<summary>Voir la page « Mon IA »</summary>
+<summary>Voir comment relier ton IA (Réglages, « Relier mon IA »)</summary>
 
-<img src="docs/images/mon-ia.png" alt="La page Mon IA : choisir son IA, copier un message, le coller" width="100%">
+<img src="docs/images/mon-ia.png" alt="Relier mon IA : choisir son IA, copier un message, le coller" width="100%">
 
 </details>
 

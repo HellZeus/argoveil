@@ -176,7 +176,7 @@ def pages(avec_profils=False):
     """Les deux pages, tirées de celle du logiciel : un seul dessin à entretenir."""
     s = (RACINE / "app" / "page.html").read_text(encoding="utf-8")
     style = re.search(r"<style>.*?</style>", s, re.S).group()
-    savoir = re.search(r'<div data-page="savoir" class="cache">(.*?)<div data-page="monia"', s, re.S).group(1).rsplit("</div>", 1)[0]
+    savoir = re.search(r'<div data-page="savoir" class="cache">(.*?)<div data-page="idees"', s, re.S).group(1).rsplit("</div>", 1)[0]
     savoir = (
         re.sub(r"<h1[^>]*>Le ciel du savoir</h1>", "<h1>Notre base de connaissances</h1>", savoir)
         .replace("dans ma base", "dans la base")

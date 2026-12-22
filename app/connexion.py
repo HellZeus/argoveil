@@ -48,7 +48,7 @@ def noter(donnees, **infos):
 
 
 def etat(donnees):
-    """Pour la page « Mon IA » : la dernière IA reliée et ses dernières questions."""
+    """Pour Réglages, « Relier mon IA » : la dernière IA reliée et ses dernières questions."""
     # shortcut: fichier relu en entier à chaque fois, à couper au-delà de 50 000 lectures
     try:
         lignes = journal(donnees).read_text(encoding="utf-8").splitlines()
@@ -105,7 +105,7 @@ def demander(donnees, question, sujet):
     tmp = boite / f"{time.time_ns()}.tmp"
     tmp.write_text(json.dumps({"question": question, "theme": sujet}, ensure_ascii=False), encoding="utf-8")
     tmp.rename(tmp.with_suffix(".json"))
-    return "Demande reçue. La réponse peut prendre plusieurs heures. La personne la suit, et peut l'arrêter, dans Argoveil, page « Mon IA »."
+    return "Demande reçue. La réponse peut prendre plusieurs heures. La personne la suit, et peut l'arrêter, dans Argoveil : Réglages, « Relier mon IA »."
 
 
 CONSEILS_OUVERTS = ("recue", "cherche", "attente", "choisit")

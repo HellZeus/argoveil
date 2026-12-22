@@ -31,8 +31,8 @@
   button:disabled { background:var(--carte2); color:var(--gris); border:2px dashed var(--bord); cursor:not-allowed; }
   :focus-visible, label:has(input:focus-visible) { outline:3px solid var(--accent); outline-offset:2px; }
   nav { display:flex; gap:4px 28px; flex-wrap:wrap; flex:1; }
-  nav button, #menuPlus summary { background:none; color:var(--gris); border:0; border-bottom:2px solid transparent; border-radius:0; min-height:44px; padding:6px 0; font:500 16px var(--titre); }
-  nav button:hover, #menuPlus summary:hover { color:var(--texte); }
+  nav button { background:none; color:var(--gris); border:0; border-bottom:2px solid transparent; border-radius:0; min-height:44px; padding:6px 0; font:500 16px var(--titre); }
+  nav button:hover { color:var(--texte); }
   nav button[aria-current=page] { color:var(--texte); border-color:var(--accent); }
   fieldset.sujet { border:1px solid var(--bord); border-radius:var(--rayon); padding:12px 14px; margin:0 0 12px; min-width:0; }
   .ligneS { display:flex; flex-wrap:wrap; gap:10px; align-items:end; } .ligneS + .ligneS { margin-top:8px; }
@@ -223,12 +223,24 @@
     .savoir-defile { padding:16px var(--marge); } #rFaits li[data-id] { margin-inline:calc(-1*var(--marge)); padding-inline:var(--marge); }
   }
   label, summary, .voyant small, .choix small, .disque small { font-size:16px; }
-  #menuPlus { position:relative; }
-  #menuPlus summary { display:flex; align-items:center; gap:6px; list-style:none; }
-  #menuPlus summary::after { content:'▾' / ''; }
-  #menuPlus > div { position:absolute; inset-inline-start:-12px; top:calc(100% + 6px); z-index:20; min-width:220px; padding:6px; background:var(--carte); border:1px solid var(--bord); border-radius:var(--rayon); }
-  #menuPlus:has([aria-current=page]) summary { color:var(--texte); border-color:var(--accent); }
-  #menuPlus button { display:block; width:100%; padding:6px 12px; border-bottom:0; text-align:start; }
+  .lien { background:none; border:0; color:var(--accent); padding:6px 0; min-height:36px; font-weight:500; } .lien:hover { text-decoration:underline; }
+  /* Réglages : une ligne par sujet, le choix actuel à droite */
+  .regs { border:1px solid var(--filet); border-radius:var(--rayon); background:var(--carte); }
+  .reg + .reg { border-top:1px solid var(--filet); }
+  .reg > summary { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,auto) 12px; gap:4px 18px; align-items:center; padding:13px 24px; list-style:none; color:var(--texte); }
+  .reg > summary:hover { background:var(--carte2); } .reg > summary b { font-size:18px; font-weight:600; } .reg > summary small { display:block; color:var(--gris); font:15px var(--corps); }
+  .reg > summary em { color:var(--accent); font:15px var(--corps); text-align:right; max-width:300px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .reg > summary::after { content:""; width:9px; height:9px; border:solid var(--gris); border-width:0 2px 2px 0; transform:rotate(45deg); } .reg[open] > summary::after { transform:rotate(225deg); }
+  .reg[open] > summary { background:var(--carte2); box-shadow:inset 3px 0 var(--accent); }
+  .reg-corps { padding:16px 24px 22px; } .reg-corps h2 { font-size:18px; font-weight:600; margin:22px 0 8px; } .reg-corps > :is(div,h2):first-child > h2:first-child { margin-top:0; }
+  .reg-corps > .carte { background:none; border:0; padding:0; margin-top:18px; }
+  .regOk { position:sticky; bottom:12px; justify-self:start; margin:0; padding:8px 16px; background:var(--carte2); border:1px solid var(--accent); border-radius:var(--rayon); } .regOk:empty { display:none; }
+  fieldset.sujet > details { margin-top:4px; } fieldset.sujet summary { font-size:15px; }
+  .reg-corps fieldset.sujet { border-width:0 0 1px; border-radius:0; padding:0 0 6px; }
+  @media (min-width:641px) { .reg-corps .sujet + .sujet > .ligneS label { font-size:0; } }  /* « Sujet » et « Ce que tu veux réussir » : écrits une fois, en haut de la colonne */
+  :is(#rMachine,#rPartage,#rGeneral) .choix { flex-direction:column; } :is(#rMachine,#rPartage,#rGeneral) .choix label { flex:none; } .reg-corps .choix small, .reg-corps .detail { font:15px/1.45 var(--corps); }
+  .reg-corps > details { margin-top:14px; padding-top:12px; border-top:1px solid var(--filet); }
+  @media (max-width:640px) { .reg > summary { grid-template-columns:minmax(0,1fr) 12px; padding:12px 16px; } .reg > summary em { grid-row:2; text-align:left; } .reg > summary::after { grid-row:1; grid-column:2; } .reg-corps { padding:14px 16px 18px; } }
   #cVoir { display:none; }
   #rFaits li > details > summary { padding:13px 0; color:var(--texte); font-size:17px; font-weight:600; list-style:none; } #rFaits summary .badge { display:flex; margin-top:3px; }
   #rFaits summary:hover { color:var(--accent); }
@@ -250,7 +262,7 @@
   }
   @media (width < 900px) { header nav { order:3; flex:1 0 100%; gap:0 20px; } header > .marque { flex:1; } }
   @media (max-width:1000px) { header { gap:12px 20px; } header nav { gap:0 18px; } }
-  @media (max-width:560px) { :root { --marge:16px; } h1 { font-size:25px; } .carte { padding:16px; } header { gap:8px 10px; } header > button { padding:6px 10px; font-size:14px; } header nav { gap:0 8px; } nav button, #menuPlus summary { font-size:14px; } #menuPlus > div { inset-inline:auto 0; } .dome { padding-top:40px; } header > .etat { order:2; flex:1 0 100%; } }
+  @media (max-width:560px) { :root { --marge:16px; } h1 { font-size:25px; } .carte { padding:16px; } header { gap:8px 10px; } header > button { padding:6px 10px; font-size:14px; } header nav { gap:0 8px; } nav button { font-size:14px; } .dome { padding-top:40px; } header > .etat { order:2; flex:1 0 100%; } }
   @media (prefers-reduced-motion:reduce) { *, *::before { animation:none !important; transition:none !important; } }
   [data-page=demander], [data-page=skills] { overflow-wrap:anywhere; }
   [data-page=demander] progress { width:100%; accent-color:var(--accent); }
@@ -296,21 +308,13 @@
     <p class="marque"><img src="/logo.png" alt="">Argoveil</p>
     <nav id="menuPrincipal" aria-label="Menu principal" data-t-aria-label="nav.label">
       <button aria-current="page" data-onglet="accueil" data-t="nav.accueil">Accueil</button>
-      <button data-onglet="demander" data-t="nav.demander">Demander conseil</button>
+      <button data-onglet="videos" data-t="nav.ajouter">Ajouter</button>
       <button data-onglet="savoir" data-t="nav.savoir">Savoir</button>
       <button data-onglet="idees" data-t="nav.idees">Idées</button>
       <button data-onglet="reglages" data-t="nav.reglages">Réglages</button>
-      <details id="menuPlus"><summary data-t="nav.plus">Plus</summary>
-        <div>
-          <button data-onglet="videos" data-t="nav.videos">Vidéos et documents</button>
-          <button data-onglet="buts" data-t="nav.buts">Mes sujets</button>
-          <button data-onglet="monia" data-t="nav.monia">Mon IA</button>
-          <button data-onglet="skills" data-t="nav.skills">Consignes IA</button>
-        </div></details>
     </nav>
     <span id="etat" class="etat" role="status" data-t="etat.pasPret">Pas encore prêt</span>
     <button id="bPause" class="second" type="button" disabled data-t="etat.pause">Pause</button>
-    <button id="bAide" class="second" title="Revoir l'explication" data-t-title="aide.title" onclick="montrerTuto(0)" data-t="aide">Aide</button>
   </header>
   <section id="majBloc" class="carte hl cache" role="status" style="margin-bottom:16px"></section>
   <main>
@@ -325,6 +329,7 @@
                    placeholder="Par exemple : quelle peinture pour ma salle de bain ?" data-t-placeholder="a.exemple" aria-describedby="formAAide">
               <button type="submit" data-t="chercher">Chercher</button></div>
             <p id="formAAide" class="detail"></p>
+            <button type="button" class="lien" id="versDemandes" data-aller="demander" data-t="rl.demander">Demander un conseil détaillé</button>
           </form>
         </div>
       </section>
@@ -334,7 +339,7 @@
       <div class="accueil-bas">
         <div>
           <section class="cache" id="premiereVideo" aria-labelledby="titreAjouterVideo">
-            <h2 id="titreAjouterVideo" data-t="a.ajouterVideo">Ajouter une vidéo</h2>
+            <h2 id="titreAjouterVideo" data-t="a.premiereVideo">Ajoute ta première vidéo</h2>
             <form id="formPremiereVideo">
               <label class="sr" for="lienPremiereVideo" id="titrePremiereVideo"></label>
               <div class="champ"><input id="lienPremiereVideo" type="text" inputmode="url" required placeholder="Colle un lien YouTube" data-t-placeholder="a.colleYoutube">
@@ -346,14 +351,12 @@
             <p id="maintenant" role="status">…</p>
             <div class="barre cache" id="barreMaintenant"><i></i></div>
             <div id="pourquoi"></div>
-            <button id="bPause2h" class="second cache" type="button" data-t="pause.2h" style="margin-top:10px">Pause 2 heures</button>
           </section>
         </div>
         <section aria-labelledby="titreTonCiel">
           <h2 id="titreTonCiel" data-t="a.tonCiel">Ton ciel</h2>
           <dl id="tonCiel"></dl>
           <p id="apportsTexte" class="detail"></p>
-          <button type="button" class="second cache" id="apportsDetail" data-t="ap.detail">Voir les derniers faits partagés</button>
         </section>
       </div>
       <details class="carte"><summary><h2 data-t="a.details">Détails du travail</h2></summary>
@@ -364,11 +367,10 @@
         <h3 data-t="a.maBase">Ma base</h3><div class="grille" id="base"></div>
         <details><summary data-t="a.journal">Journal</summary><div class="lignes" id="journal"></div>
           <button type="button" class="second" id="journalEnvoyer" data-t="a.envoyerJournal">Envoyer mon journal à l’équipe</button></details>
-        <div class="voyant" data-voyant role="status"></div>
       </details>
     </div>
     <div data-page="demander" class="cache">
-      <div><h1 data-t="nav.demander">Demander conseil</h1>
+      <div><button type="button" class="lien" data-aller="accueil" data-t="retourAccueil">← Accueil</button><h1 data-t="nav.demander">Demander conseil</h1>
       <p class="detail" data-t="d.sousTitre">Argoveil cherche sur le web et écrit un conseil en 1 à 3 minutes.</p></div>
       <form id="conseilForm" class="carte">
         <div class="ligneR"><div class="large">
@@ -457,27 +459,8 @@
       <div><h1 data-t="idees.titre">Idées à essayer</h1><p class="detail" data-t="idees.aide"></p></div>
       <div id="listeIdees" aria-live="polite"></div>
     </div>
-    <div data-page="monia" class="cache">
-      <h1 data-t="m.titre">Ton IA lit ta base avant de répondre</h1>
-      <div class="voyant" data-voyant role="status"></div>
-      <section class="carte hl"><h2 data-t="m.brancher">Brancher mon IA</h2>
-        <p data-t="m.aucunCompte">Aucun compte, aucun mot de passe, aucune clé. Tu copies un texte, et c'est tout.</p>
-        <p class="detail" data-t="m.enLigne">Une IA en ligne reçoit ta question et les faits vérifiés que le connecteur trouve. Tes documents privés et ce qu’Argoveil en tire restent sur ton PC. Si tu colles toi-même un passage dans une IA en ligne, elle le reçoit.</p>
-        <div class="choix" role="radiogroup" aria-label="Quelle IA utilises-tu ?" data-t-aria-label="m.quelleIA" id="choixIA"></div>
-        <div id="ficheIA"></div>
-      </section>
-      <section class="carte"><h2 data-t="m.cherche">Ce que ton IA a cherché</h2><div id="lectures"></div></section>
-      <section class="carte"><h2 data-t="m.apprendre">Ce que ton IA a demandé d’apprendre</h2>
-        <p class="detail" data-t="m.apprendreDetail">Quand ta base ne sait pas, ton IA peut demander à Argoveil de chercher, si tu es d’accord : il regarde des vidéos courtes, vérifie, puis range la réponse. 10 vidéos au plus par demande. Des mots-clés partent sur internet, jamais la question entière.</p>
-        <div id="mesQuestions"></div></section>
-      <section class="carte"><h2 data-t="m.bonASavoir">Bon à savoir</h2>
-        <details><summary data-t="m.autorise">Ce que ça autorise exactement</summary><p data-t="m.autoriseP1">Ton IA peut chercher dans tes faits vérifiés, et demander à Argoveil d’apprendre quelque chose de nouveau. Par ce connecteur, elle ne peut rien écrire dans ta base ni lire tes autres fichiers.</p>
-          <p data-t="m.autoriseP2">Une IA en ligne reçoit ta question et les faits vérifiés trouvés. Le connecteur laisse de côté tes documents privés, leurs noms et les informations qui en viennent.</p></details>
-        <details><summary data-t="m.debrancher">Comment débrancher</summary><p data-t="m.debrancherP">Demande à ton IA : « Débranche le connecteur argoveil. » Tu peux aussi l'enlever toi-même dans ses réglages de connecteurs (MCP).</p></details>
-        <details><summary data-t="m.mots">Les mots utilisés</summary><p data-t="m.motConnecteur"><b>Connecteur</b> : une prise qui permet à ton IA de lire une source en plus de sa mémoire.</p><p data-t="m.motMcp"><b>MCP</b> : le nom technique de cette prise. Beaucoup d'IA ont la même.</p></details></section>
-    </div>
     <div data-page="videos" class="cache">
-      <h1 data-t="nav.videos">Vidéos et documents</h1>
+      <h1 data-t="nav.videos">Ajouter une vidéo ou un document</h1>
       <section class="carte"><h2 data-t="v.ajouter">Ajouter des vidéos</h2>
         <label for="liens" data-t="v.colle">Colle un ou plusieurs liens (YouTube, TikTok…), un par ligne</label>
         <textarea id="liens" rows="5"></textarea>
@@ -510,21 +493,83 @@
         <div id="docListe"></div>
       </section>
     </div>
-    <div data-page="buts" class="cache"><h1 data-t="nav.buts">Mes sujets</h1><section class="carte"><div id="formButs"></div>
-      <button style="margin-top:12px" onclick="enregistrerButs()" data-t="enregistrer">Enregistrer</button> <span id="butsOk" class="detail" role="status"></span></section>
-      <section class="carte" id="communeBloc" aria-live="polite"></section></div>
-    <div data-page="reglages" class="cache"><h1 data-t="nav.reglages">Réglages</h1><section class="carte"><div id="formReglages"></div>
-      <div class="barreSauver"><button onclick="enregistrerReglages()" data-t="enregistrer">Enregistrer</button> <span id="reglOk" role="status"></span></div></section>
-      <section class="carte"><h2 data-t="r.besoinAide">Besoin d’aide ?</h2>
+    <div data-page="reglages" class="cache"><div><h1 data-t="nav.reglages">Réglages</h1>
+      <p class="detail" data-t="rl.intro">Tout est ici. Clique sur une ligne pour la changer ; à droite, ton choix actuel.</p></div>
+      <div class="regs">
+      <details class="reg" name="reglage" id="reg-sujets"><summary><span><b data-t="nav.buts">Mes sujets</b><small data-t="rl.sujetsP">Ce qu’Argoveil doit apprendre pour toi.</small></span><em id="etat-sujets"></em></summary><div class="reg-corps">
+        <div id="formButs"></div>
+        <div class="actions"><button onclick="enregistrerButs()" data-t="enregistrer">Enregistrer</button> <span id="butsOk" class="detail" role="status"></span></div>
+      </div></details>
+      <details class="reg" name="reglage" id="reg-travail"><summary><span><b data-t="rl.travail">Travail et pauses</b><small data-t="rl.travailP">Quand ton PC travaille, et quand il te laisse tranquille.</small></span><em id="etat-travail"></em></summary><div class="reg-corps">
+        <div id="rTravail" class="auto"></div>
+        <button id="bPause2h" class="second cache" type="button" data-t="pause.2h">Pause 2 heures</button>
+      </div></details>
+      <details class="reg" name="reglage" id="reg-partage"><summary><span><b data-t="rl.partage">Partage</b><small data-t="rl.partageP">Garder ce que tu apprends chez toi, ou aider la base commune.</small></span><em id="etat-partage"></em></summary><div class="reg-corps">
+        <div id="rPartage" class="auto"></div>
+        <div class="actions"><button onclick="enregistrerReglages('commune_choix')" data-t="enregistrer">Enregistrer</button></div>
+        <div id="communeBloc" aria-live="polite"></div>
+      </div></details>
+      <details class="reg" name="reglage" id="reg-ia"><summary><span><b data-t="rl.ia">Relier mon IA</b><small data-t="rl.iaP">Claude Code, Codex ou une autre lit ta base avant de te répondre.</small></span><em id="etat-ia"></em></summary><div class="reg-corps">
+      <div class="voyant" data-voyant role="status"></div>
+      <section class="carte hl"><h2 data-t="m.brancher">Brancher mon IA</h2>
+        <p data-t="m.aucunCompte">Aucun compte, aucun mot de passe, aucune clé. Tu copies un texte, et c'est tout.</p>
+        <p class="detail" data-t="m.enLigne">Une IA en ligne reçoit ta question et les faits vérifiés que le connecteur trouve. Tes documents privés et ce qu’Argoveil en tire restent sur ton PC. Si tu colles toi-même un passage dans une IA en ligne, elle le reçoit.</p>
+        <div class="choix" role="radiogroup" aria-label="Quelle IA utilises-tu ?" data-t-aria-label="m.quelleIA" id="choixIA"></div>
+        <div id="ficheIA"></div>
+      </section>
+      <section class="carte"><h2 data-t="m.cherche">Ce que ton IA a cherché</h2><div id="lectures"></div></section>
+      <section class="carte"><h2 data-t="m.apprendre">Ce que ton IA a demandé d’apprendre</h2>
+        <p class="detail" data-t="m.apprendreDetail">Quand ta base ne sait pas, ton IA peut demander à Argoveil de chercher, si tu es d’accord : il regarde des vidéos courtes, vérifie, puis range la réponse. 10 vidéos au plus par demande. Des mots-clés partent sur internet, jamais la question entière.</p>
+        <div id="mesQuestions"></div></section>
+      <section class="carte"><h2 data-t="m.bonASavoir">Bon à savoir</h2>
+        <details><summary data-t="m.autorise">Ce que ça autorise exactement</summary><p data-t="m.autoriseP1">Ton IA peut chercher dans tes faits vérifiés, et demander à Argoveil d’apprendre quelque chose de nouveau. Par ce connecteur, elle ne peut rien écrire dans ta base ni lire tes autres fichiers.</p>
+          <p data-t="m.autoriseP2">Une IA en ligne reçoit ta question et les faits vérifiés trouvés. Le connecteur laisse de côté tes documents privés, leurs noms et les informations qui en viennent.</p></details>
+        <details><summary data-t="m.debrancher">Comment débrancher</summary><p data-t="m.debrancherP">Demande à ton IA : « Débranche le connecteur argoveil. » Tu peux aussi l'enlever toi-même dans ses réglages de connecteurs (MCP).</p></details>
+        <details><summary data-t="m.mots">Les mots utilisés</summary><p data-t="m.motConnecteur"><b>Connecteur</b> : une prise qui permet à ton IA de lire une source en plus de sa mémoire.</p><p data-t="m.motMcp"><b>MCP</b> : le nom technique de cette prise. Beaucoup d'IA ont la même.</p></details></section>
+      <p class="detail" data-t="rl.consignesP">On t’a envoyé un lien GitHub vers des consignes pour une IA ? Argoveil t’explique ce qu’elles font.</p>
+      <button type="button" class="second" data-aller="skills" data-t="rl.consignes">Examiner un lien</button>
+      </div></details>
+      <details class="reg" name="reglage" id="reg-machine"><summary><span><b data-t="rl.machine">Moteur et modèles</b><small data-t="rl.machineP">L’IA qui travaille sur ton PC, et ce que ta machine peut faire.</small></span><em id="etat-machine"></em></summary><div class="reg-corps">
+        <div id="rMachine" class="auto"></div>
+        <details><summary data-t="rl.essai">Tester ma machine</summary><div id="blocR"></div></details>
+        <details><summary data-t="rl.plus">Petits modèles en plus</summary>
+        <h3 data-t="r.sens">Recherche par le sens</h3><p class="detail" data-t="r.sensP1">Un petit modèle qui reconnaît deux phrases de même sens, même sans les mêmes mots : de meilleures réponses dans « Savoir » et pour ton IA, moins de doublons, et le bon passage des longues pages. Il reste sur ton ordinateur. Il lui faut une carte NVIDIA de 10 Go ou plus pour préparer la base ; sans lui, le logiciel compare les mots.</p>
+        <p class="detail" data-t="r.sensP2">Un deuxième petit modèle relit les 20 premières réponses et met les plus utiles en haut. Il marche sur tous les PC, en quelques secondes par question.</p>
+        <div id="blocSens"></div>
+        <div class="cache" id="carteRelecteur"><h3 data-t="r.relecteur">Relecteur des preuves</h3><p class="detail" data-t="r.relecteurP">Un petit modèle relit la phrase de la page avant chaque « Vérifié » ou « Probable » donné par l'IA de ton PC. Si la phrase ne prouve pas tout le fait, il est refusé. Il marche au processeur, sur tous les PC, et ne sert pas quand ChatGPT fait la vérification. Il est surtout utile avec un petit modèle ; avec le plus gros, il refuse aussi quelques faits justes.</p>
+        <div id="blocRelecteur"></div></div></details>
+        <details><summary data-t="rl.dossier">Dossier du moteur</summary><div id="rDossier" class="auto"></div>
+        <p class="detail" data-t="r.machineP">Laisse vide pour garder le dossier choisi à l’installation.</p>
+        <div class="actions"><button onclick="enregistrerReglages('yt2md')" data-t="rl.garderDossier">Enregistrer ce dossier</button></div></details>
+      </div></details>
+      <details class="reg" name="reglage" id="reg-general"><summary><span><b data-t="rl.general">Langue et mises à jour</b><small data-t="rl.generalP">La langue, les messages de Windows et les nouvelles versions.</small></span><em id="etat-general"></em></summary><div class="reg-corps">
+        <div id="rGeneral" class="auto"></div>
+      </div></details>
+      <details class="reg" name="reglage" id="reg-sauvegardes"><summary><span><b data-t="r.sauvegardes">Sauvegardes</b><small data-t="rl.sauvegardesP">Garder une copie de tout, ou revenir en arrière.</small></span><em id="etat-sauvegardes"></em></summary><div class="reg-corps">
+        <p class="detail" data-t="r.sauvegardesP">Garde une copie de ta base, de tes analyses, de ta file et de tes réglages dans un fichier ZIP. Ce ZIP contient aussi les documents que tu as ajoutés. Ne le donne à personne.</p>
+        <div class="actions">
+          <button type="button" id="sauverDonnees" data-t="r.sauvegarder">Sauvegarder</button>
+          <button type="button" class="second" id="ouvrirSauvegardes" data-t="r.ouvrirDossier">Ouvrir le dossier</button>
+        </div>
+        <label for="choixSauvegarde" data-t="r.aRestaurer">Sauvegarde à restaurer</label>
+        <select id="choixSauvegarde" style="max-width:100%"></select>
+        <div class="actions">
+          <button type="button" class="second" id="listerSauvegardes" data-t="r.recharger">Recharger la liste</button>
+          <button type="button" id="restaurerDonnees" disabled data-t="r.restaurer">Restaurer</button>
+        </div>
+        <p id="etatSauvegardes" class="detail" role="status"></p>
+      
+      </div></details>
+      <details class="reg" name="reglage" id="reg-aide"><summary><span><b data-t="rl.aide">Aide</b><small data-t="rl.aideP">Revoir l’explication du début, ou signaler un problème.</small></span><em id="etat-aide"></em></summary><div class="reg-corps">
+        <button id="bAide" class="second" type="button" onclick="montrerTuto(0)" data-t="rl.revoir">Revoir l’explication du début</button>
         <ul>
-          <li data-t="r.aide1">Le bouton <b>Aide</b>, en haut, réaffiche l’explication du début.</li>
           <li data-t="r.aide2">Quand tu joues, Argoveil se met en pause tout seul. Le bouton <b>Pause</b> l’arrête quand tu veux.</li>
           <li data-t="r.aide3">La première vidéo prend 10 à 15 minutes ; les suivantes vont plus vite.</li>
           <li data-t="r.aide4">Un message d’erreur sur la carte graphique ou un composant de Microsoft ? Ouvre l’<b>Accueil</b> : Argoveil dit quoi faire.</li>
           <li data-t="r.aide5">Rien ne marche ? Fais un rapport juste en dessous et envoie-le à l’équipe d’un clic.</li>
         </ul>
-      </section>
-      <section class="carte"><h2 data-t="r.signaler">Signaler un problème</h2>
+      
+        <h2 data-t="r.signaler">Signaler un problème</h2>
         <form id="formRapport">
           <label for="phraseRapport" data-t="r.decris">Décris le problème en une phrase (facultatif)</label>
           <input id="phraseRapport" type="text" maxlength="300" aria-describedby="aideRapport">
@@ -541,32 +586,14 @@
           </div>
         </div>
         <p id="etatRapport" class="detail" role="status"></p>
-      </section>
-      <section class="carte"><h2 data-t="r.sauvegardes">Sauvegardes</h2>
-        <p class="detail" data-t="r.sauvegardesP">Garde une copie de ta base, de tes analyses, de ta file et de tes réglages dans un fichier ZIP. Ce ZIP contient aussi les documents que tu as ajoutés. Ne le donne à personne.</p>
-        <div class="actions">
-          <button type="button" id="sauverDonnees" data-t="r.sauvegarder">Sauvegarder</button>
-          <button type="button" class="second" id="ouvrirSauvegardes" data-t="r.ouvrirDossier">Ouvrir le dossier</button>
-        </div>
-        <label for="choixSauvegarde" data-t="r.aRestaurer">Sauvegarde à restaurer</label>
-        <select id="choixSauvegarde" style="max-width:100%"></select>
-        <div class="actions">
-          <button type="button" class="second" id="listerSauvegardes" data-t="r.recharger">Recharger la liste</button>
-          <button type="button" id="restaurerDonnees" disabled data-t="r.restaurer">Restaurer</button>
-        </div>
-        <p id="etatSauvegardes" class="detail" role="status"></p>
-      </section>
-      <section class="carte"><h2 data-t="r.sens">Recherche par le sens</h2>
-        <p class="detail" data-t="r.sensP1">Un petit modèle qui reconnaît deux phrases de même sens, même sans les mêmes mots : de meilleures réponses dans « Savoir » et pour ton IA, moins de doublons, et le bon passage des longues pages. Il reste sur ton ordinateur. Il lui faut une carte NVIDIA de 10 Go ou plus pour préparer la base ; sans lui, le logiciel compare les mots.</p>
-        <p class="detail" data-t="r.sensP2">Un deuxième petit modèle relit les 20 premières réponses et met les plus utiles en haut. Il marche sur tous les PC, en quelques secondes par question.</p>
-        <div id="blocSens"></div></section>
-      <section class="carte cache" id="carteRelecteur"><h2 data-t="r.relecteur">Relecteur des preuves</h2>
-        <p class="detail" data-t="r.relecteurP">Un petit modèle relit la phrase de la page avant chaque « Vérifié » ou « Probable » donné par l'IA de ton PC. Si la phrase ne prouve pas tout le fait, il est refusé. Il marche au processeur, sur tous les PC, et ne sert pas quand ChatGPT fait la vérification. Il est surtout utile avec un petit modèle ; avec le plus gros, il refuse aussi quelques faits justes.</p>
-        <div id="blocRelecteur"></div></section>
-      <section class="carte"><h2 data-t="r.machine">Ma machine et le banc d'essai</h2><div id="blocR"></div>
-        <p class="detail" data-t="r.machineP">Pour installer le moteur vidéo et choisir son disque, clique sur « Aide » en haut, puis va à l'étape « Le moteur vidéo ». Si tu as déjà déplacé le moteur, indique son dossier dans « Réglage avancé ». Pour changer d'IA, utilise le bouton « Retester ma machine » ci-dessus.</p></section></div>
+      
+      </div></details>
+      </div>
+      <p id="reglOk" class="regOk" role="status"></p>
+    </div>
     <div data-page="skills" class="cache" id="pageSkills">
       <div>
+        <button type="button" class="lien" data-aller="monia" data-t="retourReglages">← Réglages</button>
         <h1 id="titreSkills" tabindex="-1" data-t="k.titre">Consignes pour ton IA</h1>
         <p data-t="k.p1">Tu n'as pas besoin de cette page pour utiliser Argoveil. Elle sert si on t'a partagé un lien GitHub vers des consignes pour une IA et que tu veux comprendre ce qu'elles font avant de les utiliser.</p>
         <p data-t="k.p2">Ici, rien ne s’installe : Argoveil examine le lien, l’IA explique, et tu décides.</p>
@@ -608,8 +635,6 @@
 const TEXTES = {fr: {
   "a": " à ",
   "a.aideCommune": "Réponse immédiate, dans tes {n} faits rangés et la base commune.",
-  "a.autreVideo": "Ajoute une vidéo à la suite",
-  "a.ajouterVideo": "Ajouter une vidéo",
   "a.tonCiel": "Ton ciel",
   "a.faitsRanges": "faits rangés",
   "a.faitsVerifies": "vérifiés sur le web",
@@ -642,13 +667,12 @@ const TEXTES = {fr: {
   "a.webCommune": "Argoveil cherche sur le web et te répond en 1 à 3 minutes. Ce qu’il vérifie rejoint aussi la base commune.",
   "a.webSeul": "Argoveil cherche sur le web et te répond en 1 à 3 minutes. La base commune répondrait peut-être : elle s’ouvre si tu choisis de la faire grandir (<a href=\"#reglages\">Réglages</a>).",
   "aide": "Aide",
-  "aide.title": "Revoir l'explication",
   "an.astra": "Astra + Qwen",
-  "an.astraP": "GPT-6.3 Astra regarde tes vidéos, par ton application Codex et ton abonnement ChatGPT. Il choisit aussi tes idées à essayer. Qwen fait le reste sur ton PC. Environ 4 % de ton quota de 5 h par vidéo de 7 min. Sont envoyés à OpenAI : la vidéo, tes buts et, pour les idées, des faits tirés de tes vidéos. Il garde une partie de ton quota pour toi : tu choisis combien. En dessous, ou si Codex manque ou n’est pas connecté, Qwen regarde la vidéo à sa place.",
+  "an.astraP": "ChatGPT (GPT-6.3 Astra) regarde tes vidéos et choisit tes idées, par ton application Codex ; Qwen fait le reste sur ton PC. Envoyés à OpenAI : la vidéo, tes buts et, pour les idées, des faits tirés de tes vidéos. Environ 4 % de ton quota de 5 h par vidéo de 7 min, jusqu’à la limite que tu choisis. Ensuite, ou sans Codex, Qwen prend le relais.",
   "an.astraSeul": "ChatGPT seul (Astra)",
   "an.chercher": "Chercher aussi des vidéos sur mes sujets",
   "an.chercherP": "Pour la version légère (la version complète le fait déjà). Argoveil trouve des vidéos sur tes sujets (une par sujet et par jour au moins) et ChatGPT les regarde, dans la limite de quota choisie ici. Sans carte graphique ; 210 Mo d’outils à télécharger une fois.",
-  "an.astraSeulP": "Ton abonnement ChatGPT fait tout par Codex, jamais Qwen : GPT-6.3 Astra regarde les vidéos, GPT-6.2 Sol juge les preuves, GPT-6 Luna fait les petites tâches et les mots à chercher sur le web. Les vidéos, les faits et les pages lues sont envoyés à OpenAI. Il garde une partie de ton quota pour toi : tu choisis combien. En dessous, il attend et repart tout seul. Le son est écrit et la recherche se fait toujours sur ton PC.",
+  "an.astraSeulP": "Ton abonnement ChatGPT fait tout, par Codex. Envoyés à OpenAI : les vidéos, tes buts, les faits et les pages lues. Il s’arrête à la limite de quota que tu choisis et repart tout seul. Le son est écrit et la recherche se fait toujours sur ton PC.",
   "an.arret": "ChatGPT s'arrête quand il te reste {f} % de ton quota de la semaine ({v} % pour tes vidéos et tes demandes), ou quand celui de 5 heures est vide",
   "an.quotaTitre": "ChatGPT s'arrête quand il te reste (en % de ton quota)",
   "an.quotaFond": "Travail de fond et base commune",
@@ -671,8 +695,8 @@ const TEXTES = {fr: {
   "b.chezMoiP": "Tu fais grandir ta propre base. Rien n’est partagé. Tu n’as pas accès à la base commune.",
   "b.commune": "Base commune",
   "b.communeV": "Analyser aussi des vidéos pour la base commune",
-  "b.communeVP": "Seulement avec « Base commune », et quand tu n'as plus de vidéo en attente. Il faut la version complète, ou « ChatGPT seul » (il regarde les vidéos même sans carte graphique ; 210 Mo d'outils à télécharger une fois). Ton PC télécharge et analyse une vidéo YouTube publique de la liste commune (5 par jour au plus). Les faits trouvés sont rangés chez toi et partagés. Ta carte graphique travaille donc plus souvent, si tu en as une ; si ChatGPT analyse tes vidéos, ton quota ChatGPT sert aussi, dans la limite que tu as réglée.",
-  "b.communeP": "Tu as accès aux faits vérifiés par tout le monde. En échange : 1) les faits vérifiés que ton PC trouve, dans tes vidéos et tes recherches, sont partagés (jamais tes documents, ni ce qui contient une donnée privée : adresse e-mail, dossier personnel, nom de ton compte Windows ou de ton PC) ; 2) ton PC aide de temps en temps à vérifier les faits des autres, quand la fenêtre d’Argoveil est ouverte ; 3) ton PC dit au serveur s’il peut aider, sinon pourquoi (quota trop bas, Codex absent, en pause…), et sa version d’Argoveil. Pas d’accès sans la faire grandir.",
+  "b.communeVP": "Quand tu n’as plus de vidéo en attente, ton PC télécharge et analyse une vidéo YouTube publique de la liste commune (5 par jour au plus). Les faits trouvés sont rangés chez toi et partagés. Il faut « Base commune », et la version complète ou « ChatGPT seul » (210 Mo d’outils à télécharger une fois). Ta carte graphique, ou ton quota ChatGPT dans la limite réglée, sert donc plus souvent.",
+  "b.communeP": "Tu as accès aux faits vérifiés par tout le monde. En échange, les faits vérifiés que ton PC trouve sont partagés, et il aide de temps en temps à vérifier ceux des autres, fenêtre ouverte. Jamais partagés : tes documents, ni ce qui contient une donnée privée (adresse e-mail, dossier personnel, nom de ton compte Windows ou de ton PC). Ton PC dit aussi au serveur sa version d’Argoveil et s’il peut aider, sinon pourquoi (en pause, quota trop bas, Codex absent…).",
   "banc.avant": "Avant de lancer : le banc utilise <b>ta carte graphique</b> et le disque <b>{ou}</b>. Ne lance pas de jeu pendant ce temps. Place utilisée : jusqu'à {place} Go sur {ou}.\n       Durée estimée : essais {banc} min, puis téléchargement du modèle choisi environ {tele} min (estimation à {debit} Mo/s). Le logiciel ne travaille pas pendant ce temps.",
   "banc.changer": "Changer",
   "banc.changerModele": "Changer de modèle",
@@ -924,7 +948,6 @@ const TEXTES = {fr: {
   "w.b.reprendre": "Reprendre maintenant",
   "ap.refus": ", {r} non retenus",
   "ap.rien": "Tu n’as pas encore partagé de fait. Les faits vérifiés que ton PC trouve partiront tout seuls.",
-  "ap.detail": "Voir les derniers faits partagés",
   "fermer": "Fermer",
   "fermerAide": "Fermer l'aide",
   "go": "Go",
@@ -941,7 +964,6 @@ const TEXTES = {fr: {
   "ia.autre2": "Ajoute un connecteur local avec ce texte.",
   "ia.autre3": "Redémarre ton IA.",
   "ia.autreP": "Toute autre application d’IA qui permet d’ajouter un outil.",
-  "ia.brancher": "Brancher",
   "ia.claude": "Claude (application de discussion)",
   "ia.claude1": "Dans Claude : Paramètres, puis Développeur, puis « Modifier la config ». Le fichier claude_desktop_config.json s’affiche.",
   "ia.claude2": "S’il est vide, colle ce texte dedans et enregistre. S’il contient déjà quelque chose, n’efface rien : donne les deux textes à Claude et demande-lui de les réunir.",
@@ -960,8 +982,6 @@ const TEXTES = {fr: {
   "ia.jourHeure": "le {j}/{m}/{a} à {h}",
   "ia.message": "Ajoute-moi ce connecteur MCP local (stdio), pour tous mes projets.\nNom : argoveil\nCommande : {commande}\nC'est ma base de connaissances Argoveil, sur cet ordinateur. Le connecteur lit les faits et peut demander une recherche à Argoveil ; il ne modifie jamais la base.\nAvant de l'ajouter, explique-moi en mots simples ce que ça change, puis attends mon Oui. Ne modifie pas mes autres connecteurs.",
   "ia.neSavaitPas": "la base ne savait pas",
-  "ia.optionnel": "Optionnel : brancher une autre IA (Claude, Codex, Cursor)",
-  "ia.optionnelP": "Argoveil fonctionne déjà tout seul. Ce branchement sert seulement si tu utilises aussi une de ces applications sur ton PC.",
   "ia.ouvre": "Ouvre une nouvelle conversation dans ton IA, puis colle cette question.",
   "ia.premierEssai": "Premier essai",
   "ia.question": "Regarde d'abord dans ma base Argoveil : qu'est-ce que tu y trouves sur les outils d'IA ? Dis-moi si la base ne sait pas.",
@@ -1004,7 +1024,6 @@ const TEXTES = {fr: {
   "m.motMcp": "<b>MCP</b> : le nom technique de cette prise. Beaucoup d'IA ont la même.",
   "m.mots": "Les mots utilisés",
   "m.quelleIA": "Quelle IA utilises-tu ?",
-  "m.titre": "Ton IA lit ta base avant de répondre",
   "maj.change": "Ce qui change",
   "maj.installation": "Installation en cours : Argoveil se ferme et se rouvre tout seul dans une minute.",
   "maj.installer": "Installer et redémarrer",
@@ -1057,6 +1076,40 @@ const TEXTES = {fr: {
   "lecteur.fermer": "Fermer",
   "lecteur.ouvrir": "Ouvrir sur le site",
   "lecteur.titre": "Vidéo",
+  "nav.ajouter": "Ajouter",
+  "retourAccueil": "← Accueil",
+  "retourReglages": "← Réglages",
+  "rl.intro": "Tout est ici. Clique sur une ligne pour la changer ; à droite, ton choix actuel.",
+  "rl.sujetsP": "Ce qu’Argoveil doit apprendre pour toi.",
+  "rl.travail": "Travail et pauses",
+  "rl.travailP": "Quand ton PC travaille, et quand il te laisse tranquille.",
+  "rl.partage": "Partage",
+  "rl.partageP": "Garder ce que tu apprends chez toi, ou aider la base commune.",
+  "rl.ia": "Relier mon IA",
+  "rl.iaP": "Claude Code, Codex ou une autre lit ta base avant de te répondre.",
+  "rl.consignesP": "On t’a envoyé un lien GitHub vers des consignes pour une IA ? Argoveil t’explique ce qu’elles font.",
+  "rl.consignes": "Examiner un lien",
+  "rl.machine": "Moteur et modèles",
+  "rl.machineP": "L’IA qui travaille sur ton PC, et ce que ta machine peut faire.",
+  "rl.essai": "Tester ma machine",
+  "rl.plus": "Petits modèles en plus",
+  "rl.garderDossier": "Enregistrer ce dossier",
+  "rl.general": "Langue et mises à jour",
+  "rl.generalP": "La langue, les messages de Windows et les nouvelles versions.",
+  "rl.sauvegardesP": "Garder une copie de tout, ou revenir en arrière.",
+  "rl.aide": "Aide",
+  "rl.aideP": "Revoir l’explication du début, ou signaler un problème.",
+  "rl.surCePc": "Tout sur ce PC",
+  "rl.dossier": "Dossier du moteur",
+  "rl.demander": "Demander un conseil détaillé",
+  "rl.revoir": "Revoir l’explication du début",
+  "rl.aucunSujet": "Aucun sujet",
+  "rl.repriseSeule": "Reprend tout seul",
+  "rl.repriseDemande": "Demande avant de reprendre",
+  "rl.reliee": "Reliée",
+  "rl.pasReliee": "Pas reliée",
+  "rl.mesDemandes": "Voir mes demandes de conseil ({n})",
+  "su.plus": "Priorité, actualité, retirer",
   "nav.idees": "Idées",
   "pause.2h": "Pause 2 heures",
   "rg.notif": "Me prévenir quand mes vidéos sont finies ou quand Argoveil a besoin de moi",
@@ -1067,12 +1120,9 @@ const TEXTES = {fr: {
   "nav.buts": "Mes sujets",
   "nav.demander": "Demander conseil",
   "nav.label": "Menu principal",
-  "nav.monia": "Mon IA",
-  "nav.plus": "Plus",
   "nav.reglages": "Réglages",
   "nav.savoir": "Savoir",
-  "nav.skills": "Consignes IA",
-  "nav.videos": "Vidéos et documents",
+  "nav.videos": "Ajouter une vidéo ou un document",
   "neRepondPas": "Argoveil ne répond pas.",
   "od.pasPu": "Argoveil n’a pas pu faire cette opération.",
   "od.rouvre": "Ferme et rouvre Argoveil pour retrouver les données d’avant.",
@@ -1105,19 +1155,16 @@ const TEXTES = {fr: {
   "q.video": "{n} vidéo",
   "q.videos": "{n} vidéos",
   "r.aRestaurer": "Sauvegarde à restaurer",
-  "r.aide1": "Le bouton <b>Aide</b>, en haut, réaffiche l’explication du début.",
   "r.aide2": "Quand tu joues, Argoveil se met en pause tout seul. Le bouton <b>Pause</b> l’arrête quand tu veux.",
   "r.aide3": "La première vidéo prend 10 à 15 minutes ; les suivantes vont plus vite.",
   "r.aide4": "Un message d’erreur sur la carte graphique ou un composant de Microsoft ? Ouvre l’<b>Accueil</b> : Argoveil dit quoi faire.",
   "r.aide5": "Rien ne marche ? Fais un rapport juste en dessous et envoie-le à l’équipe d’un clic.",
-  "r.besoinAide": "Besoin d’aide ?",
   "r.decris": "Décris le problème en une phrase (facultatif)",
   "r.enleve": "Argoveil enlève les chemins, les adresses et les clés qu’il reconnaît, pas les noms. Relis avant d’envoyer : rien ne part sans ton clic. Seule l’équipe d’Argoveil le lit, il est effacé après 30 jours.",
   "r.envoyer": "Envoyer à l’équipe",
   "r.enregistrerFichier": "Enregistrer le fichier",
   "r.lisTout": "Lis tout le rapport avant de le partager",
-  "r.machine": "Ma machine et le banc d'essai",
-  "r.machineP": "Pour installer le moteur vidéo et choisir son disque, clique sur « Aide » en haut, puis va à l'étape « Le moteur vidéo ». Si tu as déjà déplacé le moteur, indique son dossier dans « Réglage avancé ». Pour changer d'IA, utilise le bouton « Retester ma machine » ci-dessus.",
+  "r.machineP": "Tu as déplacé le moteur ? Écris son nouveau dossier ici. Pour l’installer ailleurs : Aide, « Revoir l’explication du début », puis l’étape « Le moteur vidéo ».",
   "r.ouvrirDossier": "Ouvrir le dossier",
   "r.preparer": "Préparer le rapport",
   "r.recharger": "Recharger la liste",
@@ -1148,7 +1195,6 @@ const TEXTES = {fr: {
   "reste.verif": "{n} à vérifier",
   "retour": "Retour",
   "rg.a": "À",
-  "rg.avance": "Réglage avancé",
   "rg.de": "De",
   "rg.delai": "Délai avant de reprendre (minutes)",
   "rg.dossierMoteur": "Dossier du moteur vidéo (rempli automatiquement à l'installation, ne le modifie que si tu l'as déplacé)",
@@ -1160,8 +1206,6 @@ const TEXTES = {fr: {
   "rg.majAuto": "Installer les mises à jour toutes seules",
   "rg.majAutoP": "Avant chaque nouvelle tâche, Argoveil regarde s'il y a une nouvelle version. S'il y en a une, il l'installe sans clic, puis reprend le travail. La tâche en cours finit toujours, et rien ne s'installe pendant un jeu ou une pause. Il se ferme et se rouvre tout seul ; ta base et tes réglages restent en place.",
   "rg.progs": "Toujours en pause quand ces programmes tournent (un par ligne, ex. obs64.exe)",
-  "rg.quand": "Quand travailler",
-  "rg.version": "Version",
   "rien": "Rien pour le moment.",
   "rp.apresDelai": "après le délai ci-dessous sans jeu",
   "rp.apresMin": "après {n} min sans jeu",
@@ -1369,7 +1413,7 @@ const TEXTES = {fr: {
   "tuto.3.titre": "Il s’efface quand tu joues",
   "tuto.4.html": "<ul><li>Argoveil lit seulement les documents que tu ajoutes. Les fichiers, leurs noms et ce qu’il en tire restent sur ton ordinateur.</li>\n    <li>Pour vérifier un fait, son texte est envoyé à un moteur de recherche public. Pour chercher une vidéo, quelques mots-clés partent sur YouTube et ce moteur, jamais une question entière. Le reste ne part pas sans ton accord. Avec « Garder chez moi », rien ne part vers la base commune. Avec « Base commune », seule la phrase publique qui prouve un fait part, avec l’adresse de sa page, et seulement si cette page est sur un site public connu (jamais tes documents, tes sujets, ni ce qui contient une donnée privée : e-mail, téléphone, adresse du réseau local, chemin de dossier, jeton, vidéo non publique). Les liens sont nettoyés avant l’envoi.</li>\n    <li>Il ne supprime rien en dehors de son propre dossier.</li></ul>",
   "tuto.4.titre": "Ce qui reste sur ton PC",
-  "tuto.5.html": "<p>La page <b>Accueil</b> montre l'étape en cours, ce qu'elle fait en ce moment, ce qui reste, et ta base.</p>\n    <p>Le texte en haut à droite dit ce qu'Argoveil fait (« Vérifie des faits », « À jour », « En pause »). Le bouton <b>Pause</b> à côté arrête tout, <b>Reprendre</b> relance, quand tu veux. Le bouton <b>Aide</b> réaffiche cette explication.</p>\n    <p><b>Argoveil travaille seulement quand sa fenêtre est ouverte.</b> Tu peux la réduire ; si tu la fermes, tout s’arrête et reprend à sa réouverture.</p>\n    <p>La page <b>Mon IA</b> te permet de brancher une autre IA à ta base, pour qu'elle la lise avant de te répondre.</p>",
+  "tuto.5.html": "<p>La page <b>Accueil</b> montre l'étape en cours, ce qu'elle fait en ce moment, ce qui reste, et ta base.</p>\n    <p>Le texte en haut à droite dit ce qu'Argoveil fait (« Vérifie des faits », « À jour », « En pause »). Le bouton <b>Pause</b> à côté arrête tout, <b>Reprendre</b> relance, quand tu veux. Dans <b>Réglages</b>, la ligne <b>Aide</b> réaffiche cette explication.</p>\n    <p><b>Argoveil travaille seulement quand sa fenêtre est ouverte.</b> Tu peux la réduire ; si tu la fermes, tout s’arrête et reprend à sa réouverture.</p>\n    <p>Dans <b>Réglages</b>, « Relier mon IA » te permet de brancher une autre IA à ta base, pour qu'elle la lise avant de te répondre.</p>",
   "tuto.5.titre": "Comment suivre",
   "tuto.etape": "Étape {n} sur {total}",
   "u.ceQue": "Ce que tu veux (plusieurs cases possibles)",
@@ -1415,8 +1459,6 @@ const TEXTES = {fr: {
 en: {
   "a": " to ",
   "a.aideCommune": "Instant answer, from your {n} stored facts and the shared base.",
-  "a.autreVideo": "Add another video to the queue",
-  "a.ajouterVideo": "Add a video",
   "a.tonCiel": "Your sky",
   "a.faitsRanges": "facts stored",
   "a.faitsVerifies": "verified on the web",
@@ -1449,13 +1491,12 @@ en: {
   "a.webCommune": "Argoveil searches the web and answers you in 1 to 3 minutes. What it checks also joins the shared base.",
   "a.webSeul": "Argoveil searches the web and answers you in 1 to 3 minutes. The shared base might have the answer: it opens if you choose to help it grow (<a href=\"#reglages\">Settings</a>).",
   "aide": "Help",
-  "aide.title": "See the explanation again",
   "an.astra": "Astra + Qwen",
-  "an.astraP": "GPT-6.3 Astra watches your videos, through your Codex app and your ChatGPT subscription. It also picks your ideas to try. Qwen does the rest on your PC. About 4% of your 5-hour quota per 7-minute video. Sent to OpenAI: the video, your goals and, for the ideas, facts taken from your videos. It keeps part of your quota for you: you choose how much. Below that, or if Codex is missing or not signed in, Qwen watches the video instead.",
+  "an.astraP": "ChatGPT (GPT-6.3 Astra) watches your videos and picks your ideas, through your Codex app; Qwen does the rest on your PC. Sent to OpenAI: the video, your goals and, for the ideas, facts taken from your videos. About 4% of your 5-hour quota per 7-minute video, up to the limit you choose. After that, or without Codex, Qwen takes over.",
   "an.astraSeul": "ChatGPT only (Astra)",
   "an.chercher": "Also look for videos on my topics",
   "an.chercherP": "For the light version (the full version already does it). Argoveil finds videos on your topics (at least one per topic per day) and ChatGPT watches them, within the quota limit chosen here. No graphics card needed; 210 MB of tools to download once.",
-  "an.astraSeulP": "Your ChatGPT subscription does everything through Codex, never Qwen: GPT-6.3 Astra watches the videos, GPT-6.2 Sol judges the evidence, GPT-6 Luna does the small tasks and picks the words to search for on the web. Videos, facts and the pages read are sent to OpenAI. It keeps part of your quota for you: you choose how much. Below that, it waits and starts again on its own. Speech is still transcribed and search still runs on your PC.",
+  "an.astraSeulP": "Your ChatGPT subscription does everything, through Codex. Sent to OpenAI: the videos, your goals, the facts and the pages read. It stops at the quota limit you choose and starts again on its own. Speech is still transcribed and search still runs on your PC.",
   "an.arret": "ChatGPT stops when you have {f}% of your weekly quota left ({v}% for your videos and requests), or when the 5-hour quota is empty",
   "an.quotaTitre": "ChatGPT stops when you have this left (% of your quota)",
   "an.quotaFond": "Background work and shared base",
@@ -1478,8 +1519,8 @@ en: {
   "b.chezMoiP": "You grow your own base. Nothing is shared. You don't have access to the shared base.",
   "b.commune": "Shared base",
   "b.communeV": "Also analyze videos for the shared base",
-  "b.communeVP": "Only with “Shared base”, and when you have no videos waiting. It needs the full version, or “ChatGPT only” (it watches videos even without a graphics card; 210 MB of tools to download once). Your PC downloads and analyzes a public YouTube video from the shared list (5 a day at most). The facts it finds are stored on your PC and shared. So your graphics card, if you have one, works more often; if ChatGPT analyzes your videos, your ChatGPT quota is used too, within the limit you set.",
-  "b.communeP": "You get access to facts verified by everyone. In return: 1) the verified facts your PC finds, in your videos and your searches, are shared (never your documents, nor anything containing private data: e-mail address, personal folder, name of your Windows account or your PC); 2) your PC now and then helps check other people's facts, while the Argoveil window is open; 3) your PC tells the server whether it can help, and if not why (quota too low, Codex missing, paused…), plus its Argoveil version. No access without helping it grow.",
+  "b.communeVP": "When you have no videos waiting, your PC downloads and analyzes a public YouTube video from the shared list (5 a day at most). The facts it finds are stored on your PC and shared. It needs “Shared base”, and the full version or “ChatGPT only” (210 MB of tools to download once). So your graphics card, or your ChatGPT quota within the limit you set, is used more often.",
+  "b.communeP": "You get access to facts verified by everyone. In return, the verified facts your PC finds are shared, and it now and then helps check other people's facts, while the window is open. Never shared: your documents, nor anything containing private data (e-mail address, personal folder, name of your Windows account or your PC). Your PC also tells the server its Argoveil version and whether it can help, and if not why (paused, quota too low, Codex missing…).",
   "banc.avant": "Before you start: the benchmark uses <b>your graphics card</b> and the disk <b>{ou}</b>. Don't start a game in the meantime. Space used: up to {place} GB on {ou}.\n       Estimated time: tests {banc} min, then downloading the chosen model about {tele} min (estimated at {debit} MB/s). The software doesn't work during this time.",
   "banc.changer": "Change",
   "banc.changerModele": "Change model",
@@ -1731,7 +1772,6 @@ en: {
   "w.b.reprendre": "Resume now",
   "ap.refus": ", {r} not kept",
   "ap.rien": "You have not shared any fact yet. The verified facts your PC finds will be sent by themselves.",
-  "ap.detail": "See the latest shared facts",
   "fermer": "Close",
   "fermerAide": "Close help",
   "go": "GB",
@@ -1748,7 +1788,6 @@ en: {
   "ia.autre2": "Add a local connector with this text.",
   "ia.autre3": "Restart your AI.",
   "ia.autreP": "Any other AI app that lets you add a tool.",
-  "ia.brancher": "Connect",
   "ia.claude": "Claude (chat app)",
   "ia.claude1": "In Claude: Settings, then Developer, then “Edit Config”. The file claude_desktop_config.json shows up.",
   "ia.claude2": "If it's empty, paste this text into it and save. If it already contains something, don't erase anything: give both texts to Claude and ask it to merge them.",
@@ -1767,8 +1806,6 @@ en: {
   "ia.jourHeure": "on {a}-{m}-{j} at {h}",
   "ia.message": "Add this local MCP connector (stdio) for me, for all my projects.\nName: argoveil\nCommand: {commande}\nIt's my Argoveil knowledge base, on this computer. The connector reads the facts and can ask Argoveil for a search; it never changes the base.\nBefore adding it, explain to me in simple words what this changes, then wait for my Yes. Don't change my other connectors.",
   "ia.neSavaitPas": "the base didn't know",
-  "ia.optionnel": "Optional: connect another AI (Claude, Codex, Cursor)",
-  "ia.optionnelP": "Argoveil already works on its own. This connection is only useful if you also use one of these apps on your PC.",
   "ia.ouvre": "Open a new conversation in your AI, then paste this question.",
   "ia.premierEssai": "First try",
   "ia.question": "Look in my Argoveil base first: what do you find there about AI tools? Tell me if the base doesn't know.",
@@ -1811,7 +1848,6 @@ en: {
   "m.motMcp": "<b>MCP</b>: the technical name of this plug. Many AIs use the same one.",
   "m.mots": "The words used",
   "m.quelleIA": "Which AI do you use?",
-  "m.titre": "Your AI reads your base before answering",
   "maj.change": "What's new",
   "maj.installation": "Installing: Argoveil closes and reopens on its own within a minute.",
   "maj.installer": "Install and restart",
@@ -1864,6 +1900,40 @@ en: {
   "lecteur.fermer": "Close",
   "lecteur.ouvrir": "Open on the site",
   "lecteur.titre": "Video",
+  "nav.ajouter": "Add",
+  "retourAccueil": "← Home",
+  "retourReglages": "← Settings",
+  "rl.intro": "Everything is here. Click a line to change it; your current choice is on the right.",
+  "rl.sujetsP": "What Argoveil should learn for you.",
+  "rl.travail": "Work and pauses",
+  "rl.travailP": "When your PC works, and when it leaves you alone.",
+  "rl.partage": "Sharing",
+  "rl.partageP": "Keep what you learn at home, or help the shared base.",
+  "rl.ia": "Connect my AI",
+  "rl.iaP": "Claude Code, Codex or another one reads your base before answering you.",
+  "rl.consignesP": "Someone sent you a GitHub link to instructions for an AI? Argoveil explains what they do.",
+  "rl.consignes": "Examine a link",
+  "rl.machine": "Engine and models",
+  "rl.machineP": "The AI that works on your PC, and what your machine can do.",
+  "rl.essai": "Test my machine",
+  "rl.plus": "Extra small models",
+  "rl.garderDossier": "Save this folder",
+  "rl.general": "Language and updates",
+  "rl.generalP": "The language, Windows messages and new versions.",
+  "rl.sauvegardesP": "Keep a copy of everything, or go back.",
+  "rl.aide": "Help",
+  "rl.aideP": "See the opening explanation again, or report a problem.",
+  "rl.surCePc": "All on this PC",
+  "rl.dossier": "Engine folder",
+  "rl.demander": "Ask for detailed advice",
+  "rl.revoir": "See the opening explanation again",
+  "rl.aucunSujet": "No topic",
+  "rl.repriseSeule": "Resumes on its own",
+  "rl.repriseDemande": "Asks before resuming",
+  "rl.reliee": "Connected",
+  "rl.pasReliee": "Not connected",
+  "rl.mesDemandes": "See my advice requests ({n})",
+  "su.plus": "Priority, news, remove",
   "nav.idees": "Ideas",
   "pause.2h": "Pause 2 hours",
   "rg.notif": "Let me know when my videos are done or when Argoveil needs me",
@@ -1874,12 +1944,9 @@ en: {
   "nav.buts": "My topics",
   "nav.demander": "Get advice",
   "nav.label": "Main menu",
-  "nav.monia": "My AI",
-  "nav.plus": "More",
   "nav.reglages": "Settings",
   "nav.savoir": "Knowledge",
-  "nav.skills": "AI instructions",
-  "nav.videos": "Videos and documents",
+  "nav.videos": "Add a video or a document",
   "neRepondPas": "Argoveil isn't responding.",
   "od.pasPu": "Argoveil couldn't do this.",
   "od.rouvre": "Close and reopen Argoveil to get the earlier data back.",
@@ -1912,19 +1979,16 @@ en: {
   "q.video": "{n} video",
   "q.videos": "{n} videos",
   "r.aRestaurer": "Backup to restore",
-  "r.aide1": "The <b>Help</b> button at the top shows the opening explanation again.",
   "r.aide2": "When you play, Argoveil pauses on its own. The <b>Pause</b> button stops it whenever you want.",
   "r.aide3": "The first video takes 10 to 15 minutes; the next ones are faster.",
   "r.aide4": "An error message about the graphics card or a Microsoft component? Open <b>Home</b>: Argoveil tells you what to do.",
   "r.aide5": "Nothing works? Make a report just below and send it to the team in one click.",
-  "r.besoinAide": "Need help?",
   "r.decris": "Describe the problem in one sentence (optional)",
   "r.enleve": "Argoveil removes the paths, addresses and keys it recognizes, not names. Read it again before sending: nothing leaves without your click. Only the Argoveil team reads it, and it is deleted after 30 days.",
   "r.envoyer": "Send to the team",
   "r.enregistrerFichier": "Save the file",
   "r.lisTout": "Read the whole report before sharing it",
-  "r.machine": "My machine and the benchmark",
-  "r.machineP": "To install the video engine and choose its disk, click “Help” at the top, then go to the “The video engine” step. If you already moved the engine, enter its folder in “Advanced setting”. To change AI, use the “Retest my machine” button above.",
+  "r.machineP": "Did you move the engine? Enter its new folder here. To install it elsewhere: Help, “See the opening explanation again”, then the “The video engine” step.",
   "r.ouvrirDossier": "Open the folder",
   "r.preparer": "Prepare the report",
   "r.recharger": "Reload the list",
@@ -1955,7 +2019,6 @@ en: {
   "reste.verif": "{n} to check",
   "retour": "Back",
   "rg.a": "To",
-  "rg.avance": "Advanced setting",
   "rg.de": "From",
   "rg.delai": "Delay before resuming (minutes)",
   "rg.dossierMoteur": "Video engine folder (filled in automatically at install; only change it if you moved it)",
@@ -1967,8 +2030,6 @@ en: {
   "rg.majAuto": "Install updates automatically",
   "rg.majAutoP": "Before each new task, Argoveil looks for a new version. If there is one, it installs it without a click, then goes back to work. The current task always finishes, and nothing installs while a game is running or while paused. It closes and reopens on its own; your base and settings stay in place.",
   "rg.progs": "Always pause while these programs are running (one per line, e.g. obs64.exe)",
-  "rg.quand": "When to work",
-  "rg.version": "Version",
   "rien": "Nothing yet.",
   "rp.apresDelai": "after the delay below without a game",
   "rp.apresMin": "after {n} min without a game",
@@ -2176,7 +2237,7 @@ en: {
   "tuto.3.titre": "It steps aside when you play",
   "tuto.4.html": "<ul><li>Argoveil only reads the documents you add. The files, their names and what it takes from them stay on your computer.</li>\n    <li>To check a fact, its text is sent to a public search engine. To find a video, a few keywords go to YouTube and that engine, never a whole question. Nothing else leaves without your consent. With “Keep it at home”, nothing goes to the shared base. With “Shared base”, only the public sentence that proves a fact goes out, with the address of its page, and only if that page is on a known public site (never your documents, your topics, or anything containing private data: e-mail, phone, local network address, folder path, token, non-public video). Links are cleaned before sending.</li>\n    <li>It deletes nothing outside its own folder.</li></ul>",
   "tuto.4.titre": "What stays on your PC",
-  "tuto.5.html": "<p>The <b>Home</b> page shows the current step, what it is doing right now, what is left, and your base.</p>\n    <p>The text at the top right says what Argoveil is doing (“Checking facts”, “Up to date”, “Paused”). The <b>Pause</b> button next to it stops everything and <b>Resume</b> starts again, whenever you want. The <b>Help</b> button shows this explanation again.</p>\n    <p><b>Argoveil only works while its window is open.</b> You can minimize it; if you close it, everything stops and resumes when you reopen it.</p>\n    <p>The <b>My AI</b> page lets you connect another AI to your base, so it reads it before answering you.</p>",
+  "tuto.5.html": "<p>The <b>Home</b> page shows the current step, what it is doing right now, what is left, and your base.</p>\n    <p>The text at the top right says what Argoveil is doing (“Checking facts”, “Up to date”, “Paused”). The <b>Pause</b> button next to it stops everything and <b>Resume</b> starts again, whenever you want. In <b>Settings</b>, the <b>Help</b> line shows this explanation again.</p>\n    <p><b>Argoveil only works while its window is open.</b> You can minimize it; if you close it, everything stops and resumes when you reopen it.</p>\n    <p>In <b>Settings</b>, “Connect my AI” lets you connect another AI to your base, so it reads it before answering you.</p>",
   "tuto.5.titre": "How to follow along",
   "tuto.etape": "Step {n} of {total}",
   "u.ceQue": "What you want (you can tick several boxes)",
@@ -2311,7 +2372,8 @@ function traduirePage() {
 function fermerTuto() {
   arretBanc();
   $('tuto').innerHTML = ''; $('tuto').classList.add('cache'); $('appli').classList.remove('cache');
-  $('bAide').focus({preventScroll: true});
+  if (!$('mesSujets') || !$('delai')) { $('formButs').innerHTML = formButs(E.reglages); dessinerReglages(); }  // vidés par l'explication : « Enregistrer » effacerait tout
+  ($('bAide').checkVisibility() ? $('bAide') : $('bPause')).focus({preventScroll: true});
   scrollTo(0, positionAide);
   maj();
 }
@@ -2357,7 +2419,7 @@ function dessinerPC() {
       : `<p>${t('pc.pasTout')}</p>`) + `<p>${t('pc.suivant')}</p>`;
 }
 function montrerPC() {
-  $('formReglages').innerHTML = '';  // mêmes noms de champs : un seul formulaire à la fois
+  viderReglages();  // mêmes noms de champs : un seul formulaire à la fois
   $('tuto').innerHTML = pas(NB, t('pc.titre')) + `<p>${t('pc.intro')}</p>
     <div id="tPC" aria-live="polite"></div><p id="tPCErreur" class="erreur" role="alert"></p>
     <div class="boutons"><button class="second" onclick="montrerTuto(${NB - 1})">${t('retour')}</button><button onclick="passerPC()">${t('suivant')}</button></div>`;
@@ -2370,7 +2432,7 @@ function passerPC() {
 }
 /* Comment veux-tu utiliser Argoveil ? Regroupe des réglages qui existent déjà (profil, commune_choix, analyse, reprise) ; tout se change dans Réglages. */
 function montrerUsage() {
-  $('formReglages').innerHTML = '';  // mêmes noms de champs : un seul formulaire à la fois
+  viderReglages();  // mêmes noms de champs : un seul formulaire à la fois
   const p = E.pc, r = E.reglages, raison = !p.mesure || p.capable ? '' : (p.raison || t('u.tropFaible'));
   const videos = !raison && (r.profil || 'complet') === 'complet';  // proposition par défaut : ce que la mesure permet
   const caseU = (id, coche, titre, texte, off = '') => `<label${off ? ' class="grise"' : ''}><input type="checkbox" id="${id}" ${coche ? 'checked' : ''} ${off ? 'disabled' : ''}> <b>${titre}</b><small>${texte}${off ? ' ' + t('pasPossible', {raison: esc(off)}) : ''}</small></label>`;
@@ -2546,17 +2608,18 @@ function envoyerInvitation() {
 function retirerInvitation() { actionCommune('/commune/invitation', {retirer: true}, t('c.cleOubliee')); }
 function ligneSujet(r, k = '', simple = false) {
   const place = r.pauses.includes(k) ? 'pause' : r.priorites.includes(k) ? 'priorite' : '';
+  const retirer = `<button type="button" class="second" aria-label="${t('su.retirerSujet', {nom: esc(k || t('su.sansNom'))})}" onclick="this.closest('.sujet').remove(); $('ajouterSujet').focus()">${t('su.retirer')}</button>`;
   return `<fieldset class="sujet"><legend class="sr">${k ? t('su.sujetNomme', {nom: esc(k)}) : t('su.nouveau')}</legend>
     <div class="ligneS"><label>${t('su.sujet')}<input class="sNom" type="text" maxlength="40" value="${esc(k)}" placeholder="${t('su.exSujet')}"></label>
-      <label class="large">${t('su.reussir')}<input class="sBut" type="text" maxlength="600" value="${esc(r.buts[k] || '')}" placeholder="${t('su.exBut')}"></label></div>
-    <div class="ligneS"><label class="${simple ? 'cache' : ''}">${t('su.ordre')}<select class="sPlace">${[['', t('su.normal')], ['priorite', t('su.priorite')], ['pause', t('su.enPause')]].map(([v, n]) => `<option value="${v}" ${place === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-      <label class="large ${simple ? 'cache' : ''}">${t('su.actualite')}<input class="sSuivi" type="text" maxlength="600" value="${esc(r.veille[k] || '')}" placeholder="${t('su.exActualite')}"></label>
-      <button type="button" class="second" aria-label="${t('su.retirerSujet', {nom: esc(k || t('su.sansNom'))})}" onclick="this.closest('.sujet').remove(); $('ajouterSujet').focus()">${t('su.retirer')}</button></div></fieldset>`;
+      <label class="large">${t('su.reussir')}<input class="sBut" type="text" maxlength="600" value="${esc(r.buts[k] || '')}" placeholder="${t('su.exBut')}"></label>
+      ${simple ? retirer : ''}</div>
+    <details class="${simple ? 'cache' : ''}" ${place || r.veille[k] ? 'open' : ''}><summary>${t('su.plus')}</summary>
+    <div class="ligneS"><label>${t('su.ordre')}<select class="sPlace">${[['', t('su.normal')], ['priorite', t('su.priorite')], ['pause', t('su.enPause')]].map(([v, n]) => `<option value="${v}" ${place === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      <label class="large">${t('su.actualite')}<input class="sSuivi" type="text" maxlength="600" value="${esc(r.veille[k] || '')}" placeholder="${t('su.exActualite')}"></label>${simple ? '' : retirer}</div></details></fieldset>`;
 }
 function formButs(r, simple = false) {
   const noms = Object.keys(r.buts);
-  return `<h2>${t('nav.buts')}</h2>
-    <p class="detail">${t('su.intro')}</p>
+  return `${simple ? `<h2>${t('nav.buts')}</h2>` : ''}<p class="detail">${t('su.intro')}</p>
     <div id="mesSujets" oninput="if (event.target.matches('.sNom')) event.target.closest('.sujet').querySelector('button').setAttribute('aria-label', t('su.retirerSujet', {nom: event.target.value.trim() || t('su.sansNom')}))">${(noms.length ? noms : ['']).map(k => ligneSujet(r, k, simple)).join('')}</div>
     <button id="ajouterSujet" type="button" class="second" onclick="$('mesSujets').insertAdjacentHTML('beforeend', ligneSujet(E.reglages, '', ${simple})); $('mesSujets').lastElementChild.querySelector('input').focus()">${t('su.ajouter')}</button>
     <details class="${simple ? 'cache' : ''}" style="margin-top:12px"><summary>${t('su.aQuoi')}</summary>
@@ -2580,26 +2643,37 @@ function formReprise(r, simple = false) {
       <label><input type="radio" name="reprise" value="auto" ${coche(r, 'reprise','auto')}> ${t('rp.seul')}<small>${simple ? t('rp.apresMin', {n: r.delai_reprise_min}) : t('rp.apresDelai')}</small></label>
       <label><input type="radio" name="reprise" value="demander" ${coche(r, 'reprise','demander')}> ${t('rp.demander')}<small>${t('rp.bouton')}</small></label></div>`;
 }
-function formReglages(r) {
-  return `<h2>${t('rg.langue')}</h2><label for="rLangue" class="sr">${t('rg.langue')}</label><select id="rLangue">
+const BLOCS_REGLAGES = {
+  rGeneral: r => `<label for="rLangue">${t('rg.langue')}</label><select id="rLangue">
       <option value="fr" lang="fr" ${r.langue === 'en' ? '' : 'selected'}>Français</option><option value="en" lang="en" ${r.langue === 'en' ? 'selected' : ''}>English</option></select>
-    <h2 style="margin-top:22px">${t('rg.version')}</h2>${formVersion(E.pc, r)}${formAnalyse(r)}
-    <h2 style="margin-top:22px">${t('dc.titre')}</h2>${formBase(r)}
-    <h2 style="margin-top:22px">${t('rg.quand')}</h2><p class="detail">${t('a.fenetre')}</p>${formReprise(r)}
+    <label>${t('rg.notifs')}</label><div class="choix">
+      <label><input type="checkbox" id="rNotifs" ${r.notifications ? 'checked' : ''}> ${t('rg.notif')}<small>${t('rg.notifP')}</small></label></div>
+    <label>${t('rg.majs')}</label><div class="choix">
+      <label><input type="checkbox" id="rMaj" ${r.maj ? 'checked' : ''}> ${t('rg.prevenir')}<small>${t('rg.prevenirP', {version: esc(E.maj.version)})}</small></label>
+      <label><input type="checkbox" id="rMajAuto" ${r.maj_auto ? 'checked' : ''}> ${t('rg.majAuto')}<small>${t('rg.majAutoP')}</small></label></div>`,
+  rMachine: r => formVersion(E.pc, r) + formAnalyse(r),
+  rDossier: r => `<label for="yt2md" class="sr">${t('rg.dossierMoteur')}</label><input id="yt2md" type="text" value="${esc(r.yt2md)}">`,
+  rPartage: formBase,
+  rTravail: r => `<p class="detail">${t('a.fenetre')}</p>${formReprise(r)}
     <label for="delai">${t('rg.delai')}</label><input id="delai" type="number" min="0" max="120" value="${r.delai_reprise_min}">
     <label>${t('rg.heures')}</label><div class="ligneS">
       <label for="hDebut">${t('rg.de')}<input id="hDebut" type="time" value="${r.heures.debut}"></label>
       <label for="hFin">${t('rg.a')}<input id="hFin" type="time" value="${r.heures.fin}"></label></div>
     <label for="progs">${t('rg.progs')}</label>
-    <textarea id="progs" rows="2">${esc(r.pause_programmes.join('\n'))}</textarea>
-    <label>${t('rg.notifs')}</label><div class="choix">
-      <label><input type="checkbox" id="rNotifs" ${r.notifications ? 'checked' : ''}> ${t('rg.notif')}<small>${t('rg.notifP')}</small></label></div>
-    <label>${t('rg.majs')}</label><div class="choix">
-      <label><input type="checkbox" id="rMaj" ${r.maj ? 'checked' : ''}> ${t('rg.prevenir')}<small>${t('rg.prevenirP', {version: esc(E.maj.version)})}</small></label>
-      <label><input type="checkbox" id="rMajAuto" ${r.maj_auto ? 'checked' : ''}> ${t('rg.majAuto')}<small>${t('rg.majAutoP')}</small></label></div>
-    <details><summary>${t('rg.avance')}</summary>
-      <label for="yt2md">${t('rg.dossierMoteur')}</label>
-      <input id="yt2md" type="text" value="${esc(r.yt2md)}"></details>`;
+    <textarea id="progs" rows="2">${esc(r.pause_programmes.join('\n'))}</textarea>`,
+};
+const dessinerReglages = () => { for (const [id, f] of Object.entries(BLOCS_REGLAGES)) $(id).innerHTML = f(E.reglages); };
+const viderReglages = () => { for (const id in BLOCS_REGLAGES) $(id).innerHTML = ''; };
+/* À droite de chaque ligne : le choix actuel, lu dans ce qui est vraiment enregistré. */
+function etatsReglages() {
+  const r = E.reglages, sujets = Object.keys(r.buts), heures = r.heures.debut !== '00:00' || r.heures.fin !== '23:59';
+  const mettre = (id, texte) => { const x = $('etat-' + id); if (x.textContent !== texte) { x.textContent = texte; x.title = texte; } };
+  mettre('sujets', sujets.join(', ') || t('rl.aucunSujet'));
+  mettre('travail', heures ? `${r.heures.debut} - ${r.heures.fin}` : t(r.reprise === 'auto' ? 'rl.repriseSeule' : 'rl.repriseDemande'));
+  mettre('partage', t(r.commune_choix === 'commune' ? 'b.commune' : 'b.chezMoi'));
+  mettre('ia', t(E.connexion.reliee ? 'rl.reliee' : 'rl.pasReliee'));
+  mettre('machine', t({astra: 'an.astra', astra_seul: 'an.astraSeul'}[r.analyse] || 'rl.surCePc'));
+  mettre('general', `${r.langue === 'en' ? 'English' : 'Français'}, ${E.maj.version}`);
 }
 const coche1 = n => (document.querySelector(`input[name=${n}]:checked`) || {}).value;
 const cleSujet = nom => nom.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -2657,10 +2731,18 @@ function montrerCarte(ouverte) {
 }
 $('cVoir').onclick = () => montrerCarte($('cVoir').getAttribute('aria-expanded') === 'false');
 
-const menuPrincipal = $('menuPrincipal'), menuPlus = $('menuPlus');
-const onglets = [...menuPrincipal.querySelectorAll('[data-onglet]')];
-document.addEventListener('click', e => { if (!menuPlus.contains(e.target)) menuPlus.open = false; });
-menuPlus.onkeydown = e => { if (e.key === 'Escape') { menuPlus.open = false; menuPlus.firstElementChild.focus(); } };
+const onglets = [...$('menuPrincipal').querySelectorAll('[data-onglet]')];
+const LIGNES = {buts: 'sujets', monia: 'ia', aide: 'aide'};  // anciennes pages, devenues des lignes de Réglages
+const PARENT = {demander: 'accueil', skills: 'reglages'};  // pages sans entrée de menu : l'entrée d'où l'on vient reste allumée
+document.addEventListener('click', e => { const b = e.target.closest('[data-aller]'); if (b) ouvrir(b.dataset.aller); });
+function ouvrirLigne(ligne) {
+  $('reg-' + ligne).open = true;
+  document.querySelectorAll('.reg').forEach(d => { if (d.id !== 'reg-' + ligne) d.open = false; });  // navigateur sans details[name]
+  $('reg-' + ligne).firstElementChild.focus({preventScroll: true});
+  $('reg-' + ligne).scrollIntoView({block: 'start'});
+}
+// ouvrir une ligne ferme celle du dessus : la page remonte, on garde le titre cliqué sous les yeux
+document.querySelectorAll('.reg').forEach(d => { d.ontoggle = () => { if (d.open && d.getBoundingClientRect().top < 0) d.scrollIntoView({block: 'start'}); }; });
 
 /* Savoir : deux cartes séparées, celle de la personne et celle de la base commune (seulement avec le choix « Base commune »). */
 function choisirBase(b) {
@@ -2672,19 +2754,20 @@ function choisirBase(b) {
 }
 $('cBase').onclick = e => { const b = e.target.closest('button'); if (b && b.dataset.b !== CIEL.base) choisirBase(b.dataset.b); };
 function ouvrir(o) {
-  onglets.forEach(x => x.dataset.onglet === o ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current'));
+  if (LIGNES[o]) { ouvrir('reglages'); ouvrirLigne(LIGNES[o]); return; }
+  onglets.forEach(x => x.dataset.onglet === (PARENT[o] || o) ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current'));
   document.querySelectorAll('[data-page]').forEach(p => p.classList.toggle('cache', p.dataset.page !== o));
-  menuPlus.open = false;
   scrollTo(0, 0);
   if (o === 'savoir') { montrerCarte(false); choisirBase(E.reglages.commune_choix === 'commune' ? CIEL.base : ''); }
   if (o === 'demander') dessinerConseils();
   if (o === 'idees') ouvrirIdees();
-  if (o === 'monia') ficheIA();
   if (o === 'skills') ouvrirSkills();
   if (o === 'videos') { actualiserDocuments(); maj(); }
-  if (o === 'buts') { $('formButs').innerHTML = formButs(E.reglages); communePrete = chargerCommune(); }
   if (o === 'reglages') {
-    $('formReglages').innerHTML = formReglages(E.reglages);
+    document.querySelectorAll('.reg').forEach(d => { d.open = false; });
+    $('butsOk').textContent = $('reglOk').textContent = '';
+    $('formButs').innerHTML = formButs(E.reglages);
+    dessinerReglages(); ficheIA(); communePrete = chargerCommune();
     if (!sauvegardeEnCours) agirSauvegarde('liste');
   }
   const titre = document.querySelector('main > [data-page]:not(.cache) h1');
@@ -2715,7 +2798,7 @@ $('formA').onsubmit = async e => {
 $('reponseA').onclick = e => {
   if (e.target.closest('a[href="#reglages"]')) {
     e.preventDefault();
-    ouvrir('reglages');
+    ouvrir('reglages'); ouvrirLigne('partage');
     return;
   }
   if (e.target.closest('[data-voir]')) { CIEL.base = ''; $('rQ').value = $('aQ').value; $('rStatut').value = $('rTheme').value = $('rCategorie').value = ''; CIEL.sous = null; ouvrir('savoir'); }
@@ -2783,7 +2866,7 @@ function pourquoi(e) {
   if (s.startsWith('en panne')) return ['w.panne', 'w.b.reessayer', '/reprendre'];
   if (s === "attente du banc d'essai") return ['w.banc', 'w.b.banc', 'reglages#blocR'];
   if (s === 'moteur vidéo à installer') return ['', 'w.b.moteur', 'accueil#moteurBloc'];
-  if (e.astra) return ['', 'w.b.reglages', 'reglages'];  // la raison est déjà dans « En ce moment »
+  if (e.astra) return ['', 'w.b.reglages', 'reglages#rMachine'];  // la raison est déjà dans « En ce moment »
   if (s === 'rien à faire' && !e.file.a_faire) return ['w.rien', 'w.b.ajouter', 'videos'];
   return [];
 }
@@ -2792,7 +2875,7 @@ function agir(action) {
   const [page, bloc] = action.split('#');
   ouvrir(page);
   const cible = bloc && $(bloc);  // après : les Réglages sont redessinés à l'ouverture
-  if (cible) { cible.scrollIntoView({block: 'center'}); (cible.matches('input, button') ? cible : cible.querySelector('button:not(:disabled), select, input'))?.focus({preventScroll: true}); }
+  if (cible) { const l = cible.closest('.reg'); if (l) ouvrirLigne(l.id.slice(4)); const d = cible.closest('details'); if (d) d.open = true;  cible.scrollIntoView({block: 'center'}); (cible.matches('input, button') ? cible : cible.querySelector('button:not(:disabled), select, input'))?.focus({preventScroll: true}); }
 }
 $('pourquoi').onclick = e => { const b = e.target.closest('button'); if (b) agir(b.dataset.action); };
 function dessinerTonCiel(e) {
@@ -2801,15 +2884,9 @@ function dessinerTonCiel(e) {
   poser('tonCiel', ligne(total, t('a.faitsRanges')) + ligne(e.faits.verifie || 0, t('a.faitsVerifies'))
     + (envoyes ? ligne(a.valides, t('ap.valides', {a: fr(a.attente)}) + (a.refuses ? t('ap.refus', {r: fr(a.refuses)}) : '')) : ''));
   poser('apportsTexte', a && !envoyes ? t('ap.rien') : '');
-  $('apportsDetail').classList.toggle('cache', !envoyes);
+  poser('versDemandes', e.conseils?.length ? t('rl.mesDemandes', {n: e.conseils.length}) : t('rl.demander'));
   poser('formAAide', t(e.reglages.commune_choix === 'commune' ? 'a.aideCommune' : 'a.aide', {n: fr(total)}));
 }
-$('apportsDetail').onclick = async () => {
-  ouvrir('buts');
-  await communePrete;
-  const d = $('partagesListe')?.closest('details');
-  if (d) { d.open = true; d.scrollIntoView({block: 'center'}); d.querySelector('summary').focus({preventScroll: true}); }
-};
 function lienVideo(texte) {
   const lien = /^(?:www\.)?(?:youtube\.com|youtu\.be)\//i.test(texte) ? 'https://' + texte : texte;
   return /^https?:\/\//i.test(lien) && URL.canParse(lien) ? new URL(lien) : null;
@@ -3055,15 +3132,23 @@ async function enregistrerButs() {
 }
 /* Chaque choix est enregistré dès le clic : une carte allumée mais pas enregistrée faisait croire qu'elle était appliquée.
    Le partage avec la base commune et le dossier du moteur attendent toujours « Enregistrer ». */
-$('formReglages').addEventListener('change', () => enregistrerReglages(true));
-async function enregistrerReglages(auto = false) {
-  const info = $('reglOk'), voulu = lireReglages();
-  const reste = auto && (voulu.commune_choix !== (E.reglages.commune_choix || undefined) || 'yt2md' in voulu);
-  if (auto) { delete voulu.commune_choix; delete voulu.yt2md; }
+document.querySelectorAll('.auto').forEach(x => x.addEventListener('change', () => enregistrerReglages()));
+async function enregistrerReglages(confirme = '') {  // confirme : le seul des deux choix à confirmer que ce bouton enregistre
+  const info = $('reglOk'), voulu = lireReglages(), {commune_choix: partage, yt2md: dossier} = voulu;
+  const attend = {commune_choix: partage !== (E.reglages.commune_choix || undefined), yt2md: dossier !== undefined};
+  delete attend[confirme];
+  for (const cle in attend) delete voulu[cle];
+  const reste = Object.values(attend).some(Boolean);
   try {
     const retour = await api('/reglages', voulu);
-    if (!retour.erreur && retour.reglages.langue !== LANGUE) {  // langue changée : tout se redessine dans la nouvelle
-      await api('/etat'); appliquerLangue(); ouvrir('reglages'); dessiner();
+    if (!retour.erreur && confirme === 'yt2md') $('yt2md').defaultValue = $('yt2md').value;
+    if (!retour.erreur && retour.reglages.langue !== LANGUE) {  // langue changée : tout se redessine dans la nouvelle, sans perdre ce qui n'est pas encore enregistré
+      const saisie = lireButs();
+      await api('/etat'); appliquerLangue(); ouvrir('reglages'); ouvrirLigne('general'); dessiner();
+      $('formButs').innerHTML = formButs({...E.reglages, ...saisie});
+      const choix = document.querySelector(`input[name=communeChoix][value="${partage}"]`);
+      if (choix) choix.checked = true;
+      if (dossier !== undefined) $('yt2md').value = dossier;
     }
     $('reglOk').textContent = retour.erreur || t(reste ? 'rg.confirme' : 'rg.applique');
   } catch {
@@ -3103,7 +3188,7 @@ $('formRapport').onsubmit = async e => {
     bouton.disabled = false;
   }
 };
-$('journalEnvoyer').onclick = () => { ouvrir('reglages'); $('formRapport').requestSubmit(); };  // le rapport s'affiche d'abord, l'envoi reste un second clic
+$('journalEnvoyer').onclick = () => { ouvrir('aide'); $('formRapport').requestSubmit(); };  // le rapport s'affiche d'abord, l'envoi reste un second clic
 $('envoyerRapport').onclick = async e => {
   const bouton = e.currentTarget;
   bouton.disabled = true;
@@ -3172,8 +3257,8 @@ async function agirSauvegarde(action) {
         if (action === 'restaurer') {
           await api('/etat');
           appliquerLangue();
-          if (!$('formReglages').closest('[data-page]').classList.contains('cache')) {
-            $('formReglages').innerHTML = formReglages(E.reglages);
+          if (!$('rGeneral').closest('[data-page]').classList.contains('cache')) {
+            dessinerReglages();
           }
           if (!$('formButs').closest('[data-page]').classList.contains('cache')) {
             $('formButs').innerHTML = formButs(E.reglages);
@@ -3188,7 +3273,7 @@ async function agirSauvegarde(action) {
     sauvegardeEnCours = false;
     controles.forEach(c => c.disabled = false);
     $('restaurerDonnees').disabled = !champ.value;
-    if (action === 'restaurer' && !$('formReglages').closest('[data-page]').classList.contains('cache')) {
+    if (action === 'restaurer' && !$('rGeneral').closest('[data-page]').classList.contains('cache')) {
       (champ.value ? $('restaurerDonnees') : champ).focus();
     }
   }
@@ -3263,12 +3348,10 @@ document.addEventListener('click', async e => {
 function dessinerIA() {
   suiviEssaiIA();
   const c = E.connexion, r = c.reliee, n = c.nombre;
-  document.querySelectorAll('[data-voyant]').forEach((v, i) => {
+  document.querySelectorAll('[data-voyant]').forEach(v => {
     v.classList.toggle('oui', !!r);
     const html = (r ? `<span>${t('ia.saitLire')}<small>${t(n > 1 ? 'ia.contactN' : 'ia.contact1', {quand: jourHeure(r.date), n})}</small></span>`
-      : i ? `<span>${t('ia.aucune')}<small>${t('ia.aucuneP')}</small></span>`
-      : `<span>${t('ia.optionnel')}<small>${t('ia.optionnelP')}</small></span>`)
-      + (!i && !r ? `<button class="second" onclick="ouvrir('monia')">${t('ia.brancher')}</button>` : '');
+      : `<span>${t('ia.aucune')}<small>${t('ia.aucuneP')}</small></span>`);
     if (v.memo !== html) v.innerHTML = v.memo = html;
   });
   const l = c.lectures.length ? c.lectures.map(x => `<article class="fait"><b>${esc(x.question) || t('ia.questionVide')}</b><div class="detail">${jourHeure(x.date)}${x.ia ? ' · ' + esc(x.ia) : ''} · ${x.faits ? t(x.faits > 1 ? 'ia.faitsProches' : 'ia.faitProche', {n: x.faits}) : t('ia.neSavaitPas')}</div></article>`).join('')
@@ -3325,6 +3408,7 @@ function dessiner() {
   dessinerQuestions();
   dessinerConseils();
   dessinerCommune();
+  etatsReglages();
   dessinerMoteur('moteurBloc');
   const texteEtat = $('etat'), boutonPause = $('bPause');
   const pret = e.moteur.installe && !e.moteur.a_reparer || chatgptSeul();
@@ -3371,8 +3455,8 @@ function dessiner() {
   $('barreMaintenant').classList.toggle('cache', part === null);
   $('barreMaintenant').firstChild.style.width = `${part || 0}%`;
   const f = e.file;
-  $('premiereVideo').classList.toggle('cache', !pret);
-  poser('titrePremiereVideo', t(f.fini || f.a_faire ? 'a.autreVideo' : 'a.premiereVideo'));
+  $('premiereVideo').classList.toggle('cache', !pret || !!(f.fini || f.a_faire) && !$('etatPremiereVideo').textContent);
+  poser('titrePremiereVideo', t('a.premiereVideo'));
   const tuile = (nom, actif, gros, dessous, pc) => `<div class="etape ${actif ? 'actif' : ''}"><h3>${nom}</h3><b>${gros}</b><small>${dessous}</small>
     ${pc === null ? '' : `<div class="barre"><i style="width:${pc}%"></i></div>`}</div>`;
   // « reste » = tout ce qui attend, compté au début du passage ; « ce passage » = le paquet en cours
