@@ -4,6 +4,12 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.49 — 22/12/2026
+
+- **Moins de fausses preuves.** Argoveil acceptait parfois une page qui parle d'autre chose portant le même nom : la commande `/help` d'un jeu pour celle d'un logiciel, par exemple. Quand une page semble prouver un fait tiré d'une vidéo, l'IA de ton PC vérifie maintenant qu'elle parle bien de la même chose que la vidéo. Sinon, la page est refusée et la suivante est lue.
+- **Mesuré sur 206 cas réels** relus à la main, dont une partie a servi au réglage : 46 pages hors sujet refusées sur 47, 151 bonnes gardées sur 159. Compte environ 1 seconde de plus par page acceptée.
+- **Pas concernés pour l'instant :** la base commune, les documents et l'analyse par ChatGPT. Les faits déjà dans ta base ne sont pas revus d'un coup.
+
 ## 0.9.48 — 22/12/2026
 
 - **Une interface plus simple.** Le menu passe de 9 pages à 5 : Accueil, Ajouter, Savoir, Idées et Réglages. L'Accueil garde l'essentiel : ta question, ce qu'Argoveil fait en ce moment et ta base.

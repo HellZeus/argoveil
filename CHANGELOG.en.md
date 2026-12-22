@@ -4,6 +4,12 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.49 — 22/12/2026
+
+- **Fewer false proofs.** Argoveil sometimes accepted a page about something else with the same name: a game's `/help` command for a piece of software's, for example. When a page seems to prove a fact taken from a video, the AI on your PC now checks that it is about the same thing as the video. If not, the page is rejected and the next one is read.
+- **Measured on 206 real cases** reviewed by hand, some of which were used for tuning: 46 off-topic pages rejected out of 47, 151 good ones kept out of 159. Expect about 1 more second per accepted page.
+- **Not covered for now:** the shared base, documents and analysis by ChatGPT. Facts already in your base are not all reviewed at once.
+
 ## 0.9.48 — 22/12/2026
 
 - **A simpler interface.** The menu goes from 9 pages to 5: Home, Add, Knowledge, Ideas and Settings. Home keeps the essentials: your question, what Argoveil is doing right now and your base.
