@@ -580,6 +580,7 @@ def lire_paquet(demarrer, maxi=15):
                         faits.append(x)
                     else:
                         journal(f"{nom} : fait rejeté, citation introuvable : {str(x.get('citation'))[:120]!r}")
+            lus, faits = len(faits), qwen_tri.sans_doublons(faits)
             if faits:
                 C.ecrire_atomique(C.base() / "candidats" / f"doc_{nom}.json", json.dumps(
                     {"video": f"doc_{nom_fichier(m['notion'])}", "origine": m.get("source", ""), "url": url, "faits": faits, "notions": []}, ensure_ascii=False, indent=1))
@@ -587,7 +588,7 @@ def lire_paquet(demarrer, maxi=15):
                 n += 1
             else:
                 m["statut"] = "doc_introuvable"
-            journal(f"{m['notion']} : {url} -> {len(faits)} gardés, {vus - len(faits)} rejetés")
+            journal(f"{m['notion']} : {url} -> {len(faits)} gardés, {lus - len(faits)} répétés, {vus - lus} rejetés")
             C.ecrire_jsonl(C.manques_fichier(), tous)  # en dernier : un arrêt avant refait seulement ce manque
             suivi.fait(f"{len(faits)} faits gardés : {m['notion'][:70]}")
     finally:

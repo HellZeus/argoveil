@@ -301,6 +301,19 @@ def test():
     ecran = C.base() / "candidats" / "ec.json"
     assert len(json.loads(ecran.read_text(encoding="utf-8"))["faits"]) == 3 and "availability" not in json.loads(ecran.read_text(encoding="utf-8"))  # pas YouTube : rien à noter
     ecran.unlink()
+    # --- répétitions : retirées dès le tri, sans perdre deux faits différents ---
+    f_ = lambda s, t: {"sujet": s, "texte": t}  # noqa: E731
+    assert qwen_tri.sans_doublons([f_("a", "Commande : /plugin install x"), f_("b", "Commande :  /plugin install x")]) == [f_("a", "Commande : /plugin install x")]
+    assert len(qwen_tri.sans_doublons([f_("a", "Une phrase."), f_("A", "Une phrase.")])) == 1
+    for x, y in ((f_("prix de A", "20 $ par mois"), f_("prix de B", "20 $ par mois")), (f_("A", "Tape /reload pour appliquer."), f_("B", "Tape /reload pour appliquer.")),
+                 (f_("a", "git branch -d x"), f_("a", "git branch -D x")), (f_("a", "git add ."), f_("a", "git add")), (f_("a", "/cmd un deux"), f_("a", "/cmd un deux trois"))):
+        assert len(qwen_tri.sans_doublons([x, y])) == 2, (x, y)
+    qwen_tri.demander = lambda u, t, c=None: ([f_("s", "/mm reload")], [{"notion": "Mob"}, {"notion": "Bloc"}, {"notion": "mob"}])
+    qwen_tri.fichier_fait().write_text(qwen_tri.fichier_fait().read_text(encoding="utf-8").replace("ec\n", ""), encoding="utf-8")
+    assert qwen_tri.trier_paquet(None) == 1
+    relu = json.loads(ecran.read_text(encoding="utf-8"))
+    assert len(relu["faits"]) == 1 and [n["notion"] for n in relu["notions"]] == ["Mob", "Bloc"]
+    ecran.unlink()
     # visibilité d'une vidéo YouTube (yt-dlp) notée avec ses faits ; sans réponse : pas de champ (elle sera redemandée avant tout partage)
     vraie_visibilite = C.visibilite_video
     (ana / "yt.md").write_text("# yt\n\n[Vidéo](https://www.youtube.com/watch?v=abcdefghijk)\n\n## Transcription\n\n- 00:01 /mm reload\n", encoding="utf-8")

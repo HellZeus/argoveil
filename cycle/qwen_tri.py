@@ -214,6 +214,20 @@ def lire_reponse(contenu):
            [n for n in d.get("notions", []) if isinstance(n, dict) and n.get("notion")]
 
 
+def sans_doublons(faits):
+    """Garde le premier de chaque fait répété : même sujet et même texte, ou même commande seule (« Commande : /x y ») sous un autre sujet.
+    Le texte est comparé tel quel, aux espaces près : « -d » et « -D », ou « . » à la fin, changent une commande. Une phrase identique
+    sous un autre sujet reste (« Le ratio est de 1.25. » vaut pour plusieurs) : la vérification compare ensuite par le sens."""
+    vus, gardes = set(), []
+    for f in faits:
+        texte = " ".join(str(f["texte"]).split())
+        cle = "" if re.fullmatch(r"(?:Commande : )?/[a-z][\w:-]* \S.*", texte) else " ".join(str(f.get("sujet", "")).casefold().split())
+        if (cle, texte) not in vus:
+            vus.add((cle, texte))
+            gardes.append(f)
+    return gardes
+
+
 def fichier_fait():
     return C.base() / "qwen_fait.txt"
 
@@ -264,13 +278,18 @@ def trier_paquet(serveur, maxi=40):
                 faits += f
                 notions += no
         # analyse d'Astra : jamais Qwen (lot trié sans serveur) ; un TITRE_ECRAN venu de la description YouTube est ignoré
+        faits = sans_doublons(faits)
         ecran = "" if par_astra else texte.partition(TITRE_ECRAN + "\n")[2].partition("\n## ")[0].strip()
         for i in range(0, len(ecran), MORCEAU_ECRAN):
             deja = "\n".join(f"- {str(f['texte'])[:300]}" for f in faits[:40])
             f, no = demander(serveur, f"# Analyse vidéo {md.stem}\n\nFaits déjà connus de cette vidéo :\n{deja}\n\n"
                                       f"{TITRE_ECRAN}\n{ecran[i:i + MORCEAU_ECRAN]}", consigne(md.stem) + EN_PLUS)
-            faits += f
+            faits = sans_doublons(faits + f)  # Qwen redonne parfois un fait connu malgré la consigne
             notions += no
+        uniques = {}
+        for n in notions:  # la première de chaque, dans l'ordre
+            uniques.setdefault(str(n["notion"]).casefold().strip(), n)
+        notions = list(uniques.values())
         # visibilité de la vidéo (availability de yt-dlp), notée avec ses faits : seule « public » laisse un fait partir vers la base commune
         return lien, faits, notions, (C.visibilite_video(lien) if faits or notions else "")
 
