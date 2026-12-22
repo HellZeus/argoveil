@@ -24,6 +24,7 @@ import re
 import shutil
 import sys
 import threading
+import urllib.error
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -207,9 +208,84 @@ def mot_remplace(fait, extrait):
     return ""
 
 
-def lire_fait(serveur, texte, url, extrait):
+CONSIGNE_REDUIRE = """On te donne un FAIT coupé en morceaux numérotés, et l'extrait d'une page qui n'en confirme qu'une partie.
+Donne les numéros des morceaux que l'extrait dit CLAIREMENT, avec les mêmes noms et les mêmes valeurs. Dans le doute, n'en donne pas le numéro.
+Réponds en JSON seulement : {"confirmes": [1, 3]}"""
+REDUIRE_FORME = {"type": "json_object", "schema": {"type": "object", "required": ["confirmes"], "properties": {
+    "confirmes": {"type": "array", "maxItems": 20, "items": {"type": "integer"}}}}}
+COUPE = re.compile(r"(?<=[^\d][.!?]) +| *; +|, +")  # fins de phrase, points-virgules, virgules ; jamais entre parenthèses ou guillemets (voir morceaux)
+COMPTE = re.compile(r"\b(?:\d+|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|plusieurs|tous|toutes) +[^\W\d]", re.I)  # « 4 plugins : A, B, C, D » : une liste comptée reste entière
+# Un morceau qui limite, nie, oppose ou exige ne se retire jamais : sans lui, le reste deviendrait faux (« gratuit, pendant 14 jours »).
+CONDITION = re.compile(r"\b(?:si|s'il|sinon|sauf|sans|seul\w*|uniquement|jamais|toujours|avant|après|partir|jusqu\w*|depuis|pendant|durant|quand|lorsqu\w*|condition\w*|pas|plus|moins|aucun\w*|ne|n|ni|non|"
+                       r"mais|cependant|toutefois|contre|malgré|attention|pour|sous|dans|chez|selon|en|à|au|aux|sur|avec|via|par|dont|qui|que|où|peut|peuvent|environ|maximum|minimum|max|min|"
+                       r"limit\w*|nécessit\w*|requi\w*|besoin|doit|doivent|faut|obligatoire\w*|optionnel\w*|payant\w*|version\w*|b[êe]ta|obsolète\w*|remplac\w*|ancien\w*)\b", re.I)
+
+
+def en_partie(reponse, extrait):
+    """Vrai si la page confirme une partie du fait, avec une vraie phrase à l'appui."""
+    try:
+        d = json.loads(reponse)
+        vus = {e.get("present") for e in d.get("elements") or []}
+        return d.get("verdict") in ("confirme", "partiel") and vus == {True, False} and qwen_doc.citation_ok(d.get("citation"), extrait)
+    except (ValueError, AttributeError):
+        return False
+
+
+def morceaux(texte):
+    """[(séparateur qui précède, morceau)] ; un morceau garde ses parenthèses et ses guillemets entiers."""
+    bouts, debut, sep = [], 0, ""
+    for m in COUPE.finditer(texte):
+        b = texte[debut:m.start()]
+        if any(b.count(o) != b.count(f) for o, f in ("()", "[]", "«»", "“”")) or b.count('"') % 2 or b.count("`") % 2 or len(re.findall(r"(?<!\w)'|'(?!\w)", b)) % 2:
+            continue
+        bouts.append((sep, b))
+        debut, sep = m.end(), m.group()
+    return [*bouts, (sep, texte[debut:])]
+
+
+def reduction(texte, confirmes):
+    """Le fait sans les morceaux que la page ne confirme pas, mot pour mot ; "" si le premier morceau (de quoi on parle) manque, ou si le reste pourrait devenir faux."""
+    bouts = morceaux(texte)
+    garde = [b for n, b in enumerate(bouts, 1) if n in confirmes]
+    retire = [b for n, b in enumerate(bouts, 1) if n not in confirmes]
+    if not retire or bouts[0] not in garde[:1] or any(CONDITION.search(b) for _, b in retire):
+        return ""
+    if any("," in sep for sep, _ in retire) and any(COMPTE.search(b) for _, b in garde):
+        return ""
+    if any("," in b[0] and a not in garde and b in garde for a, b in itertools.pairwise(bouts)):  # dans une phrase, seule la fin se retire : « A, B et C règlent X, Y et Z » mélangerait les paires
+        return ""
+    court = "".join(sep + b for sep, b in garde).strip().rstrip(",;")
+    return "" if len(court) < 25 else court + ("" if court[-1] in ".!?»)" else ".")
+
+
+def reduire(serveur, f, partiels):
+    """(texte réduit, confirmation) si une page fiable prouve une partie du fait, sinon None. L'IA ne réécrit rien : elle désigne des morceaux, le programme retire les autres,
+    puis le texte réduit repasse par le même contrôle strict que tous les faits."""
+    bouts = morceaux(f["texte"])
+    if len(bouts) < 2:
+        return None
+    liste = "\n".join(f"{n}. {b}" for n, (_, b) in enumerate(bouts, 1))
+    for url, extrait in sorted(partiels, key=lambda p: RANG[C.niveau(p[0], f)])[:2]:
+        try:
+            texte = reduction(f["texte"], json.loads(qwen_tri.brut(serveur, f"FAIT :\n{liste}\n\nExtrait de {url} :\n{extrait}", CONSIGNE_REDUIRE, REDUIRE_FORME))["confirmes"])
+            if not texte:
+                continue
+            statut, citation, raison = lire_fait(serveur, texte, url, extrait)
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            if moteur_tombe(e):
+                raise
+            continue
+        if statut == "verifie" and not vide(serveur, {**f, "texte": texte}):
+            return texte, (url, C.niveau(url, f), f"{nom_ia(serveur)} : {raison} Citation : « {citation[:300]} »")
+    return None
+
+
+def lire_fait(serveur, texte, url, extrait, partiels=None):
     """(statut, citation, raison) : le jugement, puis le relecteur s'il est installé, sinon une seconde lecture courte, si l'IA locale dit « confirme ». Pas pour ChatGPT : aucune erreur de ce genre mesurée."""
-    statut, citation, raison = juger(qwen_tri.brut(serveur, f"Fait : {texte}\n\nExtrait de {url} :\n{extrait}", CONSIGNE, JUGEMENT), extrait, texte)
+    reponse = qwen_tri.brut(serveur, f"Fait : {texte}\n\nExtrait de {url} :\n{extrait}", CONSIGNE, JUGEMENT)
+    statut, citation, raison = juger(reponse, extrait, texte)
+    if partiels is not None and statut == "non_verifie" and en_partie(reponse, extrait):
+        partiels.append((url, extrait))
     if statut != "verifie" or serveur == qwen_tri.astra_texte.URL:
         return statut, citation, raison
     if (n := relecteur.note(citation, texte)) is not None:
@@ -294,19 +370,25 @@ def a_verifier(serveur, f):
         return True  # dans le doute, on vérifie
 
 
-def utile(serveur, notion, pourquoi, but):
+def moteur_tombe(e):
+    """Vrai si l'IA ne répond plus, ou répond « en panne » (5xx) : l'erreur doit remonter, le lot reprendra à ce fait. Une réponse trop lente ou refusée (4xx) ne concerne que ce fait."""
+    if isinstance(e, urllib.error.HTTPError):
+        return e.code >= 500
+    return isinstance(e, OSError) and not isinstance(e, TimeoutError) and not isinstance(getattr(e, "reason", None), TimeoutError)
+
+
+def utile(serveur, notion, pourquoi, but, consigne=BUT_CONSIGNE, forme=None):
     """Une notion ou un fait n'est gardé que si Qwen le juge utile au but."""
     try:
-        return json.loads(qwen_tri.brut(serveur, f"But : {but}\nNotion : {notion} ({pourquoi})", BUT_CONSIGNE)).get("utile") is True
-    except (OSError, ValueError, AttributeError):
+        return json.loads(qwen_tri.brut(serveur, f"But : {but}\nNotion : {notion} ({pourquoi})", consigne, forme)).get("utile") is True
+    except (OSError, ValueError, AttributeError) as e:
+        if moteur_tombe(e):  # sinon tous les faits suivants partaient « hors but »
+            raise
         return False
 
 
 def notion_utile(serveur, notion, pourquoi, but):
-    try:
-        return json.loads(qwen_tri.brut(serveur, f"But : {but}\nNotion : {notion} ({pourquoi})", NOTION_CONSIGNE, NOTION_FORME)).get("utile") is True
-    except (OSError, ValueError, AttributeError):
-        return False
+    return utile(serveur, notion, pourquoi, but, NOTION_CONSIGNE, NOTION_FORME)
 
 
 def montre(sortie, url_video):
@@ -392,11 +474,12 @@ def trancher(serveur, sortie, confs, raisons, contres, retenues=None):
     return sortie
 
 
-def chercher_preuves(serveur, sortie, f, confs, pages=None, maxi_pages=3, sauf=frozenset(), lectures=None, contre_out=None, garder=None):
+def chercher_preuves(serveur, sortie, f, confs, pages=None, maxi_pages=3, sauf=frozenset(), lectures=None, contre_out=None, garder=None, partie=False):
     """Recherche web écrite ; pages officielles lues d'abord, maxi_pages au plus ; arrêt dès que « Vérifié » est acquis.
     pages : liste d'URL déjà trouvées (recherche poussée) ; sinon une recherche simple.
     sauf : sites à ne pas lire.
     contre_out (liste, facultatif) : reçoit la page qui contredit vraiment le fait (voir trancher).
+    partie : si aucune page ne prouve tout le fait, garder ce qu'une page officielle ou reconnue en prouve (voir reduire) ; le texte d'origine reste dans « texte_video ».
     garder (facultatif) : garder(url) dit si la page peut servir ; les autres sont écartées AVANT d'être lues, sur une recherche plus large."""
     if pages is None:
         requete = f"{sortie['sujet']} {sortie['texte'][:200]}"
@@ -406,6 +489,7 @@ def chercher_preuves(serveur, sortie, f, confs, pages=None, maxi_pages=3, sauf=f
         except (OSError, ValueError, KeyError, IndexError) as e:
             sortie["note"] = f"Recherche web impossible : {e}"
             return sortie
+    partiels = []
     raisons, contres, vus = [], [], {C.source(c[0], f) for c in confs} | sauf
     pages = sorted((u for u in pages if C.source(u, f) not in vus), key=lambda u: RANG[C.niveau(u, f)])[:maxi_pages]  # tri stable
     for i, url in enumerate(pages):
@@ -425,9 +509,11 @@ def chercher_preuves(serveur, sortie, f, confs, pages=None, maxi_pages=3, sauf=f
         if garder and not garder(url):
             continue  # renvoie vers une page qui ne peut pas servir
         try:
-            statut, citation, raison = lire_fait(serveur, sortie["texte"], url, extrait)
-        except TimeoutError:  # trop lent sur cette page : la suivante ; un moteur arrêté (autre erreur) remonte toujours
-            raisons.append(f"{url} : lecture trop longue")
+            statut, citation, raison = lire_fait(serveur, sortie["texte"], url, extrait, *([partiels] if partie and C.niveau(url, f) != "autre" else []))
+        except OSError as e:  # trop lent ou refusé sur cette page : la suivante ; un moteur arrêté remonte toujours
+            if moteur_tombe(e):
+                raise
+            raisons.append(f"{url} : lecture trop longue ou refusée")
             continue
         if statut == "verifie":
             confs.append((url, C.niveau(url, f), f"{nom_ia(serveur)} : {raison} Citation : « {citation[:300]} »"))
@@ -441,6 +527,9 @@ def chercher_preuves(serveur, sortie, f, confs, pages=None, maxi_pages=3, sauf=f
             raisons.append(f"{url} : {nom_ia(serveur)} pense que la page contredit : {raison} Citation : « {citation[:200]} »")
             continue
         raisons.append(f"{url} : {raison or 'rien sur ce fait'}")
+    if partiels and not confs and not contres and (trouve := reduire(serveur, f, partiels)):
+        sortie["texte_video"], sortie["texte"] = sortie["texte"], trouve[0]
+        return conclure(sortie, [trouve[1]])
     if not confs and not contres and serveur and ecran_decrit(serveur, f):  # après la recherche : 14 faits confirmés sur 110 auraient perdu leur preuve
         return montre(sortie, sortie["source"]["url"])
     return trancher(serveur, sortie, confs, raisons, contres, contre_out)
@@ -475,7 +564,7 @@ def verifier_fait(serveur, f, video, url_video):
             return sortie
         if not ecart and not f.get("lecteur2") and not a_verifier(serveur, f):  # texte mal lu possible : toujours cherché sur le web
             return montre(sortie, url_video)
-    return chercher_preuves(serveur, sortie, f, confs)
+    return chercher_preuves(serveur, sortie, f, confs, partie=True)
 
 
 # Écran décrit (« un panneau à gauche liste les fichiers ») : si aucune page web ne le confirme ni ne le contredit, la vidéo le montre.
@@ -617,13 +706,13 @@ def approfondir_paquet(serveur, maxi=20):
                 if nouveau is None:
                     return {"approfondi_essai": date.today().isoformat()}
                 break
-            nouveau = chercher_preuves(serveur, {**f}, f, confs, pages=pages, maxi_pages=3, sauf=frozenset(deja))
+            nouveau = chercher_preuves(serveur, {**f}, f, confs, pages=pages, maxi_pages=3, sauf=frozenset(deja), partie=True)
             lues += len([u for u in pages if not confs or C.niveau(u, f) != "autre"][:3])
             deja |= {C.source(u, f) for u in sorted(pages, key=lambda u: RANG[C.niveau(u, f)])[:3]}
-            if nouveau["statut"] in ("verifie", "conflit"):
+            if nouveau["statut"] in ("verifie", "conflit") or nouveau["texte"] != f["texte"]:
                 break
         marque = {"approfondi": f"{date.today().isoformat()} : {lues} pages, recherches {requetes[:n + 1]}"[:300]}
-        return {**marque, **({**{k: nouveau[k] for k in ("statut", "preuve", "note")}, "verifie_le": date.today().isoformat()}
+        return {**marque, **({**{k: nouveau[k] for k in ("statut", "preuve", "note", "texte", "texte_video") if k in nouveau}, "verifie_le": date.today().isoformat()}
                             if nouveau["statut"] in ("verifie", "conflit") or f["statut"] == "non_verifie" and nouveau["statut"] == "probable"
                             else {})}  # sans conclusion, la date d'avant reste
 
@@ -884,6 +973,7 @@ def verifier_paquet(serveur):
 
     connus = {mot_pour_mot(f): f.get("id", "?") for f in C.lire(C.base() / "faits.jsonl")}
     connus.update({mot_pour_mot(u["fait"]): "même lot" for u in unites if "fait" in u})
+    connus.update({mot_pour_mot({**f, "texte": f["texte_video"]}): f.get("id", "?") for f in C.lire(C.base() / "faits.jsonl") if f.get("texte_video")})  # le même fait, avant réduction
     index = sens.Index.ouvrir([u["fait"] for u in unites if "fait" in u])  # None sans le modèle de sens
 
     def noter(u):
@@ -906,6 +996,8 @@ def verifier_paquet(serveur):
             if raison:  # gardé à part, rien n'est effacé
                 return {"ecarte": {**f, "video": video, "raison": raison}}
             fait = verifier_fait(serveur, f, video, url)
+            if "texte_video" in fait and (pareil := connus.get(mot_pour_mot(fait))):  # réduit, il dit la même chose qu'un fait déjà connu
+                return {"ecarte": {**f, "video": video, "raison": f"doublon de {pareil}"}}
             if dispo and not (f.get("source") or {}).get("doc") and isinstance(fait.get("source"), dict):
                 fait["source"]["availability"] = dispo  # visibilité de la vidéo d'origine, relue avant tout partage
             if f.get("voisin") and fait["statut"] == "verifie":
@@ -996,7 +1088,8 @@ def test():
     import tempfile
     from unittest.mock import patch
     with tempfile.TemporaryDirectory() as d:
-        os.environ.update(CYCLE_DONNEES=d, CYCLE_ANALYSES=d)
+        os.environ.update(CYCLE_DONNEES=d, CYCLE_ANALYSES=d, CYCLE_REGLAGES=str(Path(d, "reglages.json")))
+        Path(d, "reglages.json").write_text("{}", encoding="utf-8")
         Path(d, "v.md").write_text("# Analyse vidéo v\n\n[Vidéo](https://x/v)\n\n## Transcription\n\n- 00:04 Installez Java 21 pour la 1.21.\n", encoding="utf-8")
         juges, web = [], []
 
@@ -1041,7 +1134,63 @@ def test():
                 assert verifier_fait("srv", ecran, "v", "https://x/v")["statut"] == attendu, lu
         with patch.object(C, "recherche_web", side_effect=OSError("coupé")):  # recherche en panne : à refaire, pas « montré »
             assert verifier_fait("srv", ecran, "v", "https://x/v")["statut"] == "non_verifie"
+    patch.stopall()
+    test_reduire()
     print("qwen_verif.py : test ok")
+
+
+def test_reduire():
+    """Réduction au prouvé, et moteur tombé : aucun modèle ici."""
+    import tempfile
+    from unittest.mock import patch
+    with tempfile.TemporaryDirectory() as d:
+        os.environ.update(CYCLE_DONNEES=d, CYCLE_ANALYSES=d, CYCLE_REGLAGES=str(Path(d, "reglages.json")))
+        Path(d, "reglages.json").write_text("{}", encoding="utf-8")
+        # une page fiable ne prouve qu'une partie du fait : les autres morceaux sont retirés mot pour mot, jamais une condition ni le début
+        avant = "Mem0 garde la mémoire d'une IA, s'installe avec pip install mem0ai, propose une interface Node."
+        assert reduction("L'outil est open source. Il a 13 skills.", [1]) == "" and reduction("L'outil Graphify est open source. Il a 13 skills.", [1]) == "L'outil Graphify est open source."
+        assert reduction("La commande /fly fait voler le joueur ; /god rend invincible.", [1]) == "La commande /fly fait voler le joueur."
+        for texte, confirmes in (("Dans MythicMobs, 'Health', 'MovementSpeed' et 'AI' règlent la santé, la vitesse et la cible.", [1, 3, 4, 5]), ("Voici 4 plugins utiles : Alpha Design, Beta Design, Gamma Design, Delta Design.", [1, 2, 4]), ("La page des réglages liste ses outils (Memory files, Custom agents, Skills).", [1]),
+                                 ("L'offre complète est gratuite, pendant 14 jours.", [1]), ("La commande /fly fait voler le joueur, sauf si le plugin est absent.", [1]), ("Le plan Pro coûte 20 $ par mois. Il faut un compte.", [1]),
+                                 ("Le serveur accepte les plugins signés, non les autres.", [1]), ("Le plan Pro coûte 20 $, le plan Max 100 $.", [2]), ("Un fait bien assez long mais entier.", []), ("Premier morceau assez long, second.", [1, 2])):
+            assert reduction(texte, confirmes) == "", texte
+        phrase, court = "Mem0 stores AI memory; install it with pip install mem0ai today.", "Mem0 garde la mémoire d'une IA, s'installe avec pip install mem0ai."
+        fait = {"theme": "srv", "sujet": "Mem0", "texte": avant, "type": "outil", "source": {"video": "v", "url": "u"}, "statut": "non_verifie", "preuve": "", "note": ""}
+
+        def ia(serveur, texte, consigne_, forme=None):
+            if consigne_ == CONSIGNE_REDUIRE:
+                return json.dumps({"confirmes": [1, 2]})
+            entier = avant in texte
+            return json.dumps({"elements": [{"element": "pip", "present": True}, {"element": "Node", "present": not entier}], "verdict": "partiel" if entier else "confirme",
+                               "citation": phrase, "raison": "r", "vide": False, "oppose": False, "fait_dit": "", "page_dit": ""})
+        with patch.object(qwen_tri, "brut", ia), patch.object(qwen_doc, "lire_page", lambda url, *a: (phrase, url)), patch.object(sys.modules[__name__], "passage_sens", lambda t, f: t), \
+                patch.object(relecteur, "note", lambda *a: None):
+            chercher = lambda page, **k: chercher_preuves("srv", dict(fait), fait, [], pages=[page], **k)  # noqa: E731
+            r = chercher("https://docs.papermc.io/x", partie=True)
+            assert (r["statut"], r["texte"], r["texte_video"]) == ("verifie", court, avant) and phrase in r["note"], r
+            assert chercher("https://github.com/a/b", partie=True)["statut"] == "probable"
+            for page, k in (("https://blog.exemple.org/x", {"partie": True}), ("https://docs.papermc.io/x", {})):  # page quelconque, ou fait d'un autre (base commune) : texte intact
+                r = chercher(page, **k)
+                assert r["statut"] == "non_verifie" and r["texte"] == avant and "texte_video" not in r, r
+            with patch.object(sys.modules[__name__], "pages_poussees", lambda *a: ["https://docs.papermc.io/x"]), patch.object(C, "actif", lambda t: True), patch.object(C, "generer", lambda: None), \
+                    patch.object(sys.modules[__name__], "requetes_poussees", lambda *a: ["q"]), patch.object(sys.modules[__name__], "a_approfondir", lambda faits: faits):
+                C.ecrire_jsonl(C.base() / "faits.jsonl", [{**fait, "id": "F1", "date": "2026-12-01"}])
+                assert approfondir_paquet("srv") == 1
+                f = C.lire(C.base() / "faits.jsonl")[0]
+                assert (f["statut"], f["texte"], f["texte_video"], f["id"]) == ("verifie", court, avant, "F1"), f
+        # moteur tombé : l'erreur remonte ; réponse trop lente ou refusée : ce fait seulement
+        for e, remonte in ((urllib.error.URLError(ConnectionRefusedError()), True), (ConnectionResetError(), True), (TimeoutError(), False), (urllib.error.URLError(TimeoutError()), False), (urllib.error.HTTPError("u", 503, "x", None, None), True), (urllib.error.HTTPError("u", 400, "x", None, None), False), (ValueError(), False)):
+            with patch.object(qwen_tri, "brut", side_effect=e):
+                try:
+                    assert utile("srv", "a", "b", "c") is False and not remonte, e
+                except OSError:
+                    assert remonte, e
+                with patch.object(qwen_doc, "lire_page", lambda url, *a: ("page", url)), patch.object(sys.modules[__name__], "passage_sens", lambda t, f: t):  # même règle pour la lecture d'une page
+                    try:
+                        r = chercher_preuves("srv", {**fait, "note": ""}, fait, [], pages=["https://docs.papermc.io/x"], partie=True) if isinstance(e, OSError) else None
+                        assert not remonte and (r is None or r["statut"] == "non_verifie"), e
+                    except OSError:
+                        assert remonte, e
 
 
 if __name__ == "__main__" and sys.argv[1:] == ["test"]:

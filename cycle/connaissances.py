@@ -57,7 +57,13 @@ OFFICIELLES_OUTILS = (
     ("docs.ltx.io/", ("ltx",)), ("docs.meshy.ai/", ("meshy",)), ("docs.poly.ai/", ("poly",)), ("heroicons.com/", ("heroicons",)),
     ("docs.swmansion.com/", ("typegpu", "swmansion")), ("phoenixplugins.com/docs/", ("phoenix", "phoenixplugins")),
     ("hermesagent.com/docs", ("hermes", "hermesagent")), ("redamon.org/docs", ("redamon",)), ("help.openai.com/", ("openai", "chatgpt")),
-    ("developer.chrome.com/docs/", ("chrome", "chromium")), ("developers.google.com/edge/litert", ("litert",)), ("developer.blender.org/docs/", ("blender",)))
+    ("developer.chrome.com/docs/", ("chrome", "chromium")), ("developers.google.com/edge/litert", ("litert",)), ("developer.blender.org/docs/", ("blender",)),
+    # ajoutés le 22/12/2026 : le projet GitHub d'origine donne ce site comme le sien ; seulement ses pages de documentation
+    ("remotion.dev/docs/", ("remotion",)), ("blockbench.net/wiki/", ("blockbench",)), ("plotly.com/python/", ("plotly",)), ("playwright.dev/docs/", ("playwright",)),
+    ("supabase.com/docs/", ("supabase",)), ("docs.claude-mem.ai/", ("claude-mem", "claude mem")), ("storybook.js.org/docs/", ("storybook",)), ("gsap.com/docs/", ("gsap",)),
+    ("animejs.com/documentation/", ("anime.js", "animejs")), ("ccusage.com/guide/", ("ccusage",)), ("animated-java.dev/docs/", ("animated java", "animated-java")),
+    ("scenedetect.com/docs/", ("scenedetect", "pyscenedetect")), ("docs.fabricmc.net/", ("fabric",)), ("docs.neoforged.net/", ("neoforge",)),
+    ("airflow.apache.org/docs/", ("airflow",)), ("nextjs.org/docs/", ("next.js", "nextjs")), ("tailwindcss.com/docs/", ("tailwind", "tailwindcss")))
 CHAMPS = ("theme", "sujet", "texte", "type", "source", "statut", "preuve", "note")
 KEENABLE = "https://api.keenable.ai/mcp"  # moteur de recherche web public, sans clé
 MIN_EXPERT = 15  # faits vérifiés minimum avant de dire « à jour »
