@@ -19,7 +19,6 @@ from string import ascii_letters
 ICI = Path(__file__).resolve().parent
 SOURCE = ICI.parent / "moteur" / "yt2md"
 SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-VRAM_MIN_AMD = 7.9  # comme machine.VRAM_MIN_AMD
 VRAM_MIN = 5.9     # une carte de 6 Go est annoncée entre 5,9 et 6,0
 PILOTE_MIN = (528, 33)  # pilote NVIDIA minimal sous Windows pour une application CUDA 12 (documentation de NVIDIA, « minor version compatibility »)
 PROVISOIRE_GO = 11  # bibliothèques installées (6), archives et vidéos en cours (5)
@@ -45,8 +44,10 @@ def liste(amd=False):
     """Programmes et bibliothèques. amd : deux moteurs Vulkan à la place de CUDA (l'ancien lit mieux les images, le neuf vérifie 3 fois plus vite et transcrit la voix).
     Fichier à part : y toucher ne fait rien retélécharger aux cartes NVIDIA."""
     li = lire(ICI / "moteur_liste.json")
-    if amd:  # shortcut: torch CUDA (2,6 Go) sert ici au processeur, pour le calage ; prendre torch « cpu » avant de publier
-        li["programmes"] = [f for f in li["programmes"] if f["nom"] not in ("llama.zip", "cudart.zip")] + lire(ICI / "moteur_liste_amd.json")["programmes"]
+    if amd:  # torch sert seulement au calage, au processeur : version « cpu », 114 Mo au lieu de 2,7 Go
+        autre = lire(ICI / "moteur_liste_amd.json")
+        li["programmes"] = [f for f in li["programmes"] if f["nom"] not in ("llama.zip", "cudart.zip")] + autre["programmes"]
+        li["bibliotheques"] = [f for f in li["bibliotheques"] if "+cu" not in f["nom"]] + autre["bibliotheques"]
     return li
 
 
@@ -77,15 +78,13 @@ def controle_gpu(mesure):
     carte = max(cartes, key=lambda g: g.get("vram_mio", g["vram_go"] * 1024), default=None)
     if carte is None:
         if mesure.get("etat_gpu") == "absente":
-            return None, ("Ta carte graphique ne convient pas : il faut une carte NVIDIA de 6 Go au moins. "
+            return None, ("Ta carte graphique ne convient pas : il faut une carte NVIDIA de 6 Go au moins, ou AMD de 8 Go au moins. "
                           "Tu peux quand même lire et chercher dans une base."), True
         if mesure.get("etat_gpu") == "sans_pilote":
             return None, ("Ta carte NVIDIA ne répond pas : son pilote manque ou la carte est en erreur. "
                           "Installe le pilote depuis le site de NVIDIA, puis rouvre Argoveil."), True
     elif carte.get("marque") == "amd":
-        if carte["vram_go"] < VRAM_MIN_AMD:
-            return carte, f"Ta carte {carte['nom']} a {carte['vram_go']:g} Go de mémoire : il en faut au moins 8 pour une carte AMD.", True
-        return carte, "", False  # Vulkan est contrôlé à la fin de l'installation
+        return carte, "", False  # mémoire déjà contrôlée par machine._gpu ; Vulkan est contrôlé à la fin de l'installation
     else:
         pilote = re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", carte.get("pilote", ""))
         calcul = re.fullmatch(r"([0-9]+)\.([0-9]+)", carte.get("calcul", ""))
@@ -108,7 +107,7 @@ def choisir(vram, catalogue, amd=False):
                   key=lambda m: -m["vram_min_go"])
     sons = sorted((m for m in catalogue if m["role"] == "son_transcription"), key=lambda m: m["vram_min_go"])
     res = {"vue": vues[0], "son": voix_amd() if amd else sons[-1] if vram >= 7.9 else sons[0], "calage": next(m for m in catalogue if m["role"] == "son_alignement")}
-    if vram >= 9.9:  # la recherche par le sens tourne à côté de Qwen : il lui faut une grande carte
+    if vram >= 9.9 and not amd:  # la recherche par le sens tourne à côté de Qwen : il lui faut une grande carte (NVIDIA : connaissances.grande_carte)
         res.update({role: next(m for m in catalogue if m["role"] == role) for role in ("sens", "classement")})
     return res
 
@@ -524,9 +523,11 @@ def test():
     assert amd["vue"]["id"] == "qwen3.5-9b-q3km" and pour_amd(amd) and not pour_amd(choisir(8.0, cat)) and "sens" not in amd
     noms = [f["nom"] for f in liste(True)["programmes"]]
     assert noms.count("llama.zip") == noms.count("llama_images.zip") == 1 and "cudart.zip" not in noms and not any("cuda" in f["url"] for f in liste(True)["programmes"])
+    bibs = lambda x: sorted(re.sub(r"\+cpu|\+cu\d+", "", f["nom"]) for f in liste(x)["bibliotheques"])  # noqa: E731
+    assert bibs(True) == bibs(False) and not any("/cu" in f["url"] for f in liste(True)["bibliotheques"])  # mêmes versions, sans CUDA
     assert signature("amd") not in (signature(), signature("potato")) and "llama_images.zip" not in [f["nom"] for f in liste()["programmes"]]
     rx = {"nom": "AMD Radeon RX 5700 XT", "vram_go": 8.0, "pilote": "32.0.21045.35002", "marque": "amd"}
-    assert controle_gpu({"gpu": [rx]}) == (rx, "", False) and "au moins 8" in controle_gpu({"gpu": [{**rx, "vram_go": 6.0}]})[1]
+    assert controle_gpu({"gpu": [rx]}) == (rx, "", False) and "sens" not in choisir(16.0, cat, amd=True)
     for lot in (*liste().values(), liste(True)["programmes"], voix_amd()["fichiers"]):
         assert all(f["url"].startswith("https://") and len(f["sha256"]) == 64 and f["taille"] > 0 for f in lot)
     for m in choisir(24, cat).values():  # les gros fichiers des modèles ont une empreinte

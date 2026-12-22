@@ -4,6 +4,13 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.46 — 22/12/2026
+
+- **Les cartes AMD d'au moins 8 Go peuvent regarder les vidéos (nouveau, encore jeune).** Argoveil reconnaît la carte et propose la version complète. Essayé sur une seule carte, une Radeon RX 5700 XT : sur 3 vidéos, 563 mots dits sur 566 et 397 mots écrits à l'écran sur 428 sont les mêmes qu'avec une carte NVIDIA. C'est plus lent : environ 9 minutes pour une vidéo d'une minute pleine de texte. Le banc d'essai ne connaît pas encore ces cartes.
+- **Déjà en version légère avec une carte AMD ? Rien ne change tout seul.** Choisis la version complète dans Réglages si tu la veux. À la première installation, une carte NVIDIA en panne à côté d'une AMD d'au moins 8 Go donne maintenant la version complète, avec la carte AMD.
+- **Moins de répétitions.** Un fait relevé deux fois dans la même vidéo ou la même page, avec le même sujet et le même texte, ou une même commande, n'est plus gardé qu'une fois dès le tri. Sur 18 793 faits relevés, cela en retire 891. La vérification en écartait déjà presque tous, mais après les avoir étudiés pour rien.
+- **Avec une carte NVIDIA, il n'y a rien à retélécharger.**
+
 ## 0.9.45 — 22/12/2026
 
 - **Carte NVIDIA en panne à côté d'une autre carte : Argoveil choisit la version légère.** Quand une carte NVIDIA est présente mais ne répond pas (pilote absent, ou carte en erreur), Argoveil la croyait « inconnue » et proposait la version complète, qui ne peut pas marcher. Il propose maintenant la version légère et le dit clairement. Une version complète déjà choisie par erreur, sans moteur installé, passe d'elle-même en version légère.

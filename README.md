@@ -66,7 +66,7 @@ Claude, Codex, Cursor ou une autre IA peut lire ta base avant de te répondre, e
 |---|---|---|
 | Ce qu’elle fait | Regarde les vidéos, cherche, vérifie | Cherche et vérifie, sans regarder de vidéos |
 | Système | Windows 11 | Windows 11 |
-| Carte graphique | NVIDIA, 6 Go au moins, 8 Go conseillés | Pas besoin |
+| Carte graphique | NVIDIA, 6 Go au moins, 8 Go conseillés ; ou AMD, 8 Go au moins (nouveau, plus lent) | Pas besoin |
 | À télécharger | 11 à 18 Go (garde 25 Go libres) | 1,3 à 3,8 Go |
 
 Avec un abonnement ChatGPT et l’application Codex, tu peux aussi laisser ChatGPT regarder les vidéos, même en version légère, dans la limite que tu choisis. Pas encore de version Mac ou Linux.

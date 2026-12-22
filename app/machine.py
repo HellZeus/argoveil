@@ -51,9 +51,10 @@ def _cartes_amd():
 
 
 def _gpu(lancer=_lancer, amd=_cartes_amd):
-    """Les cartes NVIDIA utilisables ; à défaut, la carte AMD qui a le plus de mémoire (« marque » : « amd »)."""
+    """Les cartes NVIDIA utilisables ; à défaut, la carte AMD qui a le plus de mémoire (« marque » : « amd »), si elle suffit :
+    une petite puce AMD intégrée ne cache pas un pilote NVIDIA en panne."""
     cartes, etat = _nvidia(lancer)
-    if etat in ("absente", "sans_pilote") and (vues := amd()):
+    if etat in ("absente", "sans_pilote") and (vues := [c for c in amd() if c[1] / 2**30 >= VRAM_MIN_AMD]):
         nom, memoire, pilote = max(vues, key=lambda c: c[1])
         return [{"index": 0, "nom": nom, "vram_go": round(memoire / 2**30, 1), "vram_mio": memoire // 2**20, "pilote": pilote, "marque": "amd"}], ""
     return cartes, etat
@@ -175,7 +176,7 @@ def peut_verifier_cpu():
 
 def mesurer():
     gpu, etat_gpu = _gpu()
-    notes = {"absente": "Je ne trouve aucune carte NVIDIA.", "sans_pilote": "Le pilote de ta carte NVIDIA manque.",
+    notes = {"absente": "Je ne trouve aucune carte NVIDIA ou AMD utilisable.", "sans_pilote": "Le pilote de ta carte NVIDIA manque.",
              "inconnue": "Je n'ai pas pu vérifier ta carte."}
     return {"gpu": gpu, "cpu": _cpu(), "ram_go": _ram_go(), "disques": _disques(),
             "etat_gpu": etat_gpu, "note_gpu": notes.get(etat_gpu, "")}
@@ -249,6 +250,9 @@ def _test():
         assert etat == "" and cartes == [{"index": 0, "nom": "AMD Radeon RX 5700 XT", "vram_go": 8.0, "vram_mio": 8176, "pilote": "32.0.21045.35002", "marque": "amd"}]
         assert carte_suffit({"gpu": cartes}) and not carte_suffit({"gpu": [{**cartes[0], "vram_go": 6.0}]})
     assert gpu("7, NVIDIA GeForce, 6144, 570.12, GPU-a", amd=rx)[0][0]["nom"] == "NVIDIA GeForce"  # une NVIDIA qui marche passe d'abord
+    puce = [("AMD Radeon(TM) Graphics", 512 * 2**20, "1")]  # petite puce intégrée : l'état de la carte NVIDIA reste dit
+    assert gpu(False, windows="PCI\\VEN_10DE&DEV_13F1\nPCI\\VEN_1002&DEV_164E", amd=puce) == ([], "sans_pilote")
+    assert gpu(False, windows="PCI\\VEN_1002&DEV_164E", amd=puce) == ([], "absente")
     assert gpu(False) == gpu(None) == gpu("sortie illisible") == ([], "inconnue")
     info = "7, NVIDIA GeForce, 6144, 570.12, GPU-a"
     assert gpu(info, "7, 6.1") == ([{"index": 7, "nom": "NVIDIA GeForce", "vram_go": 6.0, "vram_mio": 6144,

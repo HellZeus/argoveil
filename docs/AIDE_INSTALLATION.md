@@ -6,7 +6,7 @@ Cette page t’accompagne pendant l’installation. Si quelque chose te bloque, 
 
 ## Avant de commencer
 
-- **Ta carte graphique** : la version complète, qui regarde les vidéos, demande une carte **NVIDIA** avec **6 Go** de mémoire au moins ; la version légère s’en passe. Pour le savoir : clic droit sur le bouton Démarrer, **Gestionnaire des tâches**, onglet **Performance**, puis **GPU**. Le nom de la carte est en haut à droite, et « Mémoire GPU dédiée » donne sa taille.
+- **Ta carte graphique** : la version complète, qui regarde les vidéos, demande une carte **NVIDIA** avec **6 Go** de mémoire au moins, ou **AMD** avec **8 Go** au moins ; la version légère s’en passe. Pour le savoir : clic droit sur le bouton Démarrer, **Gestionnaire des tâches**, onglet **Performance**, puis **GPU**. Le nom de la carte est en haut à droite, et « Mémoire GPU dédiée » donne sa taille.
 - **Moteur vidéo** : 11 à 18 Go à télécharger (17 à 24 Go une fois installé) ; garde au moins 25 Go libres. Une coupure ne fait pas tout recommencer.
 
 Argoveil vérifie aussi ta carte avant le grand téléchargement. S’il dit qu’elle ne convient pas, rien de lourd n’a été téléchargé.

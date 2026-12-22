@@ -4,6 +4,13 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.46 — 2026-12-22
+
+- **AMD cards with at least 8 GB can now watch videos (new, still young).** Argoveil recognizes the card and offers the full version. Tested on a single card, a Radeon RX 5700 XT: across 3 videos, 563 of 566 spoken words and 397 of 428 on-screen words match an NVIDIA card. It is slower: about 9 minutes for a one-minute video full of text. The benchmark does not support these cards yet.
+- **Already on the light version with an AMD card? Nothing changes by itself.** Pick the full version in Settings if you want it. On a first install, a broken NVIDIA card next to an AMD card with at least 8 GB now gets the full version, using the AMD card.
+- **Fewer repeats.** A fact found twice in the same video or page, with the same subject and the same text, or the same command, is now kept only once, right at the sorting step. Out of 18,793 facts, this removes 891. Checking already discarded nearly all of them, but only after studying them for nothing.
+- **With an NVIDIA card, there is nothing to download again.**
+
 ## 0.9.45 — 2026-12-22
 
 - **Broken NVIDIA card next to another card: Argoveil picks the light version.** When an NVIDIA card is present but does not respond (missing driver, or card error), Argoveil thought it was “unknown” and offered the full version, which cannot work. It now offers the light version and says so clearly. A full version chosen by mistake, with no engine installed, switches to the light version on its own.

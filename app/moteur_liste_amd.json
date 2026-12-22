@@ -1,14 +1,63 @@
 {
  "programmes": [
-  {"url": "https://github.com/ggml-org/llama.cpp/releases/download/b13590/llama-b13590-bin-win-vulkan-x64.zip", "nom": "llama.zip", "taille": 31131519, "sha256": "9e1bf188ad916d7968794ff4db9ff5e980a570c6f80bdcb327534c23945c96bd"},
-  {"url": "https://github.com/ggml-org/llama.cpp/releases/download/b11960/llama-b11960-bin-win-vulkan-x64.zip", "nom": "llama_images.zip", "taille": 37345851, "sha256": "bac6914b5e83523eb008c6789eaa12669f93fbc196c3b9e8237b6672323b33e9"}
+  {
+   "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13590/llama-b13590-bin-win-vulkan-x64.zip",
+   "nom": "llama.zip",
+   "taille": 31131519,
+   "sha256": "9e1bf188ad916d7968794ff4db9ff5e980a570c6f80bdcb327534c23945c96bd"
+  },
+  {
+   "url": "https://github.com/ggml-org/llama.cpp/releases/download/b11960/llama-b11960-bin-win-vulkan-x64.zip",
+   "nom": "llama_images.zip",
+   "taille": 37345851,
+   "sha256": "bac6914b5e83523eb008c6789eaa12669f93fbc196c3b9e8237b6672323b33e9"
+  }
+ ],
+ "bibliotheques": [
+  {
+   "url": "https://download.pytorch.org/whl/cpu/torch-2.11.0%2Bcpu-cp312-cp312-win_amd64.whl",
+   "nom": "torch-2.11.0+cpu-cp312-cp312-win_amd64.whl",
+   "taille": 114469197,
+   "sha256": "1abeaa46fa7532ed35ed79146f4de5d7a9d4b30462c98052ea4ddfe781ea3eca"
+  },
+  {
+   "url": "https://download.pytorch.org/whl/cpu/torchaudio-2.11.0%2Bcpu-cp312-cp312-win_amd64.whl",
+   "nom": "torchaudio-2.11.0+cpu-cp312-cp312-win_amd64.whl",
+   "taille": 326400,
+   "sha256": "95d517bd1a0a28dacd1c37550ced95cab64f3a7a4ef9b8219b41049388a71163"
+  },
+  {
+   "url": "https://download.pytorch.org/whl/cpu/torchvision-0.26.0%2Bcpu-cp312-cp312-win_amd64.whl",
+   "nom": "torchvision-0.26.0+cpu-cp312-cp312-win_amd64.whl",
+   "taille": 4255267,
+   "sha256": "52aa8401850a9792e71a8a1e65ac004e2b23622a6b6fd278cd11179efbefc65b"
+  }
  ],
  "voix": {
-  "id": "qwen3-asr-1.7b-gguf", "nom": "Qwen3-ASR 1.7B (transcription de la voix, carte AMD)", "role": "son_transcription_gguf", "compression": "Q8_0", "taille_go": 2.52, "vram_min_go": 4,
-  "licence": "Apache-2.0", "source": "https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF", "verifie": "2026-12-22", "famille": "qwen",
+  "id": "qwen3-asr-1.7b-gguf",
+  "nom": "Qwen3-ASR 1.7B (transcription de la voix, carte AMD)",
+  "role": "son_transcription_gguf",
+  "compression": "Q8_0",
+  "taille_go": 2.52,
+  "vram_min_go": 4,
+  "licence": "Apache-2.0",
+  "source": "https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF",
+  "verifie": "2026-12-22",
+  "famille": "qwen",
   "fichiers": [
-   {"url": "https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF/resolve/3b2c29585c2180452ccb14d3b6b58127f352400d/Qwen3-ASR-1.7B-Q8_0.gguf", "nom": "Qwen3-ASR-1.7B-Q8_0.gguf", "taille": 2165035232, "sha256": "cd5f5ce9d7c9c03ff47d54d7f2726e63a39e61e3001640c5d08b6e4d3aed1e6d"},
-   {"url": "https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF/resolve/3b2c29585c2180452ccb14d3b6b58127f352400d/mmproj-Qwen3-ASR-1.7B-Q8_0.gguf", "nom": "mmproj-Qwen3-ASR-1.7B-Q8_0.gguf", "taille": 355709376, "sha256": "24eaf9a96fa94fe36ed0c1de68d44cccdb3f2229ee614e5b1b5bab951bc37883", "role_fichier": "images"}
+   {
+    "url": "https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF/resolve/3b2c29585c2180452ccb14d3b6b58127f352400d/Qwen3-ASR-1.7B-Q8_0.gguf",
+    "nom": "Qwen3-ASR-1.7B-Q8_0.gguf",
+    "taille": 2165035232,
+    "sha256": "cd5f5ce9d7c9c03ff47d54d7f2726e63a39e61e3001640c5d08b6e4d3aed1e6d"
+   },
+   {
+    "url": "https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF/resolve/3b2c29585c2180452ccb14d3b6b58127f352400d/mmproj-Qwen3-ASR-1.7B-Q8_0.gguf",
+    "nom": "mmproj-Qwen3-ASR-1.7B-Q8_0.gguf",
+    "taille": 355709376,
+    "sha256": "24eaf9a96fa94fe36ed0c1de68d44cccdb3f2229ee614e5b1b5bab951bc37883",
+    "role_fichier": "images"
+   }
   ]
  }
 }

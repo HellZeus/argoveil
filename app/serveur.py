@@ -51,12 +51,14 @@ TRADUCTIONS = {
     "Pas assez de place : {} Go libres, il en faut {}.": "Not enough space: {} GB free, {} needed.",
     "Ta carte {} n'a que {} Go de mémoire ; l'analyse des vidéos en demande au moins 6.":
         "Your card {} has only {} GB of memory; video analysis needs at least 6.",
-    "L'analyse des vidéos demande une carte graphique NVIDIA d'au moins 6 Go.": "Video analysis needs an NVIDIA graphics card with at least 6 GB.",
+    "L'analyse des vidéos demande une carte graphique NVIDIA d'au moins 6 Go, ou AMD d'au moins 8 Go.": "Video analysis needs an NVIDIA graphics card with at least 6 GB, or an AMD one with at least 8 GB.",
     "La version légère est prête.": "The light version is ready.",
     "Le moteur vidéo est prêt.": "The video engine is ready.",
     "Installation arrêtée. Ce qui est téléchargé est gardé.": "Installation stopped. What was downloaded is kept.",
     "Cette version d'Argoveil est incomplète : réinstalle-la.": "This version of Argoveil is incomplete: reinstall it.",
     "Un moteur installé à la main est déjà branché (Réglages).": "An engine installed by hand is already connected (Settings).",
+    "Le banc d'essai ne connaît pas encore les cartes AMD : le modèle est déjà choisi selon la mémoire de ta carte.":
+        "The benchmark does not support AMD cards yet: the model is already chosen from your card's memory.",
     "Le banc d'essai n'est pas encore installé.": "The benchmark is not installed yet.",
     "Disque inconnu ou banc pas encore installé.": "Unknown drive, or benchmark not installed yet.",
     "Disque inconnu.": "Unknown drive.",
@@ -103,13 +105,13 @@ TRADUCTIONS = {
     "Le nom du fichier est illisible.": "The file name is unreadable.",
     "Le document n’a pas pu être copié.": "The document could not be copied.",
     "Choisis un nom de sujet valide.": "Pick a valid topic name.",
-    "Version légère pour ton PC. Pour analyser des vidéos, il faut une carte graphique NVIDIA avec au moins 6 Go de mémoire, et ton PC n'en a pas. Avec la version légère, tu cherches dans la base commune (par mots et par le sens) et ton IA peut s'en servir ; tu ne peux pas analyser tes propres vidéos. 1,3 Go à télécharger, plus 2,5 Go pour l'IA qui vérifie des faits sur le processeur (lent) si tu choisis la base commune.":
-        "Light version for your PC. To analyze videos you need an NVIDIA graphics card with at least 6 GB of memory, and your PC has none. With the light version you search the shared base (by words and by meaning) and your AI can use it; you cannot analyze your own videos. 1.3 GB to download, plus 2.5 GB for the AI that checks facts on the processor (slow) if you choose the shared base.",
+    "Version légère pour ton PC. Pour analyser des vidéos, il faut une carte graphique NVIDIA d'au moins 6 Go, ou AMD d'au moins 8 Go, et ton PC n'en a pas. Avec la version légère, tu cherches dans la base commune (par mots et par le sens) et ton IA peut s'en servir ; tu ne peux pas analyser tes propres vidéos. 1,3 Go à télécharger, plus 2,5 Go pour l'IA qui vérifie des faits sur le processeur (lent) si tu choisis la base commune.":
+        "Light version for your PC. To analyze videos you need an NVIDIA graphics card with at least 6 GB, or an AMD one with at least 8 GB, and your PC has none. With the light version you search the shared base (by words and by meaning) and your AI can use it; you cannot analyze your own videos. 1.3 GB to download, plus 2.5 GB for the AI that checks facts on the processor (slow) if you choose the shared base.",
     "Le quota où ChatGPT s'arrête va de 0 (sans limite) à 95 %.": "The quota where ChatGPT stops goes from 0 (no limit) to 95%.",
     "ChatGPT travaille déjà sans rien installer. Avec 1,3 Go de plus, tu peux aussi chercher par le sens dans la base commune.":
         "ChatGPT already works without installing anything. With 1.3 GB more, you can also search the shared base by meaning.",
-    "Version légère pour ton PC. Pour analyser des vidéos, il faut une carte graphique NVIDIA avec au moins 6 Go de mémoire, et ton PC n'en a pas. Avec la version légère, tu cherches dans la base commune (par mots et par le sens) et ton IA peut s'en servir ; tu ne peux pas analyser tes propres vidéos. 1,3 Go à télécharger.":
-        "Light version for your PC. To analyze videos you need an NVIDIA graphics card with at least 6 GB of memory, and your PC has none. With the light version you search the shared base (by words and by meaning) and your AI can use it; you cannot analyze your own videos. 1.3 GB to download.",
+    "Version légère pour ton PC. Pour analyser des vidéos, il faut une carte graphique NVIDIA d'au moins 6 Go, ou AMD d'au moins 8 Go, et ton PC n'en a pas. Avec la version légère, tu cherches dans la base commune (par mots et par le sens) et ton IA peut s'en servir ; tu ne peux pas analyser tes propres vidéos. 1,3 Go à télécharger.":
+        "Light version for your PC. To analyze videos you need an NVIDIA graphics card with at least 6 GB, or an AMD one with at least 8 GB, and your PC has none. With the light version you search the shared base (by words and by meaning) and your AI can use it; you cannot analyze your own videos. 1.3 GB to download.",
     "Mise à jour en cours": "Update in progress",
     "Argoveil se ferme, s’installe et se rouvre tout seul dans une minute. Tu peux fermer cet onglet.":
         "Argoveil closes, installs and reopens by itself within a minute. You can close this tab.",
@@ -117,22 +119,20 @@ TRADUCTIONS = {
     "Ouvre Argoveil : la mise à jour s’y trouve, dans un cadre en haut de l’accueil.":
         "Open Argoveil: the update is there, in a box at the top of the home page.",
     # premier lancement, moteur, téléchargements et raisons de pause (textes de machine.py, moteur_video.py, telechargement.py, maj.py, garde.py)
-    "Je ne trouve aucune carte NVIDIA.":
-        "I can't find an NVIDIA card.",
+    "Je ne trouve aucune carte NVIDIA ou AMD utilisable.":
+        "I can't find a usable NVIDIA or AMD card.",
     "Le pilote de ta carte NVIDIA manque.":
         "The driver for your NVIDIA card is missing.",
     "Je n'ai pas pu vérifier ta carte.":
         "I couldn't check your card.",
-    "Ta carte graphique ne convient pas : il faut une carte NVIDIA de 6 Go au moins. Tu peux quand même lire et chercher dans une base.":
-        "Your graphics card isn't suitable: you need an NVIDIA card with at least 6 GB. You can still read and search a base.",
+    "Ta carte graphique ne convient pas : il faut une carte NVIDIA de 6 Go au moins, ou AMD de 8 Go au moins. Tu peux quand même lire et chercher dans une base.":
+        "Your graphics card isn't suitable: you need an NVIDIA card with at least 6 GB, or an AMD card with at least 8 GB. You can still read and search a base.",
     "Ta carte NVIDIA ne répond pas : son pilote manque ou la carte est en erreur. Installe le pilote depuis le site de NVIDIA, puis rouvre Argoveil.":
         "Your NVIDIA card does not respond: its driver is missing or the card has an error. Install the driver from the NVIDIA website, then reopen Argoveil.",
     "Ton pilote NVIDIA est trop ancien. Mets-le à jour, puis rouvre Argoveil.":
         "Your NVIDIA driver is too old. Update it, then reopen Argoveil.",
     "Ta carte {} a {} Go de mémoire : il en faut au moins 6.":
         "Your card {} has {} GB of memory: at least 6 are needed.",
-    "Ta carte {} a {} Go de mémoire : il en faut au moins 8 pour une carte AMD.":
-        "Your card {} has {} GB of memory: an AMD card needs at least 8.",
     "La carte AMD n'est pas utilisable : mets à jour son pilote (application AMD ou amd.com), puis relance.":
         "The AMD card can't be used: update its driver (AMD app or amd.com), then try again.",
     "Ta carte NVIDIA est trop ancienne pour le moteur.":
@@ -258,7 +258,7 @@ def pc_public():
     carte = max(m.get("gpu") or [], key=lambda g: g["vram_go"], default=None)
     capable = MODS["machine"].profil({}, m) == "complet"
     raison = "" if capable else m.get("note_gpu") or (V.controle_gpu(m)[1] if carte and carte["vram_go"] >= V.VRAM_MIN else "") or (f"Ta carte {carte['nom']} n'a que {carte['vram_go']:g} Go de mémoire ; l'analyse des vidéos en demande au moins 6."
-                                                       if carte else "L'analyse des vidéos demande une carte graphique NVIDIA d'au moins 6 Go.")
+                                                       if carte else "L'analyse des vidéos demande une carte graphique NVIDIA d'au moins 6 Go, ou AMD d'au moins 8 Go.")
     return {"mesure": True, "processeur": (m.get("cpu") or {}).get("nom", ""), "coeurs": (m.get("cpu") or {}).get("coeurs", 0), "memoire_go": m.get("ram_go"),
             "carte": f"{carte['nom']} ({carte['vram_go']:g} Go)" if carte else "", "capable": capable, "raison": raison,
             "disques": [{"lettre": x["lettre"], "libre_go": x["libre_go"]} for x in m.get("disques") or []]}
@@ -556,8 +556,8 @@ def etat_moteur(r):
     carte, message, bloque = V.controle_gpu(mesure or {})
     potato = mesure is not None and MODS["machine"].profil(r, mesure) == "potato"
     if potato:  # petit PC : la version légère s'installe à la place, rien n'est bloqué
-        message, bloque = ("Version légère pour ton PC. Pour analyser des vidéos, il faut une carte graphique NVIDIA avec au moins 6 Go de mémoire, "
-                           "et ton PC n'en a pas. Avec la version légère, tu cherches dans la base commune (par mots et par le sens) "
+        message, bloque = ("Version légère pour ton PC. Pour analyser des vidéos, il faut une carte graphique NVIDIA d'au moins 6 Go, "
+                           "ou AMD d'au moins 8 Go, et ton PC n'en a pas. Avec la version légère, tu cherches dans la base commune (par mots et par le sens) "
                            "et ton IA peut s'en servir ; tu ne peux pas analyser tes propres vidéos. "
                            + ("1,3 Go à télécharger, plus 2,5 Go pour l'IA qui vérifie des faits sur le processeur (lent) si tu choisis la base commune."
                               if MODS["machine"].peut_verifier_cpu() else "1,3 Go à télécharger.")), False
@@ -720,6 +720,8 @@ def action_banc(t, chemin, corps):
         if chemin == "/banc/lancer":
             if not r["disque"]:
                 return "Choisis d'abord un disque."
+            if any(g.get("marque") == "amd" for g in (S["machine"] or {}).get("gpu") or []):
+                return "Le banc d'essai ne connaît pas encore les cartes AMD : le modèle est déjà choisi selon la mémoire de ta carte."
             maj_banc(etat="en_cours", texte="Démarrage…", fait=0, total=0)
             threading.Thread(target=fil_banc, args=(t,), daemon=True).start()
         else:

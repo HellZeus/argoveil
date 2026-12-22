@@ -21,7 +21,7 @@ body:
     attributes:
       label: Version complète ou légère ? / Full or light version?
       options:
-        - Complète (carte graphique NVIDIA) / Full (NVIDIA graphics card)
+        - Complète (carte graphique NVIDIA ou AMD) / Full (NVIDIA or AMD graphics card)
         - Légère (sans carte graphique) / Light (no graphics card)
         - Je ne sais pas / I don't know
     validations:
