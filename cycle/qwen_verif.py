@@ -104,6 +104,21 @@ Réponds en JSON seulement : {"fait_dit": "...", "page_dit": "...", "oppose": tr
 RELIRE_FORME = {"type": "json_object", "schema": {"type": "object", "required": ["fait_dit", "page_dit", "oppose"], "properties": {
     "fait_dit": {"type": "string", "maxLength": 300}, "page_dit": {"type": "string", "maxLength": 300}, "oppose": {"type": "boolean"}}}}
 
+# « /help » de Claude Code prouvé par la page « /help » de Minecraft : le fait seul ne dit pas de quoi il parle. La vidéo d'où il vient est donnée ici, une fois la page acceptée.
+# 206 vraies preuves de la base relues à la main le 22/12/2026 : 46 pages hors sujet écartées sur 47, 151 bonnes gardées sur 159, environ 1 s par page acceptée.
+MEME_CONSIGNE = """Un FAIT a été relevé dans une vidéo (ORIGINE). Une PAGE web contient une phrase qui lui ressemble.
+Dis si la page parle de la MÊME chose que l'origine, ou seulement d'un homonyme ou d'une chose qui y ressemble.
+1. "origine" : de quel jeu, logiciel, plugin, site ou produit précis parle le fait, d'après l'ORIGINE ?
+2. "page" : de quel jeu, logiciel, plugin, site ou produit précis parle la PAGE ?
+3. "meme" :
+   true si c'est le même, si l'un fait partie de l'autre (un plugin ou un guide du même jeu pour une règle de ce jeu),
+   ou si le fait est une règle générale (langage, technique, matériel) que la page explique pour le même usage ;
+   false si c'est un autre jeu, un autre logiciel, un produit concurrent, un autre plugin, un lieu, un magasin, un objet réel,
+   ou si seul un mot, un nom ou un chiffre est commun.
+Réponds en JSON seulement : {"origine": "...", "page": "...", "meme": true|false}"""
+MEME_FORME = {"type": "json_object", "schema": {"type": "object", "required": ["origine", "page", "meme"], "properties": {
+    "origine": {"type": "string", "maxLength": 120}, "page": {"type": "string", "maxLength": 120}, "meme": {"type": "boolean"}}}}
+
 
 # fait vide (« Commande pour X » sans la commande) : écarté seulement si les deux consignes disent « vide »
 _VIDE = """On te donne un fait (sujet + texte) pour une base de connaissances. Dis s'il est VIDE.
@@ -224,6 +239,32 @@ def lire_fait(serveur, texte, url, extrait):
         return "non_verifie", "", f"Seconde lecture : le fait dit « {d['fait_dit']} », la page « {d['page_dit']} »"[:300]
     except (ValueError, KeyError, TypeError):
         return "non_verifie", "", "seconde lecture illisible"
+
+
+def autre_chose(serveur, sortie, url, page, citation):
+    """« ce dont parle la page, au lieu de ce dont parle le fait » si la page acceptée parle d'autre chose, sinon ""."""
+    # shortcut: rien sans l'analyse de la vidéo (base commune, document) ni avec ChatGPT, pas mesurés ; à mesurer avant d'élargir
+    video = (sortie.get("source") or {}).get("video")
+    if not video or serveur == qwen_tri.astra_texte.URL:
+        return ""
+    try:
+        p = C.analyses() / f"{video}.md"
+        with _VERROU_ANALYSE:
+            texte = _lire_analyse(p, p.stat().st_mtime_ns)
+        origine = f"{texte[max(0, texte.find('## ')):][:900]}\n[…]\n{passage(texte, sortie, 1500)}"
+    except OSError:
+        return ""
+    i = max(0, page.find(citation[:60]))
+    try:
+        d = json.loads(qwen_tri.brut(serveur, f"FAIT ({sortie.get('theme', '')}) : {sortie['sujet']} : {sortie['texte']}\n\nORIGINE :\n{origine}\n\n"
+                                     f"PAGE {url} :\n{page[:600]}\n[…]\n{page[max(0, i - 400):i + len(citation) + 300]}", MEME_CONSIGNE, MEME_FORME))
+        noms = [re.sub(r"\(.*", "", d[k]).strip().lower() for k in ("origine", "page")]
+        # la transcription écrit mal les noms : « Whisper Flow » pour « Wispr Flow »
+        if d["meme"] is True or difflib.SequenceMatcher(None, *noms).ratio() >= 0.85:
+            return ""
+        return f"{d['page']}, au lieu de {d['origine']}"
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return "réponse illisible"
 
 
 def juger(reponse, extrait, fait=""):
@@ -433,13 +474,18 @@ def chercher_preuves(serveur, sortie, f, confs, pages=None, maxi_pages=3, sauf=f
             continue  # renvoie vers une page qui ne peut pas servir
         try:
             statut, citation, raison = lire_fait(serveur, sortie["texte"], url, extrait)
+            absents = statut == "verifie" and qwen_tri.noms_absents(sortie["texte"], page, url)
+            autre = statut == "verifie" and not absents and contre_out is None and autre_chose(serveur, sortie, url, page, citation)
         except OSError as e:  # trop lent ou refusé sur cette page : la suivante ; un moteur arrêté remonte toujours
             if moteur_tombe(e):
                 raise
             raisons.append(f"{url} : lecture trop longue ou refusée")
             continue
-        if statut == "verifie" and (absents := qwen_tri.noms_absents(sortie["texte"], page, url)):
+        if absents:
             raisons.append(f"{url} : Partiel : nom absent de la page : {absents[:3]}"[:300])
+            continue
+        if autre:
+            raisons.append(f"{url} parle d'autre chose : {autre}"[:300])
             continue
         if statut == "verifie":
             confs.append((url, C.niveau(url, f), f"{nom_ia(serveur)} : {raison} Citation : « {citation[:300]} »"))
@@ -1078,8 +1124,19 @@ def test():
         patch.object(qwen_doc, "lire_page", lambda url, *a: ("page", url)).start()
         patch.object(sys.modules[__name__], "passage_sens", lambda *a: "page").start()
         for lu, attendu in (("verifie", "probable"), ("contredit", "non_verifie"), ("non_verifie", "montre")):
-            with patch.object(sys.modules[__name__], "lire_fait", lambda *a: (lu, "page", "")):
+            with patch.object(sys.modules[__name__], "lire_fait", lambda *a: (lu, "page", "")), patch.object(sys.modules[__name__], "autre_chose", lambda *a: ""):
                 assert verifier_fait("srv", ecran, "v", "https://x/v")["statut"] == attendu, lu
+        (C.analyses() / "aide.md").write_text("# Analyse\n\n## Transcription\n\n- 00:01 Claude Code", encoding="utf-8")
+        aide, lu = {**faux, "sujet": "/help", "texte": "Affiche l'aide."}, {"origine": "Claude Code", "page": "Minecraft", "meme": False}
+        for rep, video, attendu in ((lu, "aide", "non_verifie"), ({**lu, "meme": True}, "aide", "probable"), (lu, "sans_analyse", "probable"), ({"meme": None}, "aide", "non_verifie"),
+                                    ({**lu, "origine": "Whisper Flow", "page": "Wispr Flow (dictée)"}, "aide", "probable")):  # nom mal transcrit : la même chose
+            vus = []
+            with patch.object(sys.modules[__name__], "lire_fait", lambda *a: ("verifie", "page", "")), patch.object(qwen_tri, "brut", lambda s, t, *a: vus.append(t) or json.dumps(rep)):
+                sortie = chercher_preuves("srv", {**aide, "statut": "non_verifie", "preuve": "", "note": "", "source": {"video": video, "url": "u"}}, aide, [])
+            assert sortie["statut"] == attendu and bool(vus) == (video == "aide") and all("Claude Code" in t for t in vus), (rep, video, sortie)
+            assert attendu == "probable" or "autre chose" in sortie["note"], sortie
+        with patch.object(sys.modules[__name__], "lire_fait", lambda *a: ("verifie", "page", "")), patch.object(qwen_tri, "brut", side_effect=AssertionError("base commune : contrôle pas mesuré")):
+            chercher_preuves("srv", {**aide, "note": "", "source": {"video": "aide"}}, aide, [], contre_out=[])
         with patch.object(C, "recherche_web", side_effect=OSError("coupé")):  # recherche en panne : à refaire, pas « montré »
             assert verifier_fait("srv", ecran, "v", "https://x/v")["statut"] == "non_verifie"
     patch.stopall()

@@ -767,6 +767,8 @@ def test_conflit_et_video():
             return json.dumps({"verdict": "dit" if dedans else "absent", "citation": page[:60] if dedans else ""})
         if consigne == qwen_verif.A_VERIFIER_CONSIGNE:
             return '{"verifier": true}'
+        if consigne == qwen_verif.MEME_CONSIGNE:
+            return '{"origine": "MythicMobs", "page": "MythicMobs", "meme": true}'
         pour = "does not reload" not in texte
         return json.dumps({"verdict": "confirme" if pour else "contredit", "citation": page[:60] if pour else autre[4:60], "raison": "r", "fait_dit": "", "page_dit": "", "oppose": False})
 
