@@ -4,6 +4,10 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.44 — 2026-12-22
+
+- **Refused certificate: the new attempt really works.** In 0.9.43, Windows did add the missing root, but Argoveil kept its old list of roots until it was restarted, so the error came back. Each attempt now reads Windows' roots again.
+
 ## 0.9.43 — 2026-12-22
 
 - **Engine download: a refused certificate no longer stops everything.** GitHub now serves its files with a new certificate. On some PCs, Windows did not yet have the root that validates it, and the download stopped with “The certificate of the ffmpeg.zip server is refused”. Argoveil now asks Windows to validate the address, which adds the missing root, then tries again. Every file's fingerprint is still checked.

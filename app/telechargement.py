@@ -132,7 +132,8 @@ def _un_fichier(f, destination, avance_octets):
         if deja:
             req.add_header("Range", "bytes=%d-" % deja)
         try:
-            with urllib.request.urlopen(req, timeout=DELAI_RESEAU) as r:
+            # contexte neuf à chaque essai : l'ouvreur commun de Python garde les racines lues au premier appel, pas celle que Windows vient d'ajouter
+            with urllib.request.urlopen(req, timeout=DELAI_RESEAU, context=ssl.create_default_context()) as r:
                 reprendre = deja and r.status == 206
                 if reprendre and not r.headers.get("Content-Range", "").startswith(f"bytes {deja}-"):
                     raise ErreurTelechargement(f"Le serveur a envoyé une mauvaise partie de {nom}.")
@@ -320,9 +321,11 @@ def _test():
         s3 = _serveur(donnees, {}); url3 = "http://127.0.0.1:%d/c.gguf" % s3.server_address[1]
         try:
             _faire_valider_par_windows = appels.append
-            urllib.request.urlopen = lambda *a, **k: (_ for _ in ()).throw(refus) if len(appels) == 0 else vrai_ouvrir(*a, **k)
+            contextes = []
+            urllib.request.urlopen = lambda *a, **k: contextes.append(k.get("context")) or ((_ for _ in ()).throw(refus) if len(appels) == 0 else vrai_ouvrir(*a, **k))
             telecharger({"id": "cert", "fichiers": [{"url": url3, "nom": "c.gguf", "taille": len(donnees), "sha256": sha}]}, dossier)
             assert appels == [url3] and _sha256(os.path.join(dossier, "cert", "c.gguf")) == sha
+            assert len(contextes) >= 2 and all(isinstance(c, ssl.SSLContext) for c in contextes) and contextes[0] is not contextes[1]  # racines relues au nouvel essai
             urllib.request.urlopen = lambda *a, **k: (_ for _ in ()).throw(refus)
             try:
                 telecharger({"id": "cert2", "fichiers": [{"url": url3, "nom": "c.gguf", "taille": 10}]}, dossier)

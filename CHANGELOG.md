@@ -4,6 +4,10 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.44 — 22/12/2026
+
+- **Certificat refusé : le nouvel essai marche vraiment.** En 0.9.43, Windows ajoutait bien la racine manquante, mais Argoveil gardait l'ancienne liste de racines jusqu'à son redémarrage, et l'erreur revenait. Chaque essai relit maintenant les racines de Windows.
+
 ## 0.9.43 — 22/12/2026
 
 - **Téléchargement du moteur : un certificat refusé n'arrête plus tout.** GitHub sert maintenant ses fichiers avec un nouveau certificat. Sur certains PC, Windows n'avait pas encore la racine qui le valide, et le téléchargement s'arrêtait avec « Le certificat du serveur de ffmpeg.zip est refusé ». Argoveil demande alors à Windows de valider l'adresse, ce qui ajoute la racine manquante, puis réessaie. L'empreinte de chaque fichier est toujours contrôlée.
