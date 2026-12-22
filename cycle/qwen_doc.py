@@ -575,7 +575,7 @@ def lire_paquet(demarrer, maxi=15):
                         x["sujet"] = titrer(x.get("sujet"), m["notion"])
                         x["theme"], x["texte"] = m["theme"], complet(x)
                         x["source"] = {"doc": url, "citation": x["citation"], "page": f"docs/{nom}.txt"}
-                        if not chiffres_ok(x, texte):  # chiffre absent de la page : vérification normale
+                        if not chiffres_ok(x, texte) or qwen_tri.noms_absents(x["texte"], texte, url):  # chiffre ou nom technique absent de la page : vérification normale
                             del x["citation"]
                         faits.append(x)
                     else:

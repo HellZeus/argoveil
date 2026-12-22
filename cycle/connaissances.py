@@ -62,8 +62,8 @@ OFFICIELLES_OUTILS = (
     ("remotion.dev/docs/", ("remotion",)), ("blockbench.net/wiki/", ("blockbench",)), ("plotly.com/python/", ("plotly",)), ("playwright.dev/docs/", ("playwright",)),
     ("supabase.com/docs/", ("supabase",)), ("docs.claude-mem.ai/", ("claude-mem", "claude mem")), ("storybook.js.org/docs/", ("storybook",)), ("gsap.com/docs/", ("gsap",)),
     ("animejs.com/documentation/", ("anime.js", "animejs")), ("ccusage.com/guide/", ("ccusage",)), ("animated-java.dev/docs/", ("animated java", "animated-java")),
-    ("scenedetect.com/docs/", ("scenedetect", "pyscenedetect")), ("docs.fabricmc.net/", ("fabric",)), ("docs.neoforged.net/", ("neoforge",)),
-    ("airflow.apache.org/docs/", ("airflow",)), ("nextjs.org/docs/", ("next.js", "nextjs")), ("tailwindcss.com/docs/", ("tailwind", "tailwindcss")))
+    ("scenedetect.com/docs/", ("scenedetect", "pyscenedetect")), ("docs.fabricmc.net/", ("fabricmc", "fabric api", "fabric loader", "fabric mod")), ("docs.neoforged.net/", ("neoforge",)),
+    ("airflow.apache.org/docs/", ("apache airflow",)), ("nextjs.org/docs/", ("next.js", "nextjs")), ("tailwindcss.com/docs/", ("tailwind", "tailwindcss")))
 CHAMPS = ("theme", "sujet", "texte", "type", "source", "statut", "preuve", "note")
 KEENABLE = "https://api.keenable.ai/mcp"  # moteur de recherche web public, sans clé
 MIN_EXPERT = 15  # faits vérifiés minimum avant de dire « à jour »
