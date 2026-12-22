@@ -4,6 +4,14 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.48 — 22/12/2026
+
+- **Une interface plus simple.** Le menu passe de 9 pages à 5 : Accueil, Ajouter, Savoir, Idées et Réglages. L'Accueil garde l'essentiel : ta question, ce qu'Argoveil fait en ce moment et ta base.
+- **Toutes les options au même endroit.** Réglages tient en 8 lignes, avec une phrase d'explication et ton choix actuel à droite. Clique sur une ligne pour l'ouvrir. « Mes sujets », « Mon IA » (devenu « Relier mon IA »), « Consignes IA » (devenu « Examiner un lien »), « Pause 2 heures » et l'Aide y sont maintenant. Tes réglages ne changent pas.
+- **« Demander conseil »** s'ouvre depuis l'Accueil, sous la question.
+- **Textes plus courts** sur le partage et sur ChatGPT. Ce qui est envoyé ou partagé reste écrit en entier.
+- **Corrigé :** revoir l'explication du début vidait des réglages à l'écran, et enregistrer juste après pouvait effacer tes sujets. Changer de langue ne fait plus perdre un sujet en cours d'écriture. Le bouton du dossier du moteur n'enregistre plus un choix de partage pas encore confirmé.
+
 ## 0.9.47 — 22/12/2026
 
 - **Des faits classés « avis » par erreur sont enfin vérifiés.** L'IA range parfois un fait dans une catégorie inventée, comme « commande » ou « réglage ». Argoveil le prenait alors pour un simple avis et ne le vérifiait jamais. Il est maintenant vérifié comme les autres. Les anciens faits touchés repartent aussi en vérification, sans rien effacer ; ceux d'un sujet sans but, ou en pause, attendent que tu le reprennes.
