@@ -565,9 +565,9 @@ def etat_moteur(r):
             message = CHATGPT_SUFFIT
     mo = None if potato else modeles_moteur(r, mesure) if mesure is not None else None
     manque = m["etat"] != "en_cours" and manque_moteur(r)
-    leger = potato and bool(r["yt2md"]) and (V.lire(Path(r["yt2md"]) / V.MARQUE, {}) or {}).get("profil") == "potato"  # la version légère n'a pas de « worker »
-    return {**m, "installe": manque or leger or (bool(r["yt2md"]) and (Path(r["yt2md"]) / "worker").is_dir()),
-            "a_reparer": manque, "a_jour": not V.a_mettre_a_jour(r["yt2md"]), "mesure": mesure is not None,
+    leger = bool(r["yt2md"]) and (V.lire(Path(r["yt2md"]) / V.MARQUE, {}) or {}).get("profil") == "potato"  # il suffit à la version légère, pas à la complète
+    return {**m, "installe": potato if leger else manque or (bool(r["yt2md"]) and (Path(r["yt2md"]) / "worker").is_dir()),
+            "a_reparer": manque and (potato or not leger), "a_jour": not V.a_mettre_a_jour(r["yt2md"]), "mesure": mesure is not None,
             "carte": carte, "message_gpu": message if mesure is not None else "", "bloque_gpu": bloque,
             "ia": mo["vue"]["nom"] if mo else "", "place_go": V.place_go(mo) if mo else 0,
             "telechargement_go": V.telechargement_go(mo) if mo else 0, "dossier": str(Path(r["yt2md"]).parent) if r["yt2md"] else S.get("dossier_moteur") or "",
@@ -2113,6 +2113,12 @@ def test_moteur(d):
         e = attendre()
         assert e["moteur"]["etat"] == "fini" and appels and "légère" in e["moteur"]["texte"], e["moteur"]
         assert e["moteur"]["installe"] and e["moteur"]["a_jour"] and not e["moteur"]["a_reparer"], e["moteur"]  # « prête », pas « il manque le moteur vidéo »
+        V.copier_code(leger)  # fait à chaque démarrage : le moteur léger a alors lui aussi un « worker »
+        MODS["machine"].profil = lambda r, mesure=None: "complet"
+        for vrai_manque in (False, True):  # passé à la version complète : il faut proposer d'installer le moteur vidéo
+            with remplace.dict(globals(), manque_moteur=lambda r, rafraichir=False: vrai_manque):
+                e = etat_moteur({"profil": "complet", "analyse": "qwen", "yt2md": str(leger), "modele_gguf": ""})
+            assert not e["installe"] and not e["a_reparer"] and not e["potato"], e
     finally:
         MODS["machine"].profil, V.installer_potato = vrai_profil, vrai_potato
         urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{PORT}/reglages", json.dumps({"yt2md": yt2md_avant}).encode(),
