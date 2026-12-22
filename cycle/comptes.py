@@ -78,7 +78,7 @@ def lister(page, combien):
         i, duree, direct, titre = (ligne.split("|", 3) + ["", "", ""])[:4]
         if not re.fullmatch(r"[\w-]{5,30}", i) or direct in ("is_live", "is_upcoming"):
             continue
-        url = f"https://www.youtube.com/watch?v={i}" if "youtube.com" in page else f"{page}/video/{i}"
+        url = f"https://www.youtube.com/watch?v={i}" if page.startswith("https://www.youtube.com/") else f"{page}/video/{i}"
         sortie.append({"id": recherche.ident(url), "url": url, "titre": titre[:150], "duree": float(duree) if re.fullmatch(r"\d+(?:\.\d+)?", duree) else 0})
     return sortie
 
@@ -168,6 +168,8 @@ def test():
             C.ecrire_atomique(C.base() / "comptes.json", json.dumps(e))
         file = lambda: sorted(p.stem[0] for p in Path(d, "file", "a_faire").glob("*.txt"))  # noqa: E731
         avis = Path(d, "comptes_avis.json")
+        with patch.object(recherche, "_yt", lambda *a: ["7722257662485875999|9|NA|T"]):
+            assert lister("https://www.tiktok.com/@youtube.com", 1)[0]["url"] == "https://www.tiktok.com/@youtube.com/video/7722257662485875999"
         with patch.object(recherche, "_yt", faux):
             regler(False)
             assert len(a_faire()) == 1 and passage() == 0 and not file() and not avis.exists() and not a_faire()  # anciennes seulement notées
