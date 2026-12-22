@@ -251,6 +251,8 @@ def autre_chose(serveur, sortie, url, page, citation):
         p = C.analyses() / f"{video}.md"
         with _VERROU_ANALYSE:
             texte = _lire_analyse(p, p.stat().st_mtime_ns)
+        if not texte.strip():
+            return ""
         origine = f"{texte[max(0, texte.find('## ')):][:900]}\n[…]\n{passage(texte, sortie, 1500)}"
     except OSError:
         return ""
@@ -259,8 +261,8 @@ def autre_chose(serveur, sortie, url, page, citation):
         d = json.loads(qwen_tri.brut(serveur, f"FAIT ({sortie.get('theme', '')}) : {sortie['sujet']} : {sortie['texte']}\n\nORIGINE :\n{origine}\n\n"
                                      f"PAGE {url} :\n{page[:600]}\n[…]\n{page[max(0, i - 400):i + len(citation) + 300]}", MEME_CONSIGNE, MEME_FORME))
         noms = [re.sub(r"\(.*", "", d[k]).strip().lower() for k in ("origine", "page")]
-        # la transcription écrit mal les noms : « Whisper Flow » pour « Wispr Flow »
-        if d["meme"] is True or difflib.SequenceMatcher(None, *noms).ratio() >= 0.85:
+        # la transcription écrit mal les noms : « Whisper Flow » pour « Wispr Flow » ; mais « Windows 10 » n'est pas « Windows 11 »
+        if d["meme"] is True or re.findall(r"\d+", noms[0]) == re.findall(r"\d+", noms[1]) and difflib.SequenceMatcher(None, *noms).ratio() >= 0.85:
             return ""
         return f"{d['page']}, au lieu de {d['origine']}"
     except (ValueError, KeyError, TypeError, AttributeError):
@@ -1127,9 +1129,11 @@ def test():
             with patch.object(sys.modules[__name__], "lire_fait", lambda *a: (lu, "page", "")), patch.object(sys.modules[__name__], "autre_chose", lambda *a: ""):
                 assert verifier_fait("srv", ecran, "v", "https://x/v")["statut"] == attendu, lu
         (C.analyses() / "aide.md").write_text("# Analyse\n\n## Transcription\n\n- 00:01 Claude Code", encoding="utf-8")
+        (C.analyses() / "vide.md").write_text("\n", encoding="utf-8")
         aide, lu = {**faux, "sujet": "/help", "texte": "Affiche l'aide."}, {"origine": "Claude Code", "page": "Minecraft", "meme": False}
         for rep, video, attendu in ((lu, "aide", "non_verifie"), ({**lu, "meme": True}, "aide", "probable"), (lu, "sans_analyse", "probable"), ({"meme": None}, "aide", "non_verifie"),
-                                    ({**lu, "origine": "Whisper Flow", "page": "Wispr Flow (dictée)"}, "aide", "probable")):  # nom mal transcrit : la même chose
+                                    ({**lu, "origine": "Whisper Flow", "page": "Wispr Flow (dictée)"}, "aide", "probable"),
+                                    ({**lu, "origine": "Windows 10", "page": "Windows 11"}, "aide", "non_verifie"), (lu, "vide", "probable")):  # nom mal transcrit : la même chose
             vus = []
             with patch.object(sys.modules[__name__], "lire_fait", lambda *a: ("verifie", "page", "")), patch.object(qwen_tri, "brut", lambda s, t, *a: vus.append(t) or json.dumps(rep)):
                 sortie = chercher_preuves("srv", {**aide, "statut": "non_verifie", "preuve": "", "note": "", "source": {"video": video, "url": "u"}}, aide, [])
