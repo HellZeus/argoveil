@@ -455,6 +455,6 @@ Voir `installateur/README.md`.
 ## Faits en phrases, traduits, et numéros uniques (version 0.9.51)
 
 - **Phrase et produit** (`qwen_tri.PHRASE`, `PRODUIT`, `nommer`) : le modèle donne le nom, le programme l'écrit devant le fait seulement s'il est dans le texte reçu. Pour une page de documentation, le produit est demandé une fois, après les faits.
-- **Traduction** (`en_francais`, `meme_sens`) : contrôlée sans IA ; texte d'origine dans `original`. Refusée au moindre écart.
+- **Traduction** (`en_francais`, `meme_sens`) : contrôlée sans IA ; texte d'origine dans `original` (pas pour un document privé : sa citation suffit, et la sauvegarde refuse un champ inconnu). Refusée au moindre écart.
 - **Numéros** (`connaissances.numero_suivant`) : le plus grand numéro plus un, jamais le nombre de lignes.
 - **Annuler** : réinstaller la 0.9.50, qui ignore `original`.

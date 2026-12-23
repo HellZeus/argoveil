@@ -238,18 +238,19 @@ SENS_FR = [(re.compile(rf"\b(?:{a})\b", re.I), re.compile(rf"(?<!\w)(?:{b})(?!\w
     ("milliseconds?|ms", "millisecondes?|ms"), ("seconds?|secs?", "secondes?|sec|s(?!['’])"), ("minutes?|mins?", "minutes?|min"), ("hours?", "heures?|h"), ("days?", "jours?|journées?"),
     ("weeks?", "semaines?"), ("months?", "mois"), ("years?", "ans?|années?"), ("true", "true|vrai"), ("false", "false|faux"),
     ("minimum", "minim\\w+"), ("maximum", "maxim\\w+"),
-    (r"\d+\s*(?:kb|kib|kilobytes?)", r"\d+\s*(?:ko|kb|kio|kib|kilo-?octets?)"), (r"\d+\s*(?:mb|mib|megabytes?)", r"\d+\s*(?:mo|mb|mio|mib|méga-?octets?)"),
-    (r"\d+\s*(?:gb|gib|gigabytes?)", r"\d+\s*(?:go|gb|gio|gib|giga-?octets?)"), (r"\d+\s*(?:tb|tib|terabytes?)", r"\d+\s*(?:to|tb|tio|tib|téra-?octets?)"),
-    (r"\d+\s*(?:px|pixels?)", r"\d+\s*(?:px|pixels?)"), (r"\d+\s*(?:mm|millimet(?:er|re)s?)", r"\d+\s*(?:mm|millimètres?)"), (r"\d+\s*(?:cm|centimet(?:er|re)s?)", r"\d+\s*(?:cm|centimètres?)"),
-    ("dollars?|usd", "dollars?|usd"), ("euros?|eur", "euros?|eur"))]
+    (r"\d+[\s-]*(?:kb|kib|kilobytes?)", r"\d+[\s-]*(?:ko|kb|kio|kib|kilo-?octets?)"), (r"\d+[\s-]*(?:mb|mib|megabytes?)", r"\d+[\s-]*(?:mo|mb|mio|mib|méga-?octets?)"),
+    (r"\d+[\s-]*(?:gb|gib|gigabytes?)", r"\d+[\s-]*(?:go|gb|gio|gib|giga-?octets?)"), (r"\d+[\s-]*(?:tb|tib|terabytes?)", r"\d+[\s-]*(?:to|tb|tio|tib|téra-?octets?)"),
+    (r"\d+[\s-]*(?:px|pixels?)", r"\d+[\s-]*(?:px|pixels?)"), (r"\d+[\s-]*(?:mm|millimet(?:er|re)s?)", r"\d+[\s-]*(?:mm|millimètres?)"), (r"\d+[\s-]*(?:cm|centimet(?:er|re)s?)", r"\d+[\s-]*(?:cm|centimètres?)"),
+    )]
+MONNAIES = re.compile(r"\$|\b(?:dollars?|usd)\b", re.I), re.compile(r"€|\b(?:euros?|eur)\b", re.I)
 # sens opposés : refusé seulement si la traduction dit l'inverse sans dire aussi le mot attendu
 OPPOSES = [tuple(re.compile(rf"(?<!\w)(?:{m})", re.I) for m in x) for x in (
     ("increas|rais(?:e|ing)|higher", "decreas|reduc|lower", "augment|élev|élèv|hauss|accro|plus haut", "diminu|rédui|baiss|abaiss"),
     (r"left\b", r"right\b", "gauche", r"droite?\b"), (r"before\b", r"after\b", "avant", "après"), (r"above\b", r"below\b", "au-dessus|ci-dessus", "en dessous|au-dessous|ci-dessous"),
     (r"add(?:s|ed|ing)?\b", "remov|delet", "ajout", "supprim|retir|enlev|enlèv"), (r"open(?:s|ed|ing)?\b", r"clos(?:e[sd]?|ing)\b", "ouvr|ouvert", "ferm"),
-    (r"allow", r"den(?:y|ie[sd])\b|forbid|block", "autoris|permet", "interdi|refus|bloqu"))]
+    (r"allow", r"den(?:y|ie[sd])\b|forbid|\bblock(?:s|ed|ing)? (?:access|user|player|request|command|connection|traffic)", "autoris|permet", "interdi|refus|bloqu"))]
 # commandes sans signe distinctif, et touches du clavier
-OUTILS = re.compile(r"\b(?:npm|npx|pip|uv|git|docker|winget|claude|gh)(?: (?:install|uninstall|i|run|add|update|remove|init|pull|push|clone|exec|search|mcp|plugin)\b)+(?: (?!(?:to|in|on|for|and|or|with|from|the|a|an|is|before|after|when|if|then|again)\b)[\w@./:-]+)?")
+OUTILS = re.compile(r"\b(?:npm|npx|pip|uv|git|docker|winget|claude|gh)(?: (?:install|uninstall|i|run|add|update|remove|init|pull|push|clone|exec|search|mcp|plugin)\b)+(?: (?!(?:to|in|on|for|and|or|with|from|the|a|an|is|are|was|before|after|when|if|then|again|now|once|first|only|fails?|commands?|works?|does|will|can|\w+ly)\b)[\w@./:-]+)?")
 TOUCHES = re.compile(r"\b(?:Shift|Ctrl|Alt|Esc|Cmd|Tab|F\d{1,2})\b")
 
 
@@ -275,7 +276,8 @@ def meme_sens(en, fr):
     return (chiffres(en) == chiffres(fr) and pourcents(en) == pourcents(fr) and nombres(en) == nombres(fr)
             and (not motifs or suite(motifs, en) == suite(motifs, fr))  # « /limite » n'est pas « /limit », et « /stop puis /start » reste dans cet ordre
             and bool(NEGATION.search(en)) == bool(NEGATION.search(fr)) and all(bool(a.search(en)) == bool(b.search(fr)) for a, b in SENS_FR)
-            and all(b.search(fr) or not a.search(en) for a, b in (MARCHE, ARRET)) and not inverse(en, fr))
+            and all(b.search(fr) or not a.search(en) for a, b in (MARCHE, ARRET)) and not inverse(en, fr)
+            and all(bool(m.search(en)) == bool(m.search(fr)) for m in MONNAIES))
 
 
 def en_francais(url, texte):
@@ -530,6 +532,9 @@ def test():
                          ("It costs 10 dollars.", "Ça coûte 10 euros.", False), ("Run npm install express to start.", "Lancer npm install react pour commencer.", False),
                          ("Run npm install express to start.", "Lancer npm install express pour commencer.", True), ("Press Shift.", "Appuyer sur Ctrl.", False),
                          ("Increase the value.", "Diminuer la valeur.", False), ("Increase the value.", "Augmenter la valeur.", True), ("Left click to place.", "Clic droit pour poser.", False),
+                         ("It costs $20 per month.", "Ça coûte 20 dollars par mois.", True), ("The npm install command downloads it.", "La commande npm install le télécharge.", True),
+                         ("Run git pull regularly.", "Lancer git pull régulièrement.", True), ("If pip install fails, retry.", "Si pip install échoue, réessayer.", True),
+                         ("This item lets you place a block in water.", "Cet objet permet de poser un bloc dans l'eau.", True), ("A 16-pixel texture.", "Une texture de 16 pixels.", True), ("An 8-GB card.", "Une carte de 8 Go.", True),
                          ("Save before and after.", "Sauvegarder avant et après.", True)):
             assert meme_sens(a, b) == ok, (a, b)
         for a, b in (("Enable hardware acceleration.", True), ("Default value: true", True), ("Commande : /set default", False), ("Le mode Default est actif.", False), ("npx skills add x/y", False), ("claude mcp add sentry", False)):

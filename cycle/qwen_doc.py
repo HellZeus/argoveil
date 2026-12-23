@@ -509,10 +509,11 @@ def lire_document(serveur, dossier, doc):
                     and chiffres_ok(f, citation)):
                 continue
             deja.add(phrase.casefold())
+            # pas de champ en plus : sauvegardes.fait_document_valide le refuserait, et la sauvegarde avec
             faits.append({"id": f"D{dossier.name}-{len(faits) + 1}", "statut": "document_prive", "theme": theme,
                           "type": type_, "sujet": sujet[:120], "texte": phrase, "preuve": "",
                           "date": datetime.now().date().isoformat(),
-                          "source": {"document_prive": True, "nom": doc["nom"], "citation": citation}, **({"original": f["original"]} if f.get("original") else {})})
+                          "source": {"document_prive": True, "nom": doc["nom"], "citation": citation}})
         i = fin
         documents.garder(dossier, i, faits)
     C.ecrire_atomique(dossier / "lu", "")
