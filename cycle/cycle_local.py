@@ -312,6 +312,13 @@ def test():
     assert qwen_tri.trier_paquet(None) == 1
     assert ["CETTE FOIS" in (c or "") for _, c in vus] == [False, True, True] and "/mm reload" in vus[1][0] and "- fait 1" in vus[1][0] and "- fait 2" in vus[2][0]
     assert "FIN" in vus[2][0] and not any("- pub" in t for t, c in vus if "CETTE FOIS" in (c or "")) and vus[1][1].endswith(qwen_tri.EN_PLUS)
+    # la parole seule est relue aussi, avec les faits déjà connus ; ni les images ni la description n'y sont
+    vus.clear()
+    (ana / "pa.md").write_text("# pa\n\n[Vidéo](https://x/pa)\n\n## Transcription\n\n- 00:01 tape reload\n\n## Images\n\n- 00:01 un chat\n\n## Description de la vidéo\n\n- pub\n", encoding="utf-8")
+    assert qwen_tri.trier_paquet(None) == 1 and len(vus) == 2 and vus[1][1].endswith(qwen_tri.MANQUES)
+    assert "- fait 1" in vus[1][0] and "tape reload" in vus[1][0] and "un chat" not in vus[1][0] and "pub" not in vus[1][0]
+    assert len(json.loads((C.base() / "candidats" / "pa.json").read_text(encoding="utf-8"))["faits"]) == 2
+    (C.base() / "candidats" / "pa.json").unlink()
     ecran = C.base() / "candidats" / "ec.json"
     assert len(json.loads(ecran.read_text(encoding="utf-8"))["faits"]) == 3 and "availability" not in json.loads(ecran.read_text(encoding="utf-8"))  # pas YouTube : rien à noter
     ecran.unlink()

@@ -4,6 +4,15 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.52 — 23/12/2026
+
+- **Fewer missed facts.** After the first pass, the AI on your PC reads again what is said in the video and looks only for what is missing. Tried 3 times on 4 videos, with 80 reference facts: about 2 missed per try, down from 9. There are also more facts to check afterwards, about 20% more in this test.
+- **Faster image reading** with an NVIDIA card that has enough free memory: up to 3 groups of images read at the same time. On 6 videos and an RTX 2080 Ti, about 18 minutes instead of 23. With less than 7.4 GB free or an AMD card, Argoveil reads one group at a time, as before, and the re-reads below can add a little time.
+- **More on-screen text read.** Long lines are no longer cut at 160 characters. When Windows sees words the AI missed, the image is read again on its own.
+- **Fewer invented numbers.** When text is very small, the AI sometimes wrote a number or an address at random. If Windows does not see them on screen, the image is read again at a larger size; whatever stays doubtful is marked and always checked on the web. This check needs an NVIDIA card with at least 7 GB free, and a screen with enough text for Windows to read it well.
+- **After a pause**, images already read again are not read a second time.
+- **Not covered:** videos already analysed, and those ChatGPT watches itself.
+
 ## 0.9.51 — 23/12/2026
 
 - **Facts that make sense on their own.** The AI on your PC now writes a full sentence, with the name of the software or game in front when the video or page gives it, instead of just "/config". Facts are still written in French. On 12 videos reviewed, 71 facts before and 73 after, in the same reading time.

@@ -47,9 +47,38 @@ def lire(source, frames, dossier, delai=600):
                 for k, n in enumerate(numeros, 1) if (Path(d) / f"{k:06}.txt").is_file() and textes}
 
 
+def cle(ms):
+    """Instant d'une image tel que « lire » le rend."""
+    return round(round(ms * GRILLE / 1000) * 1000 / GRILLE)
+
+
+def frequences(lus):
+    return Counter(m for lignes in lus.values() for m in {m for l in lignes for m in mots(l)})
+
+
+PRECIS = re.compile(r"(?:https?://|www\.)\S{4,}|\d[\w.,:/%-]*\d")  # adresse, ou nombre d'au moins deux chiffres
+
+
+def marquer(ligne):
+    """Le tri arrête la marque à « | » : une commande « a | b » est marquée des deux côtés."""
+    return MARQUE + re.sub(r"\|\s*(?=\S)", "| " + MARQUE, ligne)
+
+
+def precis(lignes):
+    """Nombres et adresses entiers de ces lignes."""
+    return {colle(x) for t in lignes for x in PRECIS.findall(t)}
+
+
+def non_confirmes(lignes, vu, entiers=()):
+    """{ligne: ses nombres et adresses absents de « vu » (texte proche, passé par colle) et d'« entiers » (precis de toute la vidéo)}.
+    Qwen en invente quand l'écran est écrit trop petit."""
+    doutes = {t: [p for x in PRECIS.findall(t) if len(p := colle(x)) >= 3 and p not in vu and p not in entiers] for t in lignes if not t.startswith(MARQUE)}
+    return {t: d for t, d in doutes.items() if d}
+
+
 def completer(images, lus):
     """Ajoute à chaque groupe les lignes lues par Windows et absentes de la lecture de Qwen. Renvoie le nombre de lignes."""
-    vues = Counter(m for lignes in lus.values() for m in {m for l in lignes for m in mots(l)})
+    vues = frequences(lus)
     qwen = [set(mots(" ".join(i["screenText"]))) for i in images]
     ajoutes, gardees, n = set(), [], 0
     for k, image in enumerate(images):
@@ -74,6 +103,7 @@ def completer(images, lus):
 
 
 def test():
+    assert marquer("cat x | head -n 200") == "[lecteur 2] cat x | [lecteur 2] head -n 200"
     images = [{"debut_ms": 0, "fin_ms": 2000, "screenText": ["Montre-moi le plan"]},
               {"debut_ms": 2000, "fin_ms": 3000, "screenText": []}]
     lus = {0: ["Montre-moi le pian", "regroupe ceux qui veulent la même réponse", "xqzt"],

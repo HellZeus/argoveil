@@ -4,6 +4,15 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.52 — 23/12/2026
+
+- **Moins de faits oubliés.** Après le premier tri, l'IA du PC relit ce qui est dit dans la vidéo et cherche seulement ce qui manque. Essayé 3 fois sur 4 vidéos, avec 80 faits de référence : environ 2 oubliés par essai, contre 9 avant. Il y a aussi plus de faits à vérifier ensuite, environ 20 % de plus dans cet essai.
+- **Lecture des images plus rapide** avec une carte NVIDIA qui a assez de mémoire libre : jusqu'à 3 groupes d'images lus en même temps. Sur 6 vidéos et une RTX 2080 Ti, environ 18 minutes au lieu de 23. Avec moins de 7,4 Go libres ou une carte AMD, Argoveil lit un seul groupe à la fois, comme avant, et les relectures ci-dessous peuvent ajouter un peu de temps.
+- **Plus de texte lu à l'écran.** Les longues lignes ne sont plus coupées à 160 signes. Quand Windows voit des mots que l'IA a manqués, l'image est relue seule.
+- **Moins de nombres inventés.** Quand un texte est très petit, l'IA écrivait parfois un nombre ou une adresse au hasard. Si Windows ne les voit pas à l'écran, l'image est relue en plus grand ; ce qui reste douteux est marqué et toujours cherché sur le web. Ce contrôle demande une carte NVIDIA avec au moins 7 Go libres, et un écran assez rempli pour que Windows le lise bien.
+- **Après une pause**, les images déjà relues ne sont pas relues une seconde fois.
+- **Pas concernés :** les vidéos déjà analysées, et celles que ChatGPT regarde lui-même.
+
 ## 0.9.51 — 23/12/2026
 
 - **Des faits qui se comprennent seuls.** L'IA du PC écrit maintenant une phrase complète, avec le nom du logiciel ou du jeu devant quand la vidéo ou la page le donne : « Claude Code : La commande `/config` ouvre les réglages », au lieu de « /config ». Sur 12 vidéos relues, 71 faits avant et 73 après, pour la même durée de lecture.

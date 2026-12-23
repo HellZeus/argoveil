@@ -3,11 +3,14 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
+import http.client
 import json
 import msvcrt
 import shutil
 import os
+import subprocess
 import sys
+import threading
 from time import perf_counter, sleep
 import traceback
 
@@ -15,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))  # lancé avec -I : le 
 import astra
 import base_lot as base
 import file
+import native_vision
 import runtime
 import second_lecteur
 from media import audio_windows, slice_wave
@@ -223,6 +227,7 @@ def lire_tout():
         s = origine(attempt)
         if not attempt:
             s["properties"]["screenText"]["maxItems"] = TEXTES_PLEINS[0]
+            s["properties"]["screenText"]["items"]["maxLength"] = 480  # à 160, une longue phrase était coupée net (500 au plus, validate_visual)
         return s
     ancien = """Si les inscriptions dépassent les limites du schéma, retiens les principales et signale
 explicitement cette sélection dans uncertainties. N'abrège pas une inscription en inventant sa suite."""
@@ -241,6 +246,71 @@ lire_tout()
 def sans_demi_emoji(observation):
     """Un emoji coupé en deux par Qwen (\\ud83d seul) ne s'enregistre pas en UTF-8 : toute la vidéo était perdue."""
     return json.loads(json.dumps(observation, ensure_ascii=False).encode("utf-8", "replace").decode("utf-8"))
+
+
+def lectures(libre=None):
+    """(groupes lus en même temps par la carte, jetons au plus par image). Trois vont 1,4 fois plus vite qu'un seul (RTX 2080 Ti).
+    Il faut 300 Mo de plus par lecture, et 190 Mo pour relire une image en grand. Mémoire inconnue (carte AMD) : comme avant."""
+    if libre is None:
+        try:
+            libre = int(subprocess.run(["nvidia-smi", "-i", os.environ.get("CUDA_VISIBLE_DEVICES", "0"), "--query-gpu=memory.free",
+                                        "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=20,
+                                       creationflags=subprocess.CREATE_NO_WINDOW).stdout)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return 1, 384
+    return (3, 1600) if libre >= 7800 else (2, 1600) if libre >= 7400 else (1, 1600) if libre >= 7000 else (1, 384)
+
+
+class Vision(NativeVision):
+    """Moteur d'images d'origine, avec « lectures » demandes à la fois."""
+    def __init__(self, config, lock):
+        super().__init__(config, lock)
+        self.verrou, self.local, self.lectures = threading.RLock(), threading.local(), 0
+        self.jetons = 384
+
+    def start(self):
+        if not self.lectures:  # mesuré une fois : juste après un arrêt, la mémoire n'est pas encore rendue
+            self.lectures, self.jetons = lectures()
+        args = native_vision.SERVER_ARGS
+        while True:
+            args[args.index("-np") + 1], args[args.index("-c") + 1] = str(self.lectures), str(8192 * self.lectures)
+            self.config = {**self.config, "visionMaxPixels": self.jetons * 1024}
+            try:
+                return super().start()
+            except (RuntimeError, OSError):
+                if (self.lectures, self.jetons) == (1, 384):
+                    raise
+                self.lectures, self.jetons = 1, 384  # plus assez de mémoire (un autre programme en a pris) : comme avant
+                traceback.print_exc(file=base.log)
+
+    def encode(self, paths, frames):
+        with self.verrou:  # un seul fichier clip.mp4
+            return super().encode(paths, frames)
+
+    def observe(self, *args, **options):
+        for dernier in (False, True):
+            with self.verrou:
+                avant = self.local.moteur = self.child
+                self.local.relance = False
+            try:
+                return super().observe(*args, **options)
+            except (OSError, AttributeError, http.client.HTTPException, native_vision.TransientVisionError) as error:  # AttributeError : child vide un instant
+                connexion = not isinstance(error, native_vision.TransientVisionError)
+                if connexion:  # coupée net : le moteur est tombé, ou une autre lecture bloquée l'a redémarré
+                    self.restart()
+                with self.verrou:
+                    innocente = connexion or not self.local.relance and self.child is not avant
+                if dernier or not innocente:
+                    if connexion:
+                        raise native_vision.TransientVisionError(f"Moteur vidéo natif coupé : {error}") from error
+                    raise
+
+    def restart(self):
+        with self.verrou:
+            if self.child is self.local.moteur:  # sinon une autre lecture l'a déjà redémarré
+                super().restart()
+                self.local.relance = True
+            self.local.moteur = self.child
 
 
 def decrire(workers, folder, group, transcript):
@@ -266,10 +336,123 @@ def decrire(workers, folder, group, transcript):
     return [{"debut_ms": group[0]["startMs"], "fin_ms": group[-1]["endMs"], **observation}]
 
 
+MANQUE = 8  # mots vus par Windows et jamais par Qwen qui font relire une image
+
+
+def a_relire(frames, images, lus, essayes):
+    """Images où Windows voit un texte que Qwen n'a lu nulle part dans la vidéo. Chaque mot ne fait relire qu'une image par passage."""
+    vues, connus = second_lecteur.frequences(lus), set(second_lecteur.mots(" ".join(t for i in images for t in i["screenText"])))
+    vus, choix = {}, []
+    for frame in frames:
+        manquants = {m for ligne in lus.get(second_lecteur.cle(frame["startMs"]), ()) if not second_lecteur.RATE.search(ligne)
+                     for m in second_lecteur.mots(ligne) if vues[m] > 1 and m not in connus and m not in essayes}
+        for m in manquants - vus.keys():
+            vus[m] = bool(second_lecteur.get_close_matches(m, connus, 1, 0.75))  # même mot mal lu
+        manquants = {m for m in manquants if not vus[m]}
+        if len(manquants) >= MANQUE:
+            choix.append(frame)
+            essayes |= manquants
+    return choix
+
+
+def relire(workers, identifier, folder, frames, images, transcript, lus, avance=lambda fait, total: None):
+    """Qwen s'arrête parfois au milieu d'un écran plein, et un petit texte lui échappe : l'image est relue seule et plus grande.
+    Deux passages : au second, seulement les mots encore absents. Puis les nombres et adresses que Windows ne voit pas à l'écran sont
+    relus de la même façon ; ce que rien ne confirme est marqué « [lecteur 2] » (vérifié sur le web avec prudence).
+    Rend le nombre d'images relues. Chaque relecture est gardée dans relu.json : après une pause (jeu), elle n'est pas refaite."""
+    source, relues, garde, verrou = base.get_short(identifier), 0, folder / "relu.json", threading.Lock()
+    try:
+        faites = json.loads(garde.read_text(encoding="utf-8")) if garde.is_file() else {}
+    except ValueError:
+        faites = {}
+
+    def toutes(passage, choix):
+        """Les images choisies, relues en parallèle et rendues dans l'ordre."""
+        with ThreadPoolExecutor(max_workers=workers.lectures) as pool:
+            for k, lu in enumerate(pool.map(lambda f: une(passage, f), choix), 1):
+                avance(k, len(choix))
+                yield lu
+
+    def une(passage, frame):
+        numero = f"{passage}-{frame['startMs']}"
+        if numero in faites:
+            return faites[numero]
+        lu = lire_grande(frame)
+        if lu:
+            with verrou:
+                faites[numero] = lu
+                json_save(garde, faites)
+        return lu
+
+    def lire_grande(frame):
+        grande = folder / f"relire_{frame['startMs']}.png"
+        try:
+            base.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-ss", f"{frame['startMs'] / 1000:.3f}", "-i", source, "-an", "-frames:v", 1,
+                      "-vf", "scale='trunc(iw*min(1,sqrt(1440000/(iw*ih)))/2)*2':-2", grande])
+            return decrire(workers, folder, [dict(frame, fichier=grande.name)], transcript)
+        except Exception:  # complément seulement : la première lecture reste valable
+            traceback.print_exc(file=base.log)
+            return []
+        finally:
+            grande.unlink(missing_ok=True)
+    for passage in range(2):
+        choix = a_relire(frames, images, lus, set())
+        for frame, lu in zip(choix, toutes(passage, choix)):
+            groupe = next(i for i in images if i["debut_ms"] <= frame["startMs"] < i["fin_ms"])
+            deja = {second_lecteur.colle(t) for t in groupe["screenText"]}
+            groupe["screenText"] = groupe["screenText"] + [t for i in lu for t in i["screenText"] if second_lecteur.colle(t) not in deja]
+        relues += len(choix)
+    if workers.jetons < 1600:  # relue à la même taille, l'image n'apprendrait rien sur un nombre trop petit
+        return relues
+    # nombres et adresses : seulement là où Windows lit bien l'écran (au moins MANQUE mots communs avec Qwen)
+    entiers, doutes, choix, demandes = second_lecteur.precis(l for v in lus.values() for l in v), [], [], set()
+    for groupe in images:
+        lignes = [l for ms, v in lus.items() if groupe["debut_ms"] <= ms < groupe["fin_ms"] for l in v]
+        if len(set(second_lecteur.mots(" ".join(lignes))) & set(second_lecteur.mots(" ".join(groupe["screenText"])))) < MANQUE:
+            continue
+        if not (d := second_lecteur.non_confirmes(groupe["screenText"], vu := second_lecteur.colle(" ".join(lignes)), entiers)):
+            continue
+        frame, precis = None, {p for ps in d.values() for p in ps}
+        if precis - demandes:  # un nombre déjà relu dans un autre groupe ne l'est pas une seconde fois
+            demandes |= precis
+            douteux = set(second_lecteur.mots(" ".join(d)))  # une seule image : celle où Windows voit le plus de mots des lignes douteuses
+            frame = max((f for f in frames if "fixe" not in f and groupe["debut_ms"] <= f["startMs"] < groupe["fin_ms"]),
+                        key=lambda f: len(douteux & set(second_lecteur.mots(" ".join(lus.get(second_lecteur.cle(f["startMs"]), ()))))))
+            choix.append(frame)
+        doutes.append((groupe, d, precis, frame, vu))
+    lectures_ = {f["startMs"]: [t for i in lu for t in i["screenText"]] for f, lu in zip(choix, toutes("nombres", choix))}
+    relu = second_lecteur.precis(t for v in lectures_.values() for t in v)
+    juges = {p for _, _, precis, f, _ in doutes if f and lectures_[f["startMs"]] for p in precis}  # relecture ratée : rien n'est jugé
+    for groupe, d, _, frame, vu in doutes:
+        neuves = lectures_[frame["startMs"]] if frame else []
+        proche = second_lecteur.colle(" ".join(neuves))
+        # une ligne n'est jamais effacée : non confirmée, elle est marquée, et la version relue s'ajoute
+        sortie = [t if all(p in relu or p in proche or p not in juges for p in d.get(t, ())) else second_lecteur.marquer(t) for t in groupe["screenText"]]
+        encore = second_lecteur.non_confirmes(neuves, vu + second_lecteur.colle(" ".join(groupe["screenText"])), entiers)  # vu une seule fois : douteux
+        deja = {second_lecteur.colle(t.replace(second_lecteur.MARQUE, "")) for t in sortie}
+        groupe["screenText"] = sortie + [second_lecteur.marquer(t) if t in encore else t for t in dict.fromkeys(neuves) if second_lecteur.colle(t) not in deja]
+    return relues + len(choix)
+
+
+def lire_windows(identifier, frames, folder, duree_ms):
+    """Texte lu par Windows, gardé pour ne pas le relire après une pause."""
+    garde = folder / f"windows_{base.CLE_IMAGES}.json"
+    with suppress(OSError, ValueError):
+        return {int(ms): lignes for ms, lignes in json.loads(garde.read_text(encoding="utf-8")).items()}
+    lus = second_lecteur.lire(base.get_short(identifier), frames, folder, 600 + duree_ms / 500)
+    if lus:
+        json_save(garde, lus)
+    return lus
+
+
 def rapport(identifier, audio, workers):
     folder = LOT / identifier
     transcript = audio["transcription"]
-    frames = audio["images"]
+    toutes = audio["images"]
+    # Images qui répètent la précédente : pas lues, et la durée de l'image lue s'étend jusqu'à la suivante.
+    frames = [dict(f) for f in toutes if "fixe" not in f]
+    for frame, suivante in zip(frames, [*frames[1:], None]):
+        frame["endMs"] = suivante["startMs"] if suivante else toutes[-1]["endMs"]
     # Reprise : chaque groupe d'images décrit est gardé tout de suite ; après une pause (jeu), on repart du suivant.
     partiel = folder / f"images_partiel_{base.CLE_IMAGES}.json"
     try:
@@ -282,13 +465,28 @@ def rapport(identifier, audio, workers):
                                                   nb_changements=sum(Path(f["fichier"]).name.startswith("c") for f in frames))
     fenetre(identifier, "Images", audio["duree_ms"], transcript, total=groupes, debut=debut)
     with ThreadPoolExecutor(max_workers=1) as pool:  # Windows lit sur le processeur pendant que Qwen lit sur la carte
-        windows = pool.submit(second_lecteur.lire, base.get_short(identifier), frames, folder, 600 + audio["duree_ms"] / 500)
-        for k in range(faits, groupes):  # un groupe plein peut donner plusieurs morceaux : on compte les groupes, pas les morceaux
-            images.extend(decrire(workers, folder, frames[k*base.TAILLE_GROUPE:(k+1)*base.TAILLE_GROUPE], transcript))
-            json_save(partiel, (k + 1, images))
-            fenetre(identifier, "Images", audio["duree_ms"], transcript, images, fait=k + 1, total=groupes, debut=debut)
+        windows = pool.submit(lire_windows, identifier, toutes, folder, audio["duree_ms"])
+        with ThreadPoolExecutor(max_workers=workers.lectures) as lecteurs:
+            restants, en_cours = iter(range(faits, groupes)), deque()
+            try:
+                for k in range(faits, groupes):  # un groupe plein peut donner plusieurs morceaux : on compte les groupes, pas les morceaux
+                    while len(en_cours) < workers.lectures and (n := next(restants, None)) is not None:
+                        en_cours.append(lecteurs.submit(decrire, workers, folder, frames[n*base.TAILLE_GROUPE:(n+1)*base.TAILLE_GROUPE], transcript))
+                    images.extend(en_cours.popleft().result())
+                    json_save(partiel, (k + 1, images))
+                    fenetre(identifier, "Images", audio["duree_ms"], transcript, images, fait=k + 1, total=groupes, debut=debut)
+            finally:
+                for tache in en_cours:
+                    tache.cancel()
         try:
-            base.ETAPES[identifier]["lignes_windows"] = second_lecteur.completer(images, windows.result())
+            lus, debut_relire = windows.result(), perf_counter()
+            try:
+                base.ETAPES[identifier]["relues"] = relire(workers, identifier, folder, toutes, images, transcript, lus, lambda fait, total: fenetre(
+                    identifier, "Images", audio["duree_ms"], transcript, images, fait=fait, total=total, debut=debut))
+            except Exception:  # les lignes de Windows sont ajoutées quand même
+                traceback.print_exc(file=base.log)
+            base.ETAPES[identifier]["relire_s"] = round(perf_counter() - debut_relire)
+            base.ETAPES[identifier]["lignes_windows"] = second_lecteur.completer(images, lus)
         except Exception:  # complément seulement : la lecture de Qwen suffit pour rendre la vidéo
             print(f"{identifier} : second lecteur raté, lecture de Qwen seule", file=base.log)
             traceback.print_exc(file=base.log)
@@ -313,7 +511,8 @@ def rapport(identifier, audio, workers):
         lines.extend(lignes_description(description.read_text(encoding="utf-8", errors="replace")))
     (SORTIES / f"{identifier}.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     json_save(SORTIES / f"{identifier}.json", data)
-    partiel.unlink(missing_ok=True)
+    for garde in (partiel, folder / "relu.json", folder / f"windows_{base.CLE_IMAGES}.json"):
+        garde.unlink(missing_ok=True)
     base.ETAPES[identifier]["rapport_s"] = round(perf_counter() - fin_images)
     fenetre(identifier, "Images", audio["duree_ms"], transcript, images, fait=groupes, total=groupes, debut=debut)
 
@@ -454,7 +653,7 @@ def main():
             traceback.print_exc(file=base.log)
     if a_decrire:
         statut("Chargement images", a_decrire[0])
-        worker = NativeVision(base.CONFIG, locks["vision"]["native"])
+        worker = Vision(base.CONFIG, locks["vision"]["native"])
         # images de la vidéo suivante préparées sur le processeur pendant que la carte graphique
         # décrit la vidéo en cours ; une seule d'avance, et refaite normalement si la préparation a échoué.
         pool = ThreadPoolExecutor(max_workers=1)
@@ -586,6 +785,8 @@ def test_decrire():
     TEXTES_PLEINS[0] = 20  # petite limite, pour essayer la relecture d'un groupe plein
     class Faux:
         """Qwen simulé : 8 textes par image, coupés à la limite du schéma ; panne possible sur un petit groupe."""
+        lectures, jetons = 1, 384
+
         def __init__(self, panne=0):
             self.panne, self.vus = panne, []
 
@@ -631,7 +832,147 @@ def test_decrire():
         md = (LOT / "v.md").read_text(encoding="utf-8")
         assert len(f.vus) == 2 and all(f"{i * 1000}-7" in md for i in range(len(images))), f.vus
         assert md.count("[lecteur 2] une phrase entière") == 1 and not list((LOT / "v").glob("images_partiel*"))
+        # trois lectures à la fois : même ordre, rien de perdu ; une image fixe n'est pas lue ; relue pour ses mots, puis pour ses nombres
+        phrase = "motneuf autreneuf encoreneuf quatreneuf cinqneuf sixneuf septneuf huitneuf"
+        second_lecteur.lire = lambda *a: {3000: [phrase], 3250: [phrase]}
+
+        class Trois(Faux):
+            lectures = 3
+            jetons = 1600
+
+            def observe(self, paths, group, context, attempt=0):
+                sleep(0.02 if group[0]["startMs"] else 0.1)  # le premier groupe finit après les autres
+                r = super().observe(paths, group, context, attempt)
+                if paths[0].name.startswith("relire_"):
+                    r["observation"]["screenText"] = [phrase]
+                return r
+        for i in (3, 5):
+            images[i]["fixe"] = True
+        f, vrai_run = Trois(), base.run
+        base.run = lambda args, **k: Path(args[-1]).write_bytes(b"png")
+        try:
+            rapport("v", audio, f)
+        finally:
+            base.run = vrai_run
+        lu = json.loads((LOT / "v.json").read_text(encoding="utf-8"))["images"]
+        assert sorted(f.vus) == [1, 1, 2, 2, 2] and [i["debut_ms"] for i in lu] == [0, 2000, 6000], (f.vus, lu)
+        assert all(a["fin_ms"] == b["debut_ms"] for a, b in zip(lu, lu[1:])) and lu[-1]["fin_ms"] == 8000
+        assert lu[1]["screenText"].count(phrase) == 1 and "relire_" not in str(list((LOT / "v").iterdir()))
+    un = [{"startMs": 0}, {"startMs": 1000}, {"startMs": 2000, "fixe": True}]
+    texte = " ".join("alpha bravo charlie delta foxtrot golfeur hotel india".split())
+    lus = {0: [texte], 1000: [texte], 2000: [texte]}
+    assert a_relire(un, [{"screenText": []}], lus, set()) == un[:1] and a_relire(un, [{"screenText": [texte]}], lus, set()) == []
+    assert a_relire(un, [{"screenText": ["alpha bravo charlie"]}], lus, set()) == []  # 5 mots : pas assez
+    # un nombre inventé est remplacé par la relecture ; un nombre que rien ne confirme est marqué ; un nombre confirmé reste
+    ecran = "Perfect the original image is {} pixels and crop from center rotate"
+    lus = {0: [ecran.format("1334x2000")], 250: [ecran.format("1334x2000")]}
+    vrais_ = base.run, base.get_short
+    base.run, base.get_short = lambda args, **k: Path(args[-1]).write_bytes(b"png"), lambda i: "x.mp4"
+
+    class Relit:
+        lectures = 2
+        jetons = 1600
+
+        def observe(self, paths, group, context, attempt=0):
+            return {"observation": {"title": "t", "visualDescription": "d", "screenText": [ecran.format("1334x2000"), "code 98765"], "uncertainties": []}}
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            i = [{"debut_ms": 0, "fin_ms": 1000, "screenText": [ecran.format("2564x1908"), "voir https://faux.example/page", "menu 12"]}]
+            assert relire(Relit(), "v", Path(tmp), [{"startMs": 0, "endMs": 1000}], i, [], lus) == 1
+            assert i[0]["screenText"] == ["[lecteur 2] " + ecran.format("2564x1908"), "[lecteur 2] voir https://faux.example/page", "menu 12", ecran.format("1334x2000"), "[lecteur 2] code 98765"], i
+            juste = [{"debut_ms": 0, "fin_ms": 1000, "screenText": [ecran.format("1334x2000")]}]
+            assert relire(Relit(), "v", Path(tmp), [{"startMs": 0, "endMs": 1000}], juste, [], lus) == 0 and juste[0]["screenText"] == [ecran.format("1334x2000")]
+    finally:
+        base.run, base.get_short = vrais_
+    # une autre ligne ressemblante ne fait pas disparaître une ligne que rien ne confirme ; une relecture ratée ne touche à rien
+    steve, alex = "/give Steve diamond_sword 100 pour le test", "/give Alex diamond_pickaxe 640 pour le test"
+    lus = {0: [steve, "alpha bravo charlie delta foxtrot"], 250: [steve, "alpha bravo charlie delta foxtrot"]}
+    base.run, base.get_short = lambda args, **k: Path(args[-1]).write_bytes(b"png"), lambda i: "x.mp4"
+
+    class Rend:
+        lectures, textes, n = 1, [steve], 0
+        jetons = 1600
+
+        def observe(self, paths, group, context, attempt=0):
+            self.n += 1
+            if self.textes is None:
+                raise RuntimeError("panne simulée")
+            return {"observation": {"title": "t", "visualDescription": "d", "screenText": self.textes, "uncertainties": []}}
+    try:
+        for textes, attendu in (([steve], "[lecteur 2] " + alex), (None, alex)):
+            with tempfile.TemporaryDirectory() as tmp:
+                i, r = [{"debut_ms": 0, "fin_ms": 1000, "screenText": [steve, alex, "alpha bravo charlie delta foxtrot"]}], Rend()
+                r.textes = textes
+                relire(r, "v", Path(tmp), [{"startMs": 0, "endMs": 1000}], i, [], lus)
+                assert i[0]["screenText"][:2] == [steve, attendu], i
+                n, i = r.n, [{"debut_ms": 0, "fin_ms": 1000, "screenText": [steve, alex, "alpha bravo charlie delta foxtrot"]}]
+                relire(r, "v", Path(tmp), [{"startMs": 0, "endMs": 1000}], i, [], lus)  # reprise après une pause : relecture gardée
+                assert (r.n == n) == (textes is not None)
+    finally:
+        base.run, base.get_short = vrais_
+    # même image sautée ; un chiffre, un point ou une lettre qui change la fait lire, et au plus tard 5 s après
+    from PIL import Image, ImageDraw
+    with tempfile.TemporaryDirectory() as tmp:
+        chemins = []
+        for k, ligne in enumerate(["port 25565", "port 25565", "port 25566", "$ git add", "$ git add .", "rm -r", "rm -R", *["value = 10"] * 7]):
+            image = Image.new("RGB", (836, 470), "black")
+            ImageDraw.Draw(image).text((40, 200), ligne, fill="white", font_size=16)
+            image.save(Path(tmp) / f"{k}.jpg", quality=85)
+            chemins.append(Path(tmp) / f"{k}.jpg")
+        vues = [{"startMs": k * 1000} for k in range(len(chemins))]
+        base.marquer_fixes(chemins, vues)
+        assert [k for k, f_ in enumerate(vues) if "fixe" not in f_] == [0, 2, 3, 4, 5, 6, 7, 12], vues
+    assert [lectures(m) for m in (11000, 7500, 7100, 6000)] == [(3, 1600), (2, 1600), (1, 1600), (1, 384)]
+    v = object.__new__(Vision)
+    v.verrou, v.local, v.child, relances = threading.RLock(), threading.local(), "neuf", []
+    vrai_restart, NativeVision.restart = NativeVision.restart, lambda self: relances.append(1)
+    try:
+        v.local.moteur = "ancien"
+        v.restart()  # déjà redémarré par une autre lecture
+        v.restart()
+        assert relances == [1], relances
+    finally:
+        NativeVision.restart = vrai_restart
+    # une lecture coupée par le redémarrage d'une autre est refaite telle quelle ; bloquée elle-même, elle rend l'erreur (relue en plus court)
+    vrais_natif = NativeVision.observe, NativeVision.restart, NativeVision.start
+    essais = []
+
+    def coupee(self, *a, **k):
+        essais.append(k.get("attempt", 0))
+        if len(essais) == 1:
+            self.child = "relancé par une autre"
+            raise http.client.RemoteDisconnected("coupée")
+        return "lu"
+
+    def bloquee(self, *a, **k):
+        essais.append(1)
+        self.restart()
+        raise native_vision.TransientVisionError("sans réponse")
+    NativeVision.restart = lambda self: setattr(self, "child", object())
+    try:
+        NativeVision.observe = coupee
+        assert v.observe() == "lu" and essais == [0, 0] and v.child == "relancé par une autre"
+        essais.clear()
+        NativeVision.observe = bloquee
+        try:
+            v.observe()
+            raise AssertionError("erreur attendue")
+        except native_vision.TransientVisionError:
+            assert essais == [1]
+        # pas assez de mémoire pour trois lectures : une seule, au lieu d'arrêter le lot
+        demarrages = []
+
+        def charge(self):
+            demarrages.append(native_vision.SERVER_ARGS[native_vision.SERVER_ARGS.index("-np") + 1] + "/" + native_vision.SERVER_ARGS[native_vision.SERVER_ARGS.index("-c") + 1])
+            if len(demarrages) == 1:
+                raise RuntimeError("mémoire")
+        NativeVision.start, v.lectures, v.jetons, v.config = charge, 3, 1600, {}
+        v.start()
+        assert demarrages == ["3/24576", "1/8192"] and v.lectures == 1 and v.config["visionMaxPixels"] == 384 * 1024, demarrages
+    finally:
+        NativeVision.observe, NativeVision.restart, NativeVision.start = vrais_natif
     TEXTES_PLEINS[0] = 120
+    assert runtime.generation_schema(0)["properties"]["screenText"]["items"]["maxLength"] == 480
     assert runtime.generation_schema(0)["properties"]["screenText"]["maxItems"] == 120
     assert runtime.generation_schema(1)["properties"]["screenText"]["maxItems"] == 12
     assert "Ne fais jamais de sélection" in runtime.SYSTEM_PROMPT
@@ -642,8 +983,8 @@ def test_astra():
     """Réglage « astra » : transcription de ce PC, faits d'Astra dans <id>.json sans lecture des images par Qwen ; <id>.md = transcription
     seule (un fait inventé par Astra n'y est pas) ; échec = message clair, la vidéo passe par Qwen, Astra n'est plus essayé dans ce lot."""
     import tempfile
-    global LOT, SORTIES, IDS, TOTAL, LocalRuntime, NativeVision, regrouper, retranscrire, rapport, model_locks
-    garde = LOT, SORTIES, IDS, TOTAL, LocalRuntime, NativeVision, regrouper, retranscrire, rapport, model_locks, base.get_short, base.source_video, astra.analyser
+    global LOT, SORTIES, IDS, TOTAL, LocalRuntime, Vision, regrouper, retranscrire, rapport, model_locks
+    garde = LOT, SORTIES, IDS, TOTAL, LocalRuntime, Vision, regrouper, retranscrire, rapport, model_locks, base.get_short, base.source_video, astra.analyser
     vrai_pret = astra.verifier_pret
     vus = []
 
@@ -661,7 +1002,7 @@ def test_astra():
             REGLAGES.update(analyse="astra", buts={"srv": "serveur"})
             model_locks = lambda config: {"vision": {"native": None}}  # noqa: E731
             base.get_short, base.source_video = (lambda i: LOT / f"{i}.mp4"), (lambda i: f"https://x/{i}")
-            LocalRuntime = NativeVision = FauxQwen
+            LocalRuntime = Vision = FauxQwen
             regrouper = lambda i: (LOT / "a.wav", [], [], 9000)  # noqa: E731
             retranscrire = lambda engine, i, audio, end: ([{"startMs": 4000, "endMs": 6000, "text": "Installez Java 21."}], [])  # noqa: E731
             rapport = faux_rapport
@@ -724,7 +1065,7 @@ def test_astra():
             assert bilan_()["astra_attente"] == {"texte": "il reste 12 % de ton quota ChatGPT, gardés pour toi", "retour": 99, "video": ""}
             assert not bilan_()["erreurs"] and not (LOT / "audio" / "z.json").exists() and not vus  # même pas transcrite
     finally:
-        LOT, SORTIES, IDS, TOTAL, LocalRuntime, NativeVision, regrouper, retranscrire, rapport, model_locks, base.get_short, base.source_video, astra.analyser = garde
+        LOT, SORTIES, IDS, TOTAL, LocalRuntime, Vision, regrouper, retranscrire, rapport, model_locks, base.get_short, base.source_video, astra.analyser = garde
         REGLAGES.pop("analyse", None)
         ERREURS.clear()
         ASTRA.clear()

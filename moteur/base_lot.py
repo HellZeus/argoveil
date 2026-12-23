@@ -43,7 +43,8 @@ _son = _json(root / "models" / "models.lock.json").get("models", {}).get("asr", 
 CONFIG = {
     "visionGguf": _json(os.environ.get("CYCLE_REGLAGES", "")).get("modele_gguf") or "Qwen3.5-9B-Q4_K_M.gguf",
     "device": "cuda:0", "visionBackend": "llama_cpp", "ffmpegBinary": "ffmpeg",
-    "visionQuantization": "nf4", "visionMaxPixels": 393216, "visionMaxNewTokens": 4096,
+    "visionQuantization": "nf4", "visionMaxPixels": 1600 * 1024,  # les images ordinaires restent à 393 216 points (TAILLE) ; une relecture en a besoin de plus
+    "visionMaxNewTokens": 4096,
     "modelsDir": str(root / "models"), "nativeVisionDir": str(root / "models/native-vision"),
     "cacheDir": str(lot), "asrModel": _son.get("modelId") or "Qwen/Qwen3-ASR-1.7B-hf", "asrCompile": False,
     "asrLanguage": "auto", "asrAlignerModel": "Qwen/Qwen3-ForcedAligner-0.6B-hf",
@@ -258,12 +259,14 @@ def prepare(source, name):
 ETAPES = {}
 
 # Clé du cache des images (sous-dossier de la vidéo) : la changer refait les images, jamais le son.
-CLE_IMAGES = "scene2"
+CLE_IMAGES = "scene3"
 GRILLE = 30           # images par seconde parcourues pour chercher les changements
-TAILLE = r"scale='if(gt(iw,ih),min(iw,832),640)':-2"  # en largeur, 640 laissait des petits textes illisibles
+TAILLE = "scale='trunc(iw*min(1,sqrt(393216/(iw*ih)))/2)*2':-2"  # 836x470 en largeur, 470x836 en hauteur : la taille que Qwen recevait déjà
 ECART = 6             # 0,2 s sur la grille : plus près d'une image gardée, on n'ajoute rien
 SEUIL = 0.02          # part de l'écran qui change (cases de 32 px) ; à 4 %, 2 écrans stables manquaient sur 8 vidéos, à 2 % aucun
 COUPE = 0.30          # au-delà : changement de plan ou nouvelle capture, gardé même s'il bouge encore
+FIXE = 4              # écart moyen d'une case de 8 px au-delà duquel l'image n'est plus la même (un point ajouté à une commande compte)
+FIXE_MS = 5000        # une image est quand même lue toutes les 5 s
 STABLE = 0.005        # 0,2 s plus tard l'écran ne bouge plus : nouveau texte ou objet, pas un geste
 
 
@@ -313,6 +316,21 @@ def changements(source, delai):
     return gardes
 
 
+def marquer_fixes(chemins, frames):
+    """« fixe » : même image que la dernière à lire, au bruit de la compression près : Qwen ne la relit pas."""
+    from PIL import Image  # livré avec le moteur
+    ref = garde = None
+    for chemin, frame in zip(chemins, frames):
+        with Image.open(chemin) as image:
+            gris = np.asarray(image.convert("L"), dtype=np.int16)
+        gris = gris[:gris.shape[0] // 8 * 8, :gris.shape[1] // 8 * 8]
+        if ref is not None and frame["startMs"] - garde < FIXE_MS and gris.shape == ref.shape and (
+                np.abs(gris - ref).reshape(gris.shape[0] // 8, 8, -1, 8).mean(axis=(1, 3)).max() <= FIXE):
+            frame["fixe"] = True
+        else:
+            ref, garde = gris, frame["startMs"]
+
+
 def images(source, folder, end):
     """1 image par seconde (comme avant) + chaque vrai changement d'écran, chacune à son instant réel."""
     dossier = folder / CLE_IMAGES
@@ -350,6 +368,8 @@ def images(source, folder, end):
                                               nb_images=len(liste), nb_changements=len(ajouts))
     frames =[{"index": i, "startMs": ms, "endMs": liste[i+1][0] if i + 1 < len(liste) else min(ms + 1000, end),
                "ptsMs": ms} for i, (ms, _) in enumerate(liste)]
+    marquer_fixes([p for _, p in liste], frames)
+    ETAPES[folder.name]["nb_fixes"] = sum("fixe" in f for f in frames)
     return [p for _, p in liste], frames
 
 

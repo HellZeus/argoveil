@@ -458,3 +458,13 @@ Voir `installateur/README.md`.
 - **Traduction** (`en_francais`, `meme_sens`) : contrôlée sans IA ; texte d'origine dans `original` (pas pour un document privé : sa citation suffit, et la sauvegarde refuse un champ inconnu). Refusée au moindre écart.
 - **Numéros** (`connaissances.numero_suivant`) : le plus grand numéro plus un, jamais le nombre de lignes.
 - **Annuler** : réinstaller la 0.9.50, qui ignore `original`.
+
+## Lecture en parallèle, relectures et tri en deux passes (version 0.9.52)
+
+- **Lectures en même temps** (`lot.lectures`, `lot.Vision`) : mémoire libre de la carte NVIDIA mesurée une fois avant le chargement. 7 800 Mo : 3 groupes ; 7 400 : 2 ; 7 000 : 1 avec relecture en grand (1 600 jetons d'image) ; moins, ou AMD : 1 et 384 jetons, comme avant. Si le moteur ne démarre pas, retour à 1 et 384. Une lecture coupée par le redémarrage d'une autre est refaite telle quelle. RX 5700 XT : 2 ou 3 lectures ne gagnent que 11 à 13 %.
+- **Images identiques** (`base_lot.marquer_fixes`) : sautée si aucune case de 8 px ne change de plus de 4 sur 255 depuis la dernière lue, 5 s au plus. Environ 5 % des images. Un signe isolé très pâle peut encore passer inaperçu s'il reste moins de 5 s.
+- **Relecture** (`lot.relire`) : image relue seule quand Windows y voit au moins 8 mots absents de toute la lecture ; deux passages. Puis nombres et adresses que Windows ne voit pas (`second_lecteur.non_confirmes`) : une image relue par groupe, chaque nombre une seule fois. Aucune ligne n'est effacée : non confirmée, elle devient « [lecteur 2] ».
+- **Reprise** : `relu.json` et `windows_scene3.json` dans le dossier de la vidéo, effacés à la fin.
+- **Tri** (`qwen_tri.trier_paquet`) : analyse entière, puis parole seule (`MANQUES`, morceaux de 8 000 caractères), puis écran seul. Les faits connus sont donnés à l'IA, 10 000 caractères au plus. `nouveaux` écarte d'une relecture un fait dont tous les mots se suivent déjà dans un même fait connu, avec les mêmes négations et sans autre sujet.
+- **Mesures** : 4 vidéos, 80 faits relevés par ChatGPT comme repère, 3 tris par combinaison, comparaison faite par l'IA du PC. Retrouvés / en partie / oubliés, en moyenne : 0.9.51 55 / 16 / 9 ; nouveau tri seul 61 / 14 / 6 ; 0.9.52 62 / 17 / 2. L'IA ne relève pas les mêmes faits d'une fois à l'autre : 49 à 59 retrouvés pour le même code. Durée des images sur 6 vidéos : 1 395 s, puis 1 049 s (mesuré avec un seuil d'image identique de 8, qui sautait 7 images de plus sur 752). Rejetés : couper en deux un texte dont la réponse est pleine, relire l'analyse entière (trois fois plus de faits, surtout des menus recopiés).
+- **Annuler** : réinstaller la 0.9.51, qui lit les mêmes analyses et la même base.

@@ -62,6 +62,14 @@ de cette vidéo. Relève uniquement les faits NOUVEAUX que ce texte apporte (com
 ou qui corrigent un fait connu (dis-le dans le texte : « Corrige : ... »). Ne redonne jamais un fait déjà connu.
 Le texte à l'écran seul peut être un menu ou une interface sans intérêt : dans ce cas, réponds {"faits": [], "notions": []}."""
 
+# Relecture de la parole seule : l'IA ne choisit pas les mêmes faits d'une lecture à l'autre, et s'arrête à MAX_FAITS par réponse.
+# L'écran a déjà la sienne ; relire l'analyse entière ajoutait surtout des menus recopiés.
+MORCEAU_PAROLE = 8000
+MANQUES = """
+CETTE FOIS, tu reçois seulement la PAROLE d'une vidéo déjà triée, et la liste des faits déjà connus de cette vidéo. Relis-la phrase par phrase :
+relève uniquement les faits utiles qui MANQUENT dans la liste (une étape, un réglage, une limite, une raison, une astuce dite en passant).
+Ne redonne jamais un fait déjà connu, même avec d'autres mots. S'il ne manque rien : {"faits": [], "notions": []}."""
+
 
 # Un paquet (@auteur/nom), un identifiant à points (com.auteur.jeu) ou une commande (/nom) : à une lettre près, c'est autre chose.
 # Ne sont pas des commandes : « 20 $/mois », un chemin, un fichier, un nom à remplacer (/nom_du_skill).
@@ -330,6 +338,51 @@ def lire_reponse(contenu):
            [n for n in d.get("notions", []) if isinstance(n, dict) and n.get("notion")]
 
 
+# mots sans information, ignorés pour comparer deux faits
+VIDES = "le la les un une des du de et à au aux en dans pour par avec ce cette ces se qui que il elle est sont".split()
+VIDES = {*VIDES, *(m.capitalize() for m in VIDES), *", : ; « » ( ) ' \" ’ `".split()}
+NON = set("ne n' n’ pas non sans jamais aucun aucune plus sauf ni seulement hors not no".split())
+
+
+def morceaux(texte, taille):
+    """Coupe entre deux lignes (jamais au milieu d'une commande), sauf une ligne plus longue que la taille."""
+    while len(texte) > taille:
+        fin = texte.rfind("\n", taille // 2, taille) + 1 or taille
+        yield texte[:fin]
+        texte = texte[fin:]
+    if texte:
+        yield texte
+
+
+def nouveaux(faits, connus):
+    """Les faits qui apportent quelque chose de plus que chacun des faits connus. Écarté seulement si tous ses mots se suivent dans un même fait connu, avec les mêmes négations et sans autre sujet : « -d » et « -D », « git add » et « git add . » restent différents."""
+    def signes(texte):
+        texte = re.sub(r"(?<=[\w)»`])\.(?=\s|$)", "", re.sub(r"\b(?:[LlDdSsJj]|[Qq]u)['’](?=\w)", "", str(texte)))
+        return [m for m in re.findall(r"\b[Nn]['’]|[\w./@:-]*\w|\S", texte) if m not in VIDES]
+
+    def redit(f, connu):
+        texte, suite = signes(f["texte"]), signes(connu["texte"])
+        reste = lambda x: [m for m in signes(x["texte"]) if m.lower() in NON]  # noqa: E731
+        return any(suite[i:i + len(texte)] == texte for i in range(len(suite) - len(texte) + 1)) and reste(f) == reste(connu) \
+            and set(signes(f.get("sujet", ""))) <= {*signes(connu["texte"]), *signes(connu.get("sujet", "")), *texte}
+    gardes = []
+    for f in faits:
+        if not any(redit(f, k) for k in (*connus, *gardes)):
+            gardes.append(f)
+    return gardes
+
+
+def connus_en_liste(faits):
+    """Les derniers faits connus, en 10 000 caractères au plus : la demande doit tenir dans le contexte de l'IA."""
+    lignes, place = [], 10000
+    for f in reversed(faits):
+        ligne = f"- {str(f['texte'])[:300]}"
+        if (place := place - len(ligne) - 1) < 0:
+            break
+        lignes.append(ligne)
+    return "\n".join(reversed(lignes))
+
+
 def sans_doublons(faits):
     """Garde le premier de chaque fait répété : même sujet et même texte, ou même commande seule (« Commande : /x y ») sous un autre sujet.
     Le texte est comparé tel quel, aux espaces près : « -d » et « -D », ou « . » à la fin, changent une commande. Une phrase identique
@@ -389,18 +442,24 @@ def trier_paquet(serveur, maxi=40):
         par_astra = faits is not None
         if not par_astra:  # analyse de Qwen : lue par Qwen
             faits, notions = [], []
-            for i in range(0, len(texte), MORCEAU):
-                f, no = demander(serveur, texte[i:i + MORCEAU], consigne(md.stem))
+            for m in morceaux(texte, MORCEAU):
+                f, no = demander(serveur, m, consigne(md.stem))
                 faits += f
                 notions += no
         # analyse d'Astra : jamais Qwen (lot trié sans serveur) ; un TITRE_ECRAN venu de la description YouTube est ignoré
         faits = sans_doublons(faits)
+        parole = "" if par_astra else texte.partition("## Transcription\n")[2].partition("\n## ")[0].strip()
+        for m in morceaux(parole, MORCEAU_PAROLE):
+            deja = connus_en_liste(faits)
+            f, no = demander(serveur, f"# Analyse vidéo {md.stem}\n\nFaits déjà connus de cette vidéo :\n{deja}\n\nPAROLE :\n{m}", consigne(md.stem) + MANQUES)
+            faits = sans_doublons(faits + nouveaux(f, faits))
+            notions += no
         ecran = "" if par_astra else texte.partition(TITRE_ECRAN + "\n")[2].partition("\n## ")[0].strip()
-        for i in range(0, len(ecran), MORCEAU_ECRAN):
-            deja = "\n".join(f"- {str(f['texte'])[:300]}" for f in faits[:40])
+        for m in morceaux(ecran, MORCEAU_ECRAN):
+            deja = connus_en_liste(faits)
             f, no = demander(serveur, f"# Analyse vidéo {md.stem}\n\nFaits déjà connus de cette vidéo :\n{deja}\n\n"
-                                      f"{TITRE_ECRAN}\n{ecran[i:i + MORCEAU_ECRAN]}", consigne(md.stem) + EN_PLUS)
-            faits = sans_doublons(faits + f)  # Qwen redonne parfois un fait connu malgré la consigne
+                                      f"{TITRE_ECRAN}\n{m}", consigne(md.stem) + EN_PLUS)
+            faits = sans_doublons(faits + nouveaux(f, faits))  # Qwen redonne parfois un fait connu malgré la consigne
             notions += no
         uniques = {}
         for n in notions:  # la première de chaque, dans l'ordre
@@ -520,6 +579,23 @@ def test():
             assert en_francais("u", "The option does not write to the file.") == ""  # faute de français : l'original reste
         with patch.object(sys.modules[__name__], "brut", lambda u, t, c, f=None: json.dumps({"texte": "Mettre la limite à 30 pour le serveur."} if c == EN_FRANCAIS else {"faits": [{"texte": en}], "notions": []})):
             assert demander("u", "texte", "c")[0] == [{"texte": en}]  # traduction refusée : l'original reste
+        # relectures : un fait qui n'apporte aucun mot nouveau est écarté, une option ou une valeur différente reste
+        dit = lambda *t: [{"sujet": "", "texte": x} for x in t]  # noqa: E731
+        connu = dit("La commande /clear vide l'inventaire du joueur ciblé.", "Supprime la branche avec git branch -d.", "Taper git add.", "Vertices X règle les colonnes.")
+        assert nouveaux(dit("La commande /clear vide l'inventaire du joueur."), connu) == []
+        reste = dit("Supprime la branche avec git branch -D.", "Taper git add .", "Vertices Y règle les colonnes.", "La commande /clear ne vide pas l'inventaire.")
+        assert nouveaux(reste + reste, connu) == reste
+        prix = [{"sujet": s, "texte": "20 $ par mois"} for s in ("prix de Pro", "prix de Team")]
+        assert nouveaux(prix[1:], prix[:1]) == prix[1:]
+        for a, b in (("/clear ne vide pas l'inventaire", "/clear vide l'inventaire"), ("appuyer sur S redimensionne", "appuyer sur D redimensionne"),
+                     ("Shift+D duplique", "Shift+S duplique"), ("copier de config vers mods", "copier de mods vers config"),
+                     ("X à 10 puis Y à 5", "X à 5 puis Y à 10"), ("100 sur le payant, pas sur le gratuit", "100 sur le gratuit"),
+                     ("Le port Java est 25565 et le port Bedrock 19132", "Le port Java est 19132"), ("git add . pour tout ajouter", "git add pour tout ajouter")):
+            assert nouveaux(dit(b), dit(a)) == dit(b), (a, b)
+        longs = [{"texte": f"{i} " + "z" * 290} for i in range(80)]
+        assert len(connus_en_liste(longs)) <= 10000 and connus_en_liste(longs).splitlines()[-1].startswith("- 79 ") and connus_en_liste([]) == ""
+        lignes = "".join(f"ligne {i} {'x' * 60}\n" for i in range(60))
+        assert "".join(morceaux(lignes, 900)) == lignes and all(m.endswith("\n") for m in morceaux(lignes, 900)) and list(morceaux("a" * 25, 10)) == ["a" * 10, "a" * 10, "a" * 5]
         fr = "Mettre la limite à 25 avec /limit dans `config.yml` pour le serveur."
         with patch.object(sys.modules[__name__], "brut", lambda u, t, c, f=None: json.dumps({"texte": fr} if c == EN_FRANCAIS else {"faits": [{"texte": en}], "notions": []})):
             assert demander("u", "Set the limit | [lecteur 2] config.yml server", "c")[0] == [{"texte": fr, "original": en, "lecteur2": True}]
