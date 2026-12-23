@@ -4,6 +4,13 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.54 — 23/12/2026
+
+- **Une vraie barre pendant le tri des faits.** Avec une seule vidéo à trier, la barre restait à 0 jusqu'à la fin. Elle avance maintenant à chaque partie lue et montre les parties lues, les faits trouvés et une estimation du temps restant, après environ une minute. Le titre de la vidéo s'affiche quand elle est seule à être triée. Le nombre de faits peut baisser un peu quand des doublons sont retirés.
+- **Relecture des écrans difficiles :** Argoveil dit quel passage est en cours. La barre repart de zéro à chaque passage.
+- **Après une pause**, l'ancien avancement du tri ne revient plus pendant que l'IA se charge. Le tri d'une vidéo interrompue recommence toujours depuis son début.
+- **Rien ne change dans les faits trouvés.** Avec ChatGPT seul, le tri n'a pas de parties à lire : l'affichage reste comme avant.
+
 ## 0.9.53 — 23/12/2026
 
 - **Écrans pleins de petit texte mieux lus.** Quand Windows voit beaucoup de texte à l'écran, l'IA du PC reçoit tout de suite l'image en grand. Avant, elle la recevait réduite et devinait une partie des mots. Mesuré sur la minute la plus chargée d'une vidéo : 95 % des mots écrits par l'IA sont aussi vus par Windows, contre 73 %, et elle retrouve 55 % du texte vu par Windows, contre 31 %. En échange, un peu moins de nombres et d'adresses confirmés par Windows : 126 au lieu de 142, surtout des lignes de journal technique. Des erreurs restent possibles. Il faut une carte NVIDIA avec au moins 7 Go libres ; sinon, rien ne change.

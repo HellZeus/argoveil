@@ -477,3 +477,9 @@ Voir `installateur/README.md`.
 - **Transcription** (`lot.budget_voix`, `lot.Voix`) : place de réponse selon la durée du son ; un lot qui échoue est repris morceau par morceau. Le second décodage pour la ponctuation est sauté en hindi (10 échecs sur 10). 6 minutes : 212 s au lieu de 1 416 s ; 1 768 mots contre 1 760, 91 % identiques.
 - **Mesures** (une minute très chargée, RTX 2080 Ti) : 0.9.51 / 0.9.52 / 0.9.53. Mots de l'IA vus par Windows 50 / 73 / 95 % ; mots de Windows retrouvés 8 / 31 / 55 % ; nombres confirmés 41 / 142 / 126 ; durée 639 / 1 179 / 1 030 s. Les 12 vraies lignes en moins viennent de journaux. Windows se trompe aussi : ces taux servent à comparer.
 - **Annuler** : réinstaller la 0.9.52, qui lit les mêmes analyses et la même base.
+
+## Avancement du tri par parties (version 0.9.54)
+
+- `qwen_tri.parties` coupe l'analyse une seule fois (tout, parole, écran). `avancement/tri.json` reçoit `parties` = `{fait, total, trouves}`, mis à jour par `Suivi.partie` sous verrou. Les relevés d'Astra n'ont pas de parties.
+- `serveur.etat` ajoute le titre écrit par le moteur s'il n'y a qu'une vidéo, et ignore un avancement plus ancien que l'étape en cours.
+- `fenetre.json` a un champ `passe` (0, puis 1 à 3 pendant `relire`).

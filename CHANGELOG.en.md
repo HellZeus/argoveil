@@ -4,6 +4,13 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.54 — 23/12/2026
+
+- **A real progress bar while facts are being sorted.** With a single video to sort, the bar stayed at 0 until the end. It now moves with every part read and shows the parts read, the facts found and an estimate of the time left, after about a minute. The video title appears when it is the only one being sorted. The number of facts can drop slightly when duplicates are removed.
+- **Rereading difficult screens:** Argoveil tells you which pass is running. The bar starts again from zero on each pass.
+- **After a pause**, the old sorting progress no longer comes back while the AI is loading. Sorting an interrupted video still starts again from its beginning.
+- **Nothing changes in the facts found.** With ChatGPT only, sorting has no parts to read: the display stays as before.
+
 ## 0.9.53 — 23/12/2026
 
 - **Screens full of small text are read better.** When Windows sees a lot of text on screen, the AI on your PC now gets the large image straight away. Before, it got a reduced one and guessed some of the words. Measured on the busiest minute of one video: 95% of the words the AI wrote are also seen by Windows, up from 73%, and it finds 55% of the text Windows sees, up from 31%. In return, slightly fewer numbers and addresses are confirmed by Windows: 126 instead of 142, mostly technical log lines. Mistakes are still possible. This needs an NVIDIA card with at least 7 GB free; otherwise nothing changes.
