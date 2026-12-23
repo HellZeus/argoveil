@@ -38,7 +38,7 @@ import relecteur  # noqa: E402
 import sens  # noqa: E402
 
 FAITS_PAR_LOT = 40
-FENETRE_VIDEO = 4000  # extrait court de l'analyse de la vidéo
+MORCEAU_VIDEO, GARDES_VIDEO, PROCHES_VIDEO, ECART_VIDEO = 300, 14, 7, 5  # extrait de l'analyse : 14 morceaux de 300 caractères, dont 7 à 5 s au plus du minutage du fait. Mesuré le 23/12/2026 sur 762 faits : bon passage donné 677 fois, contre 224 avant
 RANG = {"officielle": 0, "reconnue": 1, "autre": 2}
 FENETRE = 6000  # caractères de page donnés à Qwen (le passage qui parle le plus du fait)
 CONSIGNE_PASSAGE = "Instruct: Trouve le passage de la page qui confirme ou contredit ce fait\nQuery: "
@@ -160,6 +160,75 @@ def passage(texte, fait, fenetre=FENETRE):
         return texte
     morceaux = [texte[i:i + fenetre] for i in range(0, len(texte), fenetre // 2)]
     return max(morceaux, key=lambda m: sum(m.lower().count(x) for x in mots))
+
+
+def mots_video(t):
+    """Les mots d'un texte lu à l'écran, plus les réglages et les nombres entiers : « top_p », « 0,95 », « --no-enable-x »."""
+    sortie = []
+    for m in re.findall(r"\d+(?:[.,]\d+)+|[^\W_]+(?:[_-][^\W_]+)+|[^\W_]{3,}|\d+", t.lower()):
+        sortie.append(m.replace(",", "."))
+        if "_" in m or "-" in m:
+            sortie += [x for x in re.split("[_-]", m) if len(x) > 2]
+    return sortie
+
+
+def secondes(minutage):
+    m = re.match(r"(?:(\d+):)?(\d+):(\d\d)\b", str(minutage or "").strip())
+    return int(m[1] or 0) * 3600 + int(m[2]) * 60 + int(m[3]) if m else None
+
+
+def bouts_video(texte):
+    """L'analyse en petits bouts qui se suivent : (minutage, marque, bout). Une ligne trop longue (écran chargé) est coupée aux « | », puis aux espaces ;
+    la suite d'un texte du second lecteur porte sa marque, sinon elle passerait pour sûre."""
+    for ligne in texte.splitlines(keepends=True):
+        t = secondes(ligne[2:]) if ligne.startswith("- ") else None
+        if len(ligne) <= MORCEAU_VIDEO:
+            yield t, "", ligne
+            continue
+        for case in re.findall(r".+?(?: \| |\Z)", ligne, re.S):
+            marque = "[lecteur 2] " if "[lecteur 2]" in case else ""
+            for i, bout in enumerate(re.findall(rf".{{1,{MORCEAU_VIDEO - 1}}}(?:\s|\Z)|.{{1,{MORCEAU_VIDEO}}}", case, re.S)):
+                yield t, marque if i else "", bout
+
+
+@functools.lru_cache(maxsize=2)
+def _morceaux_video(texte):
+    """Les bouts, les morceaux (premier bout, dernier bout, première et dernière seconde) et leurs mots comptés : la même analyse sert à tous les faits de la vidéo."""
+    bouts, morceaux, debut = list(bouts_video(texte)), [], 0
+    while debut < len(bouts):
+        fin, taille = debut + 1, len(bouts[debut][2])
+        while fin < len(bouts) and taille + len(bouts[fin][2]) <= MORCEAU_VIDEO:
+            taille += len(bouts[fin][2])
+            fin += 1
+        temps = [t for t, _, _ in bouts[debut:fin] if t is not None]
+        morceaux.append((debut, fin, min(temps, default=None), max(temps, default=None)))
+        if fin == len(bouts):
+            break
+        debut = max(debut + 1, fin - 1)  # le dernier bout est répété quand le morceau en a plusieurs
+    comptes = [Counter(mots_video("".join(b[2] for b in bouts[d:f]))) for d, f, _, _ in morceaux]
+    return bouts, morceaux, comptes, Counter(m for c in comptes for m in c), sum(c.total() for c in comptes) / max(1, len(comptes)) or 1
+
+
+def passage_video(texte, fait):
+    """Les morceaux de l'analyse les plus proches du fait par les mots (un mot rare compte plus, BM25), la moitié près de son minutage."""
+    if len(texte) <= MORCEAU_VIDEO * GARDES_VIDEO:
+        return texte
+    bouts, morceaux, comptes, avec, moyenne = _morceaux_video(texte)
+    poids = {m: math.log(1 + (len(comptes) - avec[m] + 0.5) / (avec[m] + 0.5))
+             for m in sorted(set(mots_video(f"{fait.get('sujet', '')} {fait.get('texte', '')}"))) if m in avec}
+    notes = [sum(p * c[m] * 2.2 / (c[m] + 1.2 * (0.25 + 0.75 * c.total() / moyenne)) for m, p in poids.items() if m in c) for c in comptes]
+    ordre = sorted(range(len(notes)), key=lambda i: -notes[i])
+    t = secondes(fait.get("minutage"))
+    garde = [i for i in ordre if t is not None and morceaux[i][2] is not None
+             and morceaux[i][2] - ECART_VIDEO <= t <= morceaux[i][3] + ECART_VIDEO][:PROCHES_VIDEO]
+    garde += [i for i in ordre if i not in garde][:GARDES_VIDEO - len(garde)]
+    sortie, dernier = "", None
+    for b in sorted({b for i in garde for b in range(*morceaux[i][:2])}):  # deux morceaux voisins sont recollés : la phrase recopiée par l'IA doit s'y retrouver
+        if b - 1 != dernier:
+            sortie += "\n[…]\n" * bool(sortie) + bouts[b][1]
+        sortie += bouts[b][2]
+        dernier = b
+    return sortie
 
 
 _empreintes_page = functools.lru_cache(maxsize=64)(lambda url, morceaux: sens.empreintes(url, list(morceaux)))
@@ -302,7 +371,7 @@ def _lire_analyse(p, modification):
 
 def dans_la_video(serveur, f, video):
     """La vidéo dit-elle vraiment ce fait ? Renvoie (statut, note) pour l'écarter sans recherche web, ("lecteur2", "") si la seule
-    preuve est un texte « [lecteur 2] » (recherche web obligatoire), ou None
+    preuve est un texte « [lecteur 2] » ou si un chiffre d'un fait pas écarté manque dans l'extrait (recherche web obligatoire), ou None
     (présent, analyse introuvable, réponse illisible : on continue). « non_verifie » dans les deux cas : jamais « faux » d'office."""
     p = C.analyses() / f"{video}.md"
     try:
@@ -310,7 +379,7 @@ def dans_la_video(serveur, f, video):
             texte = _lire_analyse(p, p.stat().st_mtime_ns)
     except OSError:
         return None
-    extrait = passage(texte, f, FENETRE_VIDEO)
+    extrait = passage_video(texte, f)
     try:
         d = json.loads(qwen_tri.brut(serveur, f"Fait : {f.get('texte', '')}\n\nExtrait de l'analyse de la vidéo :\n{extrait}",
                                      DANS_VIDEO_CONSIGNE))
@@ -326,6 +395,9 @@ def dans_la_video(serveur, f, video):
         return "lecteur2", ""
     if verdict == "deforme" and qwen_doc.citation_ok(d.get("citation"), sur):  # jamais écarté sur un mot mal lu
         return "non_verifie", f"Le fait déforme la vidéo : écarté sans recherche web. {raison} Vidéo : « {str(d['citation'])[:200]} »"
+    vus = qwen_tri.chiffres(re.sub(r"(?m)^- (?:\d+:)?\d+:\d\d ", "- ", sur))  # sans les heures des lignes
+    if qwen_tri.chiffres(f.get("texte", "")) - vus:  # l'IA laissait passer 77 chiffres changés sur 120 (23/12/2026) : jamais « montré » sans recherche web
+        return "lecteur2", ""
     return None
 
 
@@ -1089,6 +1161,28 @@ def test():
         os.environ.update(CYCLE_DONNEES=d, CYCLE_ANALYSES=d, CYCLE_REGLAGES=str(Path(d, "reglages.json")))
         Path(d, "reglages.json").write_text("{}", encoding="utf-8")
         Path(d, "v.md").write_text("# Analyse vidéo v\n\n[Vidéo](https://x/v)\n\n## Transcription\n\n- 00:04 Installez Java 21 pour la 1.21.\n", encoding="utf-8")
+        # écran chargé : le bon passage est donné même si les mots du fait sont partout, et le texte du second lecteur garde sa marque
+        bruit = "\n".join(f"- {i // 60:02}:{i % 60:02} " + " | ".join(f"vLLM paramètre serveur option {i}{j}" for j in range(40)) for i in range(0, 600, 5))
+        ecran = f"## Texte lu à l'écran\n\n{bruit}\n- 10:05 " + "vLLM | " * 60 + "top_p 0.95 | [lecteur 2] " + "flou " * 90 + "cache_salt null\n"
+        fait = {"sujet": "Paramètre vLLM", "texte": "Le paramètre top_p du serveur vLLM est réglé sur 0,95.", "minutage": "10:05"}
+        for f_ in (fait, {**fait, "minutage": ""}, {**fait, "minutage": "illisible"}):
+            assert "top_p 0.95" in passage_video(ecran, f_) and "top_p 0.95" not in passage(ecran, fait, 4000), f_
+        lu = passage_video(ecran, {**fait, "texte": "cache_salt vaut null"})
+        assert "cache_salt null" in lu and "cache_salt" not in qwen_tri.sans_lecteur2(lu) and len(lu) < 4400, lu
+        # rien de perdu ni de changé en coupant ; morceaux voisins recollés ; heure du milieu d'un morceau reconnue ; marque gardée même sur la première case
+        assert "".join(b for _, _, b in bouts_video(ecran)) == ecran
+        lignes = [f"- {i // 60:02}:{i % 60:02} phrase banale numéro {i}" for i in range(0, 3000, 6)]
+        lu = passage_video("## Transcription\n\n" + "\n".join(lignes), {"texte": "rien de commun", "minutage": "20:18"})
+        assert "\n".join(lignes[202:205]) in lu, lu
+        coupe = list(bouts_video("- 01:01 [lecteur 2] " + "flou " * 100 + "view-distance=3 | net\n"))
+        assert coupe[1][1] == "[lecteur 2] " and coupe[-1][1:] == ("", "net\n"), coupe
+        assert passage_video("court", fait) == "court" and secondes("1:02:03") == 3723 and secondes("02:37-02:50") == 157 and secondes("") is None
+        # un chiffre du fait absent de l'extrait : recherche web obligatoire, même si l'IA dit « dit »
+        for verdict in ("dit", "deforme"):  # « deforme » avec une citation introuvable ne suffit pas à écarter ; « 04 » n'est que l'heure de la ligne
+            with patch.object(qwen_tri, "brut", lambda *a: json.dumps({"verdict": verdict, "citation": "phrase qui n'est pas dans la vidéo"})):  # noqa: B023
+                assert dans_la_video("srv", {"texte": "Installez Java 21 pour la 1.21"}, "v") is None
+                for faux_ in ("27", "04"):
+                    assert dans_la_video("srv", {"texte": f"Installez Java {faux_} pour la 1.21"}, "v") == ("lecteur2", ""), (verdict, faux_)
         juges, web = [], []
 
         def juge(serveur, texte, consigne_, forme=None):  # faux Qwen : « dit » seulement si le fait est dans l'extrait reçu

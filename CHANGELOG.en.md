@@ -4,6 +4,13 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.55 — 23/12/2026
+
+- **Fewer facts wrongly set aside.** Before checking a fact on the web, Argoveil rereads the part of the video it came from. On a long video with very busy screens, it often reread the wrong part and set the fact aside as "not in the video". It now looks near the fact's timestamp and gives more weight to rare words. Measured on one video of this kind: 221 of 240 facts set aside are found again. Without the AI, the right passage is given for 677 facts out of 762, up from 224, over 121 videos at most.
+- **Numbers are watched more closely.** The AI is poor at noticing a changed number. If a number in the fact is missing from the passage reread, the fact is never accepted on the video alone any more: it goes through the web search. A wrong number written elsewhere in the same passage can still escape this check.
+- **Checking takes longer on some videos**, mostly those with busy screens: more facts go all the way to the web search. A fact found again in the video is not yet a verified fact.
+- **Not affected:** facts already checked or already set aside are not gone over again.
+
 ## 0.9.54 — 23/12/2026
 
 - **A real progress bar while facts are being sorted.** With a single video to sort, the bar stayed at 0 until the end. It now moves with every part read and shows the parts read, the facts found and an estimate of the time left, after about a minute. The video title appears when it is the only one being sorted. The number of facts can drop slightly when duplicates are removed.

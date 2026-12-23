@@ -483,3 +483,9 @@ Voir `installateur/README.md`.
 - `qwen_tri.parties` coupe l'analyse une seule fois (tout, parole, écran). `avancement/tri.json` reçoit `parties` = `{fait, total, trouves}`, mis à jour par `Suivi.partie` sous verrou. Les relevés d'Astra n'ont pas de parties.
 - `serveur.etat` ajoute le titre écrit par le moteur s'il n'y a qu'une vidéo, et ignore un avancement plus ancien que l'étape en cours.
 - `fenetre.json` a un champ `passe` (0, puis 1 à 3 pendant `relire`).
+
+## Passage de la vidéo relu avec un fait (version 0.9.55)
+
+- `qwen_verif.passage_video` remplace `passage` dans `dans_la_video` : l'analyse est coupée en morceaux de 300 caractères (`bouts_video` : lignes, puis « | », puis espaces ; la suite d'un texte « [lecteur 2] » garde sa marque). 14 morceaux au plus sont donnés, dont 7 à 5 s au plus du minutage du fait, classés par BM25 sur les mots et les réglages entiers (`top_p`, `0.95`). Morceaux voisins recollés, « […] » seulement s'il manque du texte.
+- Garde-fou : un chiffre du fait absent du texte sûr de l'extrait (heures des lignes retirées) rend `("lecteur2", "")`, donc recherche web obligatoire. Essai avec l'IA : 77 chiffres changés sur 120 n'étaient pas remarqués.
+- `autre_chose` choisit encore son extrait avec `passage` : pas mesuré.

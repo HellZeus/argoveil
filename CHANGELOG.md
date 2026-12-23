@@ -4,6 +4,13 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.55 — 23/12/2026
+
+- **Moins de faits écartés à tort.** Avant de vérifier un fait sur le web, Argoveil relit l'endroit de la vidéo d'où il vient. Sur une longue vidéo aux écrans très chargés, il relisait souvent le mauvais endroit et écartait le fait comme « absent de la vidéo ». Il cherche maintenant près du minutage du fait et donne plus de poids aux mots rares. Mesuré sur une vidéo de ce type : 221 faits écartés sur 240 sont retrouvés. Sans l'IA, le bon passage est donné pour 677 faits sur 762, contre 224, sur 121 vidéos au plus.
+- **Chiffres mieux surveillés.** L'IA remarque mal un chiffre changé. Si un chiffre du fait manque dans le passage relu, le fait n'est plus jamais accepté sur la seule foi de la vidéo : il passe par la recherche web. Un mauvais chiffre écrit ailleurs dans le même passage peut encore échapper à ce contrôle.
+- **Vérification plus longue sur certaines vidéos**, surtout aux écrans chargés : davantage de faits vont jusqu'à la recherche web. Un fait retrouvé dans la vidéo n'est pas encore un fait vérifié.
+- **Pas concernés :** les faits déjà vérifiés ou déjà écartés ne sont pas repris.
+
 ## 0.9.54 — 23/12/2026
 
 - **Une vraie barre pendant le tri des faits.** Avec une seule vidéo à trier, la barre restait à 0 jusqu'à la fin. Elle avance maintenant à chaque partie lue et montre les parties lues, les faits trouvés et une estimation du temps restant, après environ une minute. Le titre de la vidéo s'affiche quand elle est seule à être triée. Le nombre de faits peut baisser un peu quand des doublons sont retirés.
