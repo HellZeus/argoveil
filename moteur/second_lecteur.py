@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from time import monotonic, sleep
 
 MARQUE = "[lecteur 2] "
 GRILLE = 30  # même grille que base_lot.images
@@ -26,10 +27,14 @@ def colle(texte):
 RATE = re.compile(r"\w[•±»*]\w|(?:^|\s)[•*:]\w|\w\)\w|\dû")
 
 
-def lire(source, frames, dossier, delai=600):
-    """{instant en ms: [lignes lues par Windows]} : images gardées + 4 par seconde (un texte bref est alors vu deux fois)."""
+def lire(source, frames, dossier, delai=600, vus=None):
+    """{instant en ms: [lignes lues par Windows]} : images gardées + 4 par seconde (un texte bref est alors vu deux fois).
+    « vus » (dict) est rempli au fur et à mesure : la lecture des images s'en sert sans attendre la fin. Ce qu'il contient déjà n'est pas relu."""
+    vus = {} if vus is None else vus
     frames = [*frames, *({"startMs": ms} for ms in range(0, frames[-1]["endMs"], 250))]
-    numeros = sorted({round(f["startMs"] * GRILLE / 1000) for f in frames})
+    numeros = [n for n in sorted({round(f["startMs"] * GRILLE / 1000) for f in frames}) if round(n * 1000 / GRILLE) not in vus]
+    if not numeros:
+        return vus
     termes = [f"eq(n,{n})" for n in numeros]
     while len(termes) > 10:  # même regroupement que base_lot.images : ffmpeg refuse plus de 100 termes à la suite
         termes = ["(" + "+".join(termes[k:k+10]) + ")" for k in range(0, len(termes), 10)]
@@ -39,12 +44,27 @@ def lire(source, frames, dossier, delai=600):
         filtre.write_text(f"fps={GRILLE},select='" + "+".join(termes) + "'", encoding="utf-8")
         subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", str(source), "-an", "-/vf", str(filtre),
                         "-fps_mode", "vfr", "-q:v", "2", str(Path(d) / "%06d.jpg")], check=True, timeout=delai, creationflags=cache)
-        subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                        str(Path(__file__).with_name("lecteur_windows.ps1")), d], check=True, timeout=delai, creationflags=cache,
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        commande = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(Path(__file__).with_name("lecteur_windows.ps1")), d]
+        limite, k = monotonic() + delai, 1
+        with subprocess.Popen(commande, creationflags=cache, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as lecteur:
+            try:
+                while lecteur.poll() is None:
+                    if monotonic() > limite:
+                        raise subprocess.TimeoutExpired(commande, delai)
+                    while k < len(numeros) and (Path(d) / f"{k + 1:06}.txt").is_file():  # le suivant est commencé : celui-ci est entier
+                        texte = Path(d) / f"{k:06}.txt"
+                        vus[round(numeros[k - 1] * 1000 / GRILLE)] = texte.read_text(encoding="utf-8").splitlines() if texte.is_file() else []
+                        k += 1
+                    sleep(0.2)
+            finally:
+                lecteur.kill()
+        if lecteur.returncode:
+            raise subprocess.CalledProcessError(lecteur.returncode, commande)
         textes = sorted(Path(d).glob("*.txt"), key=lambda p: p.stem)
-        return {round(n * 1000 / GRILLE): (Path(d) / f"{k:06}.txt").read_text(encoding="utf-8").splitlines()
-                for k, n in enumerate(numeros, 1) if (Path(d) / f"{k:06}.txt").is_file() and textes}
+        lus = {round(n * 1000 / GRILLE): (Path(d) / f"{k:06}.txt").read_text(encoding="utf-8").splitlines()
+               for k, n in enumerate(numeros, 1) if (Path(d) / f"{k:06}.txt").is_file() and textes}
+        vus.update(lus)  # les dernières images, écrites après le dernier passage de la boucle
+        return vus
 
 
 def cle(ms):
@@ -102,7 +122,33 @@ def completer(images, lus):
     return n
 
 
+def test_vus():
+    """« vus » se remplit pendant la lecture, et il est complet à la fin."""
+    run, popen, vus, pendant = subprocess.run, subprocess.Popen, {}, []
+    ecrit = "import sys,time\nfor k in range(1,6): open(f'{sys.argv[1]}/{k:06}.txt','w').write(f'texte {k}'); time.sleep(.3 if k<3 else 0)"
+    subprocess.run = lambda *a, **k: None
+
+    def faux(commande, **options):
+        lecteur = popen([sys.executable, "-c", ecrit, commande[-1]], **options)
+        poll = lecteur.poll
+        lecteur.poll = lambda: pendant.append(len(vus)) or poll()
+        return lecteur
+    subprocess.Popen = faux
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            lus = lire("x", [{"startMs": 0, "endMs": 1250}], d, 60, vus)
+            assert len(vus) == 5 and any(0 < n < 5 for n in pendant), (vus, pendant)
+            # reprise après une pause : seul le reste est lu
+            reste = {ms: ["gardé"] for ms in list(vus)[:3]}
+            lire("x", [{"startMs": 0, "endMs": 1250}], d, 60, reste)
+            assert list(reste) == list(vus) and list(reste.values()) == [["gardé"]] * 3 + [["texte 1"], ["texte 2"]], reste
+    finally:
+        subprocess.run, subprocess.Popen = run, popen
+    assert vus == lus == {ms: [f"texte {k}"] for k, ms in enumerate(vus, 1)}, vus
+
+
 def test():
+    test_vus()
     assert marquer("cat x | head -n 200") == "[lecteur 2] cat x | [lecteur 2] head -n 200"
     images = [{"debut_ms": 0, "fin_ms": 2000, "screenText": ["Montre-moi le plan"]},
               {"debut_ms": 2000, "fin_ms": 3000, "screenText": []}]

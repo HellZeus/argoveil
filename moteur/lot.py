@@ -5,6 +5,7 @@ from datetime import datetime
 from pathlib import Path
 import http.client
 import json
+import math
 import msvcrt
 import shutil
 import os
@@ -174,6 +175,41 @@ def images_a_jour(identifier):
     return audio
 
 
+def budget_voix(secondes, essai=0):
+    """Signes que l'IA peut écrire. Le hindi en demande 16 à 20 par seconde de parole, le français moins de 12."""
+    return runtime.ASR_MIN_NEW_TOKENS * (essai + 1) + math.ceil(secondes * 24)
+
+
+runtime.asr_token_budget = budget_voix
+
+
+class Voix(LocalRuntime):
+    """Transcription qui ne recommence pas pour rien : 10 minutes en hindi prenaient 40 minutes."""
+
+    def _recognize(self, clips, context, batch_size, attempt):
+        if len(clips) > 1 and not attempt:
+            try:
+                return super()._recognize(clips, context, batch_size, 0)
+            except (ValueError, RuntimeError):  # un morceau tourne en boucle, ou la mémoire manque : un par un
+                traceback.print_exc(file=base.log)
+            lus, entree, sortie = [], 0, 0
+            for clip in clips:
+                r, e, s = super()._recognize([clip], context, 1, 1)
+                lus, entree, sortie = lus + r, entree + e, sortie + s
+            return lus, entree, sortie
+        return super()._recognize(clips, context, batch_size, 1)  # 1 : une boucle est retirée et le texte gardé
+
+    def _restore_punctuation(self, samples, spans, recognized, aligned, context, attempt):
+        """Pas de second décodage pour le hindi : 10 échecs sur 10 mesurés, une minute à chaque fois."""
+        morceaux, lus, mots, jetons = [], [], [], 0
+        for span, item, words in zip(spans, recognized, aligned):
+            r = [span], [item], [words], 0
+            if item["language"] not in ("Hindi", "hi"):
+                r = super()._restore_punctuation(samples, *r[:3], context, attempt)
+            morceaux, lus, mots, jetons = morceaux + r[0], lus + r[1], mots + r[2], jetons + r[3]
+        return morceaux, lus, mots, jetons
+
+
 def retranscrire(engine, identifier, audio, end):
     transcript, words = [], []
     debut = perf_counter()
@@ -337,6 +373,37 @@ def decrire(workers, folder, group, transcript):
 
 
 MANQUE = 8  # mots vus par Windows et jamais par Qwen qui font relire une image
+CHARGE = 60  # mots différents vus par Windows : au-delà, l'écran est plein de petit texte (aucune image sur la plupart des 35 vidéos mesurées)
+
+
+def agrandir(source, folder, frame, prefixe):
+    grande = folder / f"{prefixe}_{frame['startMs']}.png"
+    base.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-ss", f"{frame['startMs'] / 1000:.3f}", "-i", source, "-an", "-frames:v", 1,
+              "-vf", "scale='trunc(iw*min(1,sqrt(1440000/(iw*ih)))/2)*2':-2", grande])
+    return grande
+
+
+def decrire_groupe(workers, identifier, folder, group, transcript, vus, fini):
+    """Écran plein de petit texte : lu en grand dès le départ. À la taille ordinaire, Qwen devine : 73 % de mots justes au lieu de 92 %.
+    « vus » : texte de Windows, rempli pendant la lecture ; « fini » : Windows a terminé ou échoué."""
+    if workers.jetons >= 1600:
+        instants = [second_lecteur.cle(f["startMs"]) for f in group]
+        while not fini() and not all(ms in vus for ms in instants):
+            sleep(0.1)
+        if any(len(set(second_lecteur.mots(" ".join(vus.get(ms, ()))))) > CHARGE for ms in instants):
+            grandes = []
+            try:
+                source = base.get_short(identifier)
+                for frame in group:
+                    grandes.append(agrandir(source, folder, frame, "grande"))
+                return [{**i, "grande": True} for i in
+                        decrire(workers, folder, [dict(f, fichier=g.name) for f, g in zip(group, grandes)], transcript)]
+            except Exception:  # lecture ordinaire à la place
+                traceback.print_exc(file=base.log)
+            finally:
+                for grande in grandes:
+                    grande.unlink(missing_ok=True)
+    return decrire(workers, folder, group, transcript)
 
 
 def a_relire(frames, images, lus, essayes):
@@ -387,8 +454,7 @@ def relire(workers, identifier, folder, frames, images, transcript, lus, avance=
     def lire_grande(frame):
         grande = folder / f"relire_{frame['startMs']}.png"
         try:
-            base.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-ss", f"{frame['startMs'] / 1000:.3f}", "-i", source, "-an", "-frames:v", 1,
-                      "-vf", "scale='trunc(iw*min(1,sqrt(1440000/(iw*ih)))/2)*2':-2", grande])
+            agrandir(source, folder, frame, "relire")
             return decrire(workers, folder, [dict(frame, fichier=grande.name)], transcript)
         except Exception:  # complément seulement : la première lecture reste valable
             traceback.print_exc(file=base.log)
@@ -434,12 +500,17 @@ def relire(workers, identifier, folder, frames, images, transcript, lus, avance=
     return relues + len(choix)
 
 
-def lire_windows(identifier, frames, folder, duree_ms):
+def lire_windows(identifier, frames, folder, duree_ms, vus=None):
     """Texte lu par Windows, gardé pour ne pas le relire après une pause."""
     garde = folder / f"windows_{base.CLE_IMAGES}.json"
+    vus = {} if vus is None else vus
     with suppress(OSError, ValueError):
-        return {int(ms): lignes for ms, lignes in json.loads(garde.read_text(encoding="utf-8")).items()}
-    lus = second_lecteur.lire(base.get_short(identifier), frames, folder, 600 + duree_ms / 500)
+        vus.update({int(ms): lignes for ms, lignes in json.loads(garde.read_text(encoding="utf-8")).items()})
+        return vus
+    with suppress(OSError, ValueError):  # lecture arrêtée en route par une pause
+        partiel = folder / f"windows_partiel_{base.CLE_IMAGES}.json"
+        vus.update({int(ms): lignes for ms, lignes in json.loads(partiel.read_text(encoding="utf-8")).items()})
+    lus = second_lecteur.lire(base.get_short(identifier), frames, folder, 600 + duree_ms / 500, vus)
     if lus:
         json_save(garde, lus)
     return lus
@@ -465,15 +536,20 @@ def rapport(identifier, audio, workers):
                                                   nb_changements=sum(Path(f["fichier"]).name.startswith("c") for f in frames))
     fenetre(identifier, "Images", audio["duree_ms"], transcript, total=groupes, debut=debut)
     with ThreadPoolExecutor(max_workers=1) as pool:  # Windows lit sur le processeur pendant que Qwen lit sur la carte
-        windows = pool.submit(lire_windows, identifier, toutes, folder, audio["duree_ms"])
+        vus, garde_vus = {}, debut
+        windows = pool.submit(lire_windows, identifier, toutes, folder, audio["duree_ms"], vus)
         with ThreadPoolExecutor(max_workers=workers.lectures) as lecteurs:
             restants, en_cours = iter(range(faits, groupes)), deque()
             try:
                 for k in range(faits, groupes):  # un groupe plein peut donner plusieurs morceaux : on compte les groupes, pas les morceaux
                     while len(en_cours) < workers.lectures and (n := next(restants, None)) is not None:
-                        en_cours.append(lecteurs.submit(decrire, workers, folder, frames[n*base.TAILLE_GROUPE:(n+1)*base.TAILLE_GROUPE], transcript))
+                        en_cours.append(lecteurs.submit(decrire_groupe, workers, identifier, folder,
+                                                        frames[n*base.TAILLE_GROUPE:(n+1)*base.TAILLE_GROUPE], transcript, vus, windows.done))
                     images.extend(en_cours.popleft().result())
                     json_save(partiel, (k + 1, images))
+                    if not windows.done() and perf_counter() - garde_vus > 60:  # une fois par minute : plus de 100 Mo sur une longue vidéo
+                        json_save(folder / f"windows_partiel_{base.CLE_IMAGES}.json", dict(vus))
+                        garde_vus = perf_counter()
                     fenetre(identifier, "Images", audio["duree_ms"], transcript, images, fait=k + 1, total=groupes, debut=debut)
             finally:
                 for tache in en_cours:
@@ -490,6 +566,7 @@ def rapport(identifier, audio, workers):
         except Exception:  # complément seulement : la lecture de Qwen suffit pour rendre la vidéo
             print(f"{identifier} : second lecteur raté, lecture de Qwen seule", file=base.log)
             traceback.print_exc(file=base.log)
+    base.ETAPES[identifier]["nb_grandes"] = sum(i.pop("grande", False) for i in images)
     VITESSE["Images"][0] += perf_counter() - debut
     base.ETAPES[identifier]["images_s"] = round(perf_counter() - debut)
     fin_images = perf_counter()
@@ -511,7 +588,8 @@ def rapport(identifier, audio, workers):
         lines.extend(lignes_description(description.read_text(encoding="utf-8", errors="replace")))
     (SORTIES / f"{identifier}.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     json_save(SORTIES / f"{identifier}.json", data)
-    for garde in (partiel, folder / "relu.json", folder / f"windows_{base.CLE_IMAGES}.json"):
+    for garde in (partiel, folder / "relu.json", folder / f"windows_{base.CLE_IMAGES}.json",
+                  folder / f"windows_partiel_{base.CLE_IMAGES}.json"):
         garde.unlink(missing_ok=True)
     base.ETAPES[identifier]["rapport_s"] = round(perf_counter() - fin_images)
     fenetre(identifier, "Images", audio["duree_ms"], transcript, images, fait=groupes, total=groupes, debut=debut)
@@ -601,7 +679,7 @@ def main():
         with ThreadPoolExecutor(max_workers=2) as pool:
             for _ in range(4):
                 avancer(pool)
-            asr = LocalRuntime(base.CONFIG, locks)
+            asr = Voix(base.CONFIG, locks)
             try:
                 statut("Chargement transcription", queue[0][0] if queue else "")
                 asr.load("asr")
@@ -780,6 +858,39 @@ def test_image_fixe():
         shutil.rmtree(LOT / "_tiktok_photos", ignore_errors=True)
 
 
+def test_voix():
+    """Hindi : une seule lecture ; une boucle ou un manque de mémoire : chaque morceau seul, une fois ; ponctuation : sauf en hindi."""
+    appels, panne = [], [None]
+
+    def reconnait(self, clips, context, batch_size, attempt):
+        appels.append((len(clips), attempt))
+        if panne[0] and len(clips) > 1:
+            raise panne[0]
+        return [{"text": c, "language": "Hindi"} for c in clips], 1, 2
+
+    def ponctue(self, samples, spans, recognized, aligned, context, attempt):
+        appels.append(recognized[0]["language"])
+        return spans * 2, recognized * 2, aligned * 2, 5
+    garde = LocalRuntime._recognize, LocalRuntime._restore_punctuation
+    LocalRuntime._recognize, LocalRuntime._restore_punctuation = reconnait, ponctue
+    try:
+        v = Voix.__new__(Voix)
+        assert (runtime.asr_token_budget(62), runtime.asr_token_budget(62, 1)) == (1552, 1616)
+        assert [r["text"] for r in v._recognize(["a", "b"], "", 8, 0)[0]] == ["a", "b"] and appels == [(2, 0)]
+        for panne[0] in (ValueError("boucle"), RuntimeError("mémoire")):
+            appels.clear()
+            lus, entree, sortie = v._recognize(["a", "b"], "", 8, 0)
+            assert ([r["text"] for r in lus], entree, sortie) == (["a", "b"], 2, 4) and appels == [(2, 0), (1, 1), (1, 1)]
+        appels.clear()
+        v._recognize(["a"], "", 8, 0)
+        assert appels == [(1, 1)]
+        appels.clear()
+        r = v._restore_punctuation(None, [1, 2, 3], [{"text": "", "language": x} for x in ("Hindi", "Dutch", None)], [[1], [2], [3]], "", 0)
+        assert appels == ["Dutch", None] and r[0] == [1, 2, 2, 3, 3] and r[2] == [[1], [2], [2], [3], [3]] and r[3] == 10
+    finally:
+        LocalRuntime._recognize, LocalRuntime._restore_punctuation = garde
+
+
 def test_decrire():
     assert sans_demi_emoji({"t": ["a\ud83d", "é🚀"]}) == {"t": ["a?", "é🚀"]}
     TEXTES_PLEINS[0] = 20  # petite limite, pour essayer la relecture d'un groupe plein
@@ -882,6 +993,27 @@ def test_decrire():
             assert i[0]["screenText"] == ["[lecteur 2] " + ecran.format("2564x1908"), "[lecteur 2] voir https://faux.example/page", "menu 12", ecran.format("1334x2000"), "[lecteur 2] code 98765"], i
             juste = [{"debut_ms": 0, "fin_ms": 1000, "screenText": [ecran.format("1334x2000")]}]
             assert relire(Relit(), "v", Path(tmp), [{"startMs": 0, "endMs": 1000}], juste, [], lus) == 0 and juste[0]["screenText"] == [ecran.format("1334x2000")]
+        # lue en grand seulement si Windows voit un écran plein, même s'il n'a pas fini ; sinon, ou si l'agrandissement rate : lecture ordinaire
+        plein, noms = " ".join(f"mot{chr(97 + k // 26)}{chr(97 + k % 26)}" for k in range(61)), []
+
+        class Note(Relit):
+            def observe(self, paths, group, context, attempt=0):
+                noms.append(paths[0].name)
+                return super().observe(paths, group, context, attempt)
+        with tempfile.TemporaryDirectory() as tmp:
+            un = [{"startMs": 0, "endMs": 1000, "fichier": "0.jpg"}]
+
+            def lit(vus, fini=True, jetons=1600):
+                q = Note()
+                q.jetons = jetons
+                return decrire_groupe(q, "v", Path(tmp), un, [], vus, lambda: fini)[0].get("grande")
+            assert lit({0: [plein]}, False) and not lit({0: [plein[:-7]]}, False) and not lit({}) and not lit({0: [plein]}, jetons=384)
+            vus = {}
+            threading.Timer(0.3, vus.update, [{0: [plein]}]).start()
+            assert lit(vus, False)  # attend Windows
+            base.run = lambda args, **k: 1 / 0
+            assert not lit({0: [plein]}) and noms == ["grande_0.png", "0.jpg", "0.jpg", "0.jpg", "grande_0.png", "0.jpg"], noms
+            assert not list(Path(tmp).iterdir())
     finally:
         base.run, base.get_short = vrais_
     # une autre ligne ressemblante ne fait pas disparaître une ligne que rien ne confirme ; une relecture ratée ne touche à rien
@@ -983,8 +1115,8 @@ def test_astra():
     """Réglage « astra » : transcription de ce PC, faits d'Astra dans <id>.json sans lecture des images par Qwen ; <id>.md = transcription
     seule (un fait inventé par Astra n'y est pas) ; échec = message clair, la vidéo passe par Qwen, Astra n'est plus essayé dans ce lot."""
     import tempfile
-    global LOT, SORTIES, IDS, TOTAL, LocalRuntime, Vision, regrouper, retranscrire, rapport, model_locks
-    garde = LOT, SORTIES, IDS, TOTAL, LocalRuntime, Vision, regrouper, retranscrire, rapport, model_locks, base.get_short, base.source_video, astra.analyser
+    global LOT, SORTIES, IDS, TOTAL, Voix, Vision, regrouper, retranscrire, rapport, model_locks
+    garde = LOT, SORTIES, IDS, TOTAL, Voix, Vision, regrouper, retranscrire, rapport, model_locks, base.get_short, base.source_video, astra.analyser
     vrai_pret = astra.verifier_pret
     vus = []
 
@@ -1002,7 +1134,7 @@ def test_astra():
             REGLAGES.update(analyse="astra", buts={"srv": "serveur"})
             model_locks = lambda config: {"vision": {"native": None}}  # noqa: E731
             base.get_short, base.source_video = (lambda i: LOT / f"{i}.mp4"), (lambda i: f"https://x/{i}")
-            LocalRuntime = Vision = FauxQwen
+            Voix = Vision = FauxQwen
             regrouper = lambda i: (LOT / "a.wav", [], [], 9000)  # noqa: E731
             retranscrire = lambda engine, i, audio, end: ([{"startMs": 4000, "endMs": 6000, "text": "Installez Java 21."}], [])  # noqa: E731
             rapport = faux_rapport
@@ -1065,7 +1197,7 @@ def test_astra():
             assert bilan_()["astra_attente"] == {"texte": "il reste 12 % de ton quota ChatGPT, gardés pour toi", "retour": 99, "video": ""}
             assert not bilan_()["erreurs"] and not (LOT / "audio" / "z.json").exists() and not vus  # même pas transcrite
     finally:
-        LOT, SORTIES, IDS, TOTAL, LocalRuntime, Vision, regrouper, retranscrire, rapport, model_locks, base.get_short, base.source_video, astra.analyser = garde
+        LOT, SORTIES, IDS, TOTAL, Voix, Vision, regrouper, retranscrire, rapport, model_locks, base.get_short, base.source_video, astra.analyser = garde
         REGLAGES.pop("analyse", None)
         ERREURS.clear()
         ASTRA.clear()
@@ -1075,12 +1207,13 @@ def test_astra():
 
 
 if __name__ == "__main__" and sys.argv[1:] == ["test"]:
+    second_lecteur.test()  # en premier : test_decrire remplace second_lecteur.lire
     test_astra()
     test_liberer()
     test_telecharger()
     test_image_fixe()
+    test_voix()
     test_decrire()
-    second_lecteur.test()
 elif __name__ == "__main__":
     verrou = (LOT / "lot.lock").open("a+b")
     verrou.seek(0)

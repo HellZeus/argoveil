@@ -4,6 +4,15 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.53 — 23/12/2026
+
+- **Écrans pleins de petit texte mieux lus.** Quand Windows voit beaucoup de texte à l'écran, l'IA du PC reçoit tout de suite l'image en grand. Avant, elle la recevait réduite et devinait une partie des mots. Mesuré sur la minute la plus chargée d'une vidéo : 95 % des mots écrits par l'IA sont aussi vus par Windows, contre 73 %, et elle retrouve 55 % du texte vu par Windows, contre 31 %. En échange, un peu moins de nombres et d'adresses confirmés par Windows : 126 au lieu de 142, surtout des lignes de journal technique. Des erreurs restent possibles. Il faut une carte NVIDIA avec au moins 7 Go libres ; sinon, rien ne change.
+- **Vidéos en hindi transcrites plus vite.** Argoveil recommençait plusieurs fois la même transcription pour rien. Sur les 6 premières minutes d'une vidéo : 3 min 30 au lieu de 23 min 30, avec presque la même quantité de texte. Les autres langues n'ont pas été mesurées.
+- **Après une pause**, Windows ne relit plus tout l'écran depuis le début : il reprend environ une minute de travail avant l'arrêt.
+- **Durée de lecture.** Un écran plein de texte reste très long à lire : 17 minutes pour cette seule minute de vidéo, contre 19 et demie avec la 0.9.52 et 11 avec la 0.9.51, qui lisait bien moins de texte. Une vidéo ordinaire peut aussi prendre plus de temps qu'avec la 0.9.52 : 92 secondes au lieu de 80, et 149 au lieu de 109, sur deux vidéos de moins d'une minute essayées une seule fois.
+- **Correction des notes de la 0.9.52 :** les 18 minutes au lieu de 23 ne valent que pour les 6 vidéos essayées. Sur une vidéo pleine de texte, les relectures peuvent prendre bien plus de temps que ce gain.
+- **Pas concernés :** les vidéos déjà analysées, et celles que ChatGPT regarde lui-même.
+
 ## 0.9.52 — 23/12/2026
 
 - **Moins de faits oubliés.** Après le premier tri, l'IA du PC relit ce qui est dit dans la vidéo et cherche seulement ce qui manque. Essayé 3 fois sur 4 vidéos, avec 80 faits de référence : environ 2 oubliés par essai, contre 9 avant. Il y a aussi plus de faits à vérifier ensuite, environ 20 % de plus dans cet essai.

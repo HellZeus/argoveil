@@ -4,6 +4,15 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.53 — 23/12/2026
+
+- **Screens full of small text are read better.** When Windows sees a lot of text on screen, the AI on your PC now gets the large image straight away. Before, it got a reduced one and guessed some of the words. Measured on the busiest minute of one video: 95% of the words the AI wrote are also seen by Windows, up from 73%, and it finds 55% of the text Windows sees, up from 31%. In return, slightly fewer numbers and addresses are confirmed by Windows: 126 instead of 142, mostly technical log lines. Mistakes are still possible. This needs an NVIDIA card with at least 7 GB free; otherwise nothing changes.
+- **Videos in Hindi are transcribed faster.** Argoveil repeated the same transcription several times for nothing. On the first 6 minutes of one video: 3 min 30 instead of 23 min 30, with almost the same amount of text. Other languages were not measured.
+- **After a pause**, Windows no longer reads the whole screen again from the beginning: it goes back over about one minute of work before the stop.
+- **Reading time.** A screen full of text still takes very long to read: 17 minutes for that single minute of video, compared with 19 and a half with 0.9.52 and 11 with 0.9.51, which read far less text. An ordinary video can also take longer than with 0.9.52: 92 seconds instead of 80, and 149 instead of 109, on two videos under a minute long, each tried once.
+- **Correction to the 0.9.52 notes:** 18 minutes instead of 23 only holds for the 6 videos tried. On a video full of text, the re-reads can take much longer than that gain.
+- **Not covered:** videos already analysed, and those ChatGPT watches itself.
+
 ## 0.9.52 — 23/12/2026
 
 - **Fewer missed facts.** After the first pass, the AI on your PC reads again what is said in the video and looks only for what is missing. Tried 3 times on 4 videos, with 80 reference facts: about 2 missed per try, down from 9. There are also more facts to check afterwards, about 20% more in this test.
