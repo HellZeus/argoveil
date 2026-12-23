@@ -761,6 +761,10 @@ def test_lecture():
     assert C.niveau(azure, llama) == "autre" and C.niveau(azure, {"texte": "Sous Windows 11"}) == "officielle"
     assert C.niveau("https://github.com/ggml-org/llama.cpp/blob/master/docs/x.md", llama) == "officielle"
     assert C.niveau("https://git-scm.com/docs/git-commit", {"texte": "git commit --amend"}) == "officielle" and C.niveau("https://git-scm.com/docs/git-commit", llama) == "autre"
+    vllm = {"texte": "vLLM : --max-model-len fixe la longueur maximale."}  # la doc à jour seulement, pas celle d'une ancienne version
+    assert [C.niveau(f"https://docs.vllm.ai/en/{v}/x", vllm) for v in ("latest", "stable", "v0.8.5")] == ["officielle", "officielle", "autre"]
+    assert {C.niveau(u, vllm) for u in ("https://docs.vllm.ai/en/latest/../v0.8.5/x", "https://docs.vllm.ai/en/latest/%2E%2e/v0.8.5/x", "https://mal.com\\@docs.vllm.ai/en/latest/x")} == {"autre"}
+    assert C.niveau("https://docs.vllm.ai/en/latest/x", llama) == "autre" == C.niveau("https://docs.vllm.ai.mal.com/en/latest/x", vllm)
     assert C.niveau("https://code.claude.com/docs/x", llama) == "autre" and C.niveau("https://code.claude.com/docs/x", {"theme": "outils-ia", "texte": "x"}) == "officielle"
     corps = "Ouvrez le menu puis cliquez sur Exporter pour rendre la vidéo. " * 1500
     assert qwen_doc.apres_sommaire(corps) == 0 and qwen_doc.apres_sommaire("Chapitre du montage 12 " * 1300 + corps) >= 28_000

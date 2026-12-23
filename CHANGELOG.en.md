@@ -4,6 +4,11 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.57 — 24/12/2026
+
+- **The official vLLM documentation is recognised.** A fact about vLLM proven by docs.vllm.ai stayed "Probable": this site was missing from the list of official documentation. It now counts as official, for facts about vLLM and only with the "latest" and "stable" pages: pages for older versions may be out of date. Facts already in your base are raised automatically at the next check of GitHub projects. This site also joins the known sites for sharing.
+- **Trick addresses refused.** An address with a step back ("/../") or a backslash can no longer count as a tool's official documentation. Sharing already refused it.
+
 ## 0.9.56 — 24/12/2026
 
 - **The shared base is better sorted.** Shared facts arrive without a category, because nothing personal leaves your PC: 2,460 out of 3,620 ended up in "Other". They are now sorted by the address of their proof: a page from the Minecraft wiki goes to "Video games", for example. No AI is used and nothing changes in the base. On 6,112 facts already sorted by the AI, the address gives the same category 5,953 times. A site Argoveil does not know yet still goes to "Other".

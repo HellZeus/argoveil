@@ -63,7 +63,9 @@ OFFICIELLES_OUTILS = (
     ("supabase.com/docs/", ("supabase",)), ("docs.claude-mem.ai/", ("claude-mem", "claude mem")), ("storybook.js.org/docs/", ("storybook",)), ("gsap.com/docs/", ("gsap",)),
     ("animejs.com/documentation/", ("anime.js", "animejs")), ("ccusage.com/guide/", ("ccusage",)), ("animated-java.dev/docs/", ("animated java", "animated-java")),
     ("scenedetect.com/docs/", ("scenedetect", "pyscenedetect")), ("docs.fabricmc.net/", ("fabricmc", "fabric api", "fabric loader", "fabric mod")), ("docs.neoforged.net/", ("neoforge",)),
-    ("airflow.apache.org/docs/", ("apache airflow",)), ("nextjs.org/docs/", ("next.js", "nextjs")), ("tailwindcss.com/docs/", ("tailwind", "tailwindcss")))
+    ("airflow.apache.org/docs/", ("apache airflow",)), ("nextjs.org/docs/", ("next.js", "nextjs")), ("tailwindcss.com/docs/", ("tailwind", "tailwindcss")),
+    # ajouté le 24/12/2026 : le projet GitHub d'origine y renvoie ; « latest » (en développement) et « stable » seulement, les pages d'anciennes versions (/en/v0.8.5/) peuvent être dépassées
+    ("docs.vllm.ai/en/latest/", ("vllm",)), ("docs.vllm.ai/en/stable/", ("vllm",)))
 CHAMPS = ("theme", "sujet", "texte", "type", "source", "statut", "preuve", "note")
 KEENABLE = "https://api.keenable.ai/mcp"  # moteur de recherche web public, sans clé
 MIN_EXPERT = 15  # faits vérifiés minimum avant de dire « à jour »
@@ -624,6 +626,8 @@ def type_propre(t):
 
 def doc_outil(url, fait):
     """Vrai si l'adresse est la doc officielle d'un outil dont parle ce fait."""
+    if re.search(r"\\|/(?:\.|%2e){2}(?:/|$)", url, re.I):  # « latest/../v0.8.5 » ou « mal.com\@docs… » : le navigateur ouvrirait une autre page
+        return False
     adresse = site(url) + "/" + url.split("://", 1)[-1].partition("/")[2]
     adresse = re.sub(r"^(learn\.microsoft\.com)/[a-z]{2}-[a-z]{2}/", r"\1/", adresse)  # langue de la page
     src = fait.get("source") or {}

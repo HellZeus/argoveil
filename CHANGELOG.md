@@ -4,6 +4,11 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.57 — 24/12/2026
+
+- **La documentation officielle de vLLM est reconnue.** Un fait sur vLLM prouvé par docs.vllm.ai restait « Probable » : ce site manquait dans la liste des documentations officielles. Il compte maintenant comme officiel, pour les faits qui parlent de vLLM et seulement avec les pages « latest » et « stable » : les pages d'anciennes versions peuvent être dépassées. Les faits déjà dans ta base sont remontés tout seuls au prochain suivi des projets GitHub. Ce site rejoint aussi les sites connus du partage.
+- **Adresses piégées refusées.** Une adresse qui contient un retour en arrière (« /../ ») ou une barre inversée ne peut plus compter comme la documentation officielle d'un outil. Le partage la refusait déjà.
+
 ## 0.9.56 — 24/12/2026
 
 - **Base commune mieux rangée.** Les faits partagés arrivent sans catégorie, car rien de personnel ne part de chez toi : 2 460 sur 3 620 tombaient dans « Divers ». Ils sont maintenant rangés d'après l'adresse de leur preuve : une page du wiki Minecraft va dans « Jeux vidéo », par exemple. Sans IA, et sans rien changer dans la base. Sur 6 112 faits déjà classés par l'IA, l'adresse donne la même catégorie 5 953 fois. Un site qu'Argoveil ne connaît pas encore va toujours dans « Divers ».
