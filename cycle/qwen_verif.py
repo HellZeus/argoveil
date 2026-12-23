@@ -513,6 +513,8 @@ def verifier_fait(serveur, f, video, url_video):
               "texte": str(f.get("texte", "")), "type": C.type_propre(f.get("type")),
               "source": {"video": video, "url": url_video, "minutage": str(f.get("minutage", ""))},
               "statut": "non_verifie", "preuve": "", "note": ""}
+    if f.get("original"):
+        sortie["original"] = str(f["original"])  # le texte anglais, gardé à côté de sa traduction
     if f.get("astra") in ("dit", "montre", "les_deux"):
         sortie["source"]["astra"] = f["astra"]  # comment Astra l'a eu ; « montre » : la transcription ne peut pas le confirmer
     if sortie["type"] in ("avis", "pub"):

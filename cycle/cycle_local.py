@@ -443,6 +443,8 @@ def test():
     court = {"sujet": "Arrêt", "texte": "/stop", "citation": "Run /stop to end the session."}
     assert qwen_doc.complet(court) == "Arrêt : /stop (page : « Run /stop to end the session. »)"
     assert qwen_doc.complet({**court, "texte": "La commande /stop arrête la session."}) == "La commande /stop arrête la session."
+    assert qwen_doc.complet({"sujet": "view-distance", "texte": "Paper : La valeur doit être au moins 0.0", "devant": "Paper"}) == "Paper : view-distance : La valeur doit être au moins 0.0"
+    assert qwen_verif.verifier_fait(None, {"theme": "a", "sujet": "s", "texte": "t", "type": "avis", "original": "o"}, "v", "u")["original"] == "o"  # le texte anglais suit le fait jusque dans la base
     assert qwen_doc.titrer("Valeur minimale", "/spreadplayers") == "/spreadplayers : Valeur minimale" and qwen_doc.titrer("/stop : arrêt", "/stop") == "/stop : arrêt"
     assert qwen_doc.complet({"sujet": "/x : minimum", "texte": "La valeur doit être au moins 0.0"}) == "/x : minimum : La valeur doit être au moins 0.0"
     class Coupee:  # connexion coupée en route : la partie reçue est gardée, l'étape continue

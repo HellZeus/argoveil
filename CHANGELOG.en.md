@@ -7,10 +7,10 @@ The most recent version is at the top. The installer is on the [releases](../../
 ## 0.9.51 — 23/12/2026
 
 - **Facts that make sense on their own.** The AI on your PC now writes a full sentence, with the name of the software or game in front when the video or page gives it, instead of just "/config". Facts are still written in French. On 12 videos reviewed, 71 facts before and 73 after, in the same time.
-- **Fewer facts left in English.** A fact left in English is translated into French by the AI on your PC. If the translation changes a number, a command, a unit or a negation, it is refused and the fact stays in English. The original text is kept in your base. Out of 981 facts tried, 832 translations were accepted; a clumsy sentence is still possible.
+- **Fewer facts left in English.** A fact left in English is translated into French by the AI on your PC. Argoveil compares it with the original: if a number, a command, a common unit or a negation differs, it refuses it and the fact stays in English. This check does not catch every change of meaning. The original text is kept in your base. Out of 981 facts tried, 832 translations were accepted; a clumsy sentence is still possible.
 - **No more duplicate fact numbers.** When facts had been removed from the base, Argoveil could reuse a number already taken and mix up two facts. Duplicates already present are not changed.
 - **Followed accounts:** a TikTok account whose name looks like a YouTube address is now read as a TikTok account.
-- **Not covered:** facts already in your base, and analysis by ChatGPT.
+- **Not covered:** facts already in your base, and videos that ChatGPT watches itself.
 
 ## 0.9.50 — 23/12/2026
 

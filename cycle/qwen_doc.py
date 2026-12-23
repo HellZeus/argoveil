@@ -433,6 +433,9 @@ def citation_ok(citation, texte_page):
 
 def complet(fait):
     """Un fait trop court (« /stop », « 60 seconds ») ne se comprend pas seul : on y joint son sujet et la phrase de la page."""
+    nom = fait.pop("devant", "")
+    if nom:  # nommer() a écrit le produit devant : le fait se juge sans lui
+        return f"{nom} : {complet({**fait, 'texte': fait['texte'].removeprefix(f'{nom} : ')})}"
     texte, sujet, citation = (str(fait.get(k) or "").strip() for k in ("texte", "sujet", "citation"))
     if VAGUE.match(texte) and sujet:
         return f"{sujet} : {texte}"
@@ -509,7 +512,7 @@ def lire_document(serveur, dossier, doc):
             faits.append({"id": f"D{dossier.name}-{len(faits) + 1}", "statut": "document_prive", "theme": theme,
                           "type": type_, "sujet": sujet[:120], "texte": phrase, "preuve": "",
                           "date": datetime.now().date().isoformat(),
-                          "source": {"document_prive": True, "nom": doc["nom"], "citation": citation}})
+                          "source": {"document_prive": True, "nom": doc["nom"], "citation": citation}, **({"original": f["original"]} if f.get("original") else {})})
         i = fin
         documents.garder(dossier, i, faits)
     C.ecrire_atomique(dossier / "lu", "")

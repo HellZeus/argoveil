@@ -206,11 +206,11 @@ def brut(url, texte, consigne_, forme=None):
 
 def nommer(fait, texte):
     """Écrit le produit devant un fait qui ne le nomme pas : « Claude Code : La commande /config… ». Seulement si le texte reçu écrit ce nom."""
-    nom = " ".join(str(fait.pop("produit", None) or "").split())
+    nom = re.sub(r" v?\d+(?:\.\d+)+\S*$", "", " ".join(str(fait.pop("produit", None) or "").split()))  # « Minecraft 1.21 » : la vérification chercherait 1.21 dans la page
     plat = lambda t: " ".join(re.findall(r"\w+", str(t).casefold()))  # noqa: E731
     dans = lambda t: f" {plat(nom)} " in f" {plat(t)} "  # noqa: E731
-    if 2 <= len(nom) <= 40 and plat(nom) and dans(texte) and not dans(fait["texte"]):
-        fait["texte"] = f"{nom} : {fait['texte']}"
+    if 2 <= len(nom) <= 40 and not re.search(r"\d", nom) and plat(nom) and dans(texte) and not dans(fait["texte"]):
+        fait["texte"], fait["devant"] = f"{nom} : {fait['texte']}", nom  # « devant » : lu par qwen_doc.complet
 
 
 ANGLAIS = re.compile(r"\b(?:the|is|are|with|for|and|to|of|can|you|this|when|your|from|by)\b", re.I)
@@ -237,7 +237,24 @@ NEGATION = re.compile(r"\b(?:not|no|never|cannot|without|none|neither|nor|nothin
 SENS_FR = [(re.compile(rf"\b(?:{a})\b", re.I), re.compile(rf"(?<!\w)(?:{b})(?!\w)", re.I)) for a, b in (
     ("milliseconds?|ms", "millisecondes?|ms"), ("seconds?|secs?", "secondes?|sec|s(?!['’])"), ("minutes?|mins?", "minutes?|min"), ("hours?", "heures?|h"), ("days?", "jours?|journées?"),
     ("weeks?", "semaines?"), ("months?", "mois"), ("years?", "ans?|années?"), ("true", "true|vrai"), ("false", "false|faux"),
-    ("minimum", "minim\\w+"), ("maximum", "maxim\\w+"))]
+    ("minimum", "minim\\w+"), ("maximum", "maxim\\w+"),
+    (r"\d+\s*(?:kb|kib|kilobytes?)", r"\d+\s*(?:ko|kb|kio|kib|kilo-?octets?)"), (r"\d+\s*(?:mb|mib|megabytes?)", r"\d+\s*(?:mo|mb|mio|mib|méga-?octets?)"),
+    (r"\d+\s*(?:gb|gib|gigabytes?)", r"\d+\s*(?:go|gb|gio|gib|giga-?octets?)"), (r"\d+\s*(?:tb|tib|terabytes?)", r"\d+\s*(?:to|tb|tio|tib|téra-?octets?)"),
+    (r"\d+\s*(?:px|pixels?)", r"\d+\s*(?:px|pixels?)"), (r"\d+\s*(?:mm|millimet(?:er|re)s?)", r"\d+\s*(?:mm|millimètres?)"), (r"\d+\s*(?:cm|centimet(?:er|re)s?)", r"\d+\s*(?:cm|centimètres?)"),
+    ("dollars?|usd", "dollars?|usd"), ("euros?|eur", "euros?|eur"))]
+# sens opposés : refusé seulement si la traduction dit l'inverse sans dire aussi le mot attendu
+OPPOSES = [tuple(re.compile(rf"(?<!\w)(?:{m})", re.I) for m in x) for x in (
+    ("increas|rais(?:e|ing)|higher", "decreas|reduc|lower", "augment|élev|élèv|hauss|accro|plus haut", "diminu|rédui|baiss|abaiss"),
+    (r"left\b", r"right\b", "gauche", r"droite?\b"), (r"before\b", r"after\b", "avant", "après"), (r"above\b", r"below\b", "au-dessus|ci-dessus", "en dessous|au-dessous|ci-dessous"),
+    (r"add(?:s|ed|ing)?\b", "remov|delet", "ajout", "supprim|retir|enlev|enlèv"), (r"open(?:s|ed|ing)?\b", r"clos(?:e[sd]?|ing)\b", "ouvr|ouvert", "ferm"),
+    (r"allow", r"den(?:y|ie[sd])\b|forbid|block", "autoris|permet", "interdi|refus|bloqu"))]
+# commandes sans signe distinctif, et touches du clavier
+OUTILS = re.compile(r"\b(?:npm|npx|pip|uv|git|docker|winget|claude|gh)(?: (?:install|uninstall|i|run|add|update|remove|init|pull|push|clone|exec|search|mcp|plugin)\b)+(?: (?!(?:to|in|on|for|and|or|with|from|the|a|an|is|before|after|when|if|then|again)\b)[\w@./:-]+)?")
+TOUCHES = re.compile(r"\b(?:Shift|Ctrl|Alt|Esc|Cmd|Tab|F\d{1,2})\b")
+
+
+def inverse(en, fr):
+    return any(bool(a.search(en)) != bool(b.search(en)) and bool(fa.search(fr)) != bool(fb.search(fr)) and bool(a.search(en)) != bool(fa.search(fr)) for a, b, fa, fb in OPPOSES)
 
 
 MARCHE = re.compile(r"\benabl(?:e[ds]?|ing)\b", re.I), re.compile(r"(?<!\w)(?:activ|allum|permet)\w+", re.I)
@@ -251,14 +268,14 @@ def suite(motifs, t):
 
 def meme_sens(en, fr):
     """Contrôle sans IA d'une traduction : mêmes nombres, commandes et options dans le même ordre, mêmes unités, négation gardée.
-    shortcut: deux idées échangées sans commande ni chiffre (« avant/après ») passent ; l'original reste dans le fait (« original »)."""
+    shortcut: deux idées échangées dans la même phrase (« les admins peuvent, les joueurs non ») passent ; l'original reste dans le fait (« original »)."""
     nombres = lambda t: re.findall(r"\d+", re.sub(r"(?<=\d)[ \u00a0\u202f,](?=\d{3}(?!\d))", "", t))  # noqa: E731
-    exacts = sorted({*(m.group().rstrip(".-_") for m in NOM_EXACT.finditer(en)), *re.findall(r"`([^`]+)`", en), *re.findall(r"(?<!\w)'([^']{3,}?)'(?!\w)", en), *re.findall(r'"([^"]{3,}?)"', en), *re.findall(r"(?<!\w)--?[a-z][\w-]*", en)}, key=len, reverse=True)
+    exacts = sorted({*(m.group().rstrip(".-_") for x in (NOM_EXACT, OUTILS, TOUCHES) for m in x.finditer(en)), *re.findall(r"`([^`]+)`", en), *re.findall(r"(?<!\w)'([^']{3,}?)'(?!\w)", en), *re.findall(r'"([^"]{3,}?)"', en), *re.findall(r"(?<!\w)--?[a-z][\w-]*", en)}, key=len, reverse=True)
     motifs = [r"(?<![\w-])" + re.escape(e) + r"(?![\w-])" for e in exacts]
     return (chiffres(en) == chiffres(fr) and pourcents(en) == pourcents(fr) and nombres(en) == nombres(fr)
             and (not motifs or suite(motifs, en) == suite(motifs, fr))  # « /limite » n'est pas « /limit », et « /stop puis /start » reste dans cet ordre
             and bool(NEGATION.search(en)) == bool(NEGATION.search(fr)) and all(bool(a.search(en)) == bool(b.search(fr)) for a, b in SENS_FR)
-            and all(b.search(fr) or not a.search(en) for a, b in (MARCHE, ARRET)))
+            and all(b.search(fr) or not a.search(en) for a, b in (MARCHE, ARRET)) and not inverse(en, fr))
 
 
 def en_francais(url, texte):
@@ -484,6 +501,8 @@ def test():
             assert "produit" not in f
             return f["texte"]
         assert dit({"texte": "La commande /config ouvre les réglages.", "produit": "Claude Code"}) == "Claude Code : La commande /config ouvre les réglages."
+        assert dit({"texte": "Il faut Java.", "produit": "Minecraft 1.21.4"}, "Minecraft 1.21.4 demande Java") == "Minecraft : Il faut Java."
+        assert dit({"texte": "Ça marche.", "produit": "Windows 11"}, "Sur Windows 11") == "Ça marche."  # un nombre devant le fait le ferait refuser
         assert dit({"texte": "Dans claude code, /config marche.", "produit": "Claude Code"}) == "Dans claude code, /config marche."
         for p in ("Cursor", "", None, 3, "Claude", "C"):  # « Claude » est bien écrit dans le texte
             assert dit({"texte": "Ça marche.", "produit": p}) == ("Claude : Ça marche." if p == "Claude" else "Ça marche."), p
@@ -506,7 +525,12 @@ def test():
                          ("Wait 60 seconds.", "Attendre 60 minutes.", False), ("Wait 60 seconds.", "Attendre 60 secondes.", True), ("Wait 60 seconds.", "Attendre 60 s.", True),
                          ("Click 'Add Model' to begin.", "Cliquer sur 'Ajouter un modèle' pour commencer.", False), ("Click 'Add Model' to begin.", "Cliquer sur 'Add Model' pour commencer.", True),
                          ("Go from 5 to 10.", "Passer de 10 à 5.", False), ("Use /stop to end and /start to begin.", "Utiliser /start pour finir et /stop pour commencer.", False),
-                         ("Set to true to enable it.", "Mettre true pour le désactiver.", False), ("Up to 15,000 tokens.", "Jusqu'à 15 000 tokens.", True)):
+                         ("Set to true to enable it.", "Mettre true pour le désactiver.", False), ("Up to 15,000 tokens.", "Jusqu'à 15 000 tokens.", True),
+                         ("It needs 8 GB of VRAM.", "Il demande 8 Mo de VRAM.", False), ("It needs 8GB of VRAM.", "Il demande 8 Go de VRAM.", True), ("Use 300 px.", "Utiliser 300 cm.", False),
+                         ("It costs 10 dollars.", "Ça coûte 10 euros.", False), ("Run npm install express to start.", "Lancer npm install react pour commencer.", False),
+                         ("Run npm install express to start.", "Lancer npm install express pour commencer.", True), ("Press Shift.", "Appuyer sur Ctrl.", False),
+                         ("Increase the value.", "Diminuer la valeur.", False), ("Increase the value.", "Augmenter la valeur.", True), ("Left click to place.", "Clic droit pour poser.", False),
+                         ("Save before and after.", "Sauvegarder avant et après.", True)):
             assert meme_sens(a, b) == ok, (a, b)
         for a, b in (("Enable hardware acceleration.", True), ("Default value: true", True), ("Commande : /set default", False), ("Le mode Default est actif.", False), ("npx skills add x/y", False), ("claude mcp add sentry", False)):
             assert anglais(a) == b, a
