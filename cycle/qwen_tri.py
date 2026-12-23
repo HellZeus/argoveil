@@ -428,10 +428,20 @@ def sans_qwen(maxi=40):
     return all(releves_astra(md)[0] is not None for md in a_trier()[:maxi])
 
 
+def parties(texte):
+    """Ce qui est lu l'un après l'autre : morceaux de toute l'analyse, de la parole seule, puis du texte à l'écran seul."""
+    parole = texte.partition("## Transcription\n")[2].partition("\n## ")[0].strip()
+    ecran = texte.partition(TITRE_ECRAN + "\n")[2].partition("\n## ")[0].strip()
+    return list(morceaux(texte, MORCEAU)), list(morceaux(parole, MORCEAU_PAROLE)), list(morceaux(ecran, MORCEAU_ECRAN))
+
+
 def trier_paquet(serveur, maxi=40):
     """Trie au plus maxi analyses. Renvoie le nombre trié."""
     fichiers = a_trier()[:maxi]
     suivi = C.Suivi("tri", len(fichiers))
+    # les relevés d'Astra sont déjà faits : aucune partie à lire
+    if total := sum(len(p) for md in fichiers if releves_astra(md)[0] is None for p in parties(md.read_text(encoding="utf-8", errors="replace"))):
+        suivi.etat["parties"] = {"fait": 0, "trouves": 0, "total": total}
     (C.base() / "candidats").mkdir(exist_ok=True)
 
     def trier(md):
@@ -442,25 +452,27 @@ def trier_paquet(serveur, maxi=40):
         par_astra = faits is not None
         if not par_astra:  # analyse de Qwen : lue par Qwen
             faits, notions = [], []
-            for m in morceaux(texte, MORCEAU):
-                f, no = demander(serveur, m, consigne(md.stem))
-                faits += f
-                notions += no
+        tout, parole, ecran = ([], [], []) if par_astra else parties(texte)
+        for m in tout:
+            f, no = demander(serveur, m, consigne(md.stem))
+            faits += f
+            notions += no
+            suivi.partie(md.stem, len(sans_doublons(faits)))
         # analyse d'Astra : jamais Qwen (lot trié sans serveur) ; un TITRE_ECRAN venu de la description YouTube est ignoré
         faits = sans_doublons(faits)
-        parole = "" if par_astra else texte.partition("## Transcription\n")[2].partition("\n## ")[0].strip()
-        for m in morceaux(parole, MORCEAU_PAROLE):
+        for m in parole:
             deja = connus_en_liste(faits)
             f, no = demander(serveur, f"# Analyse vidéo {md.stem}\n\nFaits déjà connus de cette vidéo :\n{deja}\n\nPAROLE :\n{m}", consigne(md.stem) + MANQUES)
             faits = sans_doublons(faits + nouveaux(f, faits))
             notions += no
-        ecran = "" if par_astra else texte.partition(TITRE_ECRAN + "\n")[2].partition("\n## ")[0].strip()
-        for m in morceaux(ecran, MORCEAU_ECRAN):
+            suivi.partie(md.stem, len(faits))
+        for m in ecran:
             deja = connus_en_liste(faits)
             f, no = demander(serveur, f"# Analyse vidéo {md.stem}\n\nFaits déjà connus de cette vidéo :\n{deja}\n\n"
                                       f"{TITRE_ECRAN}\n{m}", consigne(md.stem) + EN_PLUS)
             faits = sans_doublons(faits + nouveaux(f, faits))  # Qwen redonne parfois un fait connu malgré la consigne
             notions += no
+            suivi.partie(md.stem, len(faits))
         uniques = {}
         for n in notions:  # la première de chaque, dans l'ordre
             uniques.setdefault(str(n["notion"]).casefold().strip(), n)

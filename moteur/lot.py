@@ -71,7 +71,7 @@ def lignes_description(texte):
     return ["", "## Description de la vidéo", "", *texte.split("\n")] if texte else []
 
 
-def fenetre(identifier, phase, duree_ms, transcript=(), images=(), fait=0, total=0, debut=None):
+def fenetre(identifier, phase, duree_ms, transcript=(), images=(), fait=0, total=0, debut=None, passe=0):
     """Écrit fenetre.json, lu par analyse_continue\\fenetre_analyse.ps1 (même format sur le portable)."""
     calcul, video = VITESSE[phase]
     ratio = calcul / video if video else (0.25 if phase == "Transcription" else 1.0)
@@ -81,7 +81,7 @@ def fenetre(identifier, phase, duree_ms, transcript=(), images=(), fait=0, total
         donnees = {
             "machine": "PC", "id": identifier, "url": base.source_video(identifier),
             "titre": titre.read_text(encoding="utf-8").strip() if titre.is_file() else identifier,
-            "duree_s": round(duree_ms / 1000), "phase": phase, "fait": fait, "total": total,
+            "duree_s": round(duree_ms / 1000), "phase": phase, "fait": fait, "total": total, "passe": passe,  # passe : 1, 2 ou 3 pendant la relecture des écrans difficiles
             "estime_s": round(duree_ms / 1000 * ratio), "ecoule_s": round(perf_counter() - debut) if debut else 0,
             "transcription": [f"{mmss(e['startMs'])}  {e['text']}" for e in transcript],
             "images": [f"{mmss(i['debut_ms'])}  {resume_image(i)}" for i in images], "etapes": base.ETAPES.get(identifier, {}),
@@ -422,7 +422,7 @@ def a_relire(frames, images, lus, essayes):
     return choix
 
 
-def relire(workers, identifier, folder, frames, images, transcript, lus, avance=lambda fait, total: None):
+def relire(workers, identifier, folder, frames, images, transcript, lus, avance=lambda fait, total, passe: None):
     """Qwen s'arrête parfois au milieu d'un écran plein, et un petit texte lui échappe : l'image est relue seule et plus grande.
     Deux passages : au second, seulement les mots encore absents. Puis les nombres et adresses que Windows ne voit pas à l'écran sont
     relus de la même façon ; ce que rien ne confirme est marqué « [lecteur 2] » (vérifié sur le web avec prudence).
@@ -437,7 +437,7 @@ def relire(workers, identifier, folder, frames, images, transcript, lus, avance=
         """Les images choisies, relues en parallèle et rendues dans l'ordre."""
         with ThreadPoolExecutor(max_workers=workers.lectures) as pool:
             for k, lu in enumerate(pool.map(lambda f: une(passage, f), choix), 1):
-                avance(k, len(choix))
+                avance(k, len(choix), 3 if passage == "nombres" else passage + 1)
                 yield lu
 
     def une(passage, frame):
@@ -557,8 +557,8 @@ def rapport(identifier, audio, workers):
         try:
             lus, debut_relire = windows.result(), perf_counter()
             try:
-                base.ETAPES[identifier]["relues"] = relire(workers, identifier, folder, toutes, images, transcript, lus, lambda fait, total: fenetre(
-                    identifier, "Images", audio["duree_ms"], transcript, images, fait=fait, total=total, debut=debut))
+                base.ETAPES[identifier]["relues"] = relire(workers, identifier, folder, toutes, images, transcript, lus, lambda fait, total, passe: fenetre(
+                    identifier, "Images", audio["duree_ms"], transcript, images, fait=fait, total=total, debut=debut, passe=passe))
             except Exception:  # les lignes de Windows sont ajoutées quand même
                 traceback.print_exc(file=base.log)
             base.ETAPES[identifier]["relire_s"] = round(perf_counter() - debut_relire)

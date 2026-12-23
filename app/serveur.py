@@ -957,6 +957,14 @@ def etat(t, avec_videos=False):
     av = {p.stem: T.lire_json(p, {}) for p in (d / "avancement").glob("*.json")} if (d / "avancement").exists() else {}
     suivi = t.dossier_travail(t.reglages()) / "fenetre.json"
     video = T.lire_json(suivi, {}) or {}
+    tri = av.get("tri") or {}
+    if tri and (d / "avancement" / "tri.json").stat().st_mtime < t.debut_etape:  # l'IA se charge encore : c'est l'avancement d'avant la pause
+        av["tri"] = tri = {}
+    if tri.get("total") == 1 and tri.get("en_cours"):
+        try:
+            tri["titre"] = suivi.with_name(f"{tri['en_cours']}.titre.txt").read_text(encoding="utf-8").strip()  # écrit par le moteur au téléchargement
+        except (OSError, ValueError):
+            pass
     try:
         date_video = suivi.stat().st_mtime
     except FileNotFoundError:
@@ -972,7 +980,7 @@ def etat(t, avec_videos=False):
                 faits[s] = faits.get(s, 0) + 1
     return {**t.etat_public(), "reglages": t.reglages(), "avancement": av, "faits": faits,
             **({"videos": suivi_videos(t), "comptes": suivis.public(d / "base", t.reglages())} if avec_videos else {}),
-            "video": {**{k: video.get(k) for k in ("titre", "url", "phase", "fait", "total", "ecoule_s", "estime_s")},
+            "video": {**{k: video.get(k) for k in ("titre", "url", "phase", "fait", "total", "passe", "ecoule_s", "estime_s")},
                       "transcription": (video.get("transcription") or [])[-3:], "images": (video.get("images") or [])[-3:],
                       "vivante": video_vivante, "id": video_id},
             "commune_ouverte": bool(T.commune.invitation(d)), "apports": T.commune.lire_etat(d).get("apports"), "pc": pc_public(), "banc": etat_banc(t), "ia": ia_publique(t, t.reglages()), "connexion": C.etat(d),
@@ -1784,6 +1792,19 @@ def test():
                                      {"Content-Type": "application/json"})
         e = json.loads(urllib.request.urlopen(req).read())
         assert e["file"]["a_faire"] == 1, e["file"]
+        suivi, travail = Path(d) / "avancement" / "tri.json", Path(d) / "travail"  # le titre de la vidéo triée, si le moteur l'a écrit
+        for p in (suivi.parent, travail):
+            p.mkdir(parents=True, exist_ok=True)
+        suivi.write_text('{"total": 1, "fait": 0, "en_cours": "abcdefghijk"}', encoding="utf-8")
+        trie = lambda: json.loads(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/etat").read())["avancement"]["tri"].get("titre")  # noqa: E731
+        assert trie() is None
+        (travail / "abcdefghijk.titre.txt").write_text("Le pain\n", encoding="utf-8")
+        assert trie() == "Le pain"
+        faux = T.Travailleur(d)
+        assert etat(faux)["avancement"]["tri"]["fait"] == 0
+        faux.debut_etape = time.time() + 5  # étape relancée après une pause : l'ancien avancement ne revient pas
+        assert etat(faux)["avancement"]["tri"] == {}
+        suivi.unlink()
         mauvais = urllib.request.Request(f"http://127.0.0.1:{PORT}/pause", b"{}", {"Origin": "http://exemple.com"})
         try:
             urllib.request.urlopen(mauvais)

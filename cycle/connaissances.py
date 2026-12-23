@@ -579,6 +579,7 @@ class Suivi:
         self.debut = datetime.now().timestamp()
         self.chemin = donnees() / "avancement" / f"{etape}.json"
         self.verrou = threading.Lock()  # 2 demandes à la fois : une seule écrit
+        self.trouves = {}
         self._ecrire()
 
     def _ecrire(self):
@@ -593,6 +594,14 @@ class Suivi:
     def fait(self, ligne):
         self.etat["fait"] += 1
         self.etat["derniers"] = (self.etat["derniers"] + [f"{datetime.now():%H:%M}  {ligne}"])[-15:]
+        self._ecrire()
+
+    def partie(self, unite, trouves):
+        """Une partie de plus est lue (etat["parties"] = {fait, total, trouves}) : une longue vidéo avance à vue d'œil. trouves = faits de cette unité."""
+        with self.verrou:
+            self.trouves[unite] = trouves
+            p = self.etat["parties"]
+            self.etat["parties"] = {**p, "fait": p["fait"] + 1, "trouves": sum(self.trouves.values())}
         self._ecrire()
 
     def fin(self):

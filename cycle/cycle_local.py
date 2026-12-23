@@ -311,6 +311,7 @@ def test():
     (ana / "ec.md").write_text("# ec\n\n[Vidéo](https://x/ec)\n\n## Texte lu à l'écran\n\n- 00:01 /mm reload\n" + "- 00:02 x\n" * 1500 + "- 00:03 FIN\n\n## Description de la vidéo\n\n- pub\n", encoding="utf-8")
     assert qwen_tri.trier_paquet(None) == 1
     assert ["CETTE FOIS" in (c or "") for _, c in vus] == [False, True, True] and "/mm reload" in vus[1][0] and "- fait 1" in vus[1][0] and "- fait 2" in vus[2][0]
+    assert avancement("tri")["parties"] == {"fait": 3, "trouves": 3, "total": 3}  # la barre suit les parties lues, pas les vidéos
     assert "FIN" in vus[2][0] and not any("- pub" in t for t, c in vus if "CETTE FOIS" in (c or "")) and vus[1][1].endswith(qwen_tri.EN_PLUS)
     # la parole seule est relue aussi, avec les faits déjà connus ; ni les images ni la description n'y sont
     vus.clear()
