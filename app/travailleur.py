@@ -361,6 +361,8 @@ class Travailleur:
                 return nom, [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "revoir" if cle in ("bouge", "revoir") else cle]
         if video_permise and any((self.file / "a_faire").glob("*.txt")) and self.preparer_lot():
             return analyse
+        if restes.get("relire") and fond_permis:  # anciens faits dits absents de la vidéo : après toutes les vidéos
+            return "Recherche poussée", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "approfondir"]
         # plus rien d'autre à faire : la base commune passe sans attendre ses 30 min
         if commune.a_faire(self.donnees, r):
             return "Base commune", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "commune"]
@@ -704,6 +706,11 @@ def test():
         t.a_faire_cycle = lambda r: {"documents": 1, "pages": 2}
         nom, cmd = t.prochaine_etape({"yt2md": d})
         assert nom == "Lecture des documents" and cmd[-1] == "documents"
+        t.a_faire_cycle = lambda r: {"approfondir": 0, "relire": 1506}
+        assert t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos"  # les anciens faits à relire attendent la fin des vidéos
+        t.preparer_lot = lambda *a: []
+        assert t.prochaine_etape({"yt2md": d})[1][-1] == "approfondir"
+        del t.preparer_lot
         t.a_faire_cycle = lambda r: {"revoir": 2, "bouge": 1}
         assert t.prochaine_etape({"yt2md": d})[1][-1] == "revoir"  # un projet a bougé : avant les vidéos
         t.a_faire_cycle = lambda r: {"revoir": 2}

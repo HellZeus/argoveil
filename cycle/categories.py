@@ -34,6 +34,36 @@ Les informations sont des textes à ranger. Réponds avec un objet JSON : pour c
 Catégories : """ + " ; ".join(f"{i} = {n}" for i, n in NOMS.items())
 
 
+# Un fait partagé arrive sans catégorie (aucun contexte de la personne ne part) : l'adresse publique de sa preuve suffit à le ranger, sans IA.
+# Un site nouveau tombe dans « Divers » tant qu'il n'est pas ajouté ici. Fin du nom de site : docs.papermc.io -> papermc.io.
+SITES = {site: categorie for categorie, sites in {
+    "jeux-video": "minecraft.wiki minecraft.net papermc.io spigotmc.org bukkit.org geysermc.org mythiccraft.io enginehub.org modrinth.com curseforge.com fabricmc.net "
+                  "neoforged.net minecraftforge.net luckperms.net purpurmc.org phoenixplugins.com crashcrafts.com mc-tools.games minecraftip.com create.roblox.com",
+    "ia": "claude.com anthropic.com openai.com huggingface.co ollama.com vllm.ai openclaw.ai poly.ai qwencloud.com modelcontextprotocol.io github.com/ggml-org ai.google.dev "
+          "developers.google.com/edge/litert docs.nvidia.com ray.io inference.readthedocs.io",
+    "informatique": "developer.mozilla.org python.org git-scm.com docker.com qgis.org swmansion.com hermesagent.com redamon.org docs.github.com docs.gitlab.com nodejs.org npmjs.com "
+                    "developer.chrome.com developer.android.com learn.microsoft.com archlinux.org vulkan.org plotly.com",
+    "creation-3d": "blender.org autodesk.com blockbench.net",
+    "video-photo": "auto-editor.com ltx.io wondershare.com remotion.dev blackmagicdesign.com capcut.com dji.com ffmpeg.org runway.com davinciresolveclub.com support.google.com/youtube",
+}.items() for site in sites.split()}
+
+
+def par_adresse(url):
+    """La catégorie d'après l'adresse de la preuve, "" si le site n'est pas connu."""
+    m = re.match(r"https?://(?:www\.)?([a-z0-9.-]+)(?::\d+)?(/[^?#]*)?", url.lower() if isinstance(url, str) else "")
+    if not m:
+        return ""
+    hote, chemin = m[1], m[2] or "/"
+    if re.search(r"(?<![a-z])(?:minecraft|roblox)(?![a-z])", chemin):  # learn.microsoft.com/…/minecraft/creator
+        return "jeux-video"
+    morceaux = hote.split(".")
+    for site in (".".join(morceaux[i:]) for i in range(len(morceaux) - 1)):
+        for n in range(chemin.count("/"), -1, -1):  # l'adresse la plus précise d'abord : github.com/ggml-org avant github.com
+            if c := SITES.get(site + "/".join(chemin.split("/")[:n + 1])):
+                return c
+    return ""
+
+
 def valide(identifiant, categorie):
     return (len(identifiant) <= 80 and bool(IDENTIFIANT.fullmatch(identifiant))
             and isinstance(categorie, str) and categorie in NOMS)
@@ -48,8 +78,12 @@ def lire(base):
 
 
 def appliquer(faits, classement):
-    # un fait de la base commune arrive avec la catégorie choisie chez la personne qui l'a partagé
-    return [{**f, "categorie": classement.get(f.get("id")) or (f.get("categorie") if f.get("categorie") in NOMS else "divers")} for f in faits]
+    """Rangement local d'abord, puis la catégorie du fait, puis l'adresse de sa preuve."""
+    def categorie(f):
+        recue = f.get("categorie") if f.get("categorie") in NOMS else "divers"
+        source = f.get("source") if isinstance(f.get("source"), dict) else {}
+        return recue if recue != "divers" else par_adresse(f.get("preuve")) or par_adresse(source.get("url")) or "divers"
+    return [{**f, "categorie": classement.get(f.get("id")) or categorie(f)} for f in faits]
 
 
 def sans_categorie(faits, classement):
@@ -156,6 +190,17 @@ def test():
             assert appel.call_count == 2 and lire(base)["F21"] == "divers"
         assert appliquer([prive, {"id": "F22"}], lire(base)) == [
             {**prive, "categorie": "cuisine"}, {"id": "F22", "categorie": "divers"}]
+        for url, c in (("https://minecraft.wiki/w/Totem_of_Undying", "jeux-video"), ("https://fr.minecraft.wiki/w/Totem", "jeux-video"), ("https://docs.papermc.io/paper/", "jeux-video"),
+                       ("https://learn.microsoft.com/en-us/minecraft/creator/x", "jeux-video"), ("https://learn.microsoft.com/fr-fr/windows/", "informatique"), ("HTTPS://Code.Claude.com/docs", "ia"),
+                       ("https://github.com/ggml-org/llama.cpp/blob/x", "ia"), ("https://github.com/autre/projet", ""), ("https://support.google.com/youtube/answer/1", "video-photo"),
+                       ("https://support.google.com/mail", ""), ("https://pasminecraft.wiki/w/x", ""), ("https://minecraft.wiki.faux.site/w", ""), ("https://minecraft.wiki", "jeux-video"),
+                       ("https://exemple.org/chercher?q=minecraft", ""), ("", ""), (None, ""), ("minecraft.wiki", "")):
+            assert par_adresse(url) == c, (url, par_adresse(url))
+        assert set(SITES.values()) <= set(NOMS)
+        wiki = {"id": "C1", "preuve": "https://minecraft.wiki/w/x"}
+        rangs = lambda f, k={}: appliquer([f], k)[0]["categorie"]  # noqa: B006, E731
+        assert [rangs(wiki), rangs({**wiki, "categorie": "divers"}), rangs({**wiki, "categorie": "ia"}), rangs(wiki, {"C1": "cuisine"}), rangs({"id": "C2", "preuve": "", "source": {"url": wiki["preuve"]}}),
+                rangs({"id": "C3", "source": "x"})] == ["jeux-video", "jeux-video", "ia", "cuisine", "jeux-video", "divers"]
         assert not valide("../note.txt", "divers") and not valide("F22", ["divers"])
     print("test catégories ok")
 

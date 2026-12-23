@@ -706,10 +706,43 @@ def reprendre_faux_avis():
     return len(repris)
 
 
+A_RELIRE = "Absent de la vidéo : sera relu avec un meilleur passage."
+
+
+def reprendre_absents():
+    """Une seule fois : jusqu'à la 0.9.54, le passage relu était souvent le mauvais et le fait était écarté comme « absent de la vidéo » (221 retrouvés
+    sur 240 le 23/12/2026). Ces faits repartent en recherche poussée, par paquets ; ceux jugés depuis ne reviennent pas. Rien n'est effacé. Rend leur nombre."""
+    fait_deja = C.base() / "absents_repris.txt"
+    if fait_deja.is_file() or (dossier_lots() / "lot_en_cours").exists():  # comme reprendre_faux_avis
+        return 0
+    faits, analyses = C.lire(C.base() / "faits.jsonl"), {p.stem for p in C.analyses().glob("*.md")}
+    repris = [f for f in faits if f.get("statut") == "non_verifie" and str(f.get("note")).startswith("Absent de la vidéo : écarté")
+              and (f.get("source") or {}).get("video") in analyses]
+    for f in repris:
+        f["note"] = A_RELIRE
+    if repris:
+        C.ecrire_jsonl(C.base() / "faits.jsonl", faits)
+        C.generer()
+    C.ecrire_atomique(fait_deja, f"{date.today().isoformat()} : {len(repris)} faits\n")
+    return len(repris)
+
+
+def relire_absent(serveur, f):
+    """Vérifie de nouveau, comme un fait neuf. Rend les champs à changer ; « lecteur2 » : jamais « montré » d'office, sa marque d'origine n'est pas dans la base."""
+    source = f["source"]
+    neuf = verifier_fait(serveur, {**f, "minutage": source.get("minutage", ""), "lecteur2": True, **({"astra": source["astra"]} if "astra" in source else {})},
+                         source["video"], source.get("url", ""))
+    if neuf["note"].startswith("Recherche web impossible"):
+        return {"approfondi_essai": date.today().isoformat()}
+    jour = date.today().isoformat()
+    return {**{k: neuf[k] for k in ("statut", "preuve", "note")}, "verifie_le": jour,
+            **({"approfondi": f"{jour} : relu"} if neuf["statut"] == "non_verifie" else {})}  # déjà cherché aujourd'hui ; un « Probable » suit son chemin
+
+
 def a_repousser(f):
     """« En conflit », ou « Non vérifié » faute de page (pas un avis, une pub ni une erreur de lecture de la vidéo)."""
     note = f.get("note", "")
-    if note == JAMAIS_CHERCHE:
+    if note in (JAMAIS_CHERCHE, A_RELIRE):
         return True
     if not (f["statut"] == "conflit" or f["statut"] == "non_verifie" and ("Aucune page" in note or note.startswith("N'est plus « Vérifié »"))):
         return False
@@ -723,11 +756,11 @@ def a_repousser(f):
 
 
 def a_approfondir(faits=None):
-    """Les « Probable » jamais poussés d'abord, puis les « En conflit » et « Non vérifié » à revoir."""
+    """Les « Probable » jamais poussés d'abord, puis les « En conflit » et « Non vérifié » à revoir, puis les anciens « absents » à relire."""
     faits = C.lire(C.base() / "faits.jsonl") if faits is None else faits
     return sorted((f for f in faits if (f["statut"] == "probable" and not f.get("approfondi") or a_repousser(f))
                    and f.get("approfondi_essai") != date.today().isoformat() and C.actif(f.get("theme", ""))),
-                  key=lambda f: (f["statut"] != "probable", C.rang(f["theme"])))
+                  key=lambda f: (f.get("note") == A_RELIRE, f["statut"] != "probable", C.rang(f["theme"])))
 
 
 def requetes_poussees(serveur, f):
@@ -765,10 +798,13 @@ def approfondir_paquet(serveur, maxi=20):
     """Relit au plus maxi faits « Probable » (2 recherches reformulées, 6 pages). La preuve actuelle compte comme 1re source.
     Le fait passe « Vérifié », « En conflit », ou reste « Probable ». faits.jsonl est remplacé d'un coup après chaque fait."""
     faits = C.lire(C.base() / "faits.jsonl")
-    choix = a_approfondir(faits)[:maxi]
+    choix = a_approfondir(faits)
+    choix = ([f for f in choix if f.get("note") != A_RELIRE] or choix)[:maxi]  # jamais mélangés : les anciens à relire attendent la fin des vidéos
     suivi = C.Suivi("approfondir", len(choix))
 
     def un(f):
+        if f.get("note") == A_RELIRE:
+            return relire_absent(serveur, f)
         # un fait sans preuve (« Non vérifié ») n'a pas de première source à compter
         confs = [(f["preuve"], C.niveau(f["preuve"], f), f.get("note", "")[:300])] if f.get("preuve") else []
         requetes, deja, nouveau, lues = requetes_poussees(serveur, f), {C.source(f["preuve"], f)} if f.get("preuve") else set(), None, 0
@@ -1261,6 +1297,32 @@ def test():
             assert approfondir_paquet("srv") == 1
         repris = {x["id"]: x for x in C.lire(C.base() / "faits.jsonl")}
         assert (repris["F1"]["type"], repris["F1"]["note"]) == ("outil", rate["note"]) and repris["F2"]["type"] == repris["F3"]["type"] == "avis" and not a_approfondir(), repris
+    with tempfile.TemporaryDirectory() as d, patch.object(C, "generer", lambda: None):
+        os.environ.update(CYCLE_DONNEES=d, CYCLE_ANALYSES=d, CYCLE_REGLAGES=str(Path(d, "reglages.json")))
+        Path(d, "reglages.json").write_text('{"buts": {"srv": "x"}}', encoding="utf-8")
+        Path(d, "v.md").write_text("# Analyse\n\n## Transcription\n\n- 00:04 Paper demande Java 21.\n", encoding="utf-8")
+        ancienne = "Absent de la vidéo : écarté sans recherche web. L'extrait n'en parle pas."
+        f = lambda i, texte, note=ancienne, video="v": {"id": i, "theme": "srv", "sujet": "s", "texte": texte, "type": "outil", "statut": "non_verifie", "preuve": "", "note": note,  # noqa: E731
+                                                        "date": "2026-12-01", "source": {"video": video, "url": "u", "minutage": "00:04"}}
+        base = C.base() / "faits.jsonl"
+        base.parent.mkdir(parents=True, exist_ok=True)
+        C.ecrire_jsonl(base, [f("F1", "Paper demande Java 21."), f("F2", "Fabric demande Java 8."), f("F3", "x", video="sans_analyse"), f("F4", "y", "Avis ou pub : jamais vérifié."), f("F5", "Panne")])
+        (dossier_lots() / "lot_en_cours").mkdir(parents=True)
+        assert reprendre_absents() == 0
+        (dossier_lots() / "lot_en_cours").rmdir()
+        assert reprendre_absents() == 3 and reprendre_absents() == 0 and [x["id"] for x in a_approfondir()] == ["F1", "F2", "F5"]
+        ia = lambda s, t, *a: json.dumps({"verdict": "absent" if "Fabric" in t else "dit", "citation": "", "raison": "r"})  # noqa: E731
+        preuves = lambda s, sortie, f, confs, **k: {**sortie, "note": "Recherche web impossible : x"} if f["texte"] == "Panne" else {**sortie, "statut": "probable", "preuve": "https://p", "note": "vu"}  # noqa: E731
+        with patch.object(qwen_tri, "brut", ia), patch.object(sys.modules[__name__], "chercher_preuves", preuves):
+            assert approfondir_paquet("srv") == 3
+            C.ecrire_jsonl(base, [*C.lire(base), {**f("F6", "z", A_RELIRE)}])
+            assert approfondir_paquet("srv") == 1 and [x["note"] for x in C.lire(base) if x["id"] == "F6"] == [A_RELIRE]  # F1 « Probable » seul d'abord
+            C.ecrire_jsonl(base, [{k: v for k, v in x.items() if x["id"] != "F1" or k not in ("approfondi", "approfondi_essai")} for x in C.lire(base) if x["id"] != "F6"])
+        lus = {x["id"]: x for x in C.lire(base)}
+        assert (lus["F1"]["statut"], lus["F1"]["preuve"], lus["F1"]["date"], lus["F1"]["source"]["minutage"]) == ("probable", "https://p", "2026-12-01", "00:04"), lus
+        assert lus["F2"]["approfondi"] and "approfondi" not in lus["F1"], lus  # pas cherché deux fois le même jour
+        assert lus["F2"]["statut"] == "non_verifie" and lus["F2"]["note"].startswith("Absent de la vidéo : écarté") and lus["F3"]["note"] == ancienne, lus
+        assert lus["F5"]["note"] == A_RELIRE and reprendre_absents() == 0 and [x["id"] for x in a_approfondir()] == ["F1"], lus  # panne du web : F5 repris demain ; F1 « Probable » suit son chemin
     for fait, page, absents in (("Installer npx -y @auteur/serveur-code", "npx -y @auteur/serveur", ["@auteur/serveur-code"]), ("Installer @auteur/serveur.", "npm i `@Auteur/serveur`", []),
                                 ("Dossier : /data/com.jeu.app.patch/files", "/data/com.jeu.app/files", ["com.jeu.app.patch"]), ('href="/icone-32.png", www.site.sh, /nom_du_skill', "rien", []), ("Identifiant com.jeu.app.patch", "com.jeu.app", ["com.jeu.app.patch"]), ("Identifiant com.jeu.app", "com.jeu.app.patch", ["com.jeu.app"]),
                                 ("/say, /seed et /fly", "Commandes : say, /fly.", ["/seed"]), ("Une commande (ex : /seed)", "rien", []), ("Coût entrée/sortie, 24/7, et/ou", "rien", []), ("Voir https://a.b.fr/x", "rien", []), ("Le réglage server.max.players vaut 20", "server:\n  max:\n    players: 20", []), ("org.bukkit.Bukkit.getServer", "import org.bukkit.Bukkit; Bukkit.getServer()", []), ("5 € /trimestre, 2 $ /token, 3 /semaines, 4 /user", "rien", []),

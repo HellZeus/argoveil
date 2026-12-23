@@ -14,7 +14,7 @@
   python -I cycle_local.py depots     regarde jusqu'à 25 projets GitHub qui servent de preuve (nouvelle version, archivé, disparu) ; sans Qwen
   python -I cycle_local.py idees      une fois par jour et par sujet, quelques idées à essayer tirées des faits nouveaux
   python -I cycle_local.py ciel       place les nouveaux faits dans le ciel du savoir et nomme ses sous-sujets
-  python -I cycle_local.py a_faire  affiche {"tri": n, "verif": n, "pages": n, "questions": n, "conseils": n, "video_question": id, "veille": n, "approfondir": n, "recherche": n, "depots": n, "idees": n, "revoir": n, "bouge": n, "ciel": n} sans démarrer Qwen
+  python -I cycle_local.py a_faire  affiche {"tri": n, "verif": n, "pages": n, "questions": n, "conseils": n, "video_question": id, "veille": n, "approfondir": n, "relire": n, "recherche": n, "depots": n, "idees": n, "revoir": n, "bouge": n, "ciel": n} sans démarrer Qwen
   python -I cycle_local.py test     contrôle rapide, sans Qwen
 
 Variables d'environnement : CYCLE_DONNEES, CYCLE_REGLAGES, CYCLE_YT2MD, CYCLE_ANALYSES (voir REGLAGES_FORMAT.md).
@@ -58,15 +58,23 @@ def revoir():
     return {"revoir": len(faits), "bouge": sum(depots.bouge(f, suivis) for f in faits)}
 
 
+def pousser():
+    """« relire » = anciens faits dits absents de la vidéo : après les vidéos de la personne, ils sont parfois plus de mille."""
+    faits = qwen_verif.a_approfondir()
+    relire = sum(f.get("note") == qwen_verif.A_RELIRE for f in faits)
+    return {"approfondir": len(faits) - relire, "relire": relire}
+
+
 def a_faire():
     try:
         qwen_verif.reprendre_faux_avis()  # une seule fois ; ici, entre deux étapes : personne d'autre n'écrit la base
+        qwen_verif.reprendre_absents()  # pareil
     except OSError:  # fichier occupé : au prochain passage
         pass
     return {"tri": len(qwen_tri.a_trier()), "verif": qwen_verif.reste(), "pages": len(qwen_doc.a_lire()),
             "documents": len(documents.a_lire(C.donnees())),
             "questions": questions.reste(), "conseils": conseil.reste(), "video_question": questions.video_attendue(),
-            "veille": len(veille.a_faire()), "comptes": len(comptes.a_faire()), "approfondir": len(qwen_verif.a_approfondir()), "recherche": recherche.reste(), "depots": len(depots.a_suivre()), "idees": len(idees.faits_neufs()), **revoir(), "ciel": ciel.reste()}
+            "veille": len(veille.a_faire()), "comptes": len(comptes.a_faire()), **pousser(), "recherche": recherche.reste(), "depots": len(depots.a_suivre()), "idees": len(idees.faits_neufs()), **revoir(), "ciel": ciel.reste()}
 
 
 def avec_qwen(fonction):
@@ -106,7 +114,7 @@ def lancer(etape):
     if etape == "conseils":
         return conseil.passage()
     if etape == "approfondir":
-        return avec_qwen(lambda u: qwen_verif.approfondir_paquet(u, PAQUET_POUSSE)) if reste["approfondir"] else C.Suivi("approfondir", 0).fin()
+        return avec_qwen(lambda u: qwen_verif.approfondir_paquet(u, PAQUET_POUSSE)) if reste["approfondir"] or reste["relire"] else C.Suivi("approfondir", 0).fin()
     if etape == "revoir":
         return avec_qwen(lambda u: qwen_verif.revoir_paquet(u, PAQUET_REVOIR)) if reste["revoir"] else C.Suivi("revoir", 0).fin()
     if etape == "veille":

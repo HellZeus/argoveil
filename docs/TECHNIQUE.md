@@ -489,3 +489,8 @@ Voir `installateur/README.md`.
 - `qwen_verif.passage_video` remplace `passage` dans `dans_la_video` : l'analyse est coupée en morceaux de 300 caractères (`bouts_video` : lignes, puis « | », puis espaces ; la suite d'un texte « [lecteur 2] » garde sa marque). 14 morceaux au plus sont donnés, dont 7 à 5 s au plus du minutage du fait, classés par BM25 sur les mots et les réglages entiers (`top_p`, `0.95`). Morceaux voisins recollés, « […] » seulement s'il manque du texte.
 - Garde-fou : un chiffre du fait absent du texte sûr de l'extrait (heures des lignes retirées) rend `("lecteur2", "")`, donc recherche web obligatoire. Essai avec l'IA : 77 chiffres changés sur 120 n'étaient pas remarqués.
 - `autre_chose` choisit encore son extrait avec `passage` : pas mesuré.
+
+## Tri par adresse et reprise des « absents » (version 0.9.56)
+
+- `categories.par_adresse` : catégorie d'après l'adresse de la preuve, puis de la source (`SITES`, fin du nom de site, chemin le plus précis d'abord ; « minecraft » ou « roblox » dans le chemin). Appelé par `appliquer` (PC, site, ciel) et `chef.pour_site`, seulement si aucune catégorie n'est connue ou si elle vaut « divers ». Un fait en attente est rangé d'après sa seule source : sa preuve le distinguerait d'un piège. Un nouveau site s'ajoute dans `SITES`.
+- `qwen_verif.reprendre_absents` : une seule fois (`base\absents_repris.txt`), les « Absent de la vidéo : écarté… » dont l'analyse existe reçoivent la note `A_RELIRE`. `relire_absent` les vérifie comme un fait neuf, dans l'étape « Recherche poussée ». `a_faire` les compte à part (`relire`) : `travailleur.prochaine_etape` ne les lance qu'après les vidéos, et un paquet ne les mélange jamais aux autres.

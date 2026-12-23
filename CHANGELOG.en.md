@@ -4,6 +4,11 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.56 — 24/12/2026
+
+- **The shared base is better sorted.** Shared facts arrive without a category, because nothing personal leaves your PC: 2,460 out of 3,620 ended up in "Other". They are now sorted by the address of their proof: a page from the Minecraft wiki goes to "Video games", for example. No AI is used and nothing changes in the base. On 6,112 facts already sorted by the AI, the address gives the same category 5,953 times. A site Argoveil does not know yet still goes to "Other".
+- **Older facts wrongly set aside are reread once.** Facts marked "not in the video" by earlier versions are reread with the right passage, then searched on the web. This runs after all waiting videos, at about 13 seconds per fact. The gain is modest: out of 60 facts tried, 9 become "Probable" and none "Verified", because many only exist in the video. Without a graphics card and without ChatGPT only, this rereading does not take place.
+
 ## 0.9.55 — 23/12/2026
 
 - **Fewer facts wrongly set aside.** Before checking a fact on the web, Argoveil rereads the part of the video it came from. On a long video with very busy screens, it often reread the wrong part and set the fact aside as "not in the video". It now looks near the fact's timestamp and gives more weight to rare words. Measured on one video of this kind: 221 of 240 facts set aside are found again. Without the AI, the right passage is given for 677 facts out of 762, up from 224, over 121 videos at most.

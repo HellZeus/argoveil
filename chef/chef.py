@@ -2230,9 +2230,11 @@ class Chef:
             for a in self.db.execute("SELECT a.tache, a.confs FROM avis a JOIN proposes p ON p.tache=a.tache AND p.auteur=a.volontaire WHERE a.sens='pour' ORDER BY a.quand"):  # le lien d'une réponse reçue ne se voit jamais avant validation
                 for c in json.loads(a["confs"]):
                     pages.setdefault(a["tache"], c[0])
-        return [{**json.loads(t["resultat"]), "id": f"C{t['id']}"} if t["etat"] == "valide" else
-                {**json.loads(t["fait"]), "source": json.loads(t["source"]), "id": f"C{t['id']}", "statut": "en_attente", "preuve": pages.get(t["id"], "")}
-                for t in lignes]
+        # rangé d'après l'adresse quand la catégorie manque ; un fait en attente, d'après sa seule source : la preuve reçue distinguerait un piège
+        faits = A.appliquer([{**json.loads(t["resultat"]), "id": f"C{t['id']}"} if t["etat"] == "valide" else
+                             {**json.loads(t["fait"]), "source": json.loads(t["source"]), "id": f"C{t['id']}", "statut": "en_attente", "preuve": ""}
+                             for t in lignes], {})
+        return [f if t["etat"] == "valide" else {**f, "preuve": pages.get(t["id"], "")} for t, f in zip(lignes, faits)]
 
     def carte(self):
         """La carte préparée par site/web.py preparer, relue seulement quand le fichier change."""
@@ -5270,6 +5272,12 @@ def test_partage():
     assert c.ranger([{**f, "texte": "Un second fait, pas encore vérifié.", "categorie": "jeux-video"}]) == 1
     s = c.pour_site()
     assert s[1]["categorie"] == "jeux-video"
+    c.db.execute("UPDATE taches SET fait=json_remove(fait, '$.categorie'), source='{}' WHERE id=2")
+    assert c.pour_site()[1]["categorie"] == "divers" and c.pour_site()[1]["preuve"]  # en attente : sa preuve ne le range pas, sinon il ne ressemblerait plus à un piège
+    c.db.execute("UPDATE taches SET source=? WHERE id=2", (json.dumps(s[1]["source"]),))
+    c.db.execute("UPDATE taches SET resultat=json_set(resultat, '$.preuve', 'https://docs.papermc.io/paper/x') WHERE id=1")
+    assert c.pour_site()[0]["categorie"] == "jeux-video"  # validé : rangé d'après sa preuve
+    c.db.execute("UPDATE taches SET resultat=json_remove(resultat, '$.preuve') WHERE id=1")
     assert [(x["id"], x["statut"], x["texte"]) for x in s] == [("C1", "verifie", "ok"), ("C2", "en_attente", "Un second fait, pas encore vérifié.")] and s[1]["preuve"] == "https://minecraft.wiki/w/essai"  # la page de la preuve de l auteur, relue par le chef
     assert c.importer([{**f, "texte": "Un fait importé de chez bob."}], auteur="bob") == 1
     permis = lambda nom: c.db.execute(f"SELECT 1 FROM taches WHERE id=3 AND {PERMIS.format('NOT IN')}", {"nom": nom}).fetchone()  # noqa: E731

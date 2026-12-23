@@ -4,6 +4,11 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.56 — 24/12/2026
+
+- **Base commune mieux rangée.** Les faits partagés arrivent sans catégorie, car rien de personnel ne part de chez toi : 2 460 sur 3 620 tombaient dans « Divers ». Ils sont maintenant rangés d'après l'adresse de leur preuve : une page du wiki Minecraft va dans « Jeux vidéo », par exemple. Sans IA, et sans rien changer dans la base. Sur 6 112 faits déjà classés par l'IA, l'adresse donne la même catégorie 5 953 fois. Un site qu'Argoveil ne connaît pas encore va toujours dans « Divers ».
+- **Anciens faits écartés à tort, relus une fois.** Les faits marqués « absent de la vidéo » par les versions d'avant sont relus avec le bon passage, puis cherchés sur le web. Cela passe après toutes les vidéos en attente, à raison de 13 secondes par fait environ. Le gain est modeste : sur 60 faits essayés, 9 deviennent « Probable » et aucun « Vérifié », car beaucoup n'existent que dans la vidéo. Sans carte graphique et sans ChatGPT seul, cette relecture n'a pas lieu.
+
 ## 0.9.55 — 23/12/2026
 
 - **Moins de faits écartés à tort.** Avant de vérifier un fait sur le web, Argoveil relit l'endroit de la vidéo d'où il vient. Sur une longue vidéo aux écrans très chargés, il relisait souvent le mauvais endroit et écartait le fait comme « absent de la vidéo ». Il cherche maintenant près du minutage du fait et donne plus de poids aux mots rares. Mesuré sur une vidéo de ce type : 221 faits écartés sur 240 sont retrouvés. Sans l'IA, le bon passage est donné pour 677 faits sur 762, contre 224, sur 121 vidéos au plus.
