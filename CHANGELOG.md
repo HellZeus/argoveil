@@ -6,7 +6,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 
 ## 0.9.51 — 23/12/2026
 
-- **Des faits qui se comprennent seuls.** L'IA du PC écrit maintenant une phrase complète, avec le nom du logiciel ou du jeu devant quand la vidéo ou la page le donne : « Claude Code : La commande `/config` ouvre les réglages », au lieu de « /config ». Sur 12 vidéos relues, 71 faits avant et 73 après, pour la même durée.
+- **Des faits qui se comprennent seuls.** L'IA du PC écrit maintenant une phrase complète, avec le nom du logiciel ou du jeu devant quand la vidéo ou la page le donne : « Claude Code : La commande `/config` ouvre les réglages », au lieu de « /config ». Sur 12 vidéos relues, 71 faits avant et 73 après, pour la même durée de lecture.
 - **Moins de faits en anglais.** Un fait resté en anglais est traduit par l'IA du PC. Argoveil la compare à l'original : si un nombre, une commande, une unité courante ou une négation diffère, il la refuse et le fait reste en anglais. Ce contrôle ne voit pas toutes les erreurs de sens. Le texte d'origine est gardé dans ta base. Sur 981 faits essayés, 822 traductions ont été acceptées ; une phrase maladroite reste possible.
 - **Plus de numéro de fait en double.** Quand des faits avaient été retirés de la base, Argoveil pouvait redonner un numéro déjà pris et confondre deux faits. Les doubles déjà présents ne sont pas changés.
 - **Comptes suivis :** un compte TikTok dont le nom ressemble à une adresse YouTube est bien lu comme un compte TikTok.
