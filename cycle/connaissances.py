@@ -708,6 +708,11 @@ def valider(f):
 
 
 # ---------- la base ----------
+def numero_suivant(faits):
+    """Le plus grand numéro déjà donné, plus un. Compter les lignes redonnait des numéros pris quand des lignes avaient été retirées."""
+    return max([len(faits), *(int(m[1]) for f in faits if (m := re.fullmatch(r"F(\d+)", str(f.get("id")))))]) + 1
+
+
 def ajouter(nouveaux, lot, sans_fait=()):
     """Ajoute les faits d'un lot et marque les vidéos traitées. Sans danger si on le rejoue : un lot déjà ajouté
     (champ "lot" dans faits.jsonl) n'est jamais ajouté deux fois."""
@@ -717,7 +722,7 @@ def ajouter(nouveaux, lot, sans_fait=()):
     faits = lire(chemin)
     if nouveaux and not any(f.get("lot") == lot for f in faits):
         ajout = [{"id": f"F{i:05}", **f, "lot": lot, "date": f.get("date") or date.today().isoformat()}
-                 for i, f in enumerate(nouveaux, len(faits) + 1)]
+                 for i, f in enumerate(nouveaux, numero_suivant(faits))]
         ecrire_jsonl(chemin, faits + ajout)
     videos = {f["source"]["video"] for f in nouveaux} | set(sans_fait)
     deja = mots(base() / "traites.txt")

@@ -402,6 +402,7 @@ def test():
     assert sorted(p.name for p in (cand / "verifies").glob("v*.json")) == ["v1.json", "v2.json"]
     assert sorted(m["notion"] for m in C.lire(C.manques_fichier())) == ["n-v1", "n-v2"]
     nom = faits[0]["lot"]
+    assert [C.numero_suivant(x) for x in ([], [{"id": "F00007"}], [{"id": "D1-2"}, {}])] == [1, 8, 3]  # des lignes retirées ne font jamais redonner un numéro
     C.ajouter(faits[:2], nom)  # rangement rejoué après un arrêt : pas de doublon
     assert len(C.lire(C.base() / "faits.jsonl")) == 4 and a_faire()["verif"] == 0
     assert avancement("verif")["fini"] and (C.base() / "SOMMAIRE.md").exists()

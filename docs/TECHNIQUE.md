@@ -451,3 +451,10 @@ Voir `installateur/README.md`.
 - **Statut « Vérifié »** : `parSonOrigine` et `recoupe` (`savoir.js`) comparent `preuve`, la note et `source.url` ; « recoupé » = un autre site. Ni l'un ni l'autre : « Vérifié » tout court. Affichage seulement : le statut `verifie`, les filtres et les comptes ne changent pas.
 - **Premier lancement** : `montrerTuto(0..3)` = explication, usage (attend la mesure du PC), sujets, moteur. `terminerTuto`, ou le clic sur « Installer », pose `premier_lancement_fait`. Rouvert depuis l'Aide, il saute les sujets.
 - **Annuler** : retirer les comptes dans « Ajouter » ; réinstaller la 0.9.49 (elle ignore `comptes` et les deux fichiers ci-dessus).
+
+## Faits en phrases, traduits, et numéros uniques (version 0.9.51)
+
+- **Phrase et produit** (`qwen_tri.PHRASE`, `PRODUIT`, `nommer`) : le modèle donne le nom, le programme l'écrit devant le fait seulement s'il est dans le texte reçu. Pour une page de documentation, le produit est demandé une fois, après les faits.
+- **Traduction** (`en_francais`, `meme_sens`) : contrôlée sans IA ; texte d'origine dans `original`. Refusée au moindre écart.
+- **Numéros** (`connaissances.numero_suivant`) : le plus grand numéro plus un, jamais le nombre de lignes.
+- **Annuler** : réinstaller la 0.9.50, qui ignore `original`.

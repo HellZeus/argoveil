@@ -217,6 +217,7 @@ ANGLAIS = re.compile(r"\b(?:the|is|are|with|for|and|to|of|can|you|this|when|your
 ANGLAIS_COURT = re.compile(r"\b(?:not|enables?|disables?|default|value|sets?|uses?|runs?|allows?|adds?|removes?|requires?)\b", re.I)
 COMMANDE = re.compile(r"[/`<>_{}$=@~]|--|^(?:npx|npm|pip|git|claude|gh|docker|uv|winget)\b")  # « npx skills add x » ne se traduit pas
 FRANCAIS = re.compile(r"\b(?:le|la|les|des|est|un|une|avec|pour|et|de|du|dans|sur|que|qui|en|au|commandes?|nom|valeur|options?|menu|bouton)\b|\b[ldnsc]['’]", re.I)
+MAL_TRADUIT = re.compile(r"\bne [aeéèêiouy]|\binvoker\b|éleveurs? de monstres", re.I)  # fautes vues dans 832 traductions : l'original est gardé
 EN_FRANCAIS = """Traduis ce fait en français simple et exact. Ne résume pas, n'ajoute rien, n'enlève rien.
 Garde tels quels, en anglais, les noms de produits, commandes, réglages, chemins, unités, textes entre ` ` et valeurs à écrire :
 « Set to fork to run in a subagent » devient « Mettre la valeur fork pour lancer dans un sous-agent ».
@@ -266,7 +267,7 @@ def en_francais(url, texte):
         t = " ".join(str(json.loads(brut(url, texte, EN_FRANCAIS))["texte"]).split())
     except (ValueError, KeyError, TypeError):
         return ""
-    return t if t and not anglais(t) and meme_sens(texte, t) and len(texte) * 0.5 < len(t) < len(texte) * 2.2 + 40 else ""
+    return t if t and not anglais(t) and not MAL_TRADUIT.search(t) and meme_sens(texte, t) and len(texte) * 0.5 < len(t) < len(texte) * 2.2 + 40 else ""
 
 
 def demander(url, texte, consigne_=None):
@@ -494,6 +495,8 @@ def test():
                         ("Mettre la limite à 25 avec /limite dans `config.yml` pour le serveur.", False), (en, False), ("", False)):
             with patch.object(sys.modules[__name__], "brut", lambda *a: json.dumps({"texte": rep})):
                 assert en_francais("u", en) == (rep if ok else ""), rep
+        with patch.object(sys.modules[__name__], "brut", lambda *a: json.dumps({"texte": "L'option ne écrit pas dans le fichier."})):
+            assert en_francais("u", "The option does not write to the file.") == ""  # faute de français : l'original reste
         with patch.object(sys.modules[__name__], "brut", lambda u, t, c, f=None: json.dumps({"texte": "Mettre la limite à 30 pour le serveur."} if c == EN_FRANCAIS else {"faits": [{"texte": en}], "notions": []})):
             assert demander("u", "texte", "c")[0] == [{"texte": en}]  # traduction refusée : l'original reste
         fr = "Mettre la limite à 25 avec /limit dans `config.yml` pour le serveur."

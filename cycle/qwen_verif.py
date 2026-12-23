@@ -892,7 +892,7 @@ def revoir_paquet(serveur, maxi=10):
                     x["version"] = repere  # contrôlé pour cette version du projet
         if nouveau:
             if "id" not in nouveau:  # réécrit d'après la page : il entre dans la base en même temps que l'ancien en sort
-                nouveau.update(id=f"F{len(faits) + 1:05}", lot="revoir", date=date.today().isoformat())
+                nouveau.update(id=f"F{C.numero_suivant(faits):05}", lot="revoir", date=date.today().isoformat())
                 faits.append(nouveau)
             change.update(remplace_par=nouveau["id"], note=f"Remplacé par {nouveau['id']} le {date.today():%d/%m/%Y} : {nouveau['texte']}"[:600])
         f.update(change)

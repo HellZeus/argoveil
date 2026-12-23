@@ -4,6 +4,14 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.51 — 23/12/2026
+
+- **Des faits qui se comprennent seuls.** L'IA du PC écrit maintenant une phrase complète, avec le nom du logiciel ou du jeu devant quand la vidéo ou la page le donne : « Claude Code : La commande `/config` ouvre les réglages », au lieu de « /config ». Sur 12 vidéos relues, 71 faits avant et 73 après, pour la même durée.
+- **Moins de faits en anglais.** Un fait resté en anglais est traduit par l'IA du PC. Si la traduction change un nombre, une commande, une unité ou une négation, elle est refusée et le fait reste en anglais. Le texte d'origine est gardé dans ta base. Sur 981 faits essayés, 832 traductions ont été acceptées ; une phrase maladroite reste possible.
+- **Plus de numéro de fait en double.** Quand des faits avaient été retirés de la base, Argoveil pouvait redonner un numéro déjà pris et confondre deux faits. Les doubles déjà présents ne sont pas changés.
+- **Comptes suivis :** un compte TikTok dont le nom ressemble à une adresse YouTube est bien lu comme un compte TikTok.
+- **Pas concernés :** les faits déjà dans ta base, et l'analyse par ChatGPT.
+
 ## 0.9.50 — 23/12/2026
 
 - **Suivre une chaîne ou un compte.** Dans « Ajouter », colle le lien d'une chaîne YouTube ou d'un compte TikTok. Argoveil regarde toutes les 6 heures si une vidéo est sortie, te prévient et l'analyse avant les autres vidéos. Tu peux aussi demander ses 50 dernières vidéos. **Instagram n'est pas possible :** il exige d'être connecté et interdit la lecture automatique des comptes.
