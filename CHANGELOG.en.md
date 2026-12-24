@@ -4,6 +4,10 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.64 — upcoming
+
+- **Shared base: TikTok accounts followed by the server**, in addition to YouTube channels. Their videos only go to up-to-date PCs (0.9.64). A fact found in one of these videos is shared with the page that proves it as its source; facts from your own TikTok videos stay on your PC, as before.
+
 ## 0.9.63 — 24/12/2026
 
 - **Shared base: a second reading instead of a second source.** A fact translated or reworded from a tool's official documentation stayed on hold, because no other site mentions it. For the base owner's facts, another trusted PC with a graphics card now rereads the sentence already found: if it states the whole fact, the fact is validated, otherwise it stays on hold. Measured on 149 facts reread by hand: 77 good ones accepted out of 124, and 2 poorly proven ones out of 25. Bug fixes (“Fixed …”) have been left out since.

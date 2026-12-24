@@ -364,13 +364,20 @@ def buts():
     return reglages().get("buts") or {}
 
 
-def videos_communes():
+def videos_communes(d=None):
     """Vidéos prises dans la liste commune : {id: {"theme", "but"}}. Elles sont triées avec leur but à elles, pas ceux de la personne."""
     try:
-        d = json.loads((donnees() / "commune_videos.json").read_text(encoding="utf-8"))
+        d = json.loads((Path(d or donnees()) / "commune_videos.json").read_text(encoding="utf-8"))
         return d if isinstance(d, dict) else {}
     except (OSError, ValueError):
         return {}
+
+
+def reprendre_video(video, dossier):
+    """La personne ajoute elle-même une vidéo TikTok déjà passée par la liste commune : elle devient la sienne, ses faits ne partent plus (commune.source_tiktok)."""
+    d = videos_communes(dossier)
+    if video.startswith("_") and d.pop(video, None):
+        ecrire_atomique(Path(dossier) / "commune_videos.json", json.dumps(d, ensure_ascii=False))
 
 
 def but_du_theme(theme):

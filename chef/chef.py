@@ -135,6 +135,7 @@ VIDEO_DUREE = (60, 1200)      # secondes : ni extrait, ni vidéo interminable
 CHAINES_MAX = 50             # chaînes YouTube suivies par le serveur
 CHAINE_PAUSE_S = 6 * 3600    # une chaîne est relue toutes les 6 heures ; une heure après une page illisible
 CHAINE_VIDEOS = 30           # vidéos lues par onglet à chaque passage
+VIDEO_TIKTOK = re.compile(r"@[\w.]{2,40}/video/\d{15,20}", re.A)  # numéro d'une vidéo TikTok dans la liste : la fin de son adresse (YouTube : ses 11 signes)
 CHAINE_DUREE_MAX = 3600      # secondes : une vidéo plus longue bloquerait le PC d'un volontaire
 VIDEO_ECHECS_MAX = 3          # échecs de groupes réseau différents : la vidéo est écartée (gardée, plus donnée)
 GROUPES_ABANDON = 3           # groupes réseau différents qui doivent avoir rendu une tâche pour qu'elle passe à l'équipe
@@ -567,7 +568,7 @@ def chercher_youtube(texte, nombre=15):
 
 
 def liste_youtube(adresse, *options):
-    """Vidéos d'une page YouTube (id, title, duration), ou None si yt-dlp est absent, occupé ou en panne ; [] si la chaîne n'a pas cet onglet. LookupError si la chaîne n'existe pas. L'adresse n'est jamais lue comme une option."""
+    """Vidéos d'une page YouTube ou d'un compte TikTok (id, title, duration), ou None si yt-dlp est absent, occupé ou en panne ; [] si la chaîne n'a pas cet onglet. LookupError si la chaîne n'existe pas. L'adresse n'est jamais lue comme une option."""
     exe = os.environ.get("ARGOVEIL_YTDLP", "/opt/argoveil-ytdlp/bin/yt-dlp")
     if not Path(exe).is_file() or not _YTDLP[False].acquire(timeout=VIDEO_DELAI_S):
         return None
@@ -577,7 +578,7 @@ def liste_youtube(adresse, *options):
         r.check_returncode()
         return [x for x in json.loads(r.stdout)["entries"] if isinstance(x, dict)]
     except subprocess.CalledProcessError as e:
-        if re.search(r"HTTP Error 404|channel does not exist", e.stderr or ""):
+        if re.search(r"HTTP Error 404|channel does not exist|Unable to extract secondary user ID|account is private", e.stderr or ""):
             raise LookupError(adresse) from None
         return [] if re.search(r"does not have a \w+ tab", e.stderr or "") else None
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
@@ -1717,8 +1718,6 @@ class Chef:
         import comptes
         theme, but = "-".join(re.findall(r"[a-z0-9]+", unicodedata.normalize("NFD", theme.lower()).encode("ascii", "ignore").decode())), " ".join(but.split())
         cle, url = comptes.lire_lien(lien)
-        if not cle.startswith("yt:"):
-            raise ValueError("Le serveur suit seulement des chaînes YouTube.")
         if not 0 < len(theme) <= 60 or not 0 < len(but) <= 200 or C.prive({"texte": but}) or PRIVE.search(but):
             raise ValueError("Il faut un sujet (60 signes au plus) et un but (200 signes au plus), sans rien de privé.")
         with self.ecrire() as db:
@@ -1746,13 +1745,16 @@ class Chef:
         if not c:
             return False
         try:
-            pages, introuvable = [lister(f"{c['url']}/{onglet}", "--playlist-end", str(CHAINE_VIDEOS)) for onglet in ("videos", "shorts")], False
+            tiktok = c["cle"].startswith("tt:")
+            pages, introuvable = [lister(c["url"] + onglet, "--playlist-end", str(CHAINE_VIDEOS)) for onglet in (("",) if tiktok else ("/videos", "/shorts"))], False
         except LookupError:
             pages, introuvable = [None], True
         if None in pages:
             with self.ecrire() as db:
                 db.execute("UPDATE chaines SET panne=?, introuvable=? WHERE cle=?", (t0, introuvable, c["cle"]))
             return True
+        if tiktok:
+            pages = [[{**v, "id": f"{c['url'].rpartition('/')[2]}/video/{v.get('id')}"} for v in p] for p in pages]
         with self.verrou:
             vues = {x[0] for x in self.db.execute("SELECT video FROM chaines_vues WHERE chaine=?", (c["cle"],))}
         neuves = []
@@ -1760,7 +1762,7 @@ class Chef:
             id_, duree = v.get("id"), v.get("duration")
             # la plus récente est en haut : sous la dernière déjà vue, c'est une ancienne, remontée parce qu'une autre a été supprimée
             ancienne = not c["lu"] or rang > max((i for i, w in enumerate(page) if w.get("id") in vues), default=len(page))
-            if not isinstance(id_, str) or not re.fullmatch(r"[-\w]{11}", id_, re.A) or v.get("live_status") in ("is_live", "is_upcoming"):
+            if not isinstance(id_, str) or not (VIDEO_TIKTOK.fullmatch(id_) if tiktok else re.fullmatch(r"[-\w]{11}", id_, re.A)) or v.get("live_status") in ("is_live", "is_upcoming"):
                 continue  # un direct sera repris une fois fini
             prise = bool((not ancienne or not c["lu"] and c["anciennes"]) and v.get("availability") in (None, "public") and not (isinstance(duree, (int, float)) and duree > CHAINE_DUREE_MAX) and not self.video_connue(id_))
             neuves.append((id_, c["cle"], str(v.get("title") or "")[:150], prise))
@@ -1772,8 +1774,8 @@ class Chef:
                     db.execute("INSERT OR IGNORE INTO videos(id, theme, but, auto, quand) VALUES(?,?,?,2,?)", (n[0], c["theme"], c["but"], t0))
         return True
 
-    def donner_video(self, nom, maintenant=None):
-        """Une vidéo à analyser, ou None. La même tant qu'elle n'est pas rendue ; jamais une que ce PC a déjà ratée."""
+    def donner_video(self, nom, maintenant=None, tiktok=False):
+        """Une vidéo à analyser, ou None. La même tant qu'elle n'est pas rendue ; jamais une que ce PC a déjà ratée, ni une vidéo TikTok s'il est plus ancien que la 0.9.64."""
         t0 = maintenant or time.time()
         with self.ecrire() as db:
             db.execute("UPDATE videos SET etat='a_faire', volontaire=NULL, jeton=NULL WHERE etat='en_cours' AND echeance<?", (t0,))
@@ -1784,6 +1786,7 @@ class Chef:
                 return None
             # sujets à tour de rôle : cent vidéos ajoutées d'un coup sur un sujet ne font pas attendre les autres
             v = db.execute("SELECT * FROM videos v WHERE etat='a_faire' AND id NOT IN (SELECT video FROM videos_prises WHERE volontaire=? AND echec=1) "
+                           + ("" if tiktok else "AND id NOT LIKE '@%' ") +
                            "ORDER BY (SELECT COUNT(*) FROM videos_prises p JOIN videos w ON w.id=p.video WHERE w.theme=v.theme AND p.quand>?), rowid LIMIT 1", (nom, t0 - 86400)).fetchone()
             if not v:
                 return None
@@ -2742,7 +2745,7 @@ def serveur(chef, ip="127.0.0.1", port=PORT, secret_proxy=None):
                         return self.repondre(200, {"video": None, "manques": None})
                     with chef.ecrire() as db:  # pour la page de gestion : ce PC prend des vidéos
                         db.execute("INSERT OR REPLACE INTO meta VALUES(?, ?)", ("videos:" + nom, str(time.time())))
-                    v = chef.donner_video(nom)
+                    v = chef.donner_video(nom, tiktok=d.get("tiktok") is True)
                     return self.repondre(200, {"video": v, "manques": chef.sujet_a_completer(nom) if not v or d.get("manques") is True else None})
                 if self.path == "/videos_manques":
                     return self.repondre(200, {"notees": chef.noter_manques(nom, d["theme"], d["notions"])})
@@ -5879,7 +5882,7 @@ def test_videos():
             except ValueError as e:
                 return str(e)
         assert c.suivre_chaine("https://www.youtube.com/@Neuve/videos", "Jeux Vidéo", " créer  des jeux ", False) == "yt:@neuve" and c.suivre_chaine("youtube.com/@Vieille", "cuisine", "faire du pain", True) == "yt:@vieille"
-        assert "déjà" in refus("https://www.youtube.com/@neuve", "x", "y", False) and "YouTube" in refus("https://www.tiktok.com/@abcd", "x", "y", False) and "sujet" in refus("youtube.com/@a_b", "!!", "y", False)
+        assert "déjà" in refus("https://www.youtube.com/@neuve", "x", "y", False) and "Instagram" in refus("https://www.instagram.com/abcd", "x", "y", False) and "sujet" in refus("youtube.com/@a_b", "!!", "y", False)
         assert "privé" in refus("youtube.com/@a_b", "x", "écrire à moi" + "@exemple.org", False) and refus("https://www.youtube.com/watch?v=video000001", "x", "y", False)
         onglets, lus = {"@Neuve/videos": [{"id": "ancienne000", "title": "A"}], "@Vieille/videos": [{"id": "vieille0001", "title": "V", "duration": 600}, {"id": "longue00000", "duration": 9000}, {"id": "endirect001", "live_status": "is_live"},
                                                                                      {"id": "membres0000", "availability": "subscriber_only"}, {"id": "video000001"}, {"id": "../../etc/x"}]}, []
@@ -5918,6 +5921,20 @@ def test_videos():
         c.db.execute("UPDATE videos SET etat='a_faire', volontaire=NULL, jeton=NULL")
         assert poster("bob", "/video") == (200, {"video": None, "manques": None}) and poster("dan", "/video", sait=False)[1]["video"] is None  # ancien PC, ou PC qui ne sait pas
         assert poster("bob", "/video", sait=True)[1]["video"] and [x[0] for x in c.db.execute("SELECT cle FROM meta WHERE cle LIKE 'videos:%' AND cle<>'videos:ana' AND cle<>'videos:dan'")] == ["videos:bob"]
+        # compte TikTok : une seule page, l'adresse complète comme numéro, et seulement pour un PC qui sait la lire (0.9.64)
+        c.db.execute("DELETE FROM chaines")
+        c.db.execute("DELETE FROM videos")
+        c.db.execute("DELETE FROM videos_prises")
+        lus.clear()
+        onglets["@A.b_C"] = [{"id": "7722257662485875999", "duration": 60}, {"id": "7722257662485875990", "duration": 9000}, {"id": "x/../1"}, {"id": None}]
+        assert c.suivre_chaine("https://www.tiktok.com/@A.b_C?lang=fr", "divers", "tout", True) == "tt:@a.b_c" and c.lire_chaine(page, t0) and lus == ["https://www.tiktok.com/@A.b_C"]
+        assert prises() == ["@A.b_C/video/7722257662485875999"]
+        onglets["@A.b_C"].insert(0, {"id": "7722257662485876001"})
+        assert c.lire_chaine(page, t0 + CHAINE_PAUSE_S) and prises() == ["@A.b_C/video/7722257662485875999", "@A.b_C/video/7722257662485876001"]
+        assert poster("bob", "/video", sait=True)[1]["video"] is None
+        v = poster("bob", "/video", sait=True, tiktok=True)[1]["video"]
+        assert v["id"] == "@A.b_C/video/7722257662485875999" and poster("bob", "/video_finie", id=v["id"], jeton=v["jeton"], ok=True) == (200, {"notee": True})
+        assert c.oublier_chaine("tt:@a.b_c") and prises() == [v["id"]]  # la vidéo pas encore prise quitte la liste
         c.db.execute("DELETE FROM chaines")
         # une seconde preuve doit venir d'un autre site : la confiance sait lesquels ont déjà servi
         c.db.execute("DELETE FROM taches")

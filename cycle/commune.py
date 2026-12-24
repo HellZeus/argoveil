@@ -26,6 +26,7 @@ import astra_texte  # noqa: E402
 import carte  # noqa: E402
 import categories as A  # noqa: E402
 import connaissances as C  # noqa: E402
+import recherche  # noqa: E402
 
 MODE_CPU = "Version légère : vérification sur le processeur (lent)"
 MODE_LECTURE = "Version légère : lecture et partage seulement (pas assez de mémoire libre, ou IA de vérification pas encore téléchargée)"
@@ -479,6 +480,19 @@ def vus(donnees):
         return set()
 
 
+VIDEO_TIKTOK = re.compile(r"@[\w.]{2,40}/video/\d{15,20}", re.A)  # numéro d'une vidéo TikTok de la liste commune, comme chef.py
+
+
+def source_tiktok(f):
+    """Fait d'une vidéo TikTok de la liste commune : sa page de preuve devient sa source, avec tous les contrôles d'une page. Personne ne peut confirmer qu'une vidéo TikTok est publique,
+    et le fait restait ici pour toujours. Une vidéo TikTok ajoutée par la personne n'est jamais concernée : ses faits restent chez elle."""
+    s = f.get("source") if isinstance(f.get("source"), dict) else {}
+    if not str(s.get("url") or "").startswith("https://www.tiktok.com/") or s.get("video") not in C.videos_communes():
+        return f
+    page = preuve_et_phrase(f)[0]
+    return {**f, "source": {"url": page}} if page else f
+
+
 def triage(donnees, propres, dispo=None):
     """(à partager, gardés) parmi les faits vérifiés de la personne pas encore montrés. À partager : ce qui partirait, avec sa source et la phrase qui le prouve.
     Gardés chez la personne (rien n'est perdu) : ceux dont la source n'est pas prouvée publique ou qui contiennent une donnée privée, avec la raison ;
@@ -488,7 +502,7 @@ def triage(donnees, propres, dispo=None):
         if f.get("statut") != "verifie" or not f.get("id") or f["id"] in deja:
             continue
         page, phrase = preuve_et_phrase(f)
-        if raison := raison_privee(f, mots, dispo) or ("" if page.startswith("http") and not C.lien_youtube(page) and 20 <= len(C.passage_normal(phrase)) <= 2000 else "pas de citation publique"):  # preuve = une page, jamais une vidéo
+        if raison := raison_privee(source_tiktok(f), mots, dispo) or ("" if page.startswith("http") and not C.lien_youtube(page) and 20 <= len(C.passage_normal(phrase)) <= 2000 else "pas de citation publique"):  # preuve = une page, jamais une vidéo
             gardes.append({"id": f["id"], "sujet": f.get("sujet", ""), "texte": f["texte"], "raison": raison})
         else:
             p = preuve_et_phrase(f)
@@ -565,7 +579,7 @@ def contenu_public(f):
 
 def a_envoyer(f, m):
     """Ce qui part pour un fait (voir contenu_public) : la citation vérifiée de la page et les adresses nettoyées (paramètres de suivi, de session et fragments retirés)."""
-    return contenu_public({"source": f.get("source"), "preuves": [{"url": m["preuve"], "citation": m["citation"]}] if m["preuve"].startswith("http") and m["citation"] else []})
+    return contenu_public({"source": source_tiktok(f).get("source"), "preuves": [{"url": m["preuve"], "citation": m["citation"]}] if m["preuve"].startswith("http") and m["citation"] else []})
 
 
 def partager(donnees, propres, oui, non, dispo=None):
@@ -1025,13 +1039,13 @@ def video_commune(client, d):
     except (OSError, ValueError):
         v = None
     if v:
-        if (etat := ou(v["id"])) == "a_faire":
+        if (etat := ou(v.get("nom") or v["id"])) == "a_faire":
             return "analyse en attente ou en cours"
         client.envoyer("/video_finie", id=v["id"], jeton=v["jeton"], ok=etat == "fini")
         fiche.unlink()
     if any((file / "a_faire").glob("*.txt")):
         return "pas maintenant, tes vidéos passent d'abord"
-    rep = client.envoyer("/video", manques=True, sait=True)
+    rep = client.envoyer("/video", manques=True, sait=True, tiktok=True)
     v, cherche = rep["video"], ""
     if rep.get("manques"):  # un sujet de la liste est presque vide : ce PC dit ce qui lui manque, même s'il a reçu une vidéo
         try:
@@ -1041,19 +1055,24 @@ def video_commune(client, d):
                 raise
     if not v:
         return cherche or "aucune à analyser"
-    if not (re.fullmatch(r"[-\w]{11}", v["id"], re.A) and re.fullmatch(r"[a-z0-9-]{1,60}", v["theme"]) and 0 < len(v["but"]) <= 200 and isinstance(v["jeton"], str)):
+    tiktok = VIDEO_TIKTOK.fullmatch(v["id"])
+    if not ((tiktok or re.fullmatch(r"[-\w]{11}", v["id"], re.A)) and re.fullmatch(r"[a-z0-9-]{1,60}", v["theme"]) and 0 < len(v["but"]) <= 200 and isinstance(v["jeton"], str)):
         raise ValueError("vidéo illisible")
-    lien = f"https://www.youtube.com/watch?v={v['id']}"
-    if etat := ou(v["id"]):  # déjà faite (ou ratée) ici
+    lien = f"https://www.tiktok.com/{v['id']}" if tiktok else f"https://www.youtube.com/watch?v={v['id']}"
+    nom = recherche.ident(lien)
+    if tiktok and not ou(nom) and any((x.get("source") or {}).get("video") == nom for x in C.lire(Path(d) / "base" / "faits.jsonl")):  # analysée ici pour la personne, sa fiche n'est plus là : ses faits restent les siens
+        client.envoyer("/video_finie", id=v["id"], jeton=v["jeton"], ok=True)
+        return "déjà analysée ici"
+    if etat := ou(nom):  # déjà faite (ou ratée) ici
         client.envoyer("/video_finie", id=v["id"], jeton=v["jeton"], ok=etat == "fini")
         return "déjà analysée ici"
-    if C.visibilite_video(lien) != "public":
+    if not tiktok and C.visibilite_video(lien) != "public":  # TikTok : lue sans connexion, une vidéo fermée échoue à l'analyse
         client.envoyer("/video_finie", id=v["id"], jeton=v["jeton"], ok=False)
         return "pas visible par tout le monde, rendue"
-    C.ecrire_atomique(Path(d) / "commune_videos.json", json.dumps({**C.videos_communes(), v["id"]: {"theme": v["theme"], "but": " ".join(v["but"].split())}}, ensure_ascii=False))
-    C.ecrire_atomique(fiche, json.dumps({"id": v["id"], "jeton": v["jeton"]}))
-    C.ecrire_atomique(file / "a_faire" / f"{v['id']}.txt", lien + "\n")  # en dernier : elle n'est analysée que si tout le reste est noté
-    return f"{v['id']} ajoutée à la file"
+    C.ecrire_atomique(Path(d) / "commune_videos.json", json.dumps({**C.videos_communes(), nom: {"theme": v["theme"], "but": " ".join(v["but"].split())}}, ensure_ascii=False))
+    C.ecrire_atomique(fiche, json.dumps({"id": v["id"], "nom": nom, "jeton": v["jeton"]}))
+    C.ecrire_atomique(file / "a_faire" / f"{nom}.txt", lien + "\n")  # en dernier : elle n'est analysée que si tout le reste est noté
+    return f"{nom} ajoutée à la file"
 
 
 def passage(aider=None):
@@ -1402,6 +1421,35 @@ def test():
             for p in (d / "commune_video.json", d / "commune_videos.json", d / "file" / "a_faire" / "video000009.txt"):
                 p.unlink()
             assert aides == [TACHES] and lire_etat(d)["mode"] == ""
+            # vidéo TikTok : prise sous un nom court, rendue sous son numéro ; ses faits partent avec leur page de preuve comme source, ceux de la personne restent ici
+            class Faux:
+                recus, video = [], {"id": "@A.b_C/video/7722257662485875999", "theme": "divers", "but": "tout", "jeton": "j"}
+
+                def envoyer(self, chemin, **x):
+                    self.recus.append((chemin, x))
+                    return {"video": self.video, "manques": None}
+            faux, lien_tt = Faux(), "https://www.tiktok.com/@A.b_C/video/7722257662485875999"
+            nom_tt = recherche.ident(lien_tt)
+            assert video_commune(faux, d) == f"{nom_tt} ajoutée à la file" and faux.recus[0][1]["tiktok"] is True
+            assert (d / "file" / "a_faire" / f"{nom_tt}.txt").read_text(encoding="utf-8").strip() == lien_tt and C.but_pour("divers", nom_tt) == "tout"
+            assert video_commune(faux, d) == "analyse en attente ou en cours"
+            (d / "file" / "fini").mkdir(exist_ok=True)
+            (d / "file" / "a_faire" / f"{nom_tt}.txt").replace(d / "file" / "fini" / f"{nom_tt}.txt")
+            assert video_commune(faux, d) == "déjà analysée ici" and [x for c_, x in faux.recus if c_ == "/video_finie"] == [{"id": faux.video["id"], "jeton": "j", "ok": True}] * 2
+            fait_tt = {**f1, "id": "TT1", "source": {"video": nom_tt, "url": lien_tt, "minutage": "00:10"}}
+            page_tt, phrase_tt = preuve_et_phrase(fait_tt)
+            assert raison_privee(fait_tt, []) == "site non reconnu" and source_tiktok(fait_tt)["source"] == {"url": page_tt}
+            partir, gardes = triage(d, [fait_tt, {**fait_tt, "id": "TT2", "source": {**fait_tt["source"], "video": "_a_moi"}}], lambda u, p="": "public")
+            assert [x["id"] for x in partir] == ["TT1"] and [(x["id"], x["raison"]) for x in gardes] == [("TT2", "site non reconnu")]
+            assert "tiktok" not in json.dumps(a_envoyer(fait_tt, {"preuve": page_tt, "citation": phrase_tt})).lower()
+            assert triage(d, [{**fait_tt, "texte": "Écris à moi" + "@exemple.org pour l'avoir."}], lambda u, p="": "public")[0] == []  # une donnée privée reste ici, TikTok ou pas
+            C.reprendre_video(nom_tt, d)  # ajoutée ensuite par la personne : ses faits restent ici
+            assert nom_tt not in C.videos_communes() and triage(d, [fait_tt], lambda u, p="": "public")[0] == []
+            (d / "file" / "fini" / f"{nom_tt}.txt").unlink()
+            C.ecrire_jsonl(d / "base" / "faits.jsonl", [fait_tt])  # fiche effacée, faits gardés : pas reprise pour la base commune
+            assert video_commune(faux, d) == "déjà analysée ici" and nom_tt not in C.videos_communes() and not (d / "file" / "a_faire" / f"{nom_tt}.txt").exists()
+            (d / "base" / "faits.jsonl").unlink()
+            (d / "commune_videos.json").unlink()
         finally:
             sens.empreintes_cpu, V.machine.peut_verifier_cpu, V.qwen_tri.fichier_cpu = vraies, v_mem, v_fichier
             (d / "reglages.json").write_text(regl(commune_choix="commune"), encoding="utf-8")

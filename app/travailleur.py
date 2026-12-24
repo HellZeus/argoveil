@@ -263,6 +263,7 @@ class Travailleur:
             if not url.startswith("http"):
                 continue
             i = ident(url)
+            commune.C.reprendre_video(i, self.donnees)
             if not any((self.file / d / f"{i}.txt").exists() for d in ("a_faire", "fini")):
                 (self.file / "a_faire" / f"{i}.txt").write_text(url + "\n", encoding="utf-8")
                 n += 1
@@ -820,6 +821,11 @@ def test():
                             ("Transcription ou préparation : Command '['yt-dlp', '--no-check-connection']'", "inconnue"), ("ERROR: [Instagram] D: No video formats found!", "sans_video")):
             assert raison_echec(texte) == code, (texte, raison_echec(texte))
         c = Travailleur(Path(d) / "comptes")
+        tt = "https://www.tiktok.com/@x/video/7722257662485875999"  # vidéo de la liste commune ajoutée ensuite par la personne : elle devient la sienne
+        ecrire_json(c.donnees / "commune_videos.json", {ident(tt): {"theme": "divers", "but": "tout"}, "ddddddddddd": {"theme": "ia", "but": "b"}})
+        c.ajouter([tt])
+        assert list(lire_json(c.donnees / "commune_videos.json", {})) == ["ddddddddddd"]
+        (c.file / "a_faire" / f"{ident(tt)}.txt").unlink()
         c.regler(notifications=True, langue="fr")
         dits_c = []
         c.prevenir = lambda titre, texte: dits_c.append(titre)

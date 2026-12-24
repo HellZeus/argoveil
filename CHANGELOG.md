@@ -4,6 +4,10 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.64 — à venir
+
+- **Base commune : des comptes TikTok suivis par le serveur**, en plus des chaînes YouTube. Leurs vidéos vont seulement aux PC à jour (0.9.64). Un fait trouvé dans une de ces vidéos est partagé avec la page qui le prouve comme source ; les faits de tes propres vidéos TikTok restent chez toi, comme avant.
+
 ## 0.9.63 — 24/12/2026
 
 - **Base commune : une deuxième lecture au lieu d'une deuxième source.** Un fait traduit ou reformulé depuis la documentation officielle d'un outil restait en attente, car aucun autre site n'en parle. Pour les faits du propriétaire de la base, un autre PC de confiance, avec une carte graphique, relit maintenant la phrase déjà trouvée : si elle dit tout le fait, il est validé, sinon il reste en attente. Mesuré sur 149 faits relus à la main : 77 bons acceptés sur 124, et 2 mal prouvés acceptés sur 25. Les corrections de défauts (« corrigé : … ») sont écartées depuis.
