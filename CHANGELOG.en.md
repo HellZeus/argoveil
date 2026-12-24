@@ -4,6 +4,11 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.58 — 24/12/2026
+
+- **Fewer good proofs refused.** When the small proofreader decides that a page does not prove the whole fact, the local AI now reads the excerpt again, looking for what is missing. If it finds nothing missing, the proof is kept. Measured on proofs checked one by one: out of 50 good proofs wrongly refused, 12 are recovered; out of 22 rightly refused, 1 gets through. This second look takes about 5 seconds per proof refused by the small proofreader. Measured with Qwen3.5-9B on an NVIDIA card. Nothing changes without the small proofreader, with ChatGPT, or when checking on the processor, which was not measured.
+- **The official Ray and Xinference documentation is recognised**, for facts about these tools and only with the "latest" pages. Most "Probable" facts already proven by these pages are raised automatically when Argoveil checks the GitHub projects in your base; those boasting about speed or gains stay "Probable". These two sites also join the known sites for sharing.
+
 ## 0.9.57 — 24/12/2026
 
 - **The official vLLM documentation is recognised.** A fact about vLLM proven by docs.vllm.ai stayed "Probable": this site was missing from the list of official documentation. It now counts as official, for facts about vLLM and only with the "latest" and "stable" pages: pages for older versions may be out of date. Facts already in your base are raised automatically at the next check of GitHub projects. This site also joins the known sites for sharing.

@@ -65,7 +65,8 @@ OFFICIELLES_OUTILS = (
     ("scenedetect.com/docs/", ("scenedetect", "pyscenedetect")), ("docs.fabricmc.net/", ("fabricmc", "fabric api", "fabric loader", "fabric mod")), ("docs.neoforged.net/", ("neoforge",)),
     ("airflow.apache.org/docs/", ("apache airflow",)), ("nextjs.org/docs/", ("next.js", "nextjs")), ("tailwindcss.com/docs/", ("tailwind", "tailwindcss")),
     # ajouté le 24/12/2026 : le projet GitHub d'origine y renvoie ; « latest » (en développement) et « stable » seulement, les pages d'anciennes versions (/en/v0.8.5/) peuvent être dépassées
-    ("docs.vllm.ai/en/latest/", ("vllm",)), ("docs.vllm.ai/en/stable/", ("vllm",)))
+    ("docs.vllm.ai/en/latest/", ("vllm",)), ("docs.vllm.ai/en/stable/", ("vllm",)),
+    ("docs.ray.io/en/latest/", ("ray :", "ray serve", "ray cluster")), ("inference.readthedocs.io/en/latest/", ("xinference",)))
 CHAMPS = ("theme", "sujet", "texte", "type", "source", "statut", "preuve", "note")
 KEENABLE = "https://api.keenable.ai/mcp"  # moteur de recherche web public, sans clé
 MIN_EXPERT = 15  # faits vérifiés minimum avant de dire « à jour »

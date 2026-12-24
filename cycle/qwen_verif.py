@@ -101,6 +101,16 @@ Ne corrige rien de tête : lis le FAIT tel qu'il est écrit, même s'il paraît 
 2. "page_dit" : recopie MOT POUR MOT les mots de la page qui disent la même chose.
 3. "oppose" : true si l'un dit le contraire de l'autre, une autre valeur ou un autre rôle ; false si c'est le même sens, même dans une autre langue.
 Réponds en JSON seulement : {"fait_dit": "...", "page_dit": "...", "oppose": true|false}"""
+CONTREDIRE = """Tu es le CONTRADICTEUR d'une base de connaissances. Un premier lecteur, trop indulgent, a accepté cette PAGE comme preuve de ce FAIT.
+Cherche ce que le fait affirme et que la page ne dit PAS : une condition, une cause, un nombre, une limite, un « toujours » ou « seulement », ou l'affirmation principale elle-même.
+Une traduction fidèle, une reformulation ou une conséquence évidente n'est pas un manque. Un détail sans importance non plus.
+1. "fait_dit" : ce que le fait affirme. 2. "page_dit" : ce que la page dit vraiment là-dessus. 3. "raisonnement" : compare, en 1 à 3 phrases.
+4. "verdict" : "tout" si la page dit tout le fait ; "partie" si l'idée y est mais qu'une affirmation qui compte manque ; "non" si l'affirmation principale n'y est pas.
+Réponds en JSON, dans cet ordre."""
+CONTREDIRE_FORME = {"type": "json_schema", "json_schema": {"name": "avis", "strict": True, "schema": {
+    "type": "object", "additionalProperties": False, "required": ["fait_dit", "page_dit", "raisonnement", "verdict"], "properties": {
+        "fait_dit": {"type": "string", "maxLength": 300}, "page_dit": {"type": "string", "maxLength": 400}, "raisonnement": {"type": "string", "maxLength": 500},
+        "verdict": {"enum": ["tout", "partie", "non"]}}}}}
 RELIRE_FORME = {"type": "json_object", "schema": {"type": "object", "required": ["fait_dit", "page_dit", "oppose"], "properties": {
     "fait_dit": {"type": "string", "maxLength": 300}, "page_dit": {"type": "string", "maxLength": 300}, "oppose": {"type": "boolean"}}}}
 
@@ -292,13 +302,23 @@ def mot_remplace(fait, extrait):
     return ""
 
 
-def lire_fait(serveur, texte, url, extrait):
-    """(statut, citation, raison) : le jugement, puis le relecteur s'il est installé, sinon une seconde lecture courte, si l'IA locale dit « confirme ». Pas pour ChatGPT : aucune erreur de ce genre mesurée."""
+def tout_prouve(serveur, texte, url, extrait, sujet):
+    """Le contradicteur trouve-t-il tout le fait dans l'extrait ? Réponse illisible : non."""
+    try:
+        return json.loads(qwen_tri.brut(serveur, f"FAIT ({sujet}) : {texte}\n\nPAGE {url} :\n{extrait}", CONTREDIRE, CONTREDIRE_FORME))["verdict"] == "tout"
+    except (ValueError, KeyError, TypeError):
+        return False
+
+
+def lire_fait(serveur, texte, url, extrait, sujet=""):
+    """(statut, citation, raison) : le jugement, puis le relecteur s'il est installé, sinon une seconde lecture courte, si l'IA locale dit « confirme ».
+    Relecteur contre : un contradicteur relit tout l'extrait et peut garder la preuve. Pas pour ChatGPT : aucune erreur de ce genre mesurée."""
     statut, citation, raison = juger(qwen_tri.brut(serveur, f"Fait : {texte}\n\nExtrait de {url} :\n{extrait}", CONSIGNE, JUGEMENT), extrait, texte)
     if statut != "verifie" or serveur == qwen_tri.astra_texte.URL:
         return statut, citation, raison
     if (n := relecteur.note(citation, texte)) is not None:
-        return (statut, citation, raison) if n >= relecteur.SEUIL else ("non_verifie", "", "Relecteur : la phrase de la page ne prouve pas tout le fait")
+        # preuves relues à la main (24/12/2026) : le relecteur refusait à tort 50 bonnes preuves ; le contradicteur (Qwen3.5-9B) en garde 12, et 1 mauvaise sur 22 ; pas mesuré avec le petit modèle : pas utilisé
+        return (statut, citation, raison) if n >= relecteur.SEUIL or serveur not in qwen_tri.LEGERS and tout_prouve(serveur, texte, url, extrait, sujet) else ("non_verifie", "", "Relecteur : la phrase de la page ne prouve pas tout le fait")
     i = extrait.find(citation)
     autour = extrait[max(0, i - 350):i + len(citation) + 350] if i >= 0 else citation
     try:
@@ -547,7 +567,7 @@ def chercher_preuves(serveur, sortie, f, confs, pages=None, maxi_pages=3, sauf=f
         if garder and not garder(url):
             continue  # renvoie vers une page qui ne peut pas servir
         try:
-            statut, citation, raison = lire_fait(serveur, sortie["texte"], url, extrait)
+            statut, citation, raison = lire_fait(serveur, sortie["texte"], url, extrait, sortie["sujet"])
             absents = statut == "verifie" and qwen_tri.noms_absents(sortie["texte"], page, url)
             autre = statut == "verifie" and not absents and contre_out is None and autre_chose(serveur, sortie, url, page, citation)
         except OSError as e:  # trop lent ou refusé sur cette page : la suivante ; un moteur arrêté remonte toujours
@@ -917,7 +937,7 @@ def version_actuelle(serveur, f, notees, nouveau=None, anciens=(), lectures=None
             if C.niveau(url, f) != "officielle":
                 continue
             extrait = passage_sens(page, f)
-            lire = lambda texte: lire_fait(serveur, texte, url, extrait)  # noqa: B023, E731
+            lire = lambda texte: lire_fait(serveur, texte, url, extrait, f["sujet"])  # noqa: B023, E731
             avis = lire(f["texte"])[0]
             if not passe and (avis == "verifie" or (nouveau and avis != "contredit")):
                 continue
@@ -1267,7 +1287,7 @@ def test():
                                     ({**lu, "origine": "Whisper Flow", "page": "Wispr Flow (dictée)"}, "aide", "probable"),
                                     ({**lu, "origine": "Windows 10", "page": "Windows 11"}, "aide", "non_verifie"), (lu, "vide", "probable")):  # nom mal transcrit : la même chose
             vus = []
-            with patch.object(sys.modules[__name__], "lire_fait", lambda *a: ("verifie", "page", "")), patch.object(qwen_tri, "brut", lambda s, t, *a: vus.append(t) or json.dumps(rep)):
+            with patch.object(sys.modules[__name__], "lire_fait", lambda *a: ("verifie" if a[4] == aide["sujet"] else "sujet oublié", "page", "")), patch.object(qwen_tri, "brut", lambda s, t, *a: vus.append(t) or json.dumps(rep)):
                 sortie = chercher_preuves("srv", {**aide, "statut": "non_verifie", "preuve": "", "note": "", "source": {"video": video, "url": "u"}}, aide, [])
             assert sortie["statut"] == attendu and bool(vus) == (video == "aide") and all("Claude Code" in t for t in vus), (rep, video, sortie)
             assert attendu == "probable" or "autre chose" in sortie["note"], sortie

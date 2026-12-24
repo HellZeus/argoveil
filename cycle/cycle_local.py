@@ -739,7 +739,25 @@ def test_lecture():
         for n, attendu in ((qwen_verif.relecteur.SEUIL, "verifie"), (0.001, "non_verifie")):  # relecteur installé : il décide, sans seconde lecture
             qwen_verif.relecteur.note = lambda preuve, fait, n=n: n if (preuve, fait) == (page, "4 Go par défaut") else 1 / 0
             assert qwen_verif.lire_fait("http://x", "4 Go par défaut", "https://d.org", page)[0] == attendu
-        assert len(vus) == 10 and vus.count(qwen_verif.CONSIGNE_RELIRE) == 3
+        assert len(vus) == 11 and vus.count(qwen_verif.CONSIGNE_RELIRE) == 3 and vus.count(qwen_verif.CONTREDIRE) == 1  # refus du relecteur : le contradicteur relit (ici, réponse sans verdict : refus gardé)
+        for avis, attendu in (("tout", "verifie"), ("partie", "non_verifie"), ("non", "non_verifie")):
+            lus = []
+            qwen_tri.brut = lambda s, txt, c, forme=None, a=avis: rep() if c == qwen_verif.CONSIGNE else lus.append((c, forme, txt)) or json.dumps({"verdict": a})  # noqa: B023
+            assert qwen_verif.lire_fait("http://x", "4 Go par défaut", "https://d.org", page, "Mémoire")[::2] == ((attendu, "") if avis == "tout" else (attendu, "Relecteur : la phrase de la page ne prouve pas tout le fait"))
+            assert [x[:2] for x in lus] == [(qwen_verif.CONTREDIRE, qwen_verif.CONTREDIRE_FORME)] and lus[0][2].startswith("FAIT (Mémoire) : 4 Go") and page in lus[0][2]
+        assert qwen_verif.lire_fait("http://x", "8 Go par défaut", "https://d.org", page)[0] == "non_verifie" and len(lus) == 1  # refusé par le premier juge : jamais rattrapé
+        qwen_tri.LEGERS.add("http://x")  # petit modèle : pas mesuré, le refus du relecteur reste
+        assert qwen_verif.lire_fait("http://x", "4 Go par défaut", "https://d.org", page)[0] == "non_verifie" and len(lus) == 1
+        qwen_tri.LEGERS.clear()
+        def lent(s, txt, c, forme=None):  # trop lent pendant la relecture : l'erreur remonte, la page est sautée par l'appelant
+            if c == qwen_verif.CONSIGNE:
+                return rep()
+            raise TimeoutError("timed out")
+        qwen_tri.brut = lent
+        try:
+            raise AssertionError(qwen_verif.lire_fait("http://x", "4 Go par défaut", "https://d.org", page))
+        except TimeoutError:
+            pass
     finally:
         qwen_tri.brut, qwen_verif.relecteur.note = garde, note
     test_relecteur()
@@ -764,6 +782,9 @@ def test_lecture():
     vllm = {"texte": "vLLM : --max-model-len fixe la longueur maximale."}  # la doc à jour seulement, pas celle d'une ancienne version
     assert [C.niveau(f"https://docs.vllm.ai/en/{v}/x", vllm) for v in ("latest", "stable", "v0.8.5")] == ["officielle", "officielle", "autre"]
     assert {C.niveau(u, vllm) for u in ("https://docs.vllm.ai/en/latest/../v0.8.5/x", "https://docs.vllm.ai/en/latest/%2E%2e/v0.8.5/x", "https://mal.com\\@docs.vllm.ai/en/latest/x")} == {"autre"}
+    ray, xinf = {"sujet": "Port RPC", "texte": "Ray : le port est 55555"}, {"sujet": "max_num_seqs", "texte": "Xinference : 16 par défaut"}
+    assert C.niveau("https://docs.ray.io/en/latest/serve/x", ray) == "officielle" == C.niveau("https://inference.readthedocs.io/en/latest/x", xinf)
+    assert C.niveau("https://docs.ray.io/en/releases-2.9/x", ray) == "autre" == C.niveau("https://autre.readthedocs.io/en/latest/x", xinf) == C.niveau("https://docs.ray.io/en/latest/x", xinf) == C.niveau("https://docs.ray.io/en/latest/x", {"texte": "Le plugin anti X-ray cache les minerais."})
     assert C.niveau("https://docs.vllm.ai/en/latest/x", llama) == "autre" == C.niveau("https://docs.vllm.ai.mal.com/en/latest/x", vllm)
     assert C.niveau("https://code.claude.com/docs/x", llama) == "autre" and C.niveau("https://code.claude.com/docs/x", {"theme": "outils-ia", "texte": "x"}) == "officielle"
     corps = "Ouvrez le menu puis cliquez sur Exporter pour rendre la vidéo. " * 1500

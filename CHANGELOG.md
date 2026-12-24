@@ -4,6 +4,11 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.58 — 24/12/2026
+
+- **Moins de bonnes preuves refusées.** Quand le petit relecteur juge qu'une page ne prouve pas tout le fait, l'IA locale relit maintenant l'extrait en cherchant ce qui manque. Si elle ne trouve aucun manque, la preuve est gardée. Mesuré sur des preuves relues une par une : sur 50 bonnes preuves refusées à tort, 12 sont rattrapées ; sur 22 refusées avec raison, 1 passe. Cette relecture prend environ 5 secondes par preuve refusée par le petit relecteur. Mesures faites avec Qwen3.5-9B sur une carte NVIDIA. Rien ne change sans le petit relecteur, avec ChatGPT, ni avec la vérification sur le processeur, pas mesurée.
+- **Documentations officielles de Ray et de Xinference reconnues**, pour les faits qui parlent de ces outils et seulement avec les pages « latest ». La plupart des faits « Probable » déjà prouvés par ces pages remontent tout seuls quand Argoveil suit les projets GitHub de ta base ; ceux qui vantent une vitesse ou un gain restent « Probable ». Ces deux sites rejoignent aussi les sites connus du partage.
+
 ## 0.9.57 — 24/12/2026
 
 - **La documentation officielle de vLLM est reconnue.** Un fait sur vLLM prouvé par docs.vllm.ai restait « Probable » : ce site manquait dans la liste des documentations officielles. Il compte maintenant comme officiel, pour les faits qui parlent de vLLM et seulement avec les pages « latest » et « stable » : les pages d'anciennes versions peuvent être dépassées. Les faits déjà dans ta base sont remontés tout seuls au prochain suivi des projets GitHub. Ce site rejoint aussi les sites connus du partage.

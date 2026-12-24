@@ -137,6 +137,9 @@ MODELE_CPU, DOSSIER_CPU = "Qwen3-4B-Q4_K_M.gguf", "qwen3-4b-q4km"  # DOSSIER_CPU
 MEMOIRE_CPU_GO = 4  # plafond de mémoire du modèle au processeur (mesuré : environ 2,75 Go)
 
 
+LEGERS = set()  # adresses des moteurs lancés avec le petit modèle de la version légère
+
+
 def fils_cpu():
     """Moitié des cœurs au plus."""
     return max(1, (os.cpu_count() or 2) // 2)
@@ -180,6 +183,8 @@ def demarrer(processeur=False):
             except OSError as e:
                 raise RuntimeError(str(e)) from e
         sens.CLES[url] = cle
+        if processeur:
+            LEGERS.add(url)
         debut = time.time()
         while time.time() - debut < (600 if processeur else 180):  # 2,5 Go à lire : un petit disque est lent
             if proc.poll() is not None:
