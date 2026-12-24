@@ -7,6 +7,14 @@ NOM = r"([A-Za-z0-9][\w-]{0,38})/([A-Za-z0-9_][\w.-]{0,80})"
 FORMES = [re.compile(r"github\.com\s*/\s*" + NOM, re.I), re.compile(r"(?:npx\s+skills\s+add|plugin\s+marketplace\s+add|gh\s+repo\s+clone)\s+(?:https?://github\.com/)?" + NOM, re.I)]
 PAS_DEPOT = {"features", "topics", "orgs", "sponsors", "marketplace", "settings", "search", "login", "about", "apps", "collections", "trending", "explore"}
 
+RESTE = {}  # « core » : demandes que GitHub permet encore cette heure à cette adresse internet, lues dans ses réponses
+
+
+def noter_reste(entetes):
+    n = str(entetes.get("X-RateLimit-Remaining") or "")
+    if n.isdigit() and entetes.get("X-RateLimit-Resource", "core") == "core":  # les recherches sont comptées à part
+        RESTE["core"] = int(n)
+
 
 class SansRedirection(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -39,8 +47,11 @@ def api(chemin, *, stricte=False):
     try:
         if stricte:
             return json.loads(octets_github("api.github.com", chemin, 8_000_000))
-        with urllib.request.urlopen(urllib.request.Request("https://api.github.com/" + chemin, headers={"User-Agent": "lecteur", "Accept": "application/vnd.github+json"}), timeout=30) as r: return json.load(r)
+        with urllib.request.urlopen(urllib.request.Request("https://api.github.com/" + chemin, headers={"User-Agent": "lecteur", "Accept": "application/vnd.github+json"}), timeout=30) as r:
+            noter_reste(r.headers)
+            return json.load(r)
     except urllib.error.HTTPError as e:
+        noter_reste(e.headers or {})
         if e.code in (404, 451) or (stricte and e.code == 409):
             return {}
         raise
@@ -114,6 +125,17 @@ def test():
             assert False
         except ProjetTropGros:
             reponse.read.assert_called_with(2)
+    try:
+        with patch.object(urllib.request, "urlopen") as ouvrir:
+            rep = ouvrir.return_value.__enter__.return_value
+            rep.read.return_value = b"{}"
+            for entetes in ({"X-RateLimit-Remaining": "12", "X-RateLimit-Resource": "core"}, {"X-RateLimit-Remaining": "3", "X-RateLimit-Resource": "search"}, {}):
+                rep.headers = entetes
+                assert api("repos/a/b") == {} and RESTE == {"core": 12}, RESTE
+            ouvrir.side_effect = urllib.error.HTTPError("u", 404, "absent", {"X-RateLimit-Remaining": "11"}, None)
+            assert api("repos/a/b") == {} and RESTE == {"core": 11}
+    finally:
+        RESTE.clear()
     faux = lambda c: ({"content": base64.b64encode(b"Run npx outil-net start now").decode()} if c.endswith("/readme") else {**vrai, "full_name": c[6:]} if "bon/" in c or "bom/" in c else {})
     t = "# x\n## Texte lu à l'écran\n- github.com/bon/outil-net | npx outil-net start\n- github.com/bon/outil-net.\n- github.com/bno/outil-net\n"
     r = {x["vu"]: x for x in confirmer(t, api=faux)}

@@ -145,7 +145,7 @@ def faire(nombre):
     r = C.reglages()
     petit, seul = r.get("profil") == "potato", r.get("analyse") == "astra_seul"  # version légère : tâches de texte seulement
     leger = petit and not seul  # Qwen3-4B au processeur ; « ChatGPT seul » n'a besoin d'aucun modèle
-    if not petit and not seul and not (r.get("yt2md") and (r.get("banc") or {}).get("fait")):
+    if not petit and not seul and not (r.get("yt2md") and ((r.get("banc") or {}).get("fait") or C.carte_amd())):  # carte AMD : pas de banc d'essai (travailleur.attend)
         raison["code"] = "moteur_absent"
         print("moteur pas encore installé")  # nouvelle installation : elle lit déjà la base, elle aidera ensuite
         return "rien"
@@ -312,6 +312,13 @@ def test():
         garde_env, os.environ["CYCLE_DONNEES"] = os.environ.get("CYCLE_DONNEES"), dd
         try:
             assert faire(1) == "rien"
+            # moteur branché sans banc d'essai : une carte AMD aide quand même, une NVIDIA attend son banc
+            import commune
+            for moteur, amd, fait, voulu in (("x", True, False, "pause"), ("x", False, False, "rien"), ("x", False, True, "pause"), ("", True, False, "rien")):
+                raison["code"] = ""
+                with patch.object(commune, "origine_ok", lambda *a: True), patch.object(C, "carte_amd", lambda: amd), patch.object(garde, "raison_pause", lambda *a: "jeu"), \
+                        patch.object(C, "reglages", lambda: {"yt2md": moteur, "profil": "complet", "banc": {"fait": fait}}), patch(f"{__name__}.Client"):
+                    assert faire(1) == voulu and (raison["code"] == "moteur_absent") == (voulu == "rien"), (moteur, amd, fait, raison)
         finally:
             os.environ.pop("CYCLE_DONNEES") if garde_env is None else os.environ.update(CYCLE_DONNEES=garde_env)
     assert maison("localhost") and maison("::1") and not maison("172.16." + "0.5") and not maison("::ffff:10.0." + "0.1") and not maison(None)

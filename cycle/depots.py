@@ -7,9 +7,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import connaissances as C  # noqa: E402
-from liens import PAS_DEPOT, api  # noqa: E402 — {} si introuvable, une panne remonte
+from liens import PAS_DEPOT, RESTE, api  # noqa: E402 — {} si introuvable, une panne remonte
 
 PAQUET, ATTENTE_H = 25, 1  # sans compte, GitHub accepte 60 demandes par heure ; un projet en prend 2 au plus
+RESERVE = 10  # demandes laissées chaque heure à la mise à jour d'Argoveil et aux projets cités dans les vidéos
 ETOILES, ENTRE_RECHERCHES = 200, 7  # GitHub accepte 10 recherches par minute, comptées à part
 PREUVE = re.compile(r"https?://(?:www\.)?(?:github\.com|raw\.githubusercontent\.com)/([\w-]+)/([\w.-]+)", re.I)
 
@@ -94,10 +95,13 @@ def confirmer_officiel():
 
 
 def suivre_paquet(maxi=PAQUET, api=api):
-    """Regarde au plus maxi projets. Limite atteinte ou panne : on garde ce qui est fait, et on attend une heure."""
+    """Regarde au plus maxi projets. Limite presque atteinte ou panne : on garde ce qui est fait, et on attend une heure."""
     choix, suivis = a_suivre()[:maxi], connus()
     suivi = C.Suivi("depots", len(choix))
     for nom in choix:
+        if RESTE.get("core", RESERVE) < RESERVE:
+            C.ecrire_atomique(C.base() / "depots_pause.txt", "attente\n")
+            break
         try:
             d = regarder(nom, suivis.get(nom, {}), api)
         except (OSError, ValueError, KeyError):
@@ -183,6 +187,22 @@ def test():
         C.ecrire_jsonl(fichier(), [d])
         suivre_paquet(api=refuse)
         assert connus()["bon/outil"] == d and a_suivre() == []
+
+        # il reste peu de demandes : le suivi s'arrête avant de tout prendre, et reprend dans une heure
+        (C.base() / "depots_pause.txt").unlink()
+        fichier().unlink()
+        C.ecrire_jsonl(C.base() / "faits.jsonl", [f(f"F{i}", f"https://github.com/bon/outil{i}") for i in range(5)])
+        restant = [RESERVE + 3]
+
+        def compte(c):
+            restant[0] -= 1
+            RESTE["core"] = restant[0]
+            return {}
+        try:
+            suivre_paquet(api=compte)
+        finally:
+            RESTE.clear()
+        assert restant == [RESERVE - 1] and len(connus()) == 4 and a_suivre() == [], (restant, connus())
     print("depots : ok")
 
 

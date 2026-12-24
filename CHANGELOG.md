@@ -4,6 +4,11 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.60 — 24/12/2026
+
+- **Mise à jour automatique : moins souvent retardée.** GitHub permet 60 demandes par heure à une même connexion internet. Le suivi des projets s'arrête maintenant quand il en reste moins de 10, pour laisser de la place à la mise à jour d'Argoveil, et continue une heure plus tard.
+- **Cartes AMD : aide à la base commune sans essai de démarrage.** Un moteur vidéo branché à la main sur une carte AMD était cru absent, et ce PC ne vérifiait rien pour la base commune.
+
 ## 0.9.59 — 24/12/2026
 
 - **Cartes AMD : la vérification garde plus de bonnes preuves.** Argoveil y utilise maintenant le modèle de sens, qui choisit le bon passage dans une page. Mesuré sur une RX 5700 XT avec 120 preuves relues une par une : 43 bonnes preuves gardées sur 75, contre 28 avant ; en échange, 8 mauvaises passent sur 45, contre 2 avant. C'est le niveau mesuré sur une carte NVIDIA RTX 2080 Ti (39 et 9). Choisir le passage prend du temps : environ 17 secondes par preuve au lieu de 12. Ce modèle est installé avec le moteur vidéo.

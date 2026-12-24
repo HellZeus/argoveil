@@ -4,6 +4,11 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.60 — 24/12/2026
+
+- **Automatic update: delayed less often.** GitHub allows 60 requests per hour for one internet connection. Project tracking now stops when fewer than 10 are left, to leave room for the Argoveil update, and continues an hour later.
+- **AMD cards: help for the shared base without a startup test.** A video engine connected by hand on an AMD card was believed missing, and that PC checked nothing for the shared base.
+
 ## 0.9.59 — 24/12/2026
 
 - **AMD cards: checking keeps more good proofs.** Argoveil now uses the meaning model there, which picks the right passage in a page. Measured on an RX 5700 XT with 120 proofs checked one by one: 43 good proofs kept out of 75, against 28 before; in exchange, 8 bad ones get through out of 45, against 2 before. This is the level measured on an NVIDIA RTX 2080 Ti card (39 and 9). Choosing the passage takes time: about 17 seconds per proof instead of 12. The model is installed with the video engine.
