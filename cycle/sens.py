@@ -148,7 +148,7 @@ def serveur():
     with _verrou:
         if not _etat["essai"]:
             _etat["essai"] = True
-            if fichier_modele() and C.grande_carte():
+            if fichier_modele() and (C.grande_carte() or C.carte_amd()):  # sans lui, 25 bonnes preuves gardées au lieu de 39 sur 75 (24/12/2026)
                 try:
                     _etat["proc"], _etat["url"] = demarrer()
                 except (OSError, RuntimeError):

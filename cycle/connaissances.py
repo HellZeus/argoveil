@@ -111,6 +111,11 @@ def nv():
     return _env("CYCLE_YT2MD") / "models" / "native-vision"
 
 
+def carte_amd():
+    """Moteur Vulkan installé : la carte est une AMD de 8 Go ou plus (app\\machine.py)."""
+    return (nv() / "bin" / "ggml-vulkan.dll").is_file()
+
+
 _carte = []
 
 

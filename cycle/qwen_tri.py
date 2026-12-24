@@ -139,7 +139,7 @@ MEMOIRE_CPU_GO = 4  # plafond de mémoire du modèle au processeur (mesuré : en
 
 def attention():
     """Carte AMD (moteur Vulkan) : sans flash attention et par lots de 1024 ; RX 5700 XT, 24 jugements le 24/12/2026 : 6,9 s chacun contre 8,2, mêmes réponses."""
-    return ["-fa", "off", "-ub", "1024"] if (C.nv() / "bin" / "ggml-vulkan.dll").is_file() else ["-fa", "on"]
+    return ["-fa", "off", "-ub", "1024"] if C.carte_amd() else ["-fa", "on"]
 
 
 LEGERS = set()  # adresses des moteurs lancés avec le petit modèle de la version légère
