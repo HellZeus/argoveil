@@ -268,7 +268,7 @@ def test():
     assert C.buts() == {"x": "y"}  # réglages gardés en mémoire, mais relus dès que le fichier change
     (tmp / "reglages.json").write_text(json.dumps({"buts": {"minecraft-serveur": "gérer un serveur"}}), encoding="utf-8")
     assert C.buts() == {"minecraft-serveur": "gérer un serveur"}
-    C._carte[:] = [False]  # une demande à la fois : ordre des appels connu
+    C._carte[:] = [0]  # une demande à la fois : ordre des appels connu
     ana = C.analyses()
     ana.mkdir(parents=True)
 
@@ -551,7 +551,7 @@ def test():
 def test_paralleles(tmp):
     """Deux demandes à la fois : ordre gardé, avancement écrit sans conflit, rien de neuf lancé après une erreur, lot complet."""
     import time
-    C._carte[:] = [True]
+    C._carte[:] = [11264]
     try:
         assert [(c, r) for c, r in qwen_tri.en_parallele(lambda x: (time.sleep(0.02 * (3 - x)), x * 2)[1], [0, 1, 2, 3])] == [(0, 0), (1, 2), (2, 4), (3, 6)]
         vus = []
@@ -583,18 +583,34 @@ def test_paralleles(tmp):
         assert all(f["source"]["availability"] == "unlisted" for f in C.lire(C.base() / "faits.jsonl")[avant:])  # la visibilité de la vidéo suit chaque fait
         qwen_verif.verifier_fait, qwen_verif.vide = garde
     finally:
-        C._carte[:] = [False]
+        C._carte[:] = [0]
 
 
 def test_attention(tmp):
-    """Le réglage AMD ne sert que si le moteur Vulkan est là : rien ne change sur une carte NVIDIA."""
+    """AMD : réglage à part et modèle de sens lancé ; rien ne change sur une carte NVIDIA, même si le moteur Vulkan est resté là."""
+    from unittest.mock import patch
     garde, C.nv = C.nv, lambda: Path(tmp) / "nv_amd"
+
+    def sens_lance():
+        sens.fermer()
+        try:
+            return sens.serveur() is not None
+        finally:
+            sens._etat.update(essai=False, url=None, proc=None)
+    faux = patch.object(sens, "fichier_modele", lambda *a: "m.gguf"), patch.object(sens, "demarrer", lambda *a, **k: (None, "http://127.0.0.1:1"))
     try:
-        assert qwen_tri.attention() == ["-fa", "on"]
+        [p.start() for p in faux]
+        assert qwen_tri.attention() == ["-fa", "on"] and not sens_lance()  # petite carte NVIDIA, ou aucune
         (C.nv() / "bin").mkdir(parents=True)
         (C.nv() / "bin" / "ggml-vulkan.dll").touch()
-        assert qwen_tri.attention() == ["-fa", "off", "-ub", "1024"]
+        assert qwen_tri.attention() == ["-fa", "off", "-ub", "1024"] and sens_lance()
+        C._carte[:] = [8192]  # l'AMD a été remplacée par une NVIDIA de 8 Go
+        assert qwen_tri.attention() == ["-fa", "on"] and not sens_lance()
+        C._carte[:] = [11264]
+        assert sens_lance()
     finally:
+        [p.stop() for p in faux]
+        C._carte[:] = [0]
         C.nv = garde
 
 

@@ -32,7 +32,7 @@ SOFTWARE.
 
 ## Téléchargés par la personne avec le moteur vidéo (non livrés)
 Adresses et empreintes exactes : `app/moteur_liste.json`, `app/moteur_liste_amd.json` et `app/catalogue.json`. Chaque programme garde sa licence dans son dossier.
-- [Python](https://www.python.org) 3.12 (PSF), [Node.js](https://nodejs.org) 24 (MIT), [llama.cpp](https://github.com/ggml-org/llama.cpp) b11960 pour les cartes NVIDIA avec les bibliothèques CUDA de NVIDIA (licence NVIDIA), b13590 et b11960 en version Vulkan pour les cartes AMD, b11576 pour le processeur (MIT).
+- [Python](https://www.python.org) 3.12 (PSF), [Node.js](https://nodejs.org) 24 (MIT), [llama.cpp](https://github.com/ggml-org/llama.cpp) b11960 pour les cartes NVIDIA avec les bibliothèques CUDA de NVIDIA (licence NVIDIA), b13590 et b10950 en version Vulkan pour les cartes AMD, b11576 pour le processeur (MIT).
 - [FFmpeg](https://ffmpeg.org) 9.0.2, version de [gyan.dev](https://www.gyan.dev/ffmpeg/builds/) (GPL 3).
 - [PyTorch](https://pytorch.org) (BSD), [Transformers](https://github.com/huggingface/transformers) (Apache-2.0), [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense), [yt-dlp-ejs](https://github.com/yt-dlp/ejs) (Unlicense, MIT, ISC) et leurs dépendances.
 - Modèles [Qwen](https://huggingface.co/Qwen) : Qwen3.5, Qwen3-ASR, Qwen3-ForcedAligner (Apache-2.0). Pour les cartes AMD, Qwen3-ASR vient au format GGUF de [ggml-org](https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF) (Apache-2.0).

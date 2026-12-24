@@ -112,23 +112,28 @@ def nv():
 
 
 def carte_amd():
-    """Moteur Vulkan installé : la carte est une AMD de 8 Go ou plus (app\\machine.py)."""
-    return (nv() / "bin" / "ggml-vulkan.dll").is_file()
+    """Moteur Vulkan installé et pas de carte NVIDIA : une AMD de 8 Go ou plus (app\\machine.py). Le moteur reste là après un passage à une NVIDIA."""
+    return (nv() / "bin" / "ggml-vulkan.dll").is_file() and not memoire_nvidia()
 
 
 _carte = []
 
 
-def grande_carte():
-    """Vrai si la carte graphique a au moins 10 Go : 2 demandes à la fois et le modèle de sens y tiennent à côté de Qwen."""
+def memoire_nvidia():
+    """Mémoire de la carte NVIDIA en Mo, 0 sans elle ; lue une seule fois."""
     if not _carte:
         try:
             s = subprocess.run(["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"], capture_output=True,
                                text=True, errors="replace", timeout=20, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-            _carte.append(int(s.stdout.split()[0]) >= 10000)
+            _carte.append(int(s.stdout.split()[0]))
         except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
-            _carte.append(False)
+            _carte.append(0)
     return _carte[0]
+
+
+def grande_carte():
+    """Vrai si la carte NVIDIA a au moins 10 Go : 2 demandes à la fois et le modèle de sens y tiennent à côté de Qwen."""
+    return memoire_nvidia() >= 10000
 
 
 def ytdlp():

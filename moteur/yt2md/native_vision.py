@@ -25,6 +25,9 @@ SAMPLING = {"temperature": 0.0, "top_p": 0.8, "top_k": 20, "repeat_penalty": 1.1
 PATH_FIELDS = ("binary", "model", "projector")
 
 
+B10950_OCTETS = 43259392  # ggml-vulkan.dll de llama.cpp b10950
+
+
 def vulkan(binary):
     return (Path(binary).parent / "ggml-vulkan.dll").is_file()
 
@@ -143,7 +146,9 @@ def native_lock(config):
             raise RuntimeError(f"Fichier du moteur absent : {path.name}. Réinstaller le moteur vidéo depuis Argoveil.")
     if not projector:
         raise RuntimeError("Ce modèle ne lit pas les images (fichier mmproj absent).")
-    return {"engine": "b10950" if binary.parent.name == "bin_images" else "b11960", "binary": str(binary), "model": str(model), "projector": str(projector),
+    # AMD : moteur reconnu à la taille de sa bibliothèque ; après une mise à jour, une vidéo à moitié lue ne mélange pas deux moteurs
+    neuf = binary.parent.name == "bin_images" and vulkan(binary) and (binary.parent / "ggml-vulkan.dll").stat().st_size == B10950_OCTETS
+    return {"engine": "b10950" if neuf else "b11960", "binary": str(binary), "model": str(model), "projector": str(projector),
             "bytes": model.stat().st_size, "backend": "llama_cpp", "quantization": model.stem}
 
 
@@ -357,6 +362,11 @@ def test():
         (Path(d) / "bin/ggml-vulkan.dll").touch()
         args = engine_args(choisi())
         assert choisi().parent.name == "bin_images" and args[args.index("-fa") + 1] == "off" and args[args.index("-ub") + 1] == "1024"
+        moteur = lambda: native_lock({"nativeVisionDir": d, "visionGguf": "m.gguf"})["engine"]  # noqa: E731
+        assert moteur() == "b11960"  # AMD pas encore mise à jour
+        with (Path(d) / "bin_images/ggml-vulkan.dll").open("wb") as f:
+            f.truncate(B10950_OCTETS)
+        assert moteur() == "b10950"
         assert SERVER_ARGS[3] == "on"
     print("native_vision.py : test ok")
 

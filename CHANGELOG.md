@@ -6,8 +6,8 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 
 ## 0.9.59 — 24/12/2026
 
-- **Cartes AMD : la vérification garde plus de bonnes preuves.** Argoveil y utilise maintenant le modèle de sens, qui choisit le bon passage dans une page. Mesuré sur une RX 5700 XT avec 120 preuves relues une par une : 43 bonnes preuves gardées sur 75, contre 28 avant ; en échange, 8 mauvaises passent sur 45, contre 2 avant. C'est le niveau mesuré sur une carte NVIDIA RTX 2080 Ti (39 et 9). Ce modèle est installé avec le moteur vidéo.
-- **Cartes AMD : un peu plus rapides.** Lecture des images : 13,4 secondes au lieu de 15,4, avec un peu plus de mots lus à l'écran. Jugement d'une preuve : 6,9 secondes au lieu de 8,2 à passage égal. Argoveil propose de mettre à jour le moteur vidéo.
+- **Cartes AMD : la vérification garde plus de bonnes preuves.** Argoveil y utilise maintenant le modèle de sens, qui choisit le bon passage dans une page. Mesuré sur une RX 5700 XT avec 120 preuves relues une par une : 43 bonnes preuves gardées sur 75, contre 28 avant ; en échange, 8 mauvaises passent sur 45, contre 2 avant. C'est le niveau mesuré sur une carte NVIDIA RTX 2080 Ti (39 et 9). Choisir le passage prend du temps : environ 17 secondes par preuve au lieu de 12. Ce modèle est installé avec le moteur vidéo.
+- **Cartes AMD : images lues plus vite.** 13,4 secondes par lecture au lieu de 15,4, avec un peu plus de mots lus à l'écran. Argoveil propose de mettre à jour le moteur vidéo.
 - **Page « Ajouter » plus courte.** Le formulaire pour suivre une chaîne est replié : l'avancement de tes vidéos remonte.
 
 ## 0.9.58 — 24/12/2026
