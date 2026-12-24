@@ -4,6 +4,10 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.62 — à venir
+
+- **Version légère : moins de mémoire.** L'IA qui vérifie des faits sur le processeur prend 2,9 Go au lieu de 4,6 (mesuré sur un petit PC). Elle lit environ 10 % moins vite et écrit à la même vitesse.
+
 ## 0.9.61 — 24/12/2026
 
 - **Base commune : compteur juste.** L'accueil pouvait afficher « 4 sur 3 pour cette étape ».

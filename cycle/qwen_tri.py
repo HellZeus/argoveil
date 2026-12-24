@@ -133,8 +133,8 @@ def en_parallele(fonction, choses):
             ex.shutdown(wait=True, cancel_futures=True)
 
 
-MODELE_CPU, DOSSIER_CPU = "Qwen3-4B-Q4_K_M.gguf", "qwen3-4b-q4km"  # DOSSIER_CPU = identifiant du catalogue  # version légère : même modèle et mêmes options que le vérificateur du serveur (chef\\vps\\verificateur)
-MEMOIRE_CPU_GO = 4  # plafond de mémoire du modèle au processeur (mesuré : environ 2,75 Go)
+MODELE_CPU, DOSSIER_CPU = "Qwen3-4B-Q4_K_M.gguf", "qwen3-4b-q4km"  # DOSSIER_CPU = identifiant du catalogue  # version légère : même modèle que le vérificateur du serveur (chef\\vps\\verificateur)
+MEMOIRE_CPU_GO = 4  # plafond de mémoire du modèle au processeur (mesuré : 2,92 Go avec --no-repack)
 
 
 def attention():
@@ -169,7 +169,7 @@ def demarrer(processeur=False):
         if not fichier_cpu():
             raise RuntimeError("le modèle de vérification (Qwen3-4B) manque")
         cmd = [str(C.nv() / "bin" / "llama-server.exe"), "-m", str(fichier_cpu()), "--host", "127.0.0.1", "--port", str(port),
-               "-c", "6144", "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0", "--reasoning", "off", "--jinja", "--cache-ram", "0",
+               "-c", "6144", "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0", "--reasoning", "off", "--jinja", "--cache-ram", "0", "--no-repack",  # sans lui, le modèle est presque deux fois en mémoire : 4,56 Go au lieu de 2,92 (i5-8259U), pour une lecture 10 % plus rapide et la même écriture
                "-t", str(fils_cpu()), "-np", "1", "-lv", "0"]
     else:
         cmd = [str(C.nv() / "bin" / "llama-server.exe"), "-m", str(C.nv() / "models" / modele),
@@ -528,6 +528,7 @@ def test():
             for cpu in (False, True):
                 with patch.object(sens, "lier", lambda p, m=None, exigee=False: "job"):
                     p, url = demarrer(processeur=cpu)
+                assert ("--no-repack" in p.cmd) == cpu  # au processeur : une seule copie du modèle en mémoire
                 assert "--api-key" not in p.cmd and not any(len(x) > 40 and x.isascii() and "\\" not in x and "/" not in x for x in p.cmd)  # la clé n'est pas sur la ligne de commande
                 cle = lus[-1]
                 assert not Path(p.cmd[p.cmd.index("--api-key-file") + 1]).exists()  # fichier de la clé effacé dès que le moteur est prêt

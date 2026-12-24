@@ -170,7 +170,7 @@ def ram_libre_go():
 
 
 def peut_verifier_cpu():
-    """Version légère : assez de mémoire libre (4 Go) pour que Qwen3-4B vérifie des faits au processeur (mesuré : 2,75 Go)."""
+    """Version légère : assez de mémoire libre (4 Go) pour que Qwen3-4B vérifie des faits au processeur (mesuré : 2,92 Go)."""
     return (ram_libre_go() or 0) >= 4
 
 
