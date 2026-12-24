@@ -4,10 +4,10 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
-## 0.9.63 — à venir
+## 0.9.63 — 24/12/2026
 
 - **Base commune : une deuxième lecture au lieu d'une deuxième source.** Un fait traduit ou reformulé depuis la documentation officielle d'un outil restait en attente, car aucun autre site n'en parle. Pour les faits du propriétaire de la base, un autre PC de confiance, avec une carte graphique, relit maintenant la phrase déjà trouvée : si elle dit tout le fait, il est validé, sinon il reste en attente. Mesuré sur 149 faits relus à la main : 77 bons acceptés sur 124, et 2 mal prouvés acceptés sur 25. Les corrections de défauts (« corrigé : … ») sont écartées depuis.
-- **Base commune : des chaînes YouTube suivies par le serveur.** Le propriétaire de la base choisit des chaînes ; le serveur les regarde toutes les 6 heures et met leurs nouvelles vidéos dans la liste commune, analysée par les PC qui aident.
+- **Base commune : des chaînes YouTube suivies par le serveur.** Le propriétaire de la base choisit des chaînes ; le serveur les regarde toutes les 6 heures et met leurs nouvelles vidéos dans la liste commune, analysée par les PC qui aident. Un PC de confiance en prend 20 par jour au plus, au lieu de 5.
 - **Vidéos communes : seulement pour les PC qui savent les analyser.** Un PC avec une carte graphique mais sans moteur vidéo installé pouvait prendre une vidéo et la garder deux jours sans rien en faire. Les versions plus anciennes n'en reçoivent plus jusqu'à leur mise à jour.
 
 ## 0.9.62 — 24/12/2026
