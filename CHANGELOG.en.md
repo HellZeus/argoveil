@@ -4,7 +4,7 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
-## 0.9.61 — upcoming
+## 0.9.61 — 24/12/2026
 
 - **Shared base: correct counter.** The home page could show "4 of 3 for this step".
 - **Shared base: visible progress.** While checking, the home page shows the current fact ("fact 3 of 5") and the number of facts checked today, instead of staying on the same number.

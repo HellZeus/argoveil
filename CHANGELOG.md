@@ -4,7 +4,7 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
-## 0.9.61 — à venir
+## 0.9.61 — 24/12/2026
 
 - **Base commune : compteur juste.** L'accueil pouvait afficher « 4 sur 3 pour cette étape ».
 - **Base commune : l'avancement se voit.** Pendant la vérification, l'accueil montre le fait en cours (« fait 3 sur 5 ») et le nombre de faits vérifiés aujourd'hui, au lieu de rester sur le même chiffre.
