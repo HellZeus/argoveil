@@ -1001,6 +1001,21 @@ def chercher_manques(client, d, demande):
     return f"{n} notion(s) qui manquent à « {demande['theme']} » : le serveur cherche des vidéos"
 
 
+def sait_analyser(r):
+    """Ce PC sait-il regarder une vidéo ? Avec une carte graphique : le moteur vidéo est installé (celui de la version légère ne lit que du texte) et son essai de démarrage est fait.
+    Sans carte graphique : ChatGPT seulement (moteur\\leger.py). Sinon une vidéo prise resterait bloquée ici deux jours."""
+    if r.get("profil") == "potato":
+        return astra_texte.choisi()
+    code = Path(r.get("yt2md") or "") if r.get("yt2md") else None
+    if code is None or not code.is_dir():
+        return False
+    try:
+        profil = json.loads((code / "argoveil_moteur.json").read_text(encoding="utf-8")).get("profil")
+    except (OSError, ValueError, AttributeError):  # moteur branché à la main : sans marque
+        profil = None
+    return profil != "potato" and (profil == "amd" or (r.get("banc") or {}).get("fait") is True or C.carte_amd(code))  # comme « attend » (app\\travailleur.py)
+
+
 def video_commune(client, d):
     """Liste de vidéos commune : rend celle qui est finie, puis en prend une, seulement si la file de la personne est vide. Rend une phrase pour le suivi."""
     fiche, file = Path(d) / "commune_video.json", Path(d) / "file"
@@ -1016,7 +1031,7 @@ def video_commune(client, d):
         fiche.unlink()
     if any((file / "a_faire").glob("*.txt")):
         return "pas maintenant, tes vidéos passent d'abord"
-    rep = client.envoyer("/video", manques=True)
+    rep = client.envoyer("/video", manques=True, sait=True)
     v, cherche = rep["video"], ""
     if rep.get("manques"):  # un sujet de la liste est presque vide : ce PC dit ce qui lui manque, même s'il a reçu une vidéo
         try:
@@ -1045,7 +1060,7 @@ def passage(aider=None):
     import volontaire as V
     V.raison["code"] = ""
     d = C.donnees()
-    voulues = lambda r: r.get("commune_videos") is True and (r.get("profil") != "potato" or astra_texte.choisi())  # sans carte graphique, seul ChatGPT peut regarder une vidéo (moteur\\leger.py)  # noqa: E731
+    voulues = lambda r: r.get("commune_videos") is True and sait_analyser(r)  # noqa: E731
     videos = voulues(C.reglages())
     suivi = C.Suivi("commune", 4 + videos + (not invitation(d)))  # envoi, réception, carte, aide ; plus la vidéo et l'inscription
     n_envoyes = 0
@@ -1285,7 +1300,17 @@ def test():
         passer = lambda: (noter_etat(d, prochain=0), passage(aider=lambda n: "rien"))  # noqa: E731
         passer()
         assert set(etats().values()) == {"a_faire"}  # case pas cochée : rien
-        (d / "reglages.json").write_text(regl(commune_choix="commune", commune_videos=True, buts={"cuisine": "faire du pain"}), encoding="utf-8")
+        (d / "reglages.json").write_text(regl(commune_choix="commune", commune_videos=True), encoding="utf-8")
+        passer()
+        assert set(etats().values()) == {"a_faire"}  # carte graphique mais pas de moteur vidéo : aucune vidéo prise
+        moteur = d / "moteur_essai"
+        moteur.mkdir()
+        fait = {"banc": {"fait": True}}
+        assert sait_analyser({"yt2md": str(moteur), **fait}) and not sait_analyser({"yt2md": str(moteur)}) and not sait_analyser({"yt2md": "", **fait}) and not sait_analyser({"yt2md": str(d / "absent"), **fait})
+        (moteur / "argoveil_moteur.json").write_text('{"profil": "potato"}', encoding="utf-8")
+        assert not sait_analyser({"yt2md": str(moteur), **fait})  # moteur de la version légère : du texte seulement
+        (moteur / "argoveil_moteur.json").write_text('{"modeles": {}}', encoding="utf-8")
+        (d / "reglages.json").write_text(regl(commune_choix="commune", commune_videos=True, yt2md=str(moteur), **fait, buts={"cuisine": "faire du pain"}), encoding="utf-8")
         (file / "a_faire" / "perso.txt").write_text("https://exemple.org/v", encoding="utf-8")
         passer()
         assert set(etats().values()) == {"a_faire"}  # les vidéos de la personne d'abord

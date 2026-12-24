@@ -15,6 +15,7 @@ Pas d'IA ici, seulement SQLite et la bibliothèque standard.
   python chef.py <dossier> preuves <faits.jsonl> <volontaire>   ses preuves pour ses faits déjà là : relues, elles comptent comme 1er avis
   python chef.py <dossier> votes <votes.jsonl> [accuse.json]  note les avis donnés à la main sur le site (une indication pour l'équipe, jamais un avis du chef) ; écrit l'accusé de réception du lot
   python chef.py <dossier> ranger <faits.jsonl>               donne leur catégorie aux faits qui n'en ont pas
+  python chef.py DOSSIER chaine ajouter LIEN SUJET BUT oui|non  suit une chaîne YouTube (oui : ses dernières vidéos aussi) ; « chaine retirer CLÉ » ne la suit plus
   python chef.py DOSSIER videos [FICHIER]  liste de vidéos commune : ajoute les lignes « lien YouTube | sujet | but », puis dit où elle en est
   python chef.py <dossier> relancer                            remet en file les tâches que personne n'a pu faire (anciennes « abandon » comprises)
   python chef.py <dossier> generation [nouvelle]               identifiant du curseur de publication ; « nouvelle » le change (à faire après toute restauration de sauvegarde)
@@ -49,6 +50,7 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -129,6 +131,10 @@ FAITS_ATTENTE_VIDEOS = 1500   # au-delà, la vérification d'abord : plus de rec
 MANQUES_PAUSE_S = 3600        # une demande « que manque-t-il ? » par heure au plus, à un seul PC
 MANQUES_MAX = 6               # notions par réponse
 VIDEO_DUREE = (60, 1200)      # secondes : ni extrait, ni vidéo interminable
+CHAINES_MAX = 50             # chaînes YouTube suivies par le serveur
+CHAINE_PAUSE_S = 6 * 3600    # une chaîne est relue toutes les 6 heures ; une heure après une page illisible
+CHAINE_VIDEOS = 30           # vidéos lues par onglet à chaque passage
+CHAINE_DUREE_MAX = 3600      # secondes : une vidéo plus longue bloquerait le PC d'un volontaire
 VIDEO_ECHECS_MAX = 3          # échecs de groupes réseau différents : la vidéo est écartée (gardée, plus donnée)
 GROUPES_ABANDON = 3           # groupes réseau différents qui doivent avoir rendu une tâche pour qu'elle passe à l'équipe
 CHAMPS_PUBLICS = ("n", "pub", "id", "theme", "sujet", "texte", "type", "statut", "preuve", "note", "source", "date", "verifie_le", "version", "projet", "categorie")
@@ -154,6 +160,8 @@ CREATE TABLE IF NOT EXISTS rendus(volontaire TEXT NOT NULL, quand REAL NOT NULL)
 CREATE TABLE IF NOT EXISTS votes_site(nom TEXT NOT NULL, tache INTEGER NOT NULL, sens TEXT NOT NULL, quand REAL NOT NULL, PRIMARY KEY(nom, tache));
 CREATE TABLE IF NOT EXISTS videos(id TEXT PRIMARY KEY, theme TEXT NOT NULL, but TEXT NOT NULL, etat TEXT NOT NULL DEFAULT 'a_faire',
   volontaire TEXT, jeton TEXT, echeance REAL, auto INTEGER NOT NULL DEFAULT 0, quand REAL NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS chaines(cle TEXT PRIMARY KEY, url TEXT NOT NULL, theme TEXT NOT NULL, but TEXT NOT NULL, anciennes INTEGER NOT NULL, lu REAL NOT NULL DEFAULT 0, panne REAL NOT NULL DEFAULT 0, introuvable INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS chaines_vues(video TEXT PRIMARY KEY, chaine TEXT NOT NULL, titre TEXT NOT NULL, prise INTEGER NOT NULL);  -- prise = 0 : ancienne, trop longue ou déjà connue, pas mise dans la liste
 CREATE TABLE IF NOT EXISTS videos_manques(theme TEXT, notion TEXT, etat TEXT NOT NULL DEFAULT 'a_chercher', essais INTEGER NOT NULL DEFAULT 0, apres REAL NOT NULL DEFAULT 0, PRIMARY KEY(theme, notion));
 CREATE TABLE IF NOT EXISTS videos_prises(video TEXT, volontaire TEXT, groupe TEXT, quand REAL, echec INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(video, volontaire));
 CREATE TABLE IF NOT EXISTS meta(cle TEXT PRIMARY KEY, valeur TEXT NOT NULL);
@@ -553,15 +561,24 @@ def pages_a_relire(source, reponse):
 
 
 def chercher_youtube(texte, nombre=15):
-    """Premiers résultats de YouTube (id, title, duration), ou None si yt-dlp est absent, occupé ou en panne. Le texte n'est jamais lu comme une option."""
+    """Premiers résultats de YouTube, ou None (liste_youtube)."""
+    return liste_youtube(f"ytsearch{nombre}:{texte}")
+
+
+def liste_youtube(adresse, *options):
+    """Vidéos d'une page YouTube (id, title, duration), ou None si yt-dlp est absent, occupé ou en panne ; [] si la chaîne n'a pas cet onglet. LookupError si la chaîne n'existe pas. L'adresse n'est jamais lue comme une option."""
     exe = os.environ.get("ARGOVEIL_YTDLP", "/opt/argoveil-ytdlp/bin/yt-dlp")
     if not Path(exe).is_file() or not _YTDLP[False].acquire(timeout=VIDEO_DELAI_S):
         return None
     try:
-        r = subprocess.run([exe, "--flat-playlist", "-J", "--ignore-config", "--no-cache-dir", "--", f"ytsearch{nombre}:{texte}"],
+        r = subprocess.run([exe, "--flat-playlist", "-J", "--ignore-config", "--no-cache-dir", *options, "--", adresse],
                            capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
         r.check_returncode()
         return [x for x in json.loads(r.stdout)["entries"] if isinstance(x, dict)]
+    except subprocess.CalledProcessError as e:
+        if re.search(r"HTTP Error 404|channel does not exist", e.stderr or ""):
+            raise LookupError(adresse) from None
+        return [] if re.search(r"does not have a \w+ tab", e.stderr or "") else None
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         return None
     finally:
@@ -1693,6 +1710,67 @@ class Chef:
                 db.execute("UPDATE videos_manques SET etat=? WHERE theme=? AND notion=?", (etat, m["theme"], m["notion"]))
         return True
 
+    # --- chaînes YouTube suivies : le propriétaire les choisit (page de gestion ou commande « chaine »), le serveur met leurs nouvelles vidéos dans la liste ---
+    def suivre_chaine(self, lien, theme, but, anciennes):
+        """Suit une chaîne. « anciennes » : ses dernières vidéos aussi, sinon seulement les prochaines. ValueError avec la phrase à montrer."""
+        import comptes
+        theme, but = "-".join(re.findall(r"[a-z0-9]+", unicodedata.normalize("NFD", theme.lower()).encode("ascii", "ignore").decode())), " ".join(but.split())
+        cle, url = comptes.lire_lien(lien)
+        if not cle.startswith("yt:"):
+            raise ValueError("Le serveur suit seulement des chaînes YouTube.")
+        if not 0 < len(theme) <= 60 or not 0 < len(but) <= 200 or C.prive({"texte": but}) or PRIVE.search(but):
+            raise ValueError("Il faut un sujet (60 signes au plus) et un but (200 signes au plus), sans rien de privé.")
+        with self.ecrire() as db:
+            if db.execute("SELECT COUNT(*) FROM chaines").fetchone()[0] >= CHAINES_MAX:
+                raise ValueError(f"{CHAINES_MAX} chaînes au plus.")
+            if not db.execute("INSERT OR IGNORE INTO chaines(cle, url, theme, but, anciennes) VALUES(?,?,?,?,?)", (cle, url, theme, but, anciennes)).rowcount:
+                raise ValueError("Cette chaîne est déjà suivie.")
+        return cle
+
+    def oublier_chaine(self, cle):
+        """Ne suit plus une chaîne. Ses vidéos que personne n'a encore prises quittent la liste ; les autres et leurs faits restent."""
+        with self.ecrire() as db:
+            if not db.execute("DELETE FROM chaines WHERE cle=?", (cle,)).rowcount:
+                return False
+            db.execute("DELETE FROM videos WHERE auto=2 AND etat='a_faire' AND id IN (SELECT video FROM chaines_vues WHERE chaine=? AND prise=1) AND id NOT IN (SELECT video FROM videos_prises)", (cle,))
+            db.execute("DELETE FROM chaines_vues WHERE chaine=?", (cle,))
+            return True
+
+    def lire_chaine(self, lister=None, maintenant=None):
+        """Lit la chaîne qui attend depuis le plus longtemps et met ses nouvelles vidéos dans la liste. Faux si aucune n'est à lire.
+        Un onglet public ne montre que des vidéos publiques, et le PC qui en prend une le recontrôle : pas une demande de plus à YouTube par vidéo."""
+        t0, lister = maintenant or time.time(), lister or liste_youtube
+        with self.verrou:
+            c = self.db.execute("SELECT * FROM chaines WHERE lu<=? AND panne<=? ORDER BY lu, rowid LIMIT 1", (t0 - CHAINE_PAUSE_S, t0 - 3600)).fetchone()
+        if not c:
+            return False
+        try:
+            pages, introuvable = [lister(f"{c['url']}/{onglet}", "--playlist-end", str(CHAINE_VIDEOS)) for onglet in ("videos", "shorts")], False
+        except LookupError:
+            pages, introuvable = [None], True
+        if None in pages:
+            with self.ecrire() as db:
+                db.execute("UPDATE chaines SET panne=?, introuvable=? WHERE cle=?", (t0, introuvable, c["cle"]))
+            return True
+        with self.verrou:
+            vues = {x[0] for x in self.db.execute("SELECT video FROM chaines_vues WHERE chaine=?", (c["cle"],))}
+        neuves = []
+        for page, rang, v in [(p, i, v) for p in pages for i, v in enumerate(p)]:
+            id_, duree = v.get("id"), v.get("duration")
+            # la plus récente est en haut : sous la dernière déjà vue, c'est une ancienne, remontée parce qu'une autre a été supprimée
+            ancienne = not c["lu"] or rang > max((i for i, w in enumerate(page) if w.get("id") in vues), default=len(page))
+            if not isinstance(id_, str) or not re.fullmatch(r"[-\w]{11}", id_, re.A) or v.get("live_status") in ("is_live", "is_upcoming"):
+                continue  # un direct sera repris une fois fini
+            prise = bool((not ancienne or not c["lu"] and c["anciennes"]) and v.get("availability") in (None, "public") and not (isinstance(duree, (int, float)) and duree > CHAINE_DUREE_MAX) and not self.video_connue(id_))
+            neuves.append((id_, c["cle"], str(v.get("title") or "")[:150], prise))
+        with self.ecrire() as db:
+            if not db.execute("UPDATE chaines SET lu=?, panne=0, introuvable=0 WHERE cle=?", (t0, c["cle"])).rowcount:
+                return True  # retirée pendant la lecture
+            for n in neuves:
+                if db.execute("INSERT OR IGNORE INTO chaines_vues VALUES(?,?,?,?)", n).rowcount and n[3]:  # auto=2 : la recherche automatique de vidéos ne part que des sujets du propriétaire (auto=0)
+                    db.execute("INSERT OR IGNORE INTO videos(id, theme, but, auto, quand) VALUES(?,?,?,2,?)", (n[0], c["theme"], c["but"], t0))
+        return True
+
     def donner_video(self, nom, maintenant=None):
         """Une vidéo à analyser, ou None. La même tant qu'elle n'est pas rendue ; jamais une que ce PC a déjà ratée."""
         t0 = maintenant or time.time()
@@ -2659,6 +2737,10 @@ def serveur(chef, ip="127.0.0.1", port=PORT, secret_proxy=None):
                         raise ValueError("liste de relectures")
                     return self.repondre(200, {"faits": chef.relire(nom, avis, d.get("modele"))})
                 if self.path == "/video":
+                    if d.get("sait") is not True:  # le PC doit dire qu'il sait regarder une vidéo (0.9.63) ; un PC plus ancien n'en reçoit plus jusqu'à sa mise à jour
+                        return self.repondre(200, {"video": None, "manques": None})
+                    with chef.ecrire() as db:  # pour la page de gestion : ce PC prend des vidéos
+                        db.execute("INSERT OR REPLACE INTO meta VALUES(?, ?)", ("videos:" + nom, str(time.time())))
                     v = chef.donner_video(nom)
                     return self.repondre(200, {"video": v, "manques": chef.sujet_a_completer(nom) if not v or d.get("manques") is True else None})
                 if self.path == "/videos_manques":
@@ -2715,11 +2797,12 @@ def servir(chef, ip="127.0.0.1", port=PORT):
                 time.sleep(2)
     def videos():
         while True:
-            try:
-                reste = chef.chercher_videos()
-            except Exception as e:  # noqa: BLE001 — une recherche ratée n'arrête pas les suivantes
-                print(f"recherche de vidéos impossible : {type(e).__name__} {e}", flush=True)
-                reste = False
+            reste = False
+            for travail in (chef.lire_chaine, chef.chercher_videos):
+                try:
+                    reste = travail() or reste
+                except Exception as e:  # noqa: BLE001 — une recherche ratée n'arrête pas les suivantes
+                    print(f"recherche de vidéos impossible : {type(e).__name__} {e}", flush=True)
             time.sleep(5 if reste else 60)
     threading.Thread(target=videos, daemon=True).start()
     threading.Thread(target=relire, args=("membres",), daemon=True).start()  # deux boucles : les clés de confiance ne passent jamais derrière un lot membre lent
@@ -5729,11 +5812,11 @@ def test_videos():
                     return r.status, json.loads(r.read())
             except urllib.error.HTTPError as e:
                 return e.code, None
-        v = poster("dan", "/video")[1]["video"]
+        v = poster("dan", "/video", sait=True)[1]["video"]
         assert poster("dan", "/video_finie", id=v["id"], jeton=v["jeton"], ok="oui")[0] == 400
         assert poster("dan", "/video_finie", id=v["id"], jeton=v["jeton"], ok=True) == (200, {"notee": True})
         # la liste se vide : un seul PC de confiance dit ce qui manque au sujet le plus pauvre, le serveur trouve les vidéos, sans doublon
-        assert poster("ana", "/video")[1]["manques"] is None  # encore des vidéos à faire
+        assert poster("ana", "/video", sait=True)[1]["manques"] is None  # encore des vidéos à faire
         c.ajouter_videos([f"{lien(50)} | ia | économiser des jetons"], vue)
         c.db.execute("UPDATE videos SET etat='faite'")
         c.importer([{"theme": "minecraft", "sujet": "Port", "texte": f"Le port {n} est libre.", "type": "chiffre", "source": {"video": "dejavue0000"}} for n in range(3)])
@@ -5750,9 +5833,9 @@ def test_videos():
             z.db.close()
         membre = c.inscrire("203.0.113.77")
         assert c.sujet_a_completer(c.qui(membre)) is None and c.noter_manques(c.qui(membre), "ia", ["prompt caching"]) == 0  # un inconnu ne choisit jamais les vidéos des autres
-        r = poster("ana", "/video")[1]
+        r = poster("ana", "/video", sait=True)[1]
         assert r == {"video": None, "manques": {"theme": "ia", "but": "économiser des jetons", "deja": []}}, r
-        assert poster("bob", "/video")[1]["manques"] is None  # une demande par heure, à un seul PC
+        assert poster("bob", "/video", sait=True)[1]["manques"] is None  # une demande par heure, à un seul PC
         assert poster("ana", "/videos_manques", theme="inconnu", notions=["prompt caching"])[1] == {"notees": 0}
         assert poster("ana", "/videos_manques", theme="ia", notions=["Prompt  caching", "prompt caching", "https://x.example/a", "a|b c d", "--exec calc; rm", 3, "x"])[1] == {"notees": 1}
         assert poster("ana", "/videos_manques", theme="ia", notions=["context window", "nothing here"])[1] == {"notees": 2}
@@ -5782,6 +5865,53 @@ def test_videos():
             assert c.sujet_a_completer("ana", tard + 4 * MANQUES_PAUSE_S) is None  # trop de faits à vérifier : la vérification d'abord
         with patch.dict(globals(), VIDEOS_AUTO_PAR_JOUR=2):
             assert c.sujet_a_completer("ana", tard + 4 * MANQUES_PAUSE_S) is None
+        # chaînes suivies : première lecture, nouveautés, panne, retrait ; un PC qui ne sait pas regarder une vidéo n'en reçoit pas
+        def refus(*x):
+            try:
+                c.suivre_chaine(*x)
+            except ValueError as e:
+                return str(e)
+        assert c.suivre_chaine("https://www.youtube.com/@Neuve/videos", "Jeux Vidéo", " créer  des jeux ", False) == "yt:@neuve" and c.suivre_chaine("youtube.com/@Vieille", "cuisine", "faire du pain", True) == "yt:@vieille"
+        assert "déjà" in refus("https://www.youtube.com/@neuve", "x", "y", False) and "YouTube" in refus("https://www.tiktok.com/@abcd", "x", "y", False) and "sujet" in refus("youtube.com/@a_b", "!!", "y", False)
+        assert "privé" in refus("youtube.com/@a_b", "x", "écrire à moi" + "@exemple.org", False) and refus("https://www.youtube.com/watch?v=video000001", "x", "y", False)
+        onglets, lus = {"@Neuve/videos": [{"id": "ancienne000", "title": "A"}], "@Vieille/videos": [{"id": "vieille0001", "title": "V", "duration": 600}, {"id": "longue00000", "duration": 9000}, {"id": "endirect001", "live_status": "is_live"},
+                                                                                     {"id": "membres0000", "availability": "subscriber_only"}, {"id": "video000001"}, {"id": "../../etc/x"}]}, []
+
+        def page(u, *options):
+            assert options == ("--playlist-end", str(CHAINE_VIDEOS))
+            lus.append(u)
+            return onglets.get(u.split(".com/")[1], [])
+        prises = lambda: [x["id"] for x in c.db.execute("SELECT id FROM videos WHERE auto=2 ORDER BY rowid")]  # noqa: E731
+        while c.lire_chaine(page, t0):
+            pass
+        assert len(lus) == 4 and prises() == ["vieille0001"], (lus, prises())
+        assert not c.lire_chaine(page, t0 + 3700)  # pas avant six heures
+        onglets["@Neuve/videos"].insert(0, {"id": "nouvelle000", "title": "N"})
+        onglets["@Vieille/videos"][2] = {"id": "endirect001", "duration": 900}  # direct fini
+        while c.lire_chaine(page, t0 + CHAINE_PAUSE_S):
+            pass
+        assert prises() == ["vieille0001", "nouvelle000", "endirect001"] and tuple(c.db.execute("SELECT theme, but FROM videos WHERE id='nouvelle000'").fetchone()) == ("jeux-video", "créer des jeux")
+        assert c.lire_chaine(lambda *a: None, t0 + 2 * CHAINE_PAUSE_S) and c.db.execute("SELECT COUNT(*) FROM chaines WHERE panne>0").fetchone()[0] == 1 and len(prises()) == 3  # page illisible : rien de perdu
+        assert c.suivre_chaine("youtube.com/@Vide", "x", "y", True) and c.lire_chaine(page, t0 + 10) and c.db.execute("SELECT lu>0, panne, introuvable FROM chaines WHERE cle='yt:@vide'").fetchone()[:] == (1, 0, 0)  # chaîne encore vide : ce n'est pas un mauvais lien
+        def absente(u, *options):
+            raise LookupError(u)
+        assert c.suivre_chaine("youtube.com/@Absente", "x", "y", True) and c.lire_chaine(absente, t0 + 11) and c.db.execute("SELECT lu, panne>0, introuvable FROM chaines WHERE cle='yt:@absente'").fetchone()[:] == (0, 1, 1)
+        c.db.execute("UPDATE chaines SET lu=9e9 WHERE cle<>'yt:@neuve'")
+        c.db.execute("UPDATE chaines SET lu=1, panne=0 WHERE cle='yt:@neuve'")
+        onglets["@Neuve/videos"] = [{"id": "nouvelle000", "title": "N"}, {"id": "remontee000", "title": "vieille vidéo, remontée car « ancienne000 » a été supprimée"}]
+        assert c.lire_chaine(page, t0) and len(prises()) == 3
+        assert c.oublier_chaine("yt:@vieille") and not c.oublier_chaine("yt:@vieille") and prises() == ["nouvelle000"]
+        c.db.execute("UPDATE chaines SET lu=9e9 WHERE cle<>'yt:@neuve'")
+
+        def retiree(u, *options):  # retirée pendant la lecture
+            c.oublier_chaine("yt:@neuve")
+            return [{"id": "tardive0000"}]
+        assert c.lire_chaine(retiree, t0 + 9 * CHAINE_PAUSE_S) and not prises()
+        c.db.execute("DELETE FROM videos_prises")
+        c.db.execute("UPDATE videos SET etat='a_faire', volontaire=NULL, jeton=NULL")
+        assert poster("bob", "/video") == (200, {"video": None, "manques": None}) and poster("dan", "/video", sait=False)[1]["video"] is None  # ancien PC, ou PC qui ne sait pas
+        assert poster("bob", "/video", sait=True)[1]["video"] and [x[0] for x in c.db.execute("SELECT cle FROM meta WHERE cle LIKE 'videos:%' AND cle<>'videos:ana' AND cle<>'videos:dan'")] == ["videos:bob"]
+        c.db.execute("DELETE FROM chaines")
         # une seconde preuve doit venir d'un autre site : la confiance sait lesquels ont déjà servi
         c.db.execute("DELETE FROM taches")
         c.importer([{"theme": "ia", "sujet": "Cache", "texte": "Le cache dure 5 minutes.", "type": "chiffre", "source": {"video": "v"}}])
@@ -5923,6 +6053,13 @@ def main(args):
             n, deja, refusees = chef.ajouter_videos(Path(reste[0]).read_text(encoding="utf-8-sig").splitlines())
             print(f"{n} vidéo(s) ajoutée(s), {deja} déjà dans la liste, {len(refusees)} refusée(s)", *refusees, sep="\n  ")
         print(json.dumps(dict(chef.db.execute("SELECT etat, COUNT(*) FROM videos GROUP BY etat").fetchall()), ensure_ascii=False))
+    elif ordre == "chaine" and len(reste) == 5 and reste[0] == "ajouter" and reste[4] in ("oui", "non"):
+        try:
+            print(f"{chef.suivre_chaine(*reste[1:4], reste[4] == 'oui')} : suivie")
+        except ValueError as e:
+            raise SystemExit(str(e))
+    elif ordre == "chaine" and len(reste) == 2 and reste[0] == "retirer":
+        print(f"{reste[1]} : plus suivie" if chef.oublier_chaine(reste[1]) else "chaîne inconnue")
     elif ordre == "annoncer" and len(reste) == 1:
         print(f"{chef.version_publiee(reste[0])} annoncée aux Argoveil connectés")
     elif ordre == "relancer":

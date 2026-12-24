@@ -7,6 +7,8 @@ The most recent version is at the top. The installer is on the [releases](../../
 ## 0.9.63 — upcoming
 
 - **Shared base: a second reading instead of a second source.** A fact translated or reworded from a tool's official documentation stayed on hold, because no other site mentions it. For the base owner's facts, another trusted PC with a graphics card now rereads the sentence already found: if it states the whole fact, the fact is validated, otherwise it stays on hold. Measured on 149 facts reread by hand: 77 good ones accepted out of 124, and 2 poorly proven ones out of 25. Bug fixes (“Fixed …”) have been left out since.
+- **Shared base: YouTube channels followed by the server.** The base owner picks channels; the server checks them every 6 hours and adds their new videos to the shared list, analyzed by the PCs that help.
+- **Shared videos: only for PCs that can analyze them.** A PC with a graphics card but no video engine installed could take a video and hold it for two days without doing anything with it. Older versions no longer receive any until they update.
 
 ## 0.9.62 — 24/12/2026
 
