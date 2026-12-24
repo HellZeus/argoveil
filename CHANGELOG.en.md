@@ -4,7 +4,7 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
-## 0.9.62 — upcoming
+## 0.9.62 — 24/12/2026
 
 - **Light version: less memory.** The AI that checks facts on the processor uses 2.9 GB instead of 4.6 (measured on a small PC). It reads about 10% slower and writes at the same speed.
 
