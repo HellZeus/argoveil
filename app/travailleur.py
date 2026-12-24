@@ -44,6 +44,7 @@ DEFAUT = {"langue": langue_windows(), "premier_lancement_fait": False, "base": "
           "buts": {}, "pauses": [], "priorites": [], "veille": {}, "comptes": [], "reprise": "auto", "delai_reprise_min": 5,
           "commune_choix": "",  # « commune » (accès en échange du partage et de l'aide) ou « chez_moi » ; vide = pas encore répondu = chez moi
           "chercher_videos": False,  # version légère + « ChatGPT seul » : chercher aussi des vidéos sur les sujets de la personne (la version complète le fait toujours)
+          "commune_d_abord": False,  # la base commune avant tout le reste, tant qu'elle a du travail : pour un PC qui lui est réservé (reglages.json seulement)
           "commune_videos": False,  # case « analyser aussi des vidéos de la liste commune » (carte graphique) : jamais sans l'accord de la personne
           "pause_programmes": [], "heures": {"debut": "00:00", "fin": "23:59"}, "yt2md": "", "profil": "",  # profil : « potato » (sans carte graphique) ou « complet » ; vide = mesuré une fois puis gardé
           "modele_gguf": "Qwen3.5-9B-Q4_K_M.gguf",
@@ -338,7 +339,7 @@ class Travailleur:
         if video_permise and self.skills.en_attente():
             return "Explication d'un skill", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "skills"]
         # base commune : à son tour toutes les 30 min, même avec du travail en attente (sinon un PC bien rempli ne partage et n'aide jamais)
-        if time.time() - self.commune_a >= COMMUNE_S and commune.a_faire(self.donnees, r):
+        if (r.get("commune_d_abord") is True or time.time() - self.commune_a >= COMMUNE_S) and commune.a_faire(self.donnees, r):
             self.commune_a = time.time()
             return "Base commune", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "commune"]
         # Tout le savoir déjà là est fini d'abord (vérifié, approfondi, revu, rangé dans le ciel) ;
@@ -689,6 +690,7 @@ def test():
         commune.a_faire, vrai_reste = lambda *a: True, t.a_faire_cycle
         t.a_faire_cycle = lambda r: {"tri": 5}
         assert [t.prochaine_etape({"yt2md": d, "profil": "complet"})[0] for _ in range(2)] == ["Base commune", "Tri par Qwen"]  # chacun son tour
+        assert [t.prochaine_etape({"yt2md": d, "profil": "complet", "commune_d_abord": True})[0] for _ in range(2)] == ["Base commune"] * 2  # PC réservé à la base commune
         t.commune_a -= COMMUNE_S
         assert t.prochaine_etape({"yt2md": d, "profil": "complet"})[0] == "Base commune"
         commune.a_faire, t.a_faire_cycle = vraie_commune, vrai_reste
