@@ -215,7 +215,8 @@ class Travailleur:
         profil = (moteur_video.lire(Path(r["yt2md"]) / moteur_video.MARQUE, {}) or {}).get("profil") if r.get("yt2md") else "potato"
         if profil == "potato":
             return "moteur"
-        return "banc" if self.banc_requis and profil != "amd" and not (r.get("banc") or {}).get("fait") else ""
+        fait = profil == "amd" or (r.get("banc") or {}).get("fait") or commune.C.carte_amd(r["yt2md"])  # moteur AMD branché à la main : sans marque
+        return "banc" if self.banc_requis and not fait else ""
 
     def noter(self, texte):
         ligne = f"{datetime.now():%Y-%m-%d %H:%M:%S} {texte}"
@@ -908,6 +909,19 @@ def test():
             ecrire_json(faux / moteur_video.MARQUE, {"profil": profil} if profil else {})
             assert t.attend({"yt2md": str(faux), "banc": {"fait": fait}}) == voulu, (profil, fait)
         assert t.attend({"yt2md": ""}) == "moteur"
+        # moteur AMD branché à la main (workstation, 24/12/2026) : prêt sans banc ni marque, et la reprise choisie après un jeu est respectée
+        ecrire_json(faux / moteur_video.MARQUE, {})
+        dll = faux / "models" / "native-vision" / "bin" / "ggml-vulkan.dll"
+        dll.parent.mkdir(parents=True)
+        dll.touch()
+        with patch.object(commune.C, "memoire_nvidia", lambda: 11000):
+            assert t.attend({"yt2md": str(faux), "banc": {"fait": False}}) == "banc"
+        pris = {**t.reglages(), "commune_choix": "commune", "profil": "complet", "yt2md": str(faux), "banc": {"fait": False}, "premier_lancement_fait": True, "reprise": "demander"}
+        with patch.object(commune.C, "memoire_nvidia", lambda: 0), patch.object(commune, "a_faire", lambda *a: True), patch.object(garde, "raison_pause", lambda *a: ""), \
+                patch.object(t, "reglages", lambda: pris), patch.object(t, "lancer") as parti, patch.object(t, "raison", "jeu", create=True), patch.object(t, "accord", False):
+            assert t.attend(pris) == ""
+            t.tour()
+            assert t.etat == "attente de ton accord pour reprendre" and not parti.called, t.etat
         t.banc_en_cours = True
         t.tour()
         assert t.etat == "banc d'essai en cours", t.etat

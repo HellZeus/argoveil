@@ -7,7 +7,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 ## 0.9.60 — 24/12/2026
 
 - **Automatic update: delayed less often.** GitHub allows 60 requests per hour for one internet connection. Project tracking now stops when fewer than 10 are left, to leave room for the Argoveil update, and continues an hour later.
-- **AMD cards: help for the shared base without a startup test.** A video engine connected by hand on an AMD card was believed missing, and that PC checked nothing for the shared base.
+- **AMD cards: no startup test requested any more.** With a video engine connected by hand on an AMD card, Argoveil waited for a test these cards cannot run: that PC analyzed nothing and checked nothing for the shared base.
 
 ## 0.9.59 — 24/12/2026
 

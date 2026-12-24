@@ -111,9 +111,9 @@ def nv():
     return _env("CYCLE_YT2MD") / "models" / "native-vision"
 
 
-def carte_amd():
+def carte_amd(yt2md=None):
     """Moteur Vulkan installé et pas de carte NVIDIA : une AMD de 8 Go ou plus (app\\machine.py). Le moteur reste là après un passage à une NVIDIA."""
-    return (nv() / "bin" / "ggml-vulkan.dll").is_file() and not memoire_nvidia()
+    return ((Path(yt2md) / "models" / "native-vision" if yt2md else nv()) / "bin" / "ggml-vulkan.dll").is_file() and not memoire_nvidia()
 
 
 _carte = []

@@ -7,7 +7,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 ## 0.9.60 — 24/12/2026
 
 - **Mise à jour automatique : moins souvent retardée.** GitHub permet 60 demandes par heure à une même connexion internet. Le suivi des projets s'arrête maintenant quand il en reste moins de 10, pour laisser de la place à la mise à jour d'Argoveil, et continue une heure plus tard.
-- **Cartes AMD : aide à la base commune sans essai de démarrage.** Un moteur vidéo branché à la main sur une carte AMD était cru absent, et ce PC ne vérifiait rien pour la base commune.
+- **Cartes AMD : plus d'essai de démarrage demandé.** Avec un moteur vidéo branché à la main sur une carte AMD, Argoveil attendait un essai que ces cartes ne peuvent pas faire : ce PC n'analysait rien et ne vérifiait rien pour la base commune.
 
 ## 0.9.59 — 24/12/2026
 
