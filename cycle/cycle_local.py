@@ -529,6 +529,7 @@ def test():
     qwen_verif.verifier_fait, qwen_verif.vide = vrai_verifier_fait, vrai_vide
     test_lecture()
     test_paralleles(tmp)
+    test_attention(tmp)
     test_sens()
     test_conflit_et_video()
     test_recherche(tmp)
@@ -583,6 +584,18 @@ def test_paralleles(tmp):
         qwen_verif.verifier_fait, qwen_verif.vide = garde
     finally:
         C._carte[:] = [False]
+
+
+def test_attention(tmp):
+    """Le réglage AMD ne sert que si le moteur Vulkan est là : rien ne change sur une carte NVIDIA."""
+    garde, C.nv = C.nv, lambda: Path(tmp) / "nv_amd"
+    try:
+        assert qwen_tri.attention() == ["-fa", "on"]
+        (C.nv() / "bin").mkdir(parents=True)
+        (C.nv() / "bin" / "ggml-vulkan.dll").touch()
+        assert qwen_tri.attention() == ["-fa", "off", "-ub", "1024"]
+    finally:
+        C.nv = garde
 
 
 def test_sens():

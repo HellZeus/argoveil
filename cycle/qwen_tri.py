@@ -137,6 +137,11 @@ MODELE_CPU, DOSSIER_CPU = "Qwen3-4B-Q4_K_M.gguf", "qwen3-4b-q4km"  # DOSSIER_CPU
 MEMOIRE_CPU_GO = 4  # plafond de mémoire du modèle au processeur (mesuré : environ 2,75 Go)
 
 
+def attention():
+    """Carte AMD (moteur Vulkan) : sans flash attention et par lots de 1024 ; RX 5700 XT, 24 jugements le 24/12/2026 : 6,9 s chacun contre 8,2, mêmes réponses."""
+    return ["-fa", "off", "-ub", "1024"] if (C.nv() / "bin" / "ggml-vulkan.dll").is_file() else ["-fa", "on"]
+
+
 LEGERS = set()  # adresses des moteurs lancés avec le petit modèle de la version légère
 
 
@@ -168,7 +173,7 @@ def demarrer(processeur=False):
                "-t", str(fils_cpu()), "-np", "1", "-lv", "0"]
     else:
         cmd = [str(C.nv() / "bin" / "llama-server.exe"), "-m", str(C.nv() / "models" / modele),
-               "--host", "127.0.0.1", "--port", str(port), "-ngl", "99", "-fa", "on", "-c", str(16384 * paralleles()), "-np", str(paralleles()),
+               "--host", "127.0.0.1", "--port", str(port), "-ngl", "99", *attention(), "-c", str(16384 * paralleles()), "-np", str(paralleles()),
                "--reasoning", "off", "--jinja", "-lv", "0"]
     if "-MTP-" in modele:  # modèle avec tête de prédiction : environ 20 % de temps en moins, mêmes réponses
         cmd += ["--spec-type", "draft-mtp", "--spec-draft-n-max", "6"]

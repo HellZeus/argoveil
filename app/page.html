@@ -134,7 +134,7 @@
   .badge.faux { color:var(--rouge); } .badge.faux::before { content:"\2716\FE0E  "; }
   a { color:var(--accent); }
   summary { cursor:pointer; color:var(--gris); font-size:15px; min-height:32px; }
-  .carte summary h2 { display:inline; }
+  .carte summary :is(h2,h3) { display:inline; }
   .actions { display:flex; gap:10px; flex-wrap:wrap; margin:10px 0; }
   ol.pasapas { padding-left:24px; margin:8px 0; } .pasapas li { margin:8px 0; }
   pre { margin:8px 0; padding:12px 16px; background:var(--fond); border:1px solid var(--bord); border-radius:var(--rayon); white-space:pre-wrap; overflow-wrap:anywhere; font:14px/1.5 Consolas,"Cascadia Mono",monospace; }
@@ -465,16 +465,17 @@
       <h1 data-t="nav.videos">Ajouter une vidéo ou un document</h1>
       <section class="carte"><h2 data-t="v.ajouter">Ajouter des vidéos</h2>
         <label for="liens" data-t="v.colle">Colle un ou plusieurs liens (YouTube, TikTok…), un par ligne</label>
-        <textarea id="liens" rows="5"></textarea>
+        <textarea id="liens" rows="3"></textarea>
         <div style="margin-top:10px"><button onclick="ajouter()" data-t="v.ajouterFile">Ajouter à la file</button> <span id="ajoutOk" class="detail" role="status"></span></div>
         <p class="detail" data-t="v.toutSeul">Le logiciel cherche aussi des vidéos tout seul pour tes sujets.</p>
-        <h3 data-t="cs.titre">Suivre une chaîne ou un compte</h3>
+        <details id="blocComptes"><summary><h3 data-t="cs.titre">Suivre une chaîne ou un compte</h3></summary>
         <p class="detail" data-t="cs.aide">Argoveil regarde toutes les 6 heures si la personne a publié. Il te prévient et analyse la nouvelle vidéo.</p>
         <form id="formCompte"><label for="compteLien" data-t="cs.lien">Lien d’une chaîne YouTube ou d’un compte TikTok</label>
           <input id="compteLien" type="text" maxlength="200" autocomplete="off" spellcheck="false" placeholder="https://www.youtube.com/@…" aria-describedby="compteInsta">
           <p class="detail" id="compteInsta" data-t="cs.insta">Instagram n’autorise pas le suivi automatique. Beaucoup de créateurs publient les mêmes vidéos sur TikTok ou YouTube.</p>
           <div class="choix"><label><input type="checkbox" id="compteAnciennes"> <b data-t="cs.anciennes">Analyser aussi ses anciennes vidéos</b><small data-t="cs.anciennesP">Les 50 dernières au plus (jusqu’à 100 sur YouTube avec les vidéos courtes). Cela peut prendre plusieurs heures.</small></label></div>
-          <div class="actions"><button data-t="cs.suivre">Suivre</button> <span id="compteEtat" class="detail" role="status"></span></div></form>
+          <div class="actions"><button data-t="cs.suivre">Suivre</button></div></form></details>
+        <span id="compteEtat" class="detail" role="status"></span>
         <div id="listeComptes"></div>
         <h3 id="titreSuiviVideos" tabindex="-1" data-t="v.suivi">Suivi des vidéos</h3>
         <div id="suiviVideos"></div>
@@ -3023,7 +3024,7 @@ function dessinerComptes(e) {
     <li class="fait">${lien(c.url, nom)}
       <p class="detail">${[c.panne ? t('cs.panne') : c.vide ? t('cs.vide') : c.quand ? t('cs.lu', {h: heureCourte(c.quand)}) : t('cs.jamais'), c.ajoutees ? t(c.ajoutees > 1 ? 'cs.ajoutees' : 'cs.ajoutee', {n: c.ajoutees}) : ''].filter(Boolean).join(' · ')}${c.derniere ? ` · ${t('cs.derniere')} ${lien(c.derniere.url, c.derniere.titre || c.derniere.url)}` : ''}</p>
       <button type="button" class="second" data-retirer-compte="${esc(c.cle)}" aria-label="${esc(t('cs.retirerDe', {nom}))}">${t('cs.retirer')}</button></li>`; }).join('') + '</ul>' : ''));
-  if (avant && !$('listeComptes').contains(document.activeElement)) $('compteLien').focus({preventScroll: true});
+  if (avant && !$('listeComptes').contains(document.activeElement)) $('blocComptes').firstElementChild.focus({preventScroll: true});
 }
 async function changerCompte(corps, fait) {
   const info = $('compteEtat');
