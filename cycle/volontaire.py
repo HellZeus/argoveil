@@ -135,6 +135,39 @@ def faire_une(client, serveur, modele="petit"):
     return client.envoyer("/reponse", id=t["id"], jeton=t["jeton"], modele=modele, **reponse)["resultat"]
 
 
+def relire(client, serveur):
+    """Relit des preuves déjà trouvées par un autre PC sur une doc officielle : la phrase dit-elle tout le fait ? Rend le nombre de faits relus.
+    149 faits étiquetés à la main (24/12/2026) : 77 bons gardés sur 124, 2 mauvais passés sur 25 ; un second lecteur, plus sévère, en trouve quelques-uns de plus. Pas avec ChatGPT : pas mesuré.
+    Un raté ici n'empêche jamais la vérification normale, qui suit : l'IA ou le réseau en panne s'y verra."""
+    import garde
+    if serveur == qwen_tri.astra_texte.URL:
+        return 0
+    avis = []
+    try:
+        for f in client.envoyer("/relire", modele="fort")["faits"]:  # clé inscrite ou ancien chef : refusé, rien à relire
+            if garde.raison_pause(C.reglages()):
+                break
+            try:
+                lit = lambda: qwen_verif.contredire(serveur, f["texte"], f["url"], f["citation"])  # noqa: B023, E731
+                verdict = lit() or lit()  # illisible : un second essai, puis « non », sinon ce fait reviendrait à chaque passage
+            except OSError as e:
+                if qwen_verif.moteur_tombe(e):
+                    break  # les réponses déjà faites partent quand même
+                continue  # trop lent ou refusé : ce fait seulement, il reviendra
+            avis.append({"id": f["id"], "preuve": f["preuve"], "tout": verdict == "tout"})
+        if avis:
+            client.envoyer("/relire", modele="fort", avis=avis)
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        print(f"relecture : {type(e).__name__}")
+        return 0
+    return len(avis)
+
+
+def du_travail(etat, reglages):
+    """Le chef a-t-il quelque chose pour ce PC : un fait à vérifier, ou des preuves à relire (jamais avec « ChatGPT seul ») ?"""
+    return bool(etat["pour_toi"]) or etat.get("a_relire") is True and (reglages or {}).get("analyse") != "astra_seul"
+
+
 def faire(nombre, suivre=lambda regardes, resultat="": None):
     """« suivre » est appelé avant le premier fait, puis après chacun : l'écran avance fait par fait."""
     import garde
@@ -159,7 +192,7 @@ def faire(nombre, suivre=lambda regardes, resultat="": None):
         raison["code"] = raison_attente(pause)
         print(f"pause : {pause}")
         return "pause"
-    if not client.envoyer("/etat")["pour_toi"]:
+    if not du_travail(client.envoyer("/etat"), r):
         raison["code"] = "rien"
         print("rien à faire")  # l'IA n'est pas chargée pour rien
         return "rien"
@@ -174,6 +207,8 @@ def faire(nombre, suivre=lambda regardes, resultat="": None):
         sens_cpu()
     r = "rien"
     try:
+        if not petit:
+            relire(client, serveur)
         for i in range(nombre):
             if pause := garde.raison_pause(C.reglages()):
                 raison["code"] = raison_attente(pause)
@@ -268,11 +303,82 @@ def test_petit_modele(K):
         globals()["verifier"], K.lire_page_source_confiance = vrais
 
 
+def test_relire(K):
+    """Le vrai client et le vrai chef (IA simulée) : relu, publié ; clé inscrite, ancien chef, ChatGPT : rien, sans erreur ; pause : rien n'est envoyé."""
+    import tempfile
+    import threading
+    from unittest.mock import MagicMock, patch
+
+    import garde
+    phrase, url = "To change the port, set MCP_PORT to 25565.", "https://code.claude.com/docs/en/mcp"
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        c = K.Chef(d)
+        s = K.serveur(c, port=0)
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+        try:
+            base = f"http://127.0.0.1:{s.server_address[1]}"
+            c.inviter("patron", "tout")
+            c.noter_profil("patron", "complet")
+            atelier, membre = Client(base, c.inviter("atelier", "tout")), Client(base, c.inscrire("198.51.100.9"))
+            atelier.envoyer("/etat")
+            with c.ecrire() as db:
+                for n in "ab":
+                    t = c.ajouter_fait(db, {"texte": f"Pour changer le port, définissez MCP_PORT à 25565 ({n}).", "type": "chiffre"}).lastrowid
+                    db.execute("INSERT INTO proposes VALUES(?, 'patron', '2026-12-24')", (t,))
+                    db.execute("INSERT INTO avis VALUES(?, 'patron', 'pour', ?, '', 1)", (t, json.dumps([[url, "autre", f"Citation : « {phrase} »"]])))
+            c.proprietaire("patron", True)
+            vus = []
+            def lit(serveur, texte, u, extrait):
+                vus.append((u, extrait))
+                return "tout" if "(a)" in texte else "partie"
+            def lever(e):
+                raise e
+            with patch.object(qwen_verif, "contredire", lit), patch.object(C, "reglages", dict):
+                with patch.object(garde, "raison_pause", lambda r: "jeu lancé : x"):
+                    assert relire(atelier, "ia") == 0 and not vus
+                with patch.object(garde, "raison_pause", lambda r: ""):
+                    assert relire(membre, "ia") == 0 == relire(atelier, qwen_tri.astra_texte.URL) and not vus
+                    with patch.object(K, "TOUTES_ROUTES", ()), patch.dict(K.CHEMINS, {"tout": K.ROUTES_VERIF}):
+                        assert relire(atelier, "ia") == 0 and not vus
+                    # panne de l'IA, réponse trop lente, serveur en panne : rien n'est rangé, aucune exception ; le fait reviendra
+                    for e in (ConnectionRefusedError(), TimeoutError()):
+                        with patch.object(qwen_verif, "contredire", lambda *a: lever(e)):
+                            assert relire(atelier, "ia") == 0 and atelier.envoyer("/etat")["a_relire"] is False
+                    with patch.object(K.Chef, "relire", lambda *a: lever(OSError("disque"))):
+                        assert relire(atelier, "ia") == 0
+                    for corps in ({"avis": 3}, {"avis": [3]}, {"avis": [{}]}, {"avis": [{"id": 1}]}, {"avis": [{}] * 21}):
+                        try:
+                            atelier.envoyer("/relire", modele="fort", **corps)
+                        except urllib.error.HTTPError as e:
+                            assert e.code == 400, corps
+                        else:
+                            raise AssertionError(corps)
+                    assert not c.db.execute("SELECT 1 FROM relectures").fetchone() and not vus
+                    # plus rien à vérifier, seulement à relire : le passage entier (faire) relit quand même
+                    c.db.execute("INSERT INTO avis SELECT id, 'atelier', 'sans', '[]', '', 1 FROM taches")
+                    assert not atelier.envoyer("/etat")["a_relire"]  # l'IA vient de rater : pas rechargée chaque minute
+                    c.lots_relire.clear()
+                    etat = atelier.envoyer("/etat")
+                    assert etat["pour_toi"] == 0 and du_travail(etat, {}) and not du_travail(etat, {"analyse": "astra_seul"}) and not du_travail({"pour_toi": 0}, {})
+                    (Path(d) / "chef.json").write_text(json.dumps({"adresse": base, "cle": atelier.cle}), encoding="utf-8")
+                    import commune
+                    with (patch.object(C, "donnees", lambda: Path(d)), patch.object(commune, "origine_ok", lambda *a: True), patch.object(qwen_tri, "demarrer", lambda processeur=False: (MagicMock(), "ia")),
+                          patch.object(C, "reglages", lambda: {"yt2md": "x", "banc": {"fait": True}})):
+                        assert faire(1) == "rien" and len(vus) == 2
+                    assert vus == [(url, phrase)] * 2 and relire(atelier, "ia") == 0 and not du_travail(atelier.envoyer("/etat"), {})
+            assert [r[0] for r in c.db.execute("SELECT etat FROM taches ORDER BY id")] == ["valide", "a_faire"]
+        finally:
+            s.shutdown()
+            s.server_close()
+            c.db.close()
+
+
 def test():
     import tempfile
     import threading
 
     import chef as K
+    test_relire(K)
     page = "Le port par défaut est 25565 partout, sauf si on le change."
     phrase = "Le port par défaut est 25565 partout"
     for adresse in ("http://exemple.org", "ftp://127.0.0.1", "http://8.8.8.8", "http://172.16." + "0.5", "http://10.0." + "0.2:8080", "http://[fe80::1]"):
@@ -296,7 +402,7 @@ def test():
     with patch.object(garde, "dans_les_heures", lambda h: False):
         assert raison_attente(garde.raison_pause({})) == "heures"
     assert raison_attente(garde.raison_pause({}, True)) == raison_attente("jeu lancé : Secret") == "pause" and raison_attente("inattendu") == "autre"
-    codes = set(re.findall(r'"code"\] = "(\w+)"|, "(\w+)"\)[,)]', Path(__file__).read_text(encoding="utf-8").split("def test()")[0]))
+    codes = set(re.findall(r'"code"\] = "(\w+)"|, "(\w+)"\)[,)]', Path(__file__).read_text(encoding="utf-8").split("\ndef test_")[0]))
     assert len(codes) > 8 and {a or b for a, b in codes} <= set(K.RAISONS), codes
     vrais_sens = sens.fichier_modele, sens.demarrer
     try:  # version légère : le juge prend le modèle de sens au processeur s'il est là

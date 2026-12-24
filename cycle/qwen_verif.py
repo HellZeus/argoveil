@@ -302,12 +302,17 @@ def mot_remplace(fait, extrait):
     return ""
 
 
+def contredire(serveur, texte, url, extrait, sujet=""):
+    """Avis du contradicteur : « tout », « partie » ou « non » ; "" si sa réponse est illisible."""
+    try:
+        return json.loads(qwen_tri.brut(serveur, f"FAIT{f' ({sujet})' if sujet else ''} : {texte}\n\nPAGE {url} :\n{extrait}", CONTREDIRE, CONTREDIRE_FORME))["verdict"]
+    except (ValueError, KeyError, TypeError):
+        return ""
+
+
 def tout_prouve(serveur, texte, url, extrait, sujet):
     """Le contradicteur trouve-t-il tout le fait dans l'extrait ? Réponse illisible : non."""
-    try:
-        return json.loads(qwen_tri.brut(serveur, f"FAIT ({sujet}) : {texte}\n\nPAGE {url} :\n{extrait}", CONTREDIRE, CONTREDIRE_FORME))["verdict"] == "tout"
-    except (ValueError, KeyError, TypeError):
-        return False
+    return contredire(serveur, texte, url, extrait, sujet) == "tout"
 
 
 def lire_fait(serveur, texte, url, extrait, sujet=""):

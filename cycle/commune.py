@@ -432,7 +432,7 @@ def travail_pret(donnees, reglages):
         profil = "potato" if (reglages or {}).get("profil") == "potato" else "complet"
         etat = V.Client(inv["adresse"], inv["cle"], profil, delai=5).envoyer("/etat")
         noter_version(donnees, etat)
-        return etat["pour_toi"] > 0
+        return V.du_travail(etat, reglages)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return False
 

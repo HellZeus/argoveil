@@ -144,6 +144,7 @@ CREATE TABLE IF NOT EXISTS refus(tache INTEGER, volontaire TEXT, raison TEXT, qu
 CREATE TABLE IF NOT EXISTS avis(tache INTEGER, volontaire TEXT, sens TEXT NOT NULL, confs TEXT NOT NULL, note TEXT, quand REAL,
   PRIMARY KEY(tache, volontaire));
 CREATE TABLE IF NOT EXISTS avis_modele(tache INTEGER, volontaire TEXT, petit INTEGER NOT NULL, PRIMARY KEY(tache, volontaire));  -- 1 = avis du petit modèle (il prépare, il ne décide jamais) ; pas de ligne = avis d'avant la 0.9.32, jugé d'après le profil de la clé
+CREATE TABLE IF NOT EXISTS relectures(tache INTEGER PRIMARY KEY, volontaire TEXT NOT NULL, preuve TEXT NOT NULL, tout INTEGER NOT NULL, quand REAL NOT NULL);  -- /relire : une seule relecture par fait, jamais un deuxième essai jusqu'à un « oui »
 CREATE TABLE IF NOT EXISTS pieges(tache INTEGER PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS proposes(tache INTEGER PRIMARY KEY, auteur TEXT NOT NULL, jour TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS inscrits(nom TEXT PRIMARY KEY, quand REAL NOT NULL, groupe TEXT);
@@ -171,7 +172,7 @@ INACTIVITE_S = 30 * 86400
 PREAVIS_S = 7 * 86400
 REFUS_MAX, PIEGES_RATES_MAX = 3, 2  # au-delà, une clé inscrite est écartée (retirée) : ses avis ne comptent plus
 ROUTES_VERIF = ("/etat", "/tache", "/rendre", "/reponse", "/validee", "/source_publique")  # /source_publique : le vérificateur passe par l'empreinte avant toute citation
-TOUTES_ROUTES = (*ROUTES_VERIF, "/proposer", "/carte", "/rapport", "/video", "/video_finie", "/videos_manques")  # vidéos communes : jamais le vérificateur du serveur (pas de carte graphique)
+TOUTES_ROUTES = (*ROUTES_VERIF, "/proposer", "/carte", "/rapport", "/video", "/video_finie", "/videos_manques", "/relire")  # vidéos communes : jamais le vérificateur du serveur (pas de carte graphique)
 # Pourquoi un PC n'aide pas, dit par lui à la fin de son passage (/etat) : liste fermée, jamais un texte libre
 RAISONS = ("aide", "rien", "rendue", "pause", "heures", "carte", "quota", "quota_illisible", "codex_absent", "codex_deconnecte", "codex_erreur",
            "moteur_absent", "modele_absent", "memoire", "panne", "autre")
@@ -193,6 +194,8 @@ DONNABLE = ("(etat='a_faire' OR etat='en_cours' AND (echeance<:t OR :conf=1 AND 
             "AND NOT EXISTS (SELECT 1 FROM proposes WHERE proposes.tache=taches.id AND proposes.auteur=taches.volontaire))")
 PROPOSES_PAR_JOUR = 300  # par volontaire ; plus haut pour certains : limites.json, commande « limite NOM N »
 PROPOSES_PAR_ENVOI = 100
+RELECTURE_ATTENTE_S = 3600  # un PC qui a pris un lot sans rien rendre (IA en panne, trop lente) : /etat ne lui parle plus de relecture pendant ce temps, sinon il chargerait son IA chaque minute
+RELECTURES_PAR_ENVOI = 20  # /relire : environ 2 s par fait sur une carte graphique
 VALIDEE_PAR_ENVOI = 500
 QUART = 4                # file des preuves : une relecture sur QUART va à une clé inscrite même si des clés de confiance attendent
 VOTES_MAX = 50_000          # lignes lues dans le fichier des avis du site
@@ -603,10 +606,20 @@ def texte_dans_citation(texte, citation):
 TOUS_LES_OUTILS = {"texte": " ".join(m for _, mots in C.OFFICIELLES_OUTILS for m in mots)}
 
 
-def preuve_doc(fait, conf):
+def empreinte_preuve(conf):
+    return hashlib.sha256(f"{conf[0]}\n{citation_de(conf)}".encode()).hexdigest()
+
+
+# « Fixed X » dit que X n'arrive plus : une note de version relue comme un défaut actuel (24/12/2026)
+NOTE_VERSION = re.compile(r"changelog|release-?notes|/releases\b|whats-new", re.I)
+CORRIGE = re.compile(r"^\W*(?:fix|resolved|corrig\w*|résolu\w*)\b|\b(?:fixed|fixes|bug ?fix)\b", re.I)
+
+
+def preuve_doc(fait, conf, relues=()):
     """La preuve, « officielle » si le fait EST une phrase de la doc d'un outil (C.OFFICIELLES_OUTILS). Le PC n'envoie plus ni thème ni sujet : le chef ne pouvait plus savoir
-    que le fait parle de cet outil, et ces docs restaient « autre ». Une phrase reformulée ne profite jamais de cette règle."""
-    if texte_dans_citation(fait.get("texte"), citation_de(conf)) and C.niveau(conf[0], TOUS_LES_OUTILS) == "officielle":
+    que le fait parle de cet outil, et ces docs restaient « autre ». Une phrase reformulée n'en profite que si
+    une autre clé de confiance a relu cette preuve et y trouve tout le fait (« relues », voir a_relire)."""
+    if (texte_dans_citation(fait.get("texte"), citation_de(conf)) or empreinte_preuve(conf) in relues) and C.niveau(conf[0], TOUS_LES_OUTILS) == "officielle":
         return [conf[0], "officielle", *conf[2:]]
     return conf
 
@@ -842,6 +855,7 @@ class Chef:
             db.execute("CREATE TRIGGER taches_pub AFTER UPDATE OF etat ON taches WHEN NEW.etat='valide' AND NEW.pub IS NULL BEGIN "
                        f"UPDATE taches SET pub={PUB_SUIVANT} WHERE id=NEW.id; END")
             self.migrer_index(db)
+        self.lots_relire = {}  # clé -> heure du lot pris et pas encore rendu, en mémoire seulement (RELECTURE_ATTENTE_S)
         self.cache_source = {}  # /source_publique : (adresse, empreinte) -> fin de validité d'un REFUS sûr, en mémoire seulement ; jamais d'accord gardé
         self.sources_vues = {}  # /source_publique : (clé, adresse, empreinte) -> fin de validité d'un accord, en mémoire seulement (SOURCE_VUE_S) : /reponse ne garde que ces citations
         self.sources_jour = {}  # nom -> (jour, pages vérifiées ce jour) : plafond SOURCES_PAR_JOUR des clés membres, en mémoire
@@ -1781,7 +1795,9 @@ class Chef:
         « confiance » : clé donnée par le propriétaire (invitation, vérificateur du serveur), pas une inscription automatique.
         « auteur » : l'avis est celui de la personne qui a proposé le fait (la preuve jointe à sa proposition)."""
         with self.verrou:
-            return [{**dict(a), "note": a["note"] if a["note"] in CODES_REPONSE else "", "confs": json.loads(a["confs"]), "confiance": bool(a["confiance"]), "auteur": bool(a["auteur"]), "petit": bool(a["petit"])} for a in self.db.execute(
+            relues = {r[0] for r in self.db.execute("SELECT preuve FROM relectures r WHERE tache=? AND tout=1 AND volontaire NOT IN (SELECT nom FROM inscrits) AND volontaire IN (SELECT nom FROM volontaires WHERE actif IN (1, -1)) "
+                                                    "AND NOT EXISTS (SELECT 1 FROM proposes p WHERE p.tache=r.tache AND p.auteur=r.volontaire)", (tache,))}
+            return [{**dict(a), "relues": relues, "note": a["note"] if a["note"] in CODES_REPONSE else "", "confs": json.loads(a["confs"]), "confiance": bool(a["confiance"]), "auteur": bool(a["auteur"]), "petit": bool(a["petit"])} for a in self.db.execute(
                 "SELECT a.volontaire, a.sens, a.confs, a.note, COALESCE((SELECT q.petit FROM avis_modele q WHERE q.tache=a.tache AND q.volontaire=a.volontaire), NOT " + self.complet("a.volontaire") + ") AS petit, i.nom IS NULL AS confiance, i.groupe, "
                 "EXISTS(SELECT 1 FROM proposes p WHERE p.tache=a.tache AND p.auteur=a.volontaire) AS auteur, "
                 "i.nom IS NULL AND EXISTS(SELECT 1 FROM meta WHERE cle='proprietaire:' || a.volontaire) AS proprio FROM avis a LEFT JOIN inscrits i ON i.nom=a.volontaire "
@@ -1806,7 +1822,7 @@ class Chef:
                     continue
                 vus.add(a.get("groupe"))
             if a["sens"] == "pour" and confiance and a.get("auteur") and a.get("proprio"):  # le propriétaire de la base : sa preuve, relue par le chef, compte pour ses propres faits
-                confs = [preuve_doc(fait, c) for c in a["confs"] if preuve_propre(fait, c, set(), [])]
+                confs = [preuve_doc(fait, c, a.get("relues", ())) for c in a["confs"] if preuve_propre(fait, c, set(), [])]
             elif a["sens"] == "contre":  # contradiction : relue par controler (champ dédié), propre à cette clé de confiance et pas à l'auteur
                 confs = [c for c in a["confs"] if confiance and not a.get("auteur") and adresse_norm(c[0]) not in deja and not citation_egale_fait(fait.get("texte"), citation_de(c))]  # une citation qui confirme le fait ne le contredit pas
             else:
@@ -2103,11 +2119,47 @@ class Chef:
                 n += 1
         return n
 
-    def rejuger(self):
-        """Juge de nouveau, avec les avis déjà là, les faits en attente (après « confiance » ou « proprietaire ») : publie ceux qui passent, ne touche pas aux autres. Rend leur nombre."""
+    def a_relire(self, nom):
+        """{tâche: (texte, adresse, phrase, empreinte)} : faits du propriétaire en attente, prouvés par la doc officielle d'un outil mais reformulés ou traduits. Le même site ne peut pas
+        donner une seconde preuve, et souvent aucun autre n'en parle : une autre clé de confiance relit la phrase déjà trouvée. Jamais son propre fait, ni un fait déjà relu ou contredit.
+        shortcut: deux PC qui relisent en même temps reçoivent le même lot (la première réponse compte), à répartir si plusieurs PC de confiance relisent"""
+        sortie = {}
+        with self.verrou:
+            lignes = self.db.execute("SELECT t.id, t.fait, a.confs FROM taches t JOIN proposes p ON p.tache=t.id JOIN avis a ON a.tache=t.id AND a.volontaire=p.auteur AND a.sens='pour' "
+                                     "WHERE t.etat IN ('a_faire', 'equipe') AND p.auteur<>? AND EXISTS (SELECT 1 FROM meta WHERE cle='proprietaire:' || p.auteur) "
+                                     "AND t.id NOT IN (SELECT tache FROM relectures) AND t.id NOT IN (SELECT tache FROM pieges) AND t.id NOT IN (SELECT tache FROM avis WHERE sens='contre') "
+                                     "AND t.id NOT IN (SELECT tache FROM avis_modele WHERE petit=1 AND volontaire=p.auteur) ORDER BY t.id", (nom,)).fetchall()
+        for t in lignes:
+            fait = json.loads(t["fait"])
+            for c in json.loads(t["confs"]):
+                if (preuve_propre(fait, c, set(), []) and C.niveau(c[0], TOUS_LES_OUTILS) == "officielle" and not NOTE_VERSION.search(c[0]) and not CORRIGE.search(citation_de(c))):
+                    sortie[t["id"]] = (fait["texte"], c[0], citation_de(c), empreinte_preuve(c))
+                    break
+        return sortie
+
+    def relire(self, nom, avis, modele=None):
+        """Range les relectures de cette clé de confiance, publie les faits qui passent, et rend les suivants à relire. Un petit modèle n'est pas cru : pas mesuré pour ce travail."""
+        attendus = self.a_relire(nom)
+        with self.ecrire() as db:
+            if self.est_petit(db, nom, modele):
+                return []
+            faits = {a["id"]: a["tout"] for a in avis if type(a["id"]) is int and type(a["tout"]) is bool and a["id"] in attendus and a["preuve"] == attendus[a["id"]][3]}
+            db.executemany("INSERT OR IGNORE INTO relectures VALUES(?,?,?,?,?)", [(i, nom, attendus[i][3], tout, time.time()) for i, tout in faits.items()])
+        if faits:
+            self.lots_relire.pop(nom, None)
+        else:
+            self.lots_relire[nom] = time.time()
+        if any(faits.values()):
+            self.rejuger([i for i, tout in faits.items() if tout])
+        return [{"id": i, "texte": t, "url": u, "citation": c, "preuve": e} for i, (t, u, c, e) in attendus.items() if i not in faits][:RELECTURES_PAR_ENVOI]
+
+    def rejuger(self, ids=None):
+        """Juge de nouveau, avec les avis déjà là, les faits en attente (après « confiance » ou « proprietaire ») : publie ceux qui passent, ne touche pas aux autres. « ids » : seulement ceux-là. Rend leur nombre."""
         n = 0
         with self.ecrire() as db:
             for t in db.execute("SELECT id, fait, source FROM taches WHERE etat IN ('a_faire', 'equipe') AND id IN (SELECT tache FROM avis) AND id NOT IN (SELECT tache FROM pieges)").fetchall():
+                if ids is not None and t["id"] not in ids:
+                    continue
                 fait, avis = json.loads(t["fait"]), self.avis(t["id"])
                 if self.juger(avis, fait) == "valide":
                     fin = conclusion(fait, json.loads(t["source"]), self.retenus(avis, fait))
@@ -2307,12 +2359,16 @@ class Chef:
             limite = debut + INACTIVITE_S if debut is not None else None
             etats = dict(self.db.execute("SELECT etat, COUNT(*) FROM proposes JOIN taches ON id=tache WHERE auteur=? GROUP BY etat", (nom,)).fetchall())
             valides, refuses = etats.pop("valide", 0), etats.pop("refuse", 0) + etats.pop("expire", 0)
-            return {
+            etat = {
                 "apports": {"valides": valides, "attente": sum(etats.values()), "refuses": refuses},
                 "pour_toi": nombre,
                 "acces_jusqu_au": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(limite)) if limite is not None else None,
                 "prevenir": limite is not None and 0 < limite - t0 <= PREAVIS_S,
             }
+        # hors verrou (0,1 s), et à part de « pour_toi » : un ancien PC chargerait son IA chaque minute pour rien
+        etat["a_relire"] = (profil == "complet" and not i and not nombre and "/relire" in self.chemins(nom)
+                            and t0 - self.lots_relire.get(nom, 0) >= RELECTURE_ATTENTE_S and bool(self.a_relire(nom)))
+        return etat
 
     def etat(self):
         with self.verrou:
@@ -2595,6 +2651,13 @@ def serveur(chef, ip="127.0.0.1", port=PORT, secret_proxy=None):
                 if self.path == "/rapport":
                     n = chef.rapport(nom, d["texte"])
                     return self.repondre(200, {"recu": n}) if n else self.repondre(429, {"erreur": "trop de rapports aujourd'hui, réessaie demain"})
+                if self.path == "/relire":  # clés de confiance seulement : la phrase d'un fait pas encore publié ne va pas à un inconnu
+                    if membre:
+                        return self.repondre(403, {"erreur": "cette clé ne permet pas cela"})
+                    avis = d.get("avis", [])
+                    if not isinstance(avis, list) or len(avis) > RELECTURES_PAR_ENVOI:
+                        raise ValueError("liste de relectures")
+                    return self.repondre(200, {"faits": chef.relire(nom, avis, d.get("modele"))})
                 if self.path == "/video":
                     v = chef.donner_video(nom)
                     return self.repondre(200, {"video": v, "manques": chef.sujet_a_completer(nom) if not v or d.get("manques") is True else None})
@@ -4866,6 +4929,71 @@ def test_proprietaire():
             c.db.close()
 
 
+def test_relire():
+    """Fait reformulé, prouvé par la doc officielle d'un outil : une autre clé de confiance, avec un modèle fort, relit la phrase ; « tout » le publie, sinon il reste en file."""
+    import tempfile
+    doc = lambda t, u="https://code.claude.com/docs/en/mcp": [u, "autre", f"Citation : « {t} »"]  # noqa: E731
+    phrase = "To change the port, set MCP_PORT to 25565."
+    with tempfile.TemporaryDirectory() as d:
+        c = Chef(d)
+        try:
+            for nom, role in (("patron", "tout"), ("atelier", "tout"), ("ami", "tout")):
+                c.inviter(nom, role)
+                c.noter_profil(nom, "complet")
+            membre = c.qui(c.inscrire("198.51.100.9"))
+
+            def poser(n, conf, auteur="patron", *avis):
+                with c.ecrire() as db:
+                    t = c.ajouter_fait(db, {"texte": f"Pour changer le port, définissez MCP_PORT à 25565 ({n}).", "type": "chiffre"}).lastrowid
+                    db.execute("INSERT INTO proposes VALUES(?,?,'2026-12-24')", (t, auteur))
+                    for nom, sens, confs in ((auteur, "pour", [conf]), *avis):
+                        db.execute("INSERT INTO avis VALUES(?,?,?,?,'',?)", (t, nom, sens, json.dumps(confs), time.time()))
+                return t
+            bon, partiel, deja_vu = poser("a", doc(phrase)), poser("b", doc(phrase)), poser("c", doc(phrase), "patron", ("atelier", "sans", []))
+            exclus = [poser("d", doc(phrase, "https://code.claude.com/docs/en/changelog")), poser("e", doc("Fixed MCP_PORT not being read when set to 25565.")),
+                      poser("f", doc(phrase, "https://a.example/p")), poser("g", doc("The server listens on a port.")), poser("h", doc(phrase), "ami"),
+                      poser("i", doc(phrase), "patron", ("ami", "contre", [doc("The default MCP_PORT is 39999.", "https://b.example/q")]))]
+            petit = poser("j", doc(phrase))
+            c.db.execute("INSERT INTO avis_modele VALUES(?, 'patron', 1)", (petit,))
+            assert c.relire("atelier", [], "fort") == []  # réglage « proprietaire » absent : rien à relire
+            assert c.proprietaire("patron", True)
+            lot = c.relire("atelier", [], "fort")
+            assert [x["id"] for x in lot] == [bon, partiel, deja_vu] and lot[0]["citation"] == phrase and not {x["id"] for x in lot} & {*exclus, petit}
+            assert c.relire("patron", [], "fort") == [] == c.relire("atelier", [], "petit")  # jamais son propre fait, jamais le petit modèle
+            etat = lambda t: etat13(c, t)  # noqa: E731
+            rep = lambda x, tout, **k: {"id": x["id"], "preuve": x["preuve"], "tout": tout, **k}  # noqa: E731
+            c.relire("patron", [rep(lot[0], True)], "fort")
+            c.relire("atelier", [rep(lot[0], True)], "petit")
+            c.relire("atelier", [rep(lot[0], True, preuve="autre"), {"id": exclus[0], "preuve": "", "tout": True}, rep(lot[0], "oui")], "fort")
+            assert etat(bon) == "a_faire" and not c.db.execute("SELECT 1 FROM relectures").fetchone()
+            assert c.relire("atelier", [rep(lot[0], True), rep(lot[1], False), rep(lot[2], True)], "fort") == []
+            assert [etat(t) for t in (bon, partiel, deja_vu)] == ["valide", "a_faire", "valide"] and all(etat(t) == "a_faire" for t in (*exclus, petit))
+            fin = json.loads(c.db.execute("SELECT resultat FROM taches WHERE id=?", (bon,)).fetchone()[0])
+            assert fin["statut"] == "verifie" and fin["preuve"] == doc("")[0], fin
+            c.relire("ami", [rep(lot[1], True)], "fort")
+            assert etat(partiel) == "a_faire" and c.rejuger() == 0  # déjà relu « pas tout » : aucun autre PC n'est essayé jusqu'à un « oui »
+            c.db.execute("UPDATE volontaires SET actif=0 WHERE nom='atelier'")
+            assert c.juger(c.avis(bon), json.loads(c.db.execute("SELECT fait FROM taches WHERE id=?", (bon,)).fetchone()[0])) == "a_faire"  # clé retirée : sa relecture ne compte plus
+            c.db.execute("UPDATE volontaires SET actif=1 WHERE nom='atelier'")
+            relu = lambda nom, profil="complet": c.etat_membre(nom, profil)["a_relire"]  # noqa: E731
+            assert not relu("atelier") and poser("k", doc(phrase), "patron", ("atelier", "sans", []))
+            assert not relu("atelier")  # il a encore une vérification à faire : pas besoin de le dire
+            c.db.execute("INSERT INTO avis SELECT id, 'atelier', 'sans', '[]', '', 1 FROM taches WHERE id NOT IN (SELECT tache FROM avis WHERE volontaire='atelier')")
+            c.lots_relire.clear()
+            c.inviter("verif", "verifier")
+            c.db.execute("INSERT INTO avis SELECT id, 'verif', 'sans', '[]', '', 1 FROM taches")
+            assert relu("atelier") and not relu("atelier", "potato") and not relu(membre) and not relu("patron") and not relu("verif")
+            pris = c.relire("atelier", [], "fort")
+            assert pris and not relu("atelier")  # lot pris, rien rendu : on n'en reparle pas avant une heure
+            c.lots_relire["atelier"] -= RELECTURE_ATTENTE_S
+            assert relu("atelier")
+            for t in ("Bug fixes: MCP_PORT set to 25565 was ignored.", "This release fixes MCP_PORT 25565.", "• Fixed MCP_PORT 25565", "Corrigé : MCP_PORT 25565"):
+                assert CORRIGE.search(t), t
+            assert not CORRIGE.search("The prefix of MCP_PORT is resolved at start.")
+        finally:
+            c.db.close()
+
+
 def test_preuves_en_attente():
     """Une clé de confiance envoie plus de 20 faits d'un coup ; une clé inscrite toute seule reste à 20, et la confiance a aussi un plafond."""
     import tempfile
@@ -5712,6 +5840,7 @@ def main(args):
         test_partage()
         test_profil()
         test_proprietaire()
+        test_relire()
         test_preuves_en_attente()
         test_inscription()
         return test()

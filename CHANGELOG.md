@@ -4,6 +4,10 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.63 — à venir
+
+- **Base commune : une deuxième lecture au lieu d'une deuxième source.** Un fait traduit ou reformulé depuis la documentation officielle d'un outil restait en attente, car aucun autre site n'en parle. Pour les faits du propriétaire de la base, un autre PC de confiance, avec une carte graphique, relit maintenant la phrase déjà trouvée : si elle dit tout le fait, il est validé, sinon il reste en attente. Mesuré sur 149 faits relus à la main : 77 bons acceptés sur 124, et 2 mal prouvés acceptés sur 25. Les corrections de défauts (« corrigé : … ») sont écartées depuis.
+
 ## 0.9.62 — 24/12/2026
 
 - **Version légère : moins de mémoire.** L'IA qui vérifie des faits sur le processeur prend 2,9 Go au lieu de 4,6 (mesuré sur un petit PC). Elle lit environ 10 % moins vite et écrit à la même vitesse.

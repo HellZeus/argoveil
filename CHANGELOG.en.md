@@ -4,6 +4,10 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.63 — upcoming
+
+- **Shared base: a second reading instead of a second source.** A fact translated or reworded from a tool's official documentation stayed on hold, because no other site mentions it. For the base owner's facts, another trusted PC with a graphics card now rereads the sentence already found: if it states the whole fact, the fact is validated, otherwise it stays on hold. Measured on 149 facts reread by hand: 77 good ones accepted out of 124, and 2 poorly proven ones out of 25. Bug fixes (“Fixed …”) have been left out since.
+
 ## 0.9.62 — 24/12/2026
 
 - **Light version: less memory.** The AI that checks facts on the processor uses 2.9 GB instead of 4.6 (measured on a small PC). It reads about 10% slower and writes at the same speed.
