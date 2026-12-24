@@ -143,7 +143,7 @@ def native_lock(config):
             raise RuntimeError(f"Fichier du moteur absent : {path.name}. Réinstaller le moteur vidéo depuis Argoveil.")
     if not projector:
         raise RuntimeError("Ce modèle ne lit pas les images (fichier mmproj absent).")
-    return {"engine": "b11960", "binary": str(binary), "model": str(model), "projector": str(projector),
+    return {"engine": "b10950" if binary.parent.name == "bin_images" else "b11960", "binary": str(binary), "model": str(model), "projector": str(projector),
             "bytes": model.stat().st_size, "backend": "llama_cpp", "quantization": model.stem}
 
 

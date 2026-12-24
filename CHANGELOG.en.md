@@ -4,6 +4,12 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.59 — 24/12/2026
+
+- **AMD cards: checking keeps more good proofs.** Argoveil now uses the meaning model there, which picks the right passage in a page. Measured on an RX 5700 XT with 120 proofs checked one by one: 43 good proofs kept out of 75, against 28 before; in exchange, 8 bad ones get through out of 45, against 2 before. This is the level measured on an NVIDIA RTX 2080 Ti card (39 and 9). The model is installed with the video engine.
+- **AMD cards: a little faster.** Reading images: 13.4 seconds instead of 15.4, with slightly more on-screen words read. Judging one proof: 6.9 seconds instead of 8.2 with the same passage. Argoveil offers to update the video engine.
+- **Shorter "Add" page.** The form to follow a channel is folded: the progress of your videos moves up.
+
 ## 0.9.58 — 24/12/2026
 
 - **Fewer good proofs refused.** When the small proofreader decides that a page does not prove the whole fact, the local AI now reads the excerpt again, looking for what is missing. If it finds nothing missing, the proof is kept. Measured on proofs checked one by one: out of 50 good proofs wrongly refused, 12 are recovered; out of 22 rightly refused, 1 gets through. This second look takes about 5 seconds per proof refused by the small proofreader. Measured with Qwen3.5-9B on an NVIDIA card. Nothing changes without the small proofreader, with ChatGPT, or when checking on the processor, which was not measured.

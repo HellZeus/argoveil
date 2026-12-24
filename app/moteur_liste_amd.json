@@ -7,10 +7,10 @@
    "sha256": "9e1bf188ad916d7968794ff4db9ff5e980a570c6f80bdcb327534c23945c96bd"
   },
   {
-   "url": "https://github.com/ggml-org/llama.cpp/releases/download/b11960/llama-b11960-bin-win-vulkan-x64.zip",
+   "url": "https://github.com/ggml-org/llama.cpp/releases/download/b10950/llama-b10950-bin-win-vulkan-x64.zip",
    "nom": "llama_images.zip",
-   "taille": 37345851,
-   "sha256": "bac6914b5e83523eb008c6789eaa12669f93fbc196c3b9e8237b6672323b33e9"
+   "taille": 31673509,
+   "sha256": "787061f560eb2f14db7c03396cb56e59759b6dfccd162dc341b10cfa3bd5b779"
   }
  ],
  "bibliotheques": [

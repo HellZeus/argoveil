@@ -107,7 +107,7 @@ def choisir(vram, catalogue, amd=False):
                   key=lambda m: -m["vram_min_go"])
     sons = sorted((m for m in catalogue if m["role"] == "son_transcription"), key=lambda m: m["vram_min_go"])
     res = {"vue": vues[0], "son": voix_amd() if amd else sons[-1] if vram >= 7.9 else sons[0], "calage": next(m for m in catalogue if m["role"] == "son_alignement")}
-    if vram >= 9.9 and not amd:  # la recherche par le sens tourne à côté de Qwen : il lui faut une grande carte (NVIDIA : connaissances.grande_carte)
+    if vram >= 9.9 or amd:  # le modèle de sens tourne à côté de Qwen : NVIDIA de 10 Go (connaissances.grande_carte), ou AMD (6,9 Go pris sur 8, RX 5700 XT, 24/12/2026)
         res.update({role: next(m for m in catalogue if m["role"] == role) for role in ("sens", "classement")})
     return res
 
@@ -520,14 +520,14 @@ def test():
         installer_outils(Path(d) / "o", faux_tel)
         assert len(appels) == 2 and (Path(d) / "o" / "ytdlp" / "yt_dlp_ejs" / "__init__.py").is_file() and not (Path(d) / "o" / "telechargements_outils").exists()
     amd = choisir(8.0, cat, amd=True)  # RX 5700 XT : le grand modèle essayé, la voix par llama.cpp, deux moteurs Vulkan et rien de CUDA
-    assert amd["vue"]["id"] == "qwen3.5-9b-q3km" and pour_amd(amd) and not pour_amd(choisir(8.0, cat)) and "sens" not in amd
+    assert amd["vue"]["id"] == "qwen3.5-9b-q3km" and pour_amd(amd) and not pour_amd(choisir(8.0, cat)) and "sens" in amd
     noms = [f["nom"] for f in liste(True)["programmes"]]
     assert noms.count("llama.zip") == noms.count("llama_images.zip") == 1 and "cudart.zip" not in noms and not any("cuda" in f["url"] for f in liste(True)["programmes"])
     bibs = lambda x: sorted(re.sub(r"\+cpu|\+cu\d+", "", f["nom"]) for f in liste(x)["bibliotheques"])  # noqa: E731
     assert bibs(True) == bibs(False) and not any("/cu" in f["url"] for f in liste(True)["bibliotheques"])  # mêmes versions, sans CUDA
     assert signature("amd") not in (signature(), signature("potato")) and "llama_images.zip" not in [f["nom"] for f in liste()["programmes"]]
     rx = {"nom": "AMD Radeon RX 5700 XT", "vram_go": 8.0, "pilote": "32.0.21045.35002", "marque": "amd"}
-    assert controle_gpu({"gpu": [rx]}) == (rx, "", False) and "sens" not in choisir(16.0, cat, amd=True)
+    assert controle_gpu({"gpu": [rx]}) == (rx, "", False)
     for lot in (*liste().values(), liste(True)["programmes"], voix_amd()["fichiers"]):
         assert all(f["url"].startswith("https://") and len(f["sha256"]) == 64 and f["taille"] > 0 for f in lot)
     for m in choisir(24, cat).values():  # les gros fichiers des modèles ont une empreinte
