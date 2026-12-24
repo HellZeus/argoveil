@@ -4,6 +4,10 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.65 — à venir
+
+- **Base commune : les chaînes d'un même sujet passent à tour de rôle.** Les vidéos d'une deuxième chaîne attendaient que toutes celles de la première soient données. Dans un même sujet, le serveur prend maintenant une vidéo de chaque chaîne, l'une après l'autre.
+
 ## 0.9.64 — 24/12/2026
 
 - **Base commune : des comptes TikTok suivis par le serveur**, en plus des chaînes YouTube. Leurs vidéos vont seulement aux PC à jour (0.9.64). Un fait trouvé dans une de ces vidéos est partagé avec la page qui le prouve comme source ; les faits de tes propres vidéos TikTok restent chez toi, comme avant.

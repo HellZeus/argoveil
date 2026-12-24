@@ -4,6 +4,10 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.65 — upcoming
+
+- **Shared base: channels on the same topic take turns.** Videos from a second channel used to wait until every video from the first one had been handed out. Within a topic, the server now takes one video from each channel in turn.
+
 ## 0.9.64 — 24/12/2026
 
 - **Shared base: TikTok accounts followed by the server**, in addition to YouTube channels. Their videos only go to up-to-date PCs (0.9.64). A fact found in one of these videos is shared with the page that proves it as its source; facts from your own TikTok videos stay on your PC, as before.

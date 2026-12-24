@@ -1785,9 +1785,13 @@ class Chef:
             if db.execute("SELECT COUNT(*) FROM videos_prises WHERE volontaire=? AND quand>?", (nom, t0 - 86400)).fetchone()[0] >= (VIDEOS_PAR_JOUR if self.membre(nom) else VIDEOS_PAR_JOUR_CONFIANCE):
                 return None
             # sujets à tour de rôle : cent vidéos ajoutées d'un coup sur un sujet ne font pas attendre les autres
-            v = db.execute("SELECT * FROM videos v WHERE etat='a_faire' AND id NOT IN (SELECT video FROM videos_prises WHERE volontaire=? AND echec=1) "
-                           + ("" if tiktok else "AND id NOT LIKE '@%' ") +
-                           "ORDER BY (SELECT COUNT(*) FROM videos_prises p JOIN videos w ON w.id=p.video WHERE w.theme=v.theme AND p.quand>?), rowid LIMIT 1", (nom, t0 - 86400)).fetchone()
+            # puis, dans un sujet, les chaînes suivies : celle servie il y a le plus longtemps passe devant (les vidéos sans chaîne comptent pour une)
+            v = db.execute("WITH servies AS (SELECT w.theme, d.chaine, MAX(p.quand) AS quand, SUM(p.quand>?) AS jour FROM videos_prises p JOIN videos w ON w.id=p.video "
+                           "LEFT JOIN chaines_vues d ON d.video=p.video AND d.prise=1 GROUP BY w.theme, d.chaine) "
+                           "SELECT v.* FROM videos v LEFT JOIN chaines_vues c ON c.video=v.id AND c.prise=1 WHERE v.etat='a_faire' AND v.id NOT IN (SELECT video FROM videos_prises WHERE volontaire=? AND echec=1) "
+                           + ("" if tiktok else "AND v.id NOT LIKE '@%' ") +
+                           "ORDER BY COALESCE((SELECT SUM(jour) FROM servies s WHERE s.theme=v.theme), 0), MIN(v.rowid) OVER (PARTITION BY v.theme), "
+                           "COALESCE((SELECT quand FROM servies s WHERE s.theme=v.theme AND s.chaine IS c.chaine), 0), v.rowid LIMIT 1", (t0 - 86400, nom)).fetchone()
             if not v:
                 return None
             jeton = secrets.token_urlsafe(16)
@@ -5840,6 +5844,27 @@ def test_videos():
             z.ajouter_videos([f"{lien(60 + k)} | ia | économiser des jetons" for k in range(8)] + [f"{lien(80)} | minecraft | gérer un serveur"], vue)
             assert z.sujet_a_completer("ana")["theme"] == "minecraft"
             assert [z.donner_video(n)["theme"] for n in ("ana", "bob")] == ["ia", "minecraft"]
+            # deux chaînes sur un même sujet, plus une vidéo ajoutée à la main : chacune son tour, puis ce qui reste
+            z.db.execute("DELETE FROM videos")
+            for id_, chaine in [("a1", "yt:@a"), ("a2", "yt:@a"), ("a3", "yt:@a"), ("a4", "yt:@a"), ("b1", "yt:@b"), ("b2", "yt:@b"), ("main", None)]:
+                z.db.execute("INSERT INTO videos(id, theme, but) VALUES(?,'divers','tout')", (id_,))
+                if chaine:
+                    z.db.execute("INSERT INTO chaines_vues VALUES(?,?,'',1)", (id_, chaine))
+            z.db.commit()
+            suite = []
+            for k in range(7):
+                v = z.donner_video("ana", 1e9 + 100_000 * k)  # plus d'un jour entre deux : l'ordre ne vient pas du compte des 24 h
+                suite.append(v["id"])
+                assert z.finir_video("ana", v["id"], v["jeton"], True)
+            assert suite == ["a1", "b1", "main", "a2", "b2", "a3", "a4"], suite
+            # la chaîne ne décide jamais du sujet : à égalité sur 24 h, c'est toujours celui de la plus ancienne vidéo qui passe
+            for id_, theme in [("s1", "ia"), ("s2", "ia"), ("t1", "minecraft"), ("t2", "minecraft")]:
+                z.db.execute("INSERT INTO videos(id, theme, but) VALUES(?,?,'tout')", (id_, theme))
+            z.db.execute("INSERT INTO chaines_vues VALUES('t1','yt:@t','',1)")
+            z.db.commit()
+            for k, attendue in enumerate(["s1", "s2", "t1", "t2"]):
+                v = z.donner_video("ana", 2e9 + 100_000 * k)
+                assert v["id"] == attendue and z.finir_video("ana", v["id"], v["jeton"], True), (v, attendue)
             z.db.close()
         membre = c.inscrire("203.0.113.77")
         assert c.sujet_a_completer(c.qui(membre)) is None and c.noter_manques(c.qui(membre), "ia", ["prompt caching"]) == 0  # un inconnu ne choisit jamais les vidéos des autres
