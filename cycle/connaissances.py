@@ -609,6 +609,11 @@ class Suivi:
         self.etat["derniers"] = (self.etat["derniers"] + [f"{datetime.now():%H:%M}  {ligne}"])[-15:]
         self._ecrire()
 
+    def aide(self, etat):
+        """Vérification pour la base commune, fait par fait : {fait, total, jour}, ou None quand elle est finie."""
+        self.etat["aide"] = etat
+        self._ecrire()
+
     def partie(self, unite, trouves):
         """Une partie de plus est lue (etat["parties"] = {fait, total, trouves}) : une longue vidéo avance à vue d'œil. trouves = faits de cette unité."""
         with self.verrou:
@@ -618,7 +623,7 @@ class Suivi:
         self._ecrire()
 
     def fin(self):
-        self.etat.update(fini=True, en_cours="")
+        self.etat.update(fini=True, en_cours="", aide=None)  # arrêt au milieu de l'aide : son compteur ne reste pas à l'écran
         self._ecrire()
 
 

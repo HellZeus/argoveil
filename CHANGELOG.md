@@ -7,6 +7,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 ## 0.9.61 — à venir
 
 - **Base commune : compteur juste.** L'accueil pouvait afficher « 4 sur 3 pour cette étape ».
+- **Base commune : l'avancement se voit.** Pendant la vérification, l'accueil montre le fait en cours (« fait 3 sur 5 ») et le nombre de faits vérifiés aujourd'hui, au lieu de rester sur le même chiffre.
 - **Tes faits partagés : phrase plus claire.** « En attente » laissait croire que tes faits n'étaient pas partis. Ils sont bien partagés, mais pas encore validés.
 
 ## 0.9.60 — 24/12/2026

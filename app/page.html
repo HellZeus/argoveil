@@ -678,6 +678,7 @@ const TEXTES = {fr: {
   "v.raison.inconnue": "La cause n’est pas connue. Réessaie une fois ; si ça recommence, laisse-la de côté.",
   "an.iaPC": "l’IA du PC",
   "et.lot": "{f} sur {n} pour cette étape",
+  "et.aide": "Vérifie le fait {f} sur {n} · vérifiés aujourd’hui : {j}",
   "et.partie": "Partie {f} sur {n}",
   "et.trouves": "faits trouvés : {n}",
   "et.encore": "encore {d} environ",
@@ -1545,6 +1546,7 @@ en: {
   "v.raison.inconnue": "The cause isn’t known. Try once more; if it fails again, leave it aside.",
   "an.iaPC": "the AI on your PC",
   "et.lot": "{f} of {n} for this step",
+  "et.aide": "Checking fact {f} of {n} · checked today: {j}",
   "et.partie": "Part {f} of {n}",
   "et.trouves": "facts found: {n}",
   "et.encore": "about {d} left",
@@ -3581,13 +3583,13 @@ function dessiner() {
     html = `<div class="detail">${t('et.video', {titre: esc(v.titre)})} · ${esc(etatAffiche(v.phase || ''))} ${v.fait ?? 0}/${v.total ?? '?'} · ${t('et.ecouleEstime', {e: duree(v.ecoule_s), s: duree(v.estime_s)})}</div>
       <div class="barre"><i style="width:${pc}%"></i></div><div class="lignes">${[...v.images, ...v.transcription].slice(-3).reverse().map(l => `<div>${esc(l)}</div>`).join('')}</div>`;
   } else {
-    const x = cle ? {...a[cle], ...a[cle]?.parties} : {};
+    const x = cle ? {...a[cle], ...a[cle]?.parties, ...a[cle]?.aide} : {};
     if (cle) html = `<div class="detail">${x.fait ?? 0} / ${x.total ?? '?'} · ${t('et.ecoule', {e: duree(x.ecoule_s)})}${x.en_cours ? ' · ' + esc(nomIALocale(x.en_cours)) : ''}</div>
       <div class="barre"><i style="width:${x.total ? 100 * x.fait / x.total : 0}%"></i></div>
       <div class="lignes">${(x.derniers || []).slice(-3).reverse().map(l => `<div>${esc(nomIALocale(ligneClaire(l)))}</div>`).join('')}</div>`;
   }
   $('enCours').innerHTML = html;
-  const ici = e.etat === 'travail' && (analyse ? v.vivante && v : a[cle] && {...a[cle], ...a[cle].parties}), part = ici && ici.total ? 100 * ici.fait / ici.total : null;
+  const ici = e.etat === 'travail' && (analyse ? v.vivante && v : a[cle] && {...a[cle], ...a[cle].parties, ...a[cle].aide}), part = ici && ici.total ? 100 * ici.fait / ici.total : null;
   $('barreMaintenant').classList.toggle('cache', part === null);
   $('barreMaintenant').firstChild.style.width = `${part || 0}%`;
   // le dernier fait contrôlé : « 22:04  [probable]  Le texte. » → le texte seul ; les autres étapes ont des lignes techniques
@@ -3595,6 +3597,7 @@ function dessiner() {
   const resteS = ici?.parties && (ici.fait > 4 || ici.fait * 3 >= ici.total) && ici.fait < ici.total && ici.ecoule_s > 60 ? ici.ecoule_s * (ici.total - ici.fait) / ici.fait : 0;  // trop tôt, l'estimation serait fausse
   const avance = part === null ? '' : ici.parties ? [ici.titre && `« ${ici.titre} »`, t('et.partie', {f: ici.fait, n: ici.total}), t('et.trouves', {n: fr(ici.trouves)}),
     resteS && t('et.encore', {d: resteS < 3600 ? `${Math.ceil(resteS / 60)} min` : duree(resteS)})].filter(Boolean).join(' · ')
+    : ici.aide ? t('et.aide', {f: Math.min(ici.fait + 1, ici.total), n: ici.total, j: fr(ici.jour)})
     : ici.passe ? t('et.passe', {p: ici.passe, f: ici.fait, n: ici.total}) : t('et.lot', {f: ici.fait ?? 0, n: ici.total}) + (dernier ? ' · ' + t('et.dernierFait', {x: dernier}) : '');
   $('avanceMaintenant').classList.toggle('cache', !avance);
   if ($('avanceMaintenant').textContent !== avance) $('avanceMaintenant').textContent = avance;

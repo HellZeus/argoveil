@@ -401,6 +401,15 @@ def noter_etat(donnees, **valeurs):
     C.ecrire_atomique(Path(donnees) / "commune_etat.json", json.dumps({**lire_etat(donnees), **valeurs}, ensure_ascii=False))
 
 
+def verifies_du_jour(donnees, un_de_plus):
+    """Nombre de faits vérifiés aujourd'hui par ce PC pour la base commune (réponses reçues par le serveur), montré à l'écran."""
+    jour, garde = time.strftime("%Y-%m-%d"), lire_etat(donnees).get("aide_jour")
+    n = (garde[1] if isinstance(garde, list) and garde[:1] == [jour] else 0) + un_de_plus
+    if un_de_plus:
+        noter_etat(donnees, aide_jour=[jour, n])
+    return n
+
+
 def noter_version(donnees, reponse):
     """Garde le numéro de la dernière version dit par le serveur ; app/maj.py le lit et va voir sur GitHub. Un serveur d'avant la 0.9.24 n'en dit pas."""
     v = reponse.get("version_publiee")
@@ -1094,10 +1103,16 @@ def passage(aider=None):
             suivi.en_cours(mode)
         elif lire_etat(d).get("mode"):
             noter_etat(d, mode="")  # phrase d'un ancien réglage
+
+        def suivre(regardes, resultat=""):
+            try:
+                suivi.aide({"fait": regardes, "total": TACHES, "jour": verifies_du_jour(d, resultat == "recu")})
+            except OSError:  # un raté d'affichage (fichier bloqué un instant) n'arrête pas la vérification
+                pass
         try:
             if not aide:
                 V.raison["code"] = "modele_absent" if V.machine.peut_verifier_cpu() else "memoire"
-            r = (aider or V.faire)(TACHES) if aide else "rien"
+            r = (aider or (lambda n: V.faire(n, suivre)))(TACHES) if aide else "rien"
         except astra_texte.Erreur as e:  # « Astra seul » sans quota : le partage est fait, l'aide attend
             astra_texte.noter_attente(e)
             V.raison["code"] = V.raison_attente(str(e))
@@ -1107,6 +1122,7 @@ def passage(aider=None):
                 dire_raison(client, "panne")
             raise
         dire_raison(client, V.raison["code"] or (r if r in ("rien", "rendue") else "aide"))
+        suivi.etat["aide"] = None
         suivi.fait(f"aide à la vérification : {r}")
         if videos and not voulues(C.reglages()):  # décochée pendant l'aide, qui peut durer
             suivi.fait("vidéo commune : plus demandée")
@@ -1190,6 +1206,37 @@ def test():
         passage(aider=lambda n: "rien")
         compteur = lambda: [json.loads((d / "avancement" / "commune.json").read_text(encoding="utf-8"))[k] for k in ("fait", "total")]  # noqa: E731
         assert compteur() == [4, 4], compteur()  # « 4 sur 3 » vu à l'écran le 24/12/2026
+        # l'aide avance fait par fait à l'écran (« 2 sur 3 » restait figé deux minutes), avec le compte du jour
+        vus_aide, ecran = [], lambda: json.loads((d / "avancement" / "commune.json").read_text(encoding="utf-8"))["aide"]
+        def aide_simulee(n, suivre):
+            for a in ((0,), (1, "recu"), (2, "trop_tard"), (3, "recu")):
+                suivre(*a)
+                vus_aide.append(tuple(ecran().values()))
+            return "rien"
+        vrai_faire, V.faire = V.faire, aide_simulee
+        try:
+            noter_etat(d, prochain=0, aide_jour=["2020-01-01", 99])  # le compte d'un autre jour ne reste pas
+            passage()
+        finally:
+            V.faire = vrai_faire
+        assert vus_aide == [(0, 5, 0), (1, 5, 1), (2, 5, 1), (3, 5, 2)] and ecran() is None, vus_aide
+        # panne au 3e fait : le compteur ne reste pas à l'écran ; affichage impossible : la vérification va au bout
+        def aide_coupee(n, suivre):
+            suivre(2, "recu")
+            assert ecran()["fait"] == 2
+            raise OSError("réseau")
+        vrai_aide = C.Suivi.aide
+        try:
+            V.faire = aide_coupee
+            noter_etat(d, prochain=0)
+            passage()
+            assert ecran() is None and lire_etat(d)["erreur"]
+            C.Suivi.aide, V.faire = (lambda *a: (_ for _ in ()).throw(PermissionError("bloqué"))), lambda n, suivre: suivre(1, "recu") or "rien"
+            noter_etat(d, prochain=0)
+            passage()
+            assert compteur() == [4, 4] and not lire_etat(d)["erreur"]
+        finally:
+            C.Suivi.aide, V.faire = vrai_aide, vrai_faire
         assert not (d / "commune_a_envoyer.jsonl").exists() and chef.etat()["taches"]["a_relire_source"] == 1 and not a_faire(d, {})  # preuve à relire (d abord relue par le chef)
         assert chef.donner("pc") is None  # son propre fait ne lui revient pas
         # rien pour lui : une petite question par minute, et il repasse dès qu'un fait attend ; bloqué pour une autre raison, il ne demande pas

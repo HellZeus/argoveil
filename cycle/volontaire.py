@@ -135,7 +135,8 @@ def faire_une(client, serveur, modele="petit"):
     return client.envoyer("/reponse", id=t["id"], jeton=t["jeton"], modele=modele, **reponse)["resultat"]
 
 
-def faire(nombre):
+def faire(nombre, suivre=lambda regardes, resultat="": None):
+    """« suivre » est appelé avant le premier fait, puis après chacun : l'écran avance fait par fait."""
     import garde
     invitation = json.loads((C.donnees() / "chef.json").read_text(encoding="utf-8"))
     import commune
@@ -162,6 +163,7 @@ def faire(nombre):
         raison["code"] = "rien"
         print("rien à faire")  # l'IA n'est pas chargée pour rien
         return "rien"
+    suivre(0)
     try:
         proc, serveur = qwen_tri.demarrer(processeur=leger)
     except RuntimeError as e:  # modèle absent, ou arrêté au chargement (mémoire plafonnée)
@@ -172,13 +174,14 @@ def faire(nombre):
         sens_cpu()
     r = "rien"
     try:
-        for _ in range(nombre):
+        for i in range(nombre):
             if pause := garde.raison_pause(C.reglages()):
                 raison["code"] = raison_attente(pause)
                 print(f"pause : {pause}")
                 return "pause"
             r = faire_une(client, serveur, "petit" if leger else "fort")
             print(r, flush=True)
+            suivre(i + 1, r)
             if r == "rien" and not client.envoyer("/etat")["pour_toi"]:  # vraiment plus rien (et pas la limite du jour) : commune.a_faire regarde chaque minute
                 raison["code"] = "rien"
             if r in ("rien", "rendue"):
@@ -280,7 +283,7 @@ def test():
         raise AssertionError(adresse)
     # chaque vrai message d'attente a son code, et le chef connaît tous ces codes
     import garde
-    from unittest.mock import patch
+    from unittest.mock import MagicMock, patch
     astra = qwen_tri.astra_texte.astra
     def message(**k):
         try:
@@ -319,6 +322,11 @@ def test():
                 with patch.object(commune, "origine_ok", lambda *a: True), patch.object(C, "carte_amd", lambda *a: amd), patch.object(garde, "raison_pause", lambda *a: "jeu"), \
                         patch.object(C, "reglages", lambda: {"yt2md": moteur, "profil": "complet", "banc": {"fait": fait}}), patch(f"{__name__}.Client"):
                     assert faire(1) == voulu and (raison["code"] == "moteur_absent") == (voulu == "rien"), (moteur, amd, fait, raison)
+            vu = []  # l'écran suit chaque fait, dès le chargement de l'IA
+            with patch.object(commune, "origine_ok", lambda *a: True), patch.object(C, "carte_amd", lambda *a: True), patch.object(garde, "raison_pause", lambda *a: ""), \
+                    patch.object(C, "reglages", lambda: {"yt2md": "x", "profil": "complet"}), patch(f"{__name__}.Client"), patch.object(qwen_tri, "demarrer", lambda **k: (MagicMock(), "u")), \
+                    patch(f"{__name__}.faire_une", side_effect=["recu", "trop_tard", "rendue"]):
+                assert faire(5, lambda n, r="": vu.append((n, r))) == "rendue" and vu == [(0, ""), (1, "recu"), (2, "trop_tard"), (3, "rendue")], vu
         finally:
             os.environ.pop("CYCLE_DONNEES") if garde_env is None else os.environ.update(CYCLE_DONNEES=garde_env)
     assert maison("localhost") and maison("::1") and not maison("172.16." + "0.5") and not maison("::ffff:10.0." + "0.1") and not maison(None)
