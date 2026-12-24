@@ -4,6 +4,11 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.61 — à venir
+
+- **Base commune : compteur juste.** L'accueil pouvait afficher « 4 sur 3 pour cette étape ».
+- **Tes faits partagés : phrase plus claire.** « En attente » laissait croire que tes faits n'étaient pas partis. Ils sont bien partagés, mais pas encore validés.
+
 ## 0.9.60 — 24/12/2026
 
 - **Mise à jour automatique : moins souvent retardée.** GitHub permet 60 demandes par heure à une même connexion internet. Le suivi des projets s'arrête maintenant quand il en reste moins de 10, pour laisser de la place à la mise à jour d'Argoveil, et continue une heure plus tard.

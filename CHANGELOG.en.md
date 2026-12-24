@@ -4,6 +4,11 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.61 — upcoming
+
+- **Shared base: correct counter.** The home page could show "4 of 3 for this step".
+- **Your shared facts: clearer wording.** "Waiting" suggested that your facts had not been sent. They are shared, but not validated yet.
+
 ## 0.9.60 — 24/12/2026
 
 - **Automatic update: delayed less often.** GitHub allows 60 requests per hour for one internet connection. Project tracking now stops when fewer than 10 are left, to leave room for the Argoveil update, and continues an hour later.

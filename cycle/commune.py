@@ -1036,7 +1036,9 @@ def passage(aider=None):
     import volontaire as V
     V.raison["code"] = ""
     d = C.donnees()
-    suivi = C.Suivi("commune", 3)
+    voulues = lambda r: r.get("commune_videos") is True and (r.get("profil") != "potato" or astra_texte.choisi())  # sans carte graphique, seul ChatGPT peut regarder une vidéo (moteur\\leger.py)  # noqa: E731
+    videos = voulues(C.reglages())
+    suivi = C.Suivi("commune", 4 + videos + (not invitation(d)))  # envoi, réception, carte, aide ; plus la vidéo et l'inscription
     n_envoyes = 0
     if not lire_commune(d):  # « Garder chez moi » : aucun contact
         return suivi.fin()
@@ -1075,11 +1077,13 @@ def passage(aider=None):
         suivi.fait(f"{n} fait(s) validé(s) reçu(s)")
         sens_potato(d, n)
         try:
-            if carte.telecharger(client, Path(d) / "base", propre):
-                suivi.fait("carte de la base commune à jour")
+            carte.telecharger(client, Path(d) / "base", propre)
+            etat_carte = "à jour"
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:  # serveur d'avant la carte (403) ou carte illisible : l'ancienne reste, le passage continue
             if isinstance(e, urllib.error.HTTPError) and e.code == 401:
                 raise
+            etat_carte = "l'ancienne est gardée"
+        suivi.fait(f"carte de la base commune : {etat_carte}")
         seul = astra_texte.choisi()  # « ChatGPT seul » vérifie sans IA locale : la version légère aide aussi, sans modèle ni mémoire à prévoir
         leger = C.reglages().get("profil") == "potato" and not seul
         cpu = leger and bool(V.machine.peut_verifier_cpu() and V.qwen_tri.fichier_cpu())  # version légère : assez de mémoire et Qwen3-4B téléchargé
@@ -1104,10 +1108,11 @@ def passage(aider=None):
             raise
         dire_raison(client, V.raison["code"] or (r if r in ("rien", "rendue") else "aide"))
         suivi.fait(f"aide à la vérification : {r}")
-        leger = C.reglages().get("profil") == "potato"  # sans carte graphique, seul ChatGPT peut regarder une vidéo (moteur\\leger.py)
-        if (seul or not leger) and C.reglages().get("commune_videos") is True:
+        if videos and not voulues(C.reglages()):  # décochée pendant l'aide, qui peut durer
+            suivi.fait("vidéo commune : plus demandée")
+        elif videos:
             try:
-                if leger:  # yt-dlp d'abord : il sert déjà à contrôler que la vidéo est publique
+                if C.reglages().get("profil") == "potato":  # yt-dlp d'abord : il sert déjà à contrôler que la vidéo est publique
                     import leger as L
                     suivi.en_cours("outils vidéo (210 Mo, une seule fois)")
                     L.preparer()
@@ -1183,6 +1188,8 @@ def test():
         C.ecrire_atomique(d / "chef.json", json.dumps({"adresse": f"http://127.0.0.1:{serveur.server_address[1]}", "cle": chef.inviter("pc")}))
         assert a_faire(d, {})
         passage(aider=lambda n: "rien")
+        compteur = lambda: [json.loads((d / "avancement" / "commune.json").read_text(encoding="utf-8"))[k] for k in ("fait", "total")]  # noqa: E731
+        assert compteur() == [4, 4], compteur()  # « 4 sur 3 » vu à l'écran le 24/12/2026
         assert not (d / "commune_a_envoyer.jsonl").exists() and chef.etat()["taches"]["a_relire_source"] == 1 and not a_faire(d, {})  # preuve à relire (d abord relue par le chef)
         assert chef.donner("pc") is None  # son propre fait ne lui revient pas
         # rien pour lui : une petite question par minute, et il repasse dès qu'un fait attend ; bloqué pour une autre raison, il ne demande pas
@@ -1308,9 +1315,15 @@ def test():
             passage(aider=lambda n: aides.append(n) or "rien")
             assert not (d / "commune_video.json").exists()  # outils pas encore là : aucune vidéo demandée au serveur
             leger.preparer = lambda: None
+            avant = (d / "reglages.json").read_text(encoding="utf-8")
+            noter_etat(d, prochain=0)
+            passage(aider=lambda n: (d / "reglages.json").write_text(avant.replace('"commune_videos": true', '"commune_videos": false'), encoding="utf-8") and "rien")
+            assert C.reglages()["commune_videos"] is False and not (d / "commune_video.json").exists() and compteur() == [5, 5]  # décochée pendant l'aide : aucune vidéo prise
+            (d / "reglages.json").write_text(avant, encoding="utf-8")
             noter_etat(d, prochain=0)
             passage(aider=lambda n: "rien")
             leger.preparer = vrai_preparer
+            assert compteur() == [5, 5], compteur()  # avec une vidéo commune
             assert json.loads((d / "commune_video.json").read_text(encoding="utf-8"))["id"] == "video000009"  # ChatGPT la regardera, sans carte graphique
             chef.db.execute("DELETE FROM videos")
             chef.db.execute("DELETE FROM videos_prises")
