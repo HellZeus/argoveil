@@ -364,6 +364,8 @@ class Travailleur:
                 return nom, [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "revoir" if cle in ("bouge", "revoir") else cle]
         if video_permise and any((self.file / "a_faire").glob("*.txt")) and self.preparer_lot():
             return analyse
+        if restes.get("traduire") and not leger:  # faits communs en anglais, pour la lecture : après les vidéos
+            return "Traduction des faits communs", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "traduire"]
         if restes.get("relire") and fond_permis:  # anciens faits dits absents de la vidéo : après toutes les vidéos
             return "Recherche poussée", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "approfondir"]
         # plus rien d'autre à faire : la base commune passe sans attendre ses 30 min
@@ -700,6 +702,8 @@ def test():
         assert t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos"
         assert (t.dossier_travail(t.reglages()) / "ids_actifs.txt").read_text(encoding="utf-8").split() == ["bbbbbbbbbbb"]  # la question d'abord
         assert t.ajouter(["https://youtu.be/ccccccccccc", "https://youtu.be/abcdefghijk"], True) == 1 and t.premiers() == ["ccccccccccc", "abcdefghijk"]
+        t.a_faire_cycle = lambda r: {"traduire": 5, "relire": 2, "sans_but": 7}
+        assert t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos"  # la traduction et les anciens faits : après les vidéos
         t.a_faire_cycle = lambda r: {"approfondir": 9}
         assert t.prochaine_etape({"yt2md": d})[0] == "Recherche poussée"  # le savoir déjà là d'abord, même avant une vidéo demandée
         t.a_faire_cycle = lambda r: {"recherche": 3}
@@ -714,6 +718,8 @@ def test():
         assert t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos"  # les anciens faits à relire attendent la fin des vidéos
         t.preparer_lot = lambda *a: []
         assert t.prochaine_etape({"yt2md": d})[1][-1] == "approfondir"
+        t.a_faire_cycle = lambda r: {"traduire": 5, "relire": 2}
+        assert t.prochaine_etape({"yt2md": d})[1][-1] == "traduire"  # plus de vidéo : la traduction, avant les anciens faits
         del t.preparer_lot
         t.a_faire_cycle = lambda r: {"revoir": 2, "bouge": 1}
         assert t.prochaine_etape({"yt2md": d})[1][-1] == "revoir"  # un projet a bougé : avant les vidéos

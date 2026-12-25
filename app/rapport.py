@@ -22,6 +22,7 @@ ETAPES = {
     "Je cherche ta réponse": "Je cherche ta réponse",
     "Lecture des documents": "Lecture des documents",
     "Base commune": "Base commune",
+    "Traduction des faits communs": "Traduction des faits communs",
     "Comptes suivis": "Comptes suivis",
 }
 RESTES = {
@@ -29,6 +30,7 @@ RESTES = {
     "ciel": "Ciel du savoir", "veille": "Actualité du jour", "comptes": "Comptes à lire", "pages": "Pages à lire",
     "questions": "Demandes à traiter", "approfondir": "Recherches poussées", "relire": "Anciens faits à relire",
     "recherche": "Recherches de vidéos", "depots": "Projets à suivre", "idees": "Sujets avec de nouvelles idées",
+    "traduire": "Faits communs à traduire", "sans_but": "Faits d’un sujet sans but", "en_pause": "Faits d’un sujet en pause",
     "bouge": "Vérifications prioritaires", "revoir": "Informations à vérifier de nouveau",
 }
 ERREURS = {

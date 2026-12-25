@@ -10,6 +10,7 @@ Pas d'IA ici, seulement SQLite et la bibliothèque standard.
   python chef.py <dossier> pieges <faux.json|faux.jsonl>       ajoute des faits FAUX exprès, pour repérer qui confirme n'importe quoi
   python chef.py <dossier> a_trancher                          faits que l'équipe doit trancher, avec les avis
   python chef.py <dossier> trancher <numéro> valide|refuse     décision de l'équipe
+  python chef.py <dossier> retirer_faits <numéros.json> [annuler]   retire de la base commune ces faits publiés (liste de numéros) ; rien n'est effacé, « annuler » les remet
   python chef.py <dossier> exporter                            écrit validee.jsonl et a_valider.jsonl dans <dossier>
   python chef.py <dossier> site <fichier.jsonl>                faits pour le site : validés, puis en attente (sans preuve)
   python chef.py <dossier> preuves <faits.jsonl> <volontaire>   ses preuves pour ses faits déjà là : relues, elles comptent comme 1er avis
@@ -2184,6 +2185,29 @@ class Chef:
             if decision == "valide":
                 self.fait_valide(db, tache, time.time())
 
+    def retirer_faits(self, numeros, annuler=False):
+        """Décision du propriétaire : ces faits publiés ne sont plus servis. Le fait, sa preuve et ses avis restent ici (marque « retire » dans le résultat) ; annuler=True les republie."""
+        if not isinstance(numeros, list) or not all(type(n) is int for n in numeros):
+            raise ValueError("liste de numéros attendue")
+        n = 0
+        with self.ecrire() as db:
+            for num in dict.fromkeys(numeros):
+                t = db.execute("SELECT resultat, pub FROM taches WHERE id=? AND etat=?", (num, "refuse" if annuler else "valide")).fetchone()
+                res = json.loads(t["resultat"] or "{}") if t else {}
+                if not t or bool(res.pop("retire", False)) != annuler:
+                    continue
+                if annuler:  # le déclencheur « taches_pub » lui donne un numéro de publication neuf
+                    db.execute("UPDATE taches SET etat='valide', resultat=? WHERE id=?", (json.dumps(res, ensure_ascii=False), num))
+                else:
+                    db.execute("INSERT INTO meta VALUES('pub_plancher', ?) ON CONFLICT(cle) DO UPDATE SET valeur=MAX(CAST(valeur AS INTEGER), CAST(excluded.valeur AS INTEGER))", (str(t["pub"] or 0),))
+                    db.execute("UPDATE taches SET etat='refuse', pub=NULL, resultat=? WHERE id=?", (json.dumps({**res, "retire": True}, ensure_ascii=False), num))
+                n += 1
+            if n and not annuler:
+                db.execute("INSERT INTO meta VALUES('generation', ?) ON CONFLICT(cle) DO UPDATE SET valeur=excluded.valeur", (secrets.token_hex(8),))  # les PC relisent tout : le retrait les atteint
+        if n:
+            self.signaler_retrait()
+        return n
+
     def remettre_en_file(self, db, tache):
         """Un fait repart en file automatique avec un historique vierge : essais, prises (retours) et avis de membres effacés ; les avis de confiance restent."""
         db.execute("UPDATE taches SET etat='a_faire', essais=0, volontaire=NULL, jeton=NULL WHERE id=?", (tache,))
@@ -2443,7 +2467,7 @@ class Chef:
                     self.noter_travail(db, nom, t0)
                 debut = t0
             limite = debut + INACTIVITE_S if debut is not None else None
-            etats = dict(self.db.execute("SELECT etat, COUNT(*) FROM proposes JOIN taches ON id=tache WHERE auteur=? GROUP BY etat", (nom,)).fetchall())
+            etats = dict(self.db.execute("SELECT etat, COUNT(*) FROM proposes JOIN taches ON id=tache WHERE auteur=? AND NOT (etat='refuse' AND COALESCE(resultat, '') LIKE '%\"retire\": true%') GROUP BY etat", (nom,)).fetchall())
             valides, refuses = etats.pop("valide", 0), etats.pop("refuse", 0) + etats.pop("expire", 0)
             etat = {
                 "apports": {"valides": valides, "attente": sum(etats.values()), "refuses": refuses},
@@ -5016,6 +5040,19 @@ def test_proprietaire():
             assert c.confiance(pc, False) and not c.confiance(pc, False) and dict(c.db.execute("SELECT * FROM inscrits WHERE nom=?", (pc,)).fetchone()) == avant
             assert c.proprietaire("patron", False) and c.juger(c.avis(officiel), fait) == "a_faire"
             assert c.db.execute("SELECT COUNT(DISTINCT pub) FROM taches WHERE etat='valide'").fetchone()[0] == 3  # chacun son numéro de publication
+            # retrait par le propriétaire : plus servi, rien d'effacé, les PC relisent tout ; annulé : republié sous un numéro neuf
+            avant, gen, haut = c.validee(), c.generation(), max(f["pub"] for f in c.validee_apres(0)[0])
+            assert c.retirer_faits([officiel, officiel, seul, 999]) == 1 and len(c.validee()) == 2 and c.generation() != gen  # publiés seulement, une seule fois
+            assert c.etat_membre("patron", "complet")["apports"]["refuses"] == 0  # retiré par le propriétaire : pas un refus
+            assert c.retirer_faits([officiel]) == 0 and c.retirer_faits([seul], True) == 0 and c.rejuger() == 0 and etats()[officiel] == "refuse"
+            assert f"C{officiel}" not in {f["id"] for f in c.pour_site()} and c.avis(officiel)
+            assert c.retirer_faits([officiel], True) == 1 and c.validee() == avant and [f["n"] for f in c.validee_apres(haut)[0]] == [officiel]
+            for faux in ("4", [str(officiel)], [True]):
+                try:
+                    c.retirer_faits(faux)
+                    raise SystemExit("numéros invalides acceptés")
+                except ValueError:
+                    pass
         finally:
             c.db.close()
 
@@ -6058,6 +6095,9 @@ def main(args):
     elif ordre == "trancher" and len(reste) == 2:
         chef.trancher(int(reste[0]), reste[1])
         print("décision enregistrée")
+    elif ordre == "retirer_faits" and reste and reste[1:] in ([], ["annuler"]):
+        n = chef.retirer_faits(json.loads(Path(reste[0]).read_text(encoding="utf-8")), bool(reste[1:]))
+        print(f"{n} fait(s) {'remis' if reste[1:] else 'retirés'}")
     elif ordre == "exporter":
         for nom, faits in (("validee", chef.validee()), ("a_valider", chef.a_valider())):
             C.ecrire_jsonl(chef.dossier / f"{nom}.jsonl", faits)

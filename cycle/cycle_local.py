@@ -49,7 +49,7 @@ import sens  # noqa: E402
 import veille  # noqa: E402
 import comptes  # noqa: E402
 
-PAQUET_TRI, PAQUET_PAGES, PAQUET_POUSSE, PAQUET_REVOIR = 40, 15, 20, 10
+PAQUET_TRI, PAQUET_PAGES, PAQUET_POUSSE, PAQUET_REVOIR, PAQUET_TRADUIRE = 40, 15, 20, 10, 100
 
 
 def revoir():
@@ -74,7 +74,7 @@ def a_faire():
     return {"tri": len(qwen_tri.a_trier()), "verif": qwen_verif.reste(), "pages": len(qwen_doc.a_lire()),
             "documents": len(documents.a_lire(C.donnees())),
             "questions": questions.reste(), "conseils": conseil.reste(), "video_question": questions.video_attendue(),
-            "veille": len(veille.a_faire()), "comptes": len(comptes.a_faire()), **pousser(), "recherche": recherche.reste(), "depots": len(depots.a_suivre()), "idees": len(idees.faits_neufs()), **revoir(), "ciel": ciel.reste()}
+            "veille": len(veille.a_faire()), "comptes": len(comptes.a_faire()), **pousser(), "recherche": recherche.reste(), "depots": len(depots.a_suivre()), "idees": len(idees.faits_neufs()), **revoir(), "ciel": ciel.reste(), "traduire": len(commune.a_traduire(C.donnees())), **qwen_verif.arretes()}
 
 
 def avec_qwen(fonction):
@@ -134,7 +134,9 @@ def lancer(etape):
         return recherche.passage_recherche() if reste["recherche"] else C.Suivi("recherche", 0).fin()
     if etape == "commune":
         return commune.passage()
-    raise SystemExit(f"étape inconnue : {etape} (commune, tri, verif, veille, comptes, pages, questions, conseils, approfondir, recherche, depots, idees, revoir, ciel, a_faire, test)")
+    if etape == "traduire":
+        return avec_qwen(lambda u: commune.traduire(u, C.donnees(), PAQUET_TRADUIRE)) if reste["traduire"] else C.Suivi("traduire", 0).fin()
+    raise SystemExit(f"étape inconnue : {etape} (commune, tri, verif, veille, comptes, pages, questions, conseils, approfondir, recherche, depots, idees, revoir, ciel, traduire, a_faire, test)")
 
 
 # ---------- test sans Qwen ----------
@@ -931,6 +933,20 @@ def test_conflit_et_video():
             # « reessayer » : un fait déjà cherché repart une seule fois, après les faits neufs et les vidéos ; web en panne : il garde sa place
             neuf = {**fait, "source": {"video": "v"}, "statut": "probable", "preuve": "https://blog.fr/a", "note": "n", "date": "x"}
             C.ecrire_jsonl(C.base() / "faits.jsonl", [{**neuf, "id": "F1", "approfondi": auj, "reessayer": True}, {**neuf, "id": "F2"}])
+            compte = lambda: tuple(qwen_verif.arretes()[k] for k in ("sans_but", "en_pause"))  # noqa: E731
+            assert compte() == (0, 0)
+            deux, garde = C.lire(C.base() / "faits.jsonl"), (C.but_du_theme, C.en_pause)
+            C.but_du_theme = lambda t: ""  # sujet sans but : ses 2 faits n'avanceraient jamais, l'accueil doit le dire
+            sans, noms = compte(), qwen_verif.arretes()["sujets_sans_but"]
+            C.but_du_theme, C.en_pause = lambda t: "x", lambda t: True
+            candidat, attend = C.base() / "candidats" / "pause_essai.json", C.en_attente
+            candidat.parent.mkdir(exist_ok=True)
+            candidat.write_text(json.dumps({"faits": [deux[0]]}), encoding="utf-8")
+            C.en_attente = C.en_pause
+            pause = compte()  # les 2 faits de la base et celui qui n'est pas encore vérifié
+            candidat.unlink()
+            C.but_du_theme, C.en_pause, C.en_attente = *garde, attend
+            assert len(deux) == 2 and sans == (2, 0) and noms == [(deux[0]["theme"], 2)] and pause == (0, 3), (sans, noms, pause)
             assert pousser() == {"approfondir": 1, "relire": 1} and [f["id"] for f in qwen_verif.a_approfondir()] == ["F2", "F1"]
             assert qwen_verif.approfondir_paquet("srv") == 1 and pousser() == {"approfondir": 0, "relire": 1}
             vraies, qwen_verif.pages_poussees = qwen_verif.pages_poussees, lambda *a: (_ for _ in ()).throw(OSError())

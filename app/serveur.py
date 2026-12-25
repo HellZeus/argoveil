@@ -250,13 +250,18 @@ def traduire(valeur, langue, cle=""):
 
 
 
+def nombre_gardes(d):
+    """Faits vérifiés qui ne partent pas dans la base commune (la raison de chacun est dans « Voir ce qui a été partagé »)."""
+    return sum((d / nom).read_bytes().count(b"\n") for nom in ("commune_gardes.jsonl", "commune_gardes_file.jsonl") if (d / nom).exists())
+
+
 def etat_commune(t):
     """Pour la page « Mes sujets » : où en est la base commune (avec le choix « Base commune », les faits vérifiés partent tout seuls)."""
     d = t.donnees
     inv = T.commune.invitation(d)
     e = T.commune.lire_etat(d)
     nombre = lambda nom: len(T.commune.C.lire(d / nom))  # noqa: E731 — lignes lisibles d'un fichier de la file ou des faits gardés (0 s'il n'existe pas)
-    en_file, gardes = nombre("commune_a_envoyer.jsonl"), nombre("commune_gardes.jsonl") + nombre("commune_gardes_file.jsonl")
+    en_file, gardes = nombre("commune_a_envoyer.jsonl"), nombre_gardes(d)
     return {"choix": t.reglages()["commune_choix"], "reliee": bool(inv), "hote": urlparse(inv["adresse"]).netloc if inv else "",
             "publique": bool(T.commune.adresse_publique()), "erreur": e.get("erreur", ""), "dernier": e.get("dernier", 0), "mode": e.get("mode", ""),
             "en_file": en_file, "gardes": gardes, "recus": len(T.commune.faits(d))}
@@ -1006,7 +1011,7 @@ def etat(t, avec_videos=False):
             "video": {**{k: video.get(k) for k in ("titre", "url", "phase", "fait", "total", "passe", "ecoule_s", "estime_s")},
                       "transcription": (video.get("transcription") or [])[-3:], "images": (video.get("images") or [])[-3:],
                       "vivante": video_vivante, "id": video_id},
-            "commune_ouverte": bool(T.commune.invitation(d)), "apports": T.commune.lire_etat(d).get("apports"), "pc": pc_public(), "banc": etat_banc(t), "ia": ia_publique(t, t.reglages()), "connexion": C.etat(d),
+            "commune_ouverte": bool(T.commune.invitation(d)), "apports": T.commune.lire_etat(d).get("apports"), "gardes": nombre_gardes(d), "pc": pc_public(), "banc": etat_banc(t), "ia": ia_publique(t, t.reglages()), "connexion": C.etat(d),
             "propositions": C.propositions(d), "questions": questions_publiques(d), "conseils": conseils_publics(d), "sens": etat_sens(t.reglages()), "relecteur": etat_sens(t.reglages(), "relecteur"),
             "maj": M.public(), "moteur": etat_moteur(t.reglages()), "avec_windows": avec_windows()}
 
@@ -1959,7 +1964,7 @@ def test():
         assert envoi(usage)["reglages"].items() >= usage.items() and lire("/etat")["reglages"].items() >= usage.items()
         assert lire("/commune")["choix"] == "chez_moi" and "a_partager" not in lire("/commune")  # case non cochée : rien à partager
         T.Travailleur(d).regler(**{k: avant[k] for k in usage})  # la suite du test repart des réglages d'avant
-        assert lire("/commune/partages") == {"envoyes": [], "en_file": [], "gardes": []}  # « Voir ce qui a été partagé » : lecture seule, rien d'envoyé
+        assert lire("/commune/partages") == {"raisons": [], "envoyes": [], "en_file": [], "gardes": []}  # « Voir ce qui a été partagé » : lecture seule, rien d'envoyé
         assert set(lire("/etat")["pc"]) >= {"mesure"}
         assert lire("/skills", **{"X-Argoveil-Skills": "1"}) == {"essayes": [], "fiches": [], "fiche": None}
         for entetes in ({}, {"X-Argoveil-Skills": "1", "Origin": "https://exemple.invalid"},

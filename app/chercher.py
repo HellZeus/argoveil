@@ -113,7 +113,7 @@ def chercher(faits, question, statut="", theme="", maxi=30, proches=None, parmi=
         try:
             c.execute("CREATE VIRTUAL TABLE t USING fts5(sujet, texte, theme)")
             c.executemany("INSERT INTO t(rowid, sujet, texte, theme) VALUES (?,?,?,?)",
-                          ((i, plat(f.get("sujet", "")), plat(f["texte"]), plat(f.get("theme", "")).replace("-", " ")) for i, f in enumerate(faits, 1)))
+                          ((i, plat(f.get("sujet", "")), plat(f"{f['texte']} {f.get('original') or ''}"), plat(f.get("theme", "")).replace("-", " ")) for i, f in enumerate(faits, 1)))
             part, points, total = {}, {}, 0
             for x in m:
                 lignes = c.execute("SELECT rowid, bm25(t, 3.0, 1.0, 0.5) FROM t WHERE t MATCH ?", (f'"{x}"*',)).fetchall()

@@ -797,12 +797,27 @@ def apres(f):
     return f.get("note") == A_RELIRE or bool(f.get("reessayer"))
 
 
+def a_pousser(f):
+    return f["statut"] == "probable" and not f.get("approfondi") or a_repousser(f)
+
+
 def a_approfondir(faits=None):
     """Les « Probable » jamais poussés d'abord, puis les « En conflit » et « Non vérifié » à revoir, puis les anciens « absents » à relire."""
     faits = C.lire(C.base() / "faits.jsonl") if faits is None else faits
-    return sorted((f for f in faits if (f["statut"] == "probable" and not f.get("approfondi") or a_repousser(f))
-                   and f.get("approfondi_essai") != date.today().isoformat() and C.actif(f.get("theme", ""))),
+    return sorted((f for f in faits if a_pousser(f) and f.get("approfondi_essai") != date.today().isoformat() and C.actif(f.get("theme", ""))),
                   key=lambda f: (apres(f), f["statut"] != "probable", C.rang(f["theme"])))
+
+
+def arretes():
+    """Faits qui attendraient pour toujours sans que la personne le sache : leur sujet n'a pas de but, ou elle l'a mis en pause."""
+    par = Counter(f.get("theme", "") for f in C.lire(C.base() / "faits.jsonl") if not f.get("remplace_par") and a_pousser(f))
+    sans = Counter({t: n for t, n in par.items() if not C.but_du_theme(t)})
+    pause = Counter({t: n for t, n in par.items() if t not in sans and C.en_pause(t)})
+    gardes = set(candidats_en_attente())  # faits neufs d'un sujet en pause : leur fichier attend dans candidats
+    for p in (C.base() / "candidats").glob("*.json"):
+        if p not in gardes:
+            pause.update(t for f in json.loads(p.read_text(encoding="utf-8")).get("faits", []) if C.en_pause(t := theme_propre(f.get("theme"))))
+    return {"sans_but": sans.total(), "en_pause": pause.total(), "sujets_sans_but": sans.most_common(6), "sujets_en_pause": pause.most_common(6)}
 
 
 def requetes_poussees(serveur, f):

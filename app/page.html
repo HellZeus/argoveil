@@ -355,12 +355,14 @@
             <div class="barre cache" id="barreMaintenant"><i></i></div>
             <p class="detail cache" id="avanceMaintenant"></p>
             <div id="pourquoi"></div>
+            <div id="arretes" style="margin-top:16px"></div>
           </section>
         </div>
         <section aria-labelledby="titreTonCiel">
           <h2 id="titreTonCiel" data-t="a.tonCiel">Ton ciel</h2>
           <dl id="tonCiel"></dl>
           <p id="apportsTexte" class="detail"></p>
+          <div id="gardesTexte"></div>
         </section>
       </div>
       <details class="carte"><summary><h2 data-t="a.details">Détails du travail</h2></summary>
@@ -801,6 +803,7 @@ const TEXTES = {fr: {
   "c.enregistrer": "Enregistrer l’invitation",
   "c.garde": "Gardé chez toi : {raison}",
   "c.gardes": "{n} fait(s) gardé(s) chez toi : source pas publique ou donnée privée (voir plus bas).",
+  "c.gardesExemples": "Quelques exemples de chaque raison :",
   "c.gardesTitre": "Gardés chez toi, ils ne partent pas :",
   "c.inscription": "Inscription au prochain passage.",
   "c.invitation": "Invitation",
@@ -962,6 +965,7 @@ const TEXTES = {fr: {
   "etape.approfondir": "Recherche poussée",
   "etape.ciel": "Ciel du savoir",
   "etape.commune": "Base commune",
+  "etape.traduire": "Traduction des faits communs",
   "etape.conseils": "Je cherche ta réponse",
   "etape.depots": "Suivi de logiciels",
   "etape.documents": "Lecture des documents",
@@ -999,6 +1003,11 @@ const TEXTES = {fr: {
   "w.pause": "Tu as mis Argoveil en pause.",
   "w.prete": "Argoveil laisse ton PC tranquille et attend que ce programme soit fermé.",
   "w.reprise": "Argoveil reprend bientôt tout seul.",
+  "w.sansBut": "Faits qui attendent parce que leur sujet n’a pas de but : {n}. Donne-lui un but et Argoveil les cherchera.",
+  "w.sujetPause": "Faits qui attendent parce que tu as mis leur sujet en pause : {n}.",
+  "w.gardes": "Faits vérifiés gardés seulement chez toi : {n}. Leur page n’est pas ouverte à tous ou pas reconnue, ou ils contiennent une donnée privée.",
+  "w.b.sujets": "Ouvrir « Mes sujets »",
+  "w.b.gardes": "Voir lesquels",
   "w.rien": "Tout est fait. Ajoute une vidéo ou un document pour continuer.",
   "w.b.ajouter": "Ajouter une vidéo",
   "w.b.banc": "Faire l’essai",
@@ -1683,6 +1692,7 @@ en: {
   "c.enregistrer": "Save the invitation",
   "c.garde": "Kept at home: {raison}",
   "c.gardes": "{n} fact(s) kept at home: source not public or private data (see below).",
+  "c.gardesExemples": "A few examples of each reason:",
   "c.gardesTitre": "Kept at home, they don't leave:",
   "c.inscription": "Sign-up on the next round.",
   "c.invitation": "Invitation",
@@ -1844,6 +1854,7 @@ en: {
   "etape.approfondir": "In-depth search",
   "etape.ciel": "Sky of knowledge",
   "etape.commune": "Shared base",
+  "etape.traduire": "Translation of shared facts",
   "etape.conseils": "Looking for your answer",
   "etape.depots": "Software tracking",
   "etape.documents": "Reading documents",
@@ -1881,6 +1892,11 @@ en: {
   "w.pause": "You paused Argoveil.",
   "w.prete": "Argoveil leaves your PC alone and waits until this program is closed.",
   "w.reprise": "Argoveil will resume by itself soon.",
+  "w.sansBut": "Facts waiting because their topic has no goal: {n}. Give it a goal and Argoveil will look them up.",
+  "w.sujetPause": "Facts waiting because you paused their topic: {n}.",
+  "w.gardes": "Verified facts kept only on your PC: {n}. Their page is not open to everyone or not recognised, or they contain private data.",
+  "w.b.sujets": "Open “My topics”",
+  "w.b.gardes": "See which ones",
   "w.rien": "Everything is done. Add a video or a document to continue.",
   "w.b.ajouter": "Add a video",
   "w.b.banc": "Run the benchmark",
@@ -2720,7 +2736,7 @@ async function voirPartages() {
   const ligne = f => `<li><b>${esc(f.sujet || '')}</b> ${esc(f.texte || '')}${f.source ? ` <small>${t('c.source', {s: esc(f.source)})}</small>` : ''}${f.date ? ` <small>(${esc(f.date)})</small>` : ''}</li>`;
   z.innerHTML = (p.envoyes.length ? `<ul>${p.envoyes.map(ligne).join('')}</ul>` : `<p class="detail">${t('c.rienParti')}</p>`)
     + (p.en_file.length ? `<p class="detail">${t('c.partiront')}</p><ul>${p.en_file.map(ligne).join('')}</ul>` : '')
-    + (p.gardes.length ? `<p class="detail">${t('c.gardesTitre')}</p><ul>${p.gardes.map(g => `<li><b>${esc(g.sujet || '')}</b> ${esc(g.texte || '')} <small>${t('c.garde', {raison: esc(g.raison || t('c.pasPublique'))})}</small></li>`).join('')}</ul>` : '');
+    + (p.gardes.length ? `<p class="detail">${t('c.gardesTitre')} ${p.raisons.map(([r, n]) => `${esc(r)} (${fr(n)})`).join(', ')}. ${t('c.gardesExemples')}</p><ul>${p.gardes.map(g => `<li><b>${esc(g.sujet || '')}</b> ${esc(g.texte || '')} <small>${t('c.garde', {raison: esc(g.raison || t('c.pasPublique'))})}</small></li>`).join('')}</ul>` : '');
 }
 async function actionCommune(chemin, corps, ok) {
   let message;
@@ -3049,7 +3065,20 @@ function agir(action) {
   const cible = bloc && $(bloc);  // après : les Réglages sont redessinés à l'ouverture
   if (cible) { const l = cible.closest('.reg'); if (l) ouvrirLigne(l.id.slice(4)); const d = cible.closest('details'); if (d) d.open = true;  cible.scrollIntoView({block: 'center'}); (cible.matches('input, button') ? cible : cible.querySelector('button:not(:disabled), select, input'))?.focus({preventScroll: true}); }
 }
-$('pourquoi').onclick = e => { const b = e.target.closest('button'); if (b) agir(b.dataset.action); };
+for (const id of ['pourquoi', 'arretes', 'gardesTexte']) $(id).onclick = e => { const b = e.target.closest('button'); if (b) agir(b.dataset.action); };
+$('arretes').addEventListener('click', e => {  // le sujet sans but qui bloque le plus de faits est déjà écrit : il ne manque que le but
+  const nom = E.restes.sujets_sans_but?.[0]?.[0];
+  if (!e.target.closest('button') || !nom || !$('ajouterSujet') || [...document.querySelectorAll('#mesSujets .sNom')].some(x => x.value.trim() === nom)) return;
+  $('ajouterSujet').click();
+  const l = $('mesSujets').lastElementChild, champ = l.querySelector('.sNom');
+  champ.value = nom; champ.dispatchEvent(new Event('input', {bubbles: true}));
+  l.scrollIntoView({block: 'center'}); (l.querySelector('.sBut') || champ).focus({preventScroll: true});
+});
+const attente = (lignes, bouton, action) => lignes.length ? lignes.map(l => `<p class="detail">${l}</p>`).join('') + `<button type="button" class="second" data-action="${action}">${t(bouton)}</button>` : '';
+function dessinerAttentes(e) {
+  poser('arretes', attente([['sans_but', 'w.sansBut'], ['en_pause', 'w.sujetPause']].filter(([k]) => e.restes[k]).map(([k, cle]) => t(cle, {n: fr(e.restes[k])}) + ' ' + (e.restes['sujets_' + k] || []).map(([nom, n]) => `${esc(nom)} (${fr(n)})`).join(', ')), 'w.b.sujets', 'reglages#formButs'));
+  poser('gardesTexte', attente(e.reglages.commune_choix === 'commune' && e.gardes ? [t('w.gardes', {n: fr(e.gardes)})] : [], 'w.b.gardes', 'reglages#communeBloc'));
+}
 function dessinerTonCiel(e) {
   const a = e.reglages.commune_choix === 'commune' && e.apports, total = Object.values(e.faits).reduce((n, x) => n + x, 0), envoyes = a && a.valides + a.attente + a.refuses;
   const ligne = (n, texte) => `<dt>${fr(n)}</dt><dd>${texte}</dd>`;
@@ -3561,7 +3590,7 @@ function dessinerIA() {
 
 const ligneClaire = l => l.replace(/\[([a-z_]+)\]/, (_, c) => `[${c === 'hors_but' ? t('et.horsSujets') : Object.hasOwn(STATUTS, c) ? STATUTS[c] : c.replaceAll('_', ' ')}]`);
 // noms d'étapes envoyés par le serveur (protocole, en français) ; l'affichage passe par t('etape.<cle>')
-const ETAPES = {conseils: 'Je cherche ta réponse', tri: 'Tri par Qwen', verif: 'Vérification par Qwen', pages: 'Pages web', documents: 'Lecture des documents', questions: 'Demandes de ton IA', veille: 'Actualité du jour', comptes: 'Comptes suivis', approfondir: 'Recherche poussée', recherche: 'Recherche de vidéos', depots: 'Suivi des projets GitHub', idees: 'Idées à essayer', revoir: 'Revérification des vieux faits', ciel: 'Ciel du savoir', commune: 'Base commune'};
+const ETAPES = {conseils: 'Je cherche ta réponse', tri: 'Tri par Qwen', verif: 'Vérification par Qwen', pages: 'Pages web', documents: 'Lecture des documents', questions: 'Demandes de ton IA', veille: 'Actualité du jour', comptes: 'Comptes suivis', approfondir: 'Recherche poussée', recherche: 'Recherche de vidéos', depots: 'Suivi des projets GitHub', idees: 'Idées à essayer', revoir: 'Revérification des vieux faits', ciel: 'Ciel du savoir', commune: 'Base commune', traduire: 'Traduction des faits communs'};
 const NOMS = {tri: 'Tri par l’IA du PC', verif: 'Vérification par l’IA du PC', depots: 'Suivi de logiciels'};
 const toutAstra = () => E?.reglages?.analyse === 'astra_seul';
 const nomEtape = cle => toutAstra() ? t('etape.' + cle).replace(t('et.iaLocale'), 'ChatGPT') : t('etape.' + cle);
@@ -3639,6 +3668,7 @@ function dessiner() {
   const [phrase, bouton, action] = pourquoi(e);
   poser('pourquoi', (phrase ? `<p class="detail">${t(phrase, {h: heure(e.pause_jusqua)})}</p>` : '') + (bouton ? `<button type="button" data-action="${action}">${t(bouton)}</button>` : ''));
   dessinerTonCiel(e);
+  dessinerAttentes(e);
   dessinerVideos(e);
   dessinerComptes(e);
   let html = '';

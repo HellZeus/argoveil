@@ -15,7 +15,7 @@ import time
 from collections import defaultdict
 from datetime import date, datetime
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 TYPES = {"outil", "astuce", "chiffre", "avis", "pub"}
 STATUTS = {"verifie": "Vérifié", "probable": "Probable (une seule source moyenne)",
@@ -398,12 +398,16 @@ def rang(theme):
     return 0 if str(theme).startswith(tuple(reglages().get("priorites") or ()) or "\0") else 1
 
 
+def en_pause(theme):
+    """Sujet que la personne a mis en pause elle-même."""
+    return str(theme).startswith(tuple(reglages().get("pauses") or ()) or "\0")
+
+
 def en_attente(theme):
     """Sujet en pause ; ou sujet ordinaire tant qu'un sujet en priorité existe et que des vidéos attendent. Rien n'est perdu : il reprend ensuite."""
-    r = reglages()
-    if str(theme).startswith(tuple(r.get("pauses") or ()) or "\0"):
+    if en_pause(theme):
         return True
-    return bool(r.get("priorites")) and rang(theme) == 1 and any((donnees() / "file" / "a_faire").glob("*.txt"))
+    return bool(reglages().get("priorites")) and rang(theme) == 1 and any((donnees() / "file" / "a_faire").glob("*.txt"))
 
 
 def actif(theme, video=""):
@@ -458,6 +462,23 @@ def prive(f):
     source = f.get("source") if isinstance(f, dict) else None
     return isinstance(f, dict) and (f.get("statut") == "document_prive"
                                     or (isinstance(source, dict) and source.get("document_prive")))
+
+
+def titre_page(url):
+    """« Boss bar · minecraft.wiki », « Speculative · ggml-org/llama.cpp » : le titre d'un fait commun, qui arrive sans sujet, d'après l'adresse de sa preuve."""
+    try:
+        p = urlparse(str(url))
+        site = re.sub(r"^www\.", "", p.hostname or "")
+    except ValueError:
+        return ""
+    morceaux = [unquote(m) for m in p.path.split("/") if m]
+    if site == "github.com" and len(morceaux) >= 2:
+        site, morceaux = "/".join(morceaux[:2]), morceaux[2:]
+    page = re.sub(r"\.(?:html?|mdx?|rst|txt|php|pdf)$", "", morceaux[-1], flags=re.I) if morceaux else ""
+    if page.lower() in ("index", "readme"):
+        page = morceaux[-2] if len(morceaux) > 1 and page.lower() == "index" else ""
+    page = re.sub(r"[\W_]+", " ", page).strip()
+    return f"{page[:1].upper()}{page[1:]} · {site}"[:120] if page else site
 
 
 def textes_publics(base, faits):

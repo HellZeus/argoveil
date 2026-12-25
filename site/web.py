@@ -626,6 +626,10 @@ class Serveur(ThreadingHTTPServer):
 def publics(faits, fouiller, mots):
     """Garde les champs publics et écarte les documents privés avant toute copie."""
     res = [{k: f[k] for k in PUBLIC if k in f} for f in faits if not f.get("remplace_par") and not R.prive(f)]
+    import connaissances as C  # le site en ligne n'a pas ce fichier : seul « preparer », sur le serveur, passe ici
+    for f in res:
+        if not f.get("sujet") and f.get("statut") == "verifie":  # presque tous les faits communs arrivent sans sujet
+            f["sujet"] = C.titre_page(f.get("preuve"))
     return [f for f in res if not fouiller(json.dumps(f, ensure_ascii=False).replace("\\\\", "\\"), mots)]
 
 
@@ -686,6 +690,7 @@ def test():
         sys.path.insert(0, str(RACINE / "outils"))
         import fouille
         prive = {**faits[0], "id": "D1", "texte": "Passage confidentiel", "source": {"document_prive": True, "nom": "Carnet.md"}}
+        assert publics([{"id": "C9", "texte": "x", "statut": "verifie", "preuve": "https://minecraft.wiki/w/Boss_bar"}], fouille.fouiller, [])[0]["sujet"] == "Boss bar · minecraft.wiki"
         bons = publics([*faits, prive], fouille.fouiller, ["jean"])
         assert [f["id"] for f in bons] == ["F1"] and "note" not in bons[0]
         ecrire(d / "faits.jsonl", "".join(json.dumps(f) + "\n" for f in [*bons, prive, {**prive, "id": "D2", "remplace_par": "F1"}]))

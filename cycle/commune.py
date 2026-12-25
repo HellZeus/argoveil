@@ -463,13 +463,69 @@ def faits(donnees, propres=()):
     if not lire_commune(donnees):
         return []
     deja = {norme(f.get("texte")) for f in propres}
-    vus, sortie = set(), []
+    vus, sortie, francais = set(), [], traductions(donnees) if en_francais(donnees) else {}
     for f in C.lire(Path(donnees) / "base" / "commune.jsonl"):
         n = norme(f.get("texte"))
         if n and n not in deja and n not in vus and isinstance(f.get("n"), int):
             vus.add(n)
-            sortie.append({**f, "id": f"C{f['n']}", "commune": True})
+            fr = francais.get(cle_texte(f["texte"]))
+            fr = fr if isinstance(fr, str) else ""
+            sortie.append({**f, "id": f"C{f['n']}", "commune": True, "sujet": f.get("sujet") or C.titre_page(f.get("preuve")), **({"texte": fr, "original": f["texte"]} if fr else {})})
     return sortie
+
+
+def en_francais(donnees):
+    """La fenêtre et l'IA branchée passent ici aussi : sans CYCLE_REGLAGES, donc le fichier est lu dans leur dossier."""
+    try:
+        return json.loads((Path(donnees) / "reglages.json").read_text(encoding="utf-8")).get("langue") != "en"
+    except (OSError, ValueError, AttributeError):
+        return True
+
+
+def cle_texte(t):
+    return hashlib.sha256(t.encode()).hexdigest()[:24]
+
+
+def traductions(donnees):
+    """{clé du texte d'origine: sa traduction, "" si elle a été refusée par le contrôle, ou le nombre d'essais en panne}. Faites sur ce PC, jamais envoyées."""
+    try:
+        d = json.loads((Path(donnees) / "base" / "commune_fr.json").read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def a_traduire(donnees):
+    """Textes communs en anglais pas encore traduits, si la fenêtre est en français. Jamais avec ChatGPT : ce serait pris sur le quota de la personne."""
+    import qwen_tri
+    if not en_francais(donnees) or astra_texte.choisi() or not lire_commune(donnees):
+        return []
+    fait = traductions(donnees)
+    return [t for t in dict.fromkeys(f["texte"] for f in C.lire(Path(donnees) / "base" / "commune.jsonl") if isinstance(f.get("texte"), str)) if qwen_tri.anglais(t) and (not isinstance(x := fait.get(cle_texte(t), 0), str) and x < 3)]  # 3 pannes sur le même texte : laissé en anglais
+
+
+def traduire(serveur, donnees, maxi):
+    """Un paquet ; qwen_tri.en_francais refuse une traduction qui change un chiffre, une commande ou le sens : le texte d'origine reste alors affiché."""
+    import qwen_tri
+    import qwen_verif
+
+    def un(texte):
+        try:
+            return qwen_tri.en_francais(serveur, texte)
+        except OSError as e:
+            return e
+    choix = a_traduire(donnees)[:maxi]
+    suivi, fait, bons = C.Suivi("traduire", len(choix)), traductions(donnees), 0
+    for t, fr in qwen_tri.en_parallele(un, choix):
+        panne = isinstance(fr, OSError)
+        fait[cle_texte(t)] = fait.get(cle_texte(t), 0) + 1 if panne else fr  # compté avant de s'arrêter : un texte qui fait tomber le moteur ne bloque pas les autres pour toujours
+        bons += bool(fr) and not panne
+        C.ecrire_atomique(Path(donnees) / "base" / "commune_fr.json", json.dumps(fait, ensure_ascii=False))
+        if panne and qwen_verif.moteur_tombe(fr):
+            raise fr
+        suivi.fait(t[:80])
+    suivi.fin()
+    return bons
 
 
 def vus(donnees):
@@ -614,9 +670,13 @@ def noter_envoyes(donnees, lot, res):
 def partages(donnees, maxi=50):
     """Derniers faits envoyés à la base commune, du plus récent au plus ancien (lecture seule) ; en_file = ceux qui partiront au prochain passage."""
     envoyes = C.lire(Path(donnees) / "commune_envoyes.jsonl")
-    return {"envoyes": envoyes[::-1][:maxi], "en_file": [{"sujet": f.get("sujet", ""), "texte": f.get("texte", "")} for f in C.lire(Path(donnees) / "commune_a_envoyer.jsonl")][:maxi],
+    par = {}  # par raison, la plus fréquente d'abord : les 50 premiers cachaient des raisons entières
+    for g in C.lire(Path(donnees) / "commune_gardes.jsonl") + C.lire(Path(donnees) / "commune_gardes_file.jsonl"):
+        par.setdefault(g.get("raison", ""), []).append(g)
+    par = sorted(par.items(), key=lambda x: -len(x[1]))
+    return {"raisons": [(r, len(l)) for r, l in par], "envoyes": envoyes[::-1][:maxi], "en_file": [{"sujet": f.get("sujet", ""), "texte": f.get("texte", "")} for f in C.lire(Path(donnees) / "commune_a_envoyer.jsonl")][:maxi],
             "gardes": [{"sujet": g.get("sujet", ""), "texte": g.get("texte", ""), "raison": g.get("raison", "")}
-                       for g in C.lire(Path(donnees) / "commune_gardes.jsonl") + C.lire(Path(donnees) / "commune_gardes_file.jsonl")][:maxi]}
+                       for _, l in par for g in l[:maxi // 5]]}
 
 
 def octets(lot):
@@ -925,10 +985,11 @@ def telecharger(client, donnees, chemin="/validee"):
 
 def sens_potato(d, n):
     """Version légère : après de nouveaux faits reçus, leurs empreintes de sens (processeur) pour que la recherche les trouve par le sens."""
-    if n and C.reglages().get("profil") == "potato":
+    if (n or not lire_etat(d).get("titres")) and C.reglages().get("profil") == "potato":  # une fois de plus après l'arrivée des titres : l'empreinte vient de « titre : texte »
         import sens
         try:
             sens.empreintes_cpu(faits(d))
+            noter_etat(d, titres=True)
         except (OSError, RuntimeError, ValueError, KeyError, sqlite3.Error):
             pass  # modèle absent ou en panne : ces faits restent trouvables par les mots, et le passage ne s'arrête pas pour ça
 
@@ -1299,6 +1360,40 @@ def test():
         noter_etat(d, prochain=0)
         passage(aider=lambda n: "recu")
         assert lire_etat(d)["version_publiee"] == "9.9.2"  # et à un PC qui aide, à la fin de son passage
+        # traduction sur le PC : seulement l'anglais, une fois, l'original gardé ; une traduction qui change un chiffre est refusée ; rien si la fenêtre est en anglais
+        import qwen_tri
+        vrai_brut, garde_commune, garde_regl = qwen_tri.brut, (d / "base" / "commune.jsonl").read_bytes(), (d / "reglages.json").read_text(encoding="utf-8")
+        page = "https://minecraft.wiki/w/Server.properties"
+        bon, faux_, fr_ = "The default port of the server is 25565.", "The view distance of the server is 10 chunks.", "Le serveur garde le port par défaut."
+        C.ecrire_jsonl(d / "base" / "commune.jsonl", [{"n": 90 + i, "texte": t, "statut": "verifie", "preuve": page} for i, t in enumerate((bon, faux_, fr_))])
+        try:
+            assert a_traduire(d) == [bon, faux_]
+
+            def lent(*a):
+                raise TimeoutError
+            qwen_tri.brut = lent
+            assert traduire("", d, 10) == 0 and a_traduire(d) == [bon, faux_] and faits(d)[0]["texte"] == bon  # trop lent : réessayé plus tard
+            assert [traduire("", d, 10) for _ in range(2)] == [0, 0] and a_traduire(d) == []  # 3 fois : laissé en anglais, les étapes suivantes passent
+            (d / "base" / "commune_fr.json").unlink()
+            qwen_tri.brut = lambda u, t, *a: json.dumps({"texte": "Le port par défaut du serveur est 25565." if t == bon else "La distance de vue du serveur est de 12 chunks."})
+            assert traduire("", d, 10) == 1 and a_traduire(d) == []
+            lus = faits(d)
+            env = os.environ.pop("CYCLE_REGLAGES", None)  # la fenêtre ne l'a pas
+            try:
+                assert faits(d) == lus
+            finally:
+                if env is not None:
+                    os.environ["CYCLE_REGLAGES"] = env
+            assert [f["texte"] for f in lus] == ["Le port par défaut du serveur est 25565.", faux_, fr_] and lus[0]["original"] == bon and "original" not in lus[1] and lus[0]["sujet"] == "Server properties · minecraft.wiki"
+            (d / "reglages.json").write_text(json.dumps({**json.loads(garde_regl), "langue": "en"}), encoding="utf-8")
+            assert faits(d)[0]["texte"] == bon and a_traduire(d) == []
+        finally:
+            qwen_tri.brut = vrai_brut
+            (d / "reglages.json").write_text(garde_regl, encoding="utf-8")
+            (d / "base" / "commune.jsonl").write_bytes(garde_commune)
+            (d / "base" / "commune_fr.json").unlink(missing_ok=True)
+        assert C.titre_page("https://www.minecraft.wiki/w/Boss_bar#a") == "Boss bar · minecraft.wiki" and C.titre_page("https://github.com/a/b/blob/main/docs/speculative.md") == "Speculative · a/b"
+        assert C.titre_page("https://github.com/a/b/blob/main/README.md") == "a/b" and C.titre_page("") == C.titre_page("http://[") == ""
         assert [f["id"] for f in faits(d, propres)] == ["C1"] and faits(d, [{"texte": "validé par d'autres"}]) == []
         assert lire_etat(d)["prochain"] <= time.time() and lire_etat(d)["depuis"] == 1
         # ce qui manque à un sujet : ni une notion déjà couverte par un fait, ni un texte bizarre de l'IA
