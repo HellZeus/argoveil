@@ -413,22 +413,63 @@ def passage_exact(citation, texte_page):
     """La citation recopiée telle que la page l'écrit (apostrophes, tirets, majuscules) : norm() tolère ces différences, l'empreinte lue par le serveur
     de la base commune non. Rend la citation inchangée si elle n'est pas dans la page."""
     c = norm(str(citation or ""))
+    lettres, places = _lettres(texte_page)
+    k = lettres.find(c) if c else -1
+    return " ".join(texte_page[places[k]:places[k + len(c) - 1] + 1].split()) if k >= 0 else citation
+
+
+def _lettres(texte, sans=""):
+    """(texte comparable, place de chaque lettre dans l'original). sans : signes laissés de côté."""
     lettres, places = [], []
-    for i, signe in enumerate(texte_page):
+    for i, signe in enumerate(texte):
         for x in signes(signe):
+            if x in sans:
+                continue
             if x.isspace():
                 if lettres and lettres[-1] == " ":
                     continue
                 x = " "
             lettres.append(x)
             places.append(i)
-    k = "".join(lettres).find(c) if c else -1
-    return " ".join(texte_page[places[k]:places[k + len(c) - 1] + 1].split()) if k >= 0 else citation
+    return "".join(lettres), places
 
 
 def citation_ok(citation, texte_page):
     c = norm(str(citation or ""))
     return len(c) >= 20 and c in norm(texte_page)
+
+
+MISE_EN_FORME = "*'\"[]\\"  # signes() change ` en apostrophe ; pas « # » : C# n'est pas C
+
+
+def retrouver(citation, texte_page, fait=""):
+    """Le passage de la page que l'IA a recopié, tel que la page l'écrit ; "" s'il n'y est pas. Tolère une phrase raccourcie par « ... »,
+    les signes de mise en forme oubliés, et une commande trop courte pour 20 signes (« /advisor opus ») si elle est tout le fait."""
+    if citation_ok(citation, texte_page):
+        return passage_exact(citation, texte_page)
+    lettres, places = _lettres(texte_page, MISE_EN_FORME)
+    exact = lambda a, b: " ".join(texte_page[places[a]:places[b - 1] + 1].split())  # noqa: E731
+    morceaux = [m for x in re.split(r"\.{3}|…", str(citation or "")) if (m := _lettres(x, MISE_EN_FORME)[0].strip())]
+    bouts, fin = [], 0
+    for m in morceaux:  # tous dans la page, même les courts, et dans l'ordre
+        k = lettres.find(m, fin)
+        if k < 0:
+            return ""
+        fin = k + len(m)
+        bouts.append((k, fin))
+    if not bouts:
+        return ""
+    a, b = max(bouts, key=lambda x: x[1] - x[0])
+    if b - a >= 20:  # avec ce que l'IA a sauté (une négation peut s'y cacher) ; trop long ou coupé par « […] » : son plus long morceau seul
+        tout = exact(bouts[0][0], fin)
+        return tout if len(tout) <= 300 and "[…]" not in tout else exact(a, b)
+    f = _lettres(str(fait or ""), MISE_EN_FORME)[0].strip()
+    if morceaux == [f] and len(f) >= 8 and re.search(r"[/_=]|--", f) and (m := re.search(rf"(?<![\w/.-]){re.escape(f)}(?![\w/-])", lettres)):
+        debut, suite = lettres.rfind("…", 0, m.start()) + 1, lettres.find("…", m.end())  # jamais au-delà d'une coupure de l'extrait
+        a, b = max(debut, lettres.rfind(" ", 0, max(0, m.start() - 150)) + 1), lettres.find(" ", m.end() + 80)  # avec les mots autour
+        passage = exact(a, min(x for x in (b, suite, len(lettres)) if x > 0)).strip(" []")
+        return passage if len(norm(passage)) >= 20 else ""
+    return ""
 
 
 def complet(fait):

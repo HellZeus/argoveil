@@ -751,6 +751,24 @@ def test_lecture():
     assert qwen_verif.juger(rep(), page, "8 Go par défaut")[0] == "non_verifie"
     assert qwen_verif.juger(rep(elements=[{"element": "Paper", "present": False}]), page, "4 Go")[0] == "non_verifie"
     assert qwen_verif.juger(rep(), page, page)[0] == "verifie"
+    # phrase recopiée presque au mot près : retrouvée et rendue telle que la page l'écrit ; mots absents, ordre inversé, morceau inventé : refusée
+    doc = "# Guide\n`scripts/seed.ts` populates a **fresh** DB with sample data. It never deletes the old rows by itself.\nRun `/advisor opus` to set it, or /advisor opus-mini.\n"
+    r_ = qwen_doc.retrouver
+    assert r_("scripts/seed.ts populates a fresh DB with sample data.", doc) == "scripts/seed.ts` populates a **fresh** DB with sample data."
+    assert "never deletes" in r_("scripts/seed.ts populates a fresh DB ... the old rows by itself.", doc)  # ce que l'IA a sauté est montré
+    assert r_("the old rows by itself. ... scripts/seed.ts populates a fresh DB", doc) == r_("scripts/seed.ts populates a fresh DB ... and removes all the users", doc) == r_("court", doc) == r_("scripts/seed.ts really ... populates a fresh DB with sample data.", doc) == ""
+    long_ = "The /backup command saves the world. " + "word " * 80 + "It keeps ten copies.\n[…]\nAll inventories are wiped on restart. You can use C to write it."
+    assert r_("The /backup command saves the world. ... It keeps ten copies.", long_) == "The /backup command saves the world."  # trop long à montrer : le vrai morceau, jamais un collage
+    assert "[…]" not in r_("It keeps ten copies. ... All inventories are wiped on restart.", long_) and r_("You can use C# to write it.", long_) == ""
+    danger = "Never run `git push --force` on the main branch, it destroys history."
+    assert r_("git push --force is the best way.", danger, "git push --force") == r_("", danger, "git push --force") == "" and "Never run" in r_("git push --force", danger, "git push --force")
+    assert "/advisor opus`" in r_("/advisor opus", doc, "/advisor opus") and r_("/advisor son", doc, "/advisor son") == r_("/advisor mini", doc, "opus") == ""
+    assert all(C.passage_normal(r_(c_, doc, c_)) in C.passage_normal(doc) for c_ in ("scripts/seed.ts populates a fresh DB with sample data.", "/advisor opus"))  # le serveur commun la relit dans la page
+    partiel = lambda e, texte: qwen_verif.juger(json.dumps({"verdict": "partiel", "citation": page, "elements": [{"element": e, "present": False}]}), texte, "4 Go")[0]  # noqa: E731
+    assert partiel("HEAP option", page) == "verifie" and partiel("slash heap", page.replace("heap", "/heap")) == "non_verifie"  # la phrase citée n'est plus la même
+    assert partiel("heap", page) == partiel("Paper", page) == partiel("eap option", page) == partiel("4", page) == "non_verifie"  # écrit tel quel : l'IA l'a vu, homonyme possible
+    assert qwen_verif.autre_forme("slash heap", "use /heap") and qwen_verif.juger(json.dumps({"verdict": "partiel", "citation": page, "elements": []}), page, "4 Go")[0] == "non_verifie"
+    assert not qwen_verif.autre_forme("HTTPS", "served over HTTP on port 80") and qwen_verif.juger('{"verdict": "absent", "elements": 5}', page)[0] == "non_verifie"
     tourne = page.replace("heap", "disk")  # une phrase de la page avec un mot changé : refusée sans IA
     assert "heap → disk" in qwen_verif.juger(rep(), page, tourne)[2] and qwen_verif.mot_remplace("4 Go par défaut", page) == ""
     garde, vus, note = qwen_tri.brut, [], qwen_verif.relecteur.note

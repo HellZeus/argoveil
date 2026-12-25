@@ -6,6 +6,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 
 ## 0.9.65 — upcoming
 
+- **Fact checking: fewer good proofs lost.** The AI has to copy the sentence from the page that proves the fact, and Argoveil checks that the sentence is really there. It was rejected if the AI had shortened it with “...”, left out a formatting character, or if the fact was just a short command (“/advisor opus”). Argoveil now finds the actual passage in the page. A name written with different capitals, or “slash” instead of “/”, no longer causes a rejection either.
 - **Shared base: channels on the same topic take turns.** Videos from a second channel used to wait until every video from the first one had been handed out. Within a topic, the server now takes one video from each channel in turn.
 
 ## 0.9.64 — 24/12/2026

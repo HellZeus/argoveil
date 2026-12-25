@@ -363,6 +363,14 @@ def autre_chose(serveur, sortie, url, page, citation):
         return "réponse illisible"
 
 
+def autre_forme(element, extrait):
+    """L'élément que l'IA dit absent est dans la page, à la majuscule ou à « slash » près. Pas au pluriel : HTTPS n'est pas HTTP. Écrit tel quel dans la page : non, l'IA l'a vu et parle peut-être d'un homonyme."""
+    if len(re.findall(r"[^\W\d_]", element)) < 3 or " ".join(element.split()) in " ".join(extrait.split()):
+        return False
+    a, b = (re.sub(r"\bslash ", "/", qwen_doc.norm(t)) for t in (element, extrait))
+    return re.search(rf"(?<!\w){re.escape(a)}(?!\w)", b) is not None
+
+
 def juger(reponse, extrait, fait=""):
     """(statut, citation, raison) à partir de la réponse JSON de Qwen ; la citation doit être dans l'extrait.
     « confirme » refusé si Qwen marque un élément absent, ou si un chiffre du fait manque dans la page."""
@@ -371,14 +379,17 @@ def juger(reponse, extrait, fait=""):
     except ValueError:
         return "non_verifie", "", "réponse de Qwen illisible"
     verdict, citation = str(d.get("verdict", "")), str(d.get("citation") or "")
-    if verdict == "confirme" and qwen_doc.citation_ok(citation, extrait):
-        manquants = [str(e.get("element")) for e in d.get("elements") or [] if isinstance(e, dict) and e.get("present") is False]
-        absents = sorted(qwen_tri.chiffres(fait) - qwen_tri.chiffres(extrait) | qwen_tri.pourcents(fait) - qwen_tri.pourcents(extrait))
-        if manquants or absents:
-            return "non_verifie", "", f"Partiel : élément absent de la page : {(manquants + absents)[:3]}"[:200]
+    elements = d.get("elements")
+    absents = [str(e.get("element") or "") for e in (elements if isinstance(elements, list) else []) if isinstance(e, dict) and e.get("present") is False]
+    manquants = [e for e in absents if not autre_forme(e, extrait)]
+    # « partiel » seulement parce qu'un nom est écrit autrement (« /COMPACT ») : les contrôles suivants décident
+    if (verdict == "confirme" or verdict == "partiel" and absents and not manquants) and (exacte := qwen_doc.retrouver(citation, extrait, fait)):
+        chiffres = sorted(qwen_tri.chiffres(fait) - qwen_tri.chiffres(extrait) | qwen_tri.pourcents(fait) - qwen_tri.pourcents(extrait))
+        if manquants or chiffres:
+            return "non_verifie", "", f"Partiel : élément absent de la page : {(manquants + chiffres)[:3]}"[:200]
         if mot := mot_remplace(fait, extrait):
             return "non_verifie", "", f"Un mot diffère de la page : {mot}"[:200]
-        return "verifie", qwen_doc.passage_exact(citation, extrait), str(d.get("raison", ""))[:200]
+        return "verifie", exacte, str(d.get("raison", ""))[:200]
     # Qwen dit parfois « contredit » à tort -> jamais « faux » d'office ;
     # une contradiction ne devient « conflit » que face à une source fiable (voir conclure)
     if verdict == "contredit" and qwen_doc.citation_ok(citation, extrait):
