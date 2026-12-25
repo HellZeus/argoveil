@@ -4,7 +4,7 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
-## 0.9.65 — upcoming
+## 0.9.65 — 2026-12-25
 
 - **Open Argoveil when Windows starts.** New checkbox in “Settings”, off by default. Useful if the PC restarts on its own: Argoveil reopens its window after you sign in and goes back to work.
 - **Fact checking: fewer good proofs lost.** The AI has to copy the sentence from the page that proves the fact, and Argoveil checks that the sentence is really there. It was rejected if the AI had shortened it with “...”, left out a formatting character, or if the fact was just a short command (“/advisor opus”). Argoveil now finds the actual passage in the page. A name written with different capitals, or “slash” instead of “/”, no longer causes a rejection either.
