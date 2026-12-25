@@ -204,6 +204,10 @@ TRADUCTIONS = {
         "Codex isn't signed in to your ChatGPT account (open Codex and sign in)",
     "erreur de Codex ({})":
         "Codex error ({})",
+    "Windows n'ouvrira pas Argoveil : c'est désactivé dans le Gestionnaire des tâches, page « Applications de démarrage ».":
+        "Windows won't open Argoveil: it is disabled in Task Manager, on the “Startup apps” page.",
+    "Windows a refusé de changer l'ouverture d'Argoveil au démarrage.":
+        "Windows refused to change whether Argoveil opens at startup.",
     "pause demandée":
         "pause requested",
     "en dehors des heures choisies":
@@ -985,7 +989,7 @@ def etat(t, avec_videos=False):
                       "vivante": video_vivante, "id": video_id},
             "commune_ouverte": bool(T.commune.invitation(d)), "apports": T.commune.lire_etat(d).get("apports"), "pc": pc_public(), "banc": etat_banc(t), "ia": ia_publique(t, t.reglages()), "connexion": C.etat(d),
             "questions": questions_publiques(d), "conseils": conseils_publics(d), "sens": etat_sens(t.reglages()), "relecteur": etat_sens(t.reglages(), "relecteur"),
-            "maj": M.public(), "moteur": etat_moteur(t.reglages())}
+            "maj": M.public(), "moteur": etat_moteur(t.reglages()), "avec_windows": avec_windows()}
 
 
 ajout_document = threading.Lock()
@@ -1318,7 +1322,7 @@ def fabrique(t):
                 if corps.get("commune_choix", "commune") not in ("commune", "chez_moi") or corps.get("profil", "potato") not in ("potato", "complet") \
                         or corps.get("analyse", "qwen") not in ("qwen", "astra", "astra_seul") or corps.get("reprise", "auto") not in ("auto", "demander") \
                         or corps.get("langue", "fr") not in ("fr", "en") \
-                        or any(type(corps.get(k, False)) is not bool for k in ("commune_videos", "chercher_videos", "maj_auto", "notifications")):
+                        or any(type(corps.get(k, False)) is not bool for k in ("commune_videos", "chercher_videos", "maj_auto", "notifications", "avec_windows")):
                     return self.envoyer(json.dumps({**etat(t), "erreur": "Choix inconnu."}, ensure_ascii=False).encode("utf-8"))
                 if any(type(corps.get(k, 50)) is not int or not 0 <= corps.get(k, 50) <= 95 for k in ("quota_fond", "quota_videos")):
                     return self.envoyer(json.dumps({**etat(t), "erreur": QUOTA_FAUX}, ensure_ascii=False).encode("utf-8"))
@@ -1333,6 +1337,13 @@ def fabrique(t):
                     t.noter("base commune : " + ("choisie (partage et aide en échange de l'accès)" if corps["commune_choix"] == "commune" else "gardée chez moi"))
                     T.commune.noter_etat(t.donnees, prochain=0, erreur="")
                 telecharger_verif_cpu(t)
+                if (voulu := corps.get("avec_windows")) is not None and not (voulu and avec_windows()):  # décochée : retire aussi une entrée désactivée dans le Gestionnaire des tâches
+                    try:
+                        erreur = "" if avec_windows(voulu) == voulu else WINDOWS_REFUSE
+                    except OSError:
+                        erreur = WINDOWS_ECHEC
+                    if erreur:
+                        return self.envoyer(json.dumps({**etat(t), "erreur": erreur}, ensure_ascii=False).encode("utf-8"))
             elif self.path in ("/mesurer", "/vitesse", "/disque", "/ia", "/banc/lancer", "/banc/telecharger", "/banc/changer"):
                 erreur = action_banc(t, self.path, corps)
                 if erreur:
@@ -1602,6 +1613,40 @@ def page_privee(t, jeton):
     return Page
 
 
+DEMARRAGE = r"Software\Microsoft\Windows\CurrentVersion\Run"
+APPROUVE = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"  # le Gestionnaire des tâches y note ce que la personne a désactivé : lu, jamais changé
+WINDOWS_REFUSE = "Windows n'ouvrira pas Argoveil : c'est désactivé dans le Gestionnaire des tâches, page « Applications de démarrage »."
+
+WINDOWS_ECHEC = "Windows a refusé de changer l'ouverture d'Argoveil au démarrage."
+
+
+def avec_windows(vouloir=None):
+    """Argoveil s'ouvre-t-il avec Windows ? Vrai ou Faux donné : le change, pour cette personne seulement. Lu dans Windows, jamais dans les réglages : c'est propre à ce PC."""
+    import winreg as w
+    commande = subprocess.list2cmdline([str(Path(sys.executable).with_name("pythonw.exe")), "-X", "utf8", str(Path(__file__).resolve()), *[str(Path(a).resolve()) for a in sys.argv[1:2] if a != "test"]])  # chemin entier : Windows démarre dans un autre dossier
+    if vouloir is not None:
+        with w.CreateKey(w.HKEY_CURRENT_USER, DEMARRAGE) as k:
+            if vouloir:
+                w.SetValueEx(k, "Argoveil", 0, w.REG_SZ, commande)
+            else:
+                try:
+                    if str(w.QueryValueEx(k, "Argoveil")[0]).lower() == commande.lower():  # jamais celle d'un autre Argoveil installé
+                        w.DeleteValue(k, "Argoveil")
+                except FileNotFoundError:
+                    pass
+    try:
+        with w.OpenKey(w.HKEY_CURRENT_USER, DEMARRAGE) as k:
+            if str(w.QueryValueEx(k, "Argoveil")[0]).lower() != commande.lower():
+                return False
+    except OSError:
+        return False
+    try:
+        with w.OpenKey(w.HKEY_CURRENT_USER, APPROUVE) as k:
+            return not w.QueryValueEx(k, "Argoveil")[0][0] & 1  # premier octet impair : désactivé
+    except (OSError, IndexError, TypeError):
+        return True
+
+
 class ServeurLocal(ThreadingHTTPServer):
     allow_reuse_address = False
 
@@ -1839,6 +1884,39 @@ def test():
         # étape « Comment veux-tu utiliser Argoveil ? » : un seul envoi, relu ensuite ; valeur inconnue refusée sans rien changer
         assert envoi({"chercher_videos": 1})["erreur"] and envoi({"chercher_videos": True})["reglages"]["chercher_videos"] is True and envoi({"chercher_videos": False})["reglages"]["chercher_videos"] is False
         assert envoi({"maj_auto": "oui"})["erreur"] and envoi({"maj_auto": True})["reglages"]["maj_auto"] is True and envoi({"maj_auto": False})["reglages"]["maj_auto"] is False
+        # ouvrir avec Windows : écrit dans une clé d'essai, jamais dans la vraie ; absent d'un envoi, rien ne change
+        import winreg
+        essai_ = rf"Software\ArgoveilEssai{os.getpid()}"
+        with remplace.dict(globals(), DEMARRAGE=essai_ + r"\R", APPROUVE=essai_ + r"\A"):
+            try:
+                assert lire("/etat")["avec_windows"] is False and envoi({"avec_windows": "oui"})["erreur"] and envoi({"avec_windows": True})["avec_windows"] is True
+                assert envoi({"maj_auto": False})["avec_windows"] is True and "avec_windows" not in envoi({})["reglages"]
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, DEMARRAGE) as k_:
+                    lance = winreg.QueryValueEx(k_, "Argoveil")[0]
+                    assert "pythonw.exe" in lance and "serveur.py" in lance, lance
+                with winreg.CreateKey(winreg.HKEY_CURRENT_USER, APPROUVE) as k_:  # désactivé dans le Gestionnaire des tâches : respecté, et dit
+                    winreg.SetValueEx(k_, "Argoveil", 0, winreg.REG_BINARY, b"\x03" + bytes(11))
+                refus_ = envoi({"avec_windows": True})
+                assert refus_["avec_windows"] is False and refus_["erreur"] == WINDOWS_REFUSE
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, APPROUVE) as k_:
+                    assert winreg.QueryValueEx(k_, "Argoveil")[0][0] == 3
+                def entree():
+                    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, DEMARRAGE) as k_:
+                        return winreg.EnumValue(k_, 0)[1] if winreg.QueryInfoKey(k_)[1] else None
+                assert entree() and "erreur" not in envoi({"avec_windows": False}) and entree() is None  # bloquée puis décochée : retirée quand même
+                winreg.DeleteKey(winreg.HKEY_CURRENT_USER, APPROUVE)
+                assert envoi({"avec_windows": True})["avec_windows"] is True and envoi({"avec_windows": False})["avec_windows"] is False and entree() is None
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, DEMARRAGE, 0, winreg.KEY_WRITE) as k_:
+                    winreg.SetValueEx(k_, "Argoveil", 0, winreg.REG_SZ, "autre.exe")
+                envoi({"avec_windows": False}); assert entree() == "autre.exe"
+                with remplace.object(winreg, "CreateKey", side_effect=PermissionError):
+                    assert envoi({"avec_windows": True})["erreur"] == WINDOWS_ECHEC
+            finally:
+                for n_ in (DEMARRAGE, APPROUVE, essai_):
+                    try:
+                        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, n_)
+                    except FileNotFoundError:
+                        pass
         assert envoi({"commune_videos": "oui"})["erreur"] and envoi({"commune_videos": True})["reglages"]["commune_videos"] is True and envoi({"commune_videos": False})["reglages"]["commune_videos"] is False
         assert envoi({"analyse": "gpt"})["erreur"] and envoi({"reprise": "jamais"})["erreur"]
         # langue (0.9.2) : « en » enregistrée et relue, « de » refusée, une erreur connue sort en anglais, le français reste le défaut

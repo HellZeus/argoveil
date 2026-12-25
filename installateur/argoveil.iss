@@ -242,6 +242,7 @@ var
 begin
   if CurUninstallStep <> usUninstall then exit;
   RegDeleteValue(HKCU, Cle, Nom);
+  RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Argoveil');  // case « Ouvrir Argoveil quand Windows démarre »
   Dossier := LireCheminMoteur;
   if (ExtractFileDrive(Dossier) = '') or
      (Pos(AddBackslash(ExtractFileDrive(Dossier)), Dossier) <> 1) then exit;

@@ -1262,6 +1262,9 @@ const TEXTES = {fr: {
   "rg.prevenirP": "Une demande à GitHub à l’ouverture de la fenêtre, puis toutes les 6 heures, ou dès que la base commune annonce une version, sans rien envoyer sur toi. La nouvelle version est téléchargée et contrôlée toute seule, puis une notification Windows te prévient. Rien ne s'installe sans ton clic, sauf si tu coches la case suivante. Version actuelle : {version}.",
   "rg.majAuto": "Installer les mises à jour toutes seules",
   "rg.majAutoP": "Avant chaque nouvelle tâche, Argoveil regarde s'il y a une nouvelle version. S'il y en a une, il l'installe sans clic, puis reprend le travail. La tâche en cours finit toujours, et rien ne s'installe pendant un jeu ou une pause. Il se ferme et se rouvre tout seul ; ta base et tes réglages restent en place.",
+  "rg.windows": "Démarrage",
+  "rg.avecWindows": "Ouvrir Argoveil quand Windows démarre",
+  "rg.avecWindowsP": "Sa fenêtre s'ouvre après l'ouverture de ta session, et il reprend le travail. Utile si ce PC redémarre tout seul, par exemple après une mise à jour de Windows.",
   "rg.progs": "Toujours en pause quand ces programmes tournent (un par ligne, ex. obs64.exe)",
   "rien": "Rien pour le moment.",
   "rp.apresDelai": "après le délai ci-dessous sans jeu",
@@ -2130,6 +2133,9 @@ en: {
   "rg.prevenirP": "One request to GitHub when the window opens, then every 6 hours, or as soon as the shared base announces a version, without sending anything about you. The new version is downloaded and checked on its own, then a Windows notification lets you know. Nothing installs without your click, unless you tick the next box. Current version: {version}.",
   "rg.majAuto": "Install updates automatically",
   "rg.majAutoP": "Before each new task, Argoveil looks for a new version. If there is one, it installs it without a click, then goes back to work. The current task always finishes, and nothing installs while a game is running or while paused. It closes and reopens on its own; your base and settings stay in place.",
+  "rg.windows": "Startup",
+  "rg.avecWindows": "Open Argoveil when Windows starts",
+  "rg.avecWindowsP": "Its window opens after you sign in, and it goes back to work. Useful if this PC restarts on its own, for example after a Windows update.",
   "rg.progs": "Always pause while these programs are running (one per line, e.g. obs64.exe)",
   "rien": "Nothing yet.",
   "rp.apresDelai": "after the delay below without a game",
@@ -2748,7 +2754,9 @@ const BLOCS_REGLAGES = {
       <label><input type="checkbox" id="rNotifs" ${r.notifications ? 'checked' : ''}> ${t('rg.notif')}<small>${t('rg.notifP')}</small></label></div>
     <label>${t('rg.majs')}</label><div class="choix">
       <label><input type="checkbox" id="rMaj" ${r.maj ? 'checked' : ''}> ${t('rg.prevenir')}<small>${t('rg.prevenirP', {version: esc(E.maj.version)})}</small></label>
-      <label><input type="checkbox" id="rMajAuto" ${r.maj_auto ? 'checked' : ''}> ${t('rg.majAuto')}<small>${t('rg.majAutoP')}</small></label></div>`,
+      <label><input type="checkbox" id="rMajAuto" ${r.maj_auto ? 'checked' : ''}> ${t('rg.majAuto')}<small>${t('rg.majAutoP')}</small></label></div>
+    <label>${t('rg.windows')}</label><div class="choix">
+      <label><input type="checkbox" id="rWindows" ${E.avec_windows ? 'checked' : ''}> ${t('rg.avecWindows')}<small>${t('rg.avecWindowsP')}</small></label></div>`,
   rMachine: r => formVersion(E.pc, r) + formAnalyse(r),
   rDossier: r => `<label for="yt2md" class="sr">${t('rg.dossierMoteur')}</label><input id="yt2md" type="text" value="${esc(r.yt2md)}">`,
   rPartage: formBase,
@@ -2791,7 +2799,7 @@ function lireButs() {
 function lireReglages() {
   return {langue: $('rLangue').value, profil: coche1('version'), analyse: coche1('analyse'), ...lireQuota(), commune_choix: coche1('communeChoix'), commune_videos: $('rCommuneVideos').checked, reprise: coche1('reprise'), delai_reprise_min: +$('delai').value || 0,
     heures: {debut: $('hDebut').value || '00:00', fin: $('hFin').value || '23:59'},
-    pause_programmes: $('progs').value.split('\n').map(x => x.trim()).filter(Boolean), ...($('yt2md').value !== $('yt2md').defaultValue ? {yt2md: $('yt2md').value.trim()} : {}), notifications: $('rNotifs').checked, maj: $('rMaj').checked, maj_auto: $('rMajAuto').checked};
+    pause_programmes: $('progs').value.split('\n').map(x => x.trim()).filter(Boolean), ...($('yt2md').value !== $('yt2md').defaultValue ? {yt2md: $('yt2md').value.trim()} : {}), notifications: $('rNotifs').checked, maj: $('rMaj').checked, maj_auto: $('rMajAuto').checked, avec_windows: $('rWindows').checked};
 }
 function montrerChoix() {
   $('formButs').innerHTML = '';  // mêmes noms de champs : un seul formulaire à la fois
@@ -3278,6 +3286,7 @@ async function enregistrerReglages(confirme = '') {  // confirme : le seul des d
   const reste = Object.values(attend).some(Boolean);
   try {
     const retour = await api('/reglages', voulu);
+    if ('avec_windows' in retour) $('rWindows').checked = retour.avec_windows;  // la case dit ce que Windows a vraiment gardé
     if (!retour.erreur && confirme === 'yt2md') $('yt2md').defaultValue = $('yt2md').value;
     if (!retour.erreur && retour.reglages.langue !== LANGUE) {  // langue changée : tout se redessine dans la nouvelle, sans perdre ce qui n'est pas encore enregistré
       const saisie = lireButs();

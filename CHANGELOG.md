@@ -6,6 +6,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 
 ## 0.9.65 — à venir
 
+- **Ouvrir Argoveil quand Windows démarre.** Nouvelle case dans « Réglages », décochée au départ. Utile si le PC redémarre tout seul : Argoveil rouvre sa fenêtre après l'ouverture de ta session et reprend le travail.
 - **Vérification : moins de bonnes preuves perdues.** L'IA doit recopier la phrase de la page qui prouve le fait, et Argoveil vérifie que cette phrase y est. Il la refusait si l'IA l'avait raccourcie par « ... », avait oublié un signe de mise en forme, ou si le fait était seulement une commande courte (« /advisor opus »). Argoveil retrouve maintenant le vrai passage dans la page. Un nom écrit avec d'autres majuscules, ou « slash » au lieu de « / », ne fait plus refuser non plus.
 - **Base commune : les chaînes d'un même sujet passent à tour de rôle.** Les vidéos d'une deuxième chaîne attendaient que toutes celles de la première soient données. Dans un même sujet, le serveur prend maintenant une vidéo de chaque chaîne, l'une après l'autre.
 
