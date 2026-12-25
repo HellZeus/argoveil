@@ -175,7 +175,7 @@ Voir `installateur/README.md`.
 ## Logo, sujets libres et demandes de l'IA (16/12/2026, version 0.3.0)
 - **Logo** : `app\logo.png` (fenêtre, barre des tâches, en-tête) et `installateur\argoveil.ico` (raccourcis), tirés de `docs\images\logo.png`.
 - **Mes buts** : plus de sujets proposés, chacun écrit les siens. « J'aide la base commune » est coché au départ (`base` = `les_deux`) ; depuis la 0.8.0, la base commune est ouverte dès que `donnees/chef.json` (l'invitation) existe. Décoché, et vidéos finies : la question est reposée, une fois par mois au plus.
-- **Questions** : seule l'IA branchée demande, par l'outil `demander_recherche` de `connexion.py` (3 demandes ouvertes au plus, sujets de la personne seulement). La personne les voit et les arrête dans Réglages, « Relier mon IA ».
+- **Questions** : seule l'IA branchée demande, par l'outil `demander_recherche` de `connexion.py` (3 demandes ouvertes au plus, sujets de la personne seulement). La personne les voit et les arrête dans Réglages, « Relier mon IA ». L'outil `proposer_sujet` dépose une proposition (ajouter un sujet ou le mettre en pause) dans `sujets_proposes/` ; seul le clic « Accepter » sur l'accueil change `reglages.json`.
 - **Écriture** : un fichier lu par la fenêtre pendant son remplacement arrêtait l'étape (vu une fois) ; nouvel essai pendant 2 s.
 - **YT2MD d'origine** : sans `transcribe_many`, le son est lu fenêtre par fenêtre.
 - **Annuler** : remettre `page.html`, `serveur.py`, `connexion.py`, `travailleur.py`, `lot.py` et `cycle\connaissances.py` d'avant.

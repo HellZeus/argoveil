@@ -112,6 +112,7 @@ TRADUCTIONS = {
     "Le nom du fichier est illisible.": "The file name is unreadable.",
     "Le document n’a pas pu être copié.": "The document could not be copied.",
     "Choisis un nom de sujet valide.": "Pick a valid topic name.",
+    "Cette proposition ne sert plus : tes sujets ont changé depuis.": "This suggestion is no longer needed: your topics have changed since.",
     "Version légère pour ton PC. Pour analyser des vidéos, il faut une carte graphique NVIDIA d'au moins 6 Go, ou AMD d'au moins 8 Go, et ton PC n'en a pas. Avec la version légère, tu cherches dans la base commune (par mots et par le sens) et ton IA peut s'en servir ; tu ne peux pas analyser tes propres vidéos. 1,3 Go à télécharger, plus 2,5 Go pour l'IA qui vérifie des faits sur le processeur (lent) si tu choisis la base commune.":
         "Light version for your PC. To analyze videos you need an NVIDIA graphics card with at least 6 GB, or an AMD one with at least 8 GB, and your PC has none. With the light version you search the shared base (by words and by meaning) and your AI can use it; you cannot analyze your own videos. 1.3 GB to download, plus 2.5 GB for the AI that checks facts on the processor (slow) if you choose the shared base.",
     "Le quota où ChatGPT s'arrête va de 0 (sans limite) à 95 %.": "The quota where ChatGPT stops goes from 0 (no limit) to 95%.",
@@ -773,6 +774,23 @@ def arreter_question(t, corps):
         T.ecrire_json(t.donnees / "questions_a_ajouter" / f"{time.time_ns()}.json", {"arreter": str(corps["arreter"])[:10]})
 
 
+def repondre_sujet(t, corps):
+    """Une IA branchée a proposé un sujet (connexion.proposer) ; seul ce clic change les réglages. Le texte appliqué est celui qui était affiché."""
+    p = next((p for p in C.propositions(t.donnees) if p["id"] == corps.get("id")), None)
+    if not p or type(corps.get("accepter")) is not bool:
+        return "Cette proposition ne sert plus : tes sujets ont changé depuis."
+    r = t.reglages()
+    if corps["accepter"]:
+        if p["action"] == "ajouter":
+            t.regler(buts={**r["buts"], p["sujet"]: p["but"]})
+        else:
+            t.regler(pauses=[*r["pauses"], p["sujet"]], priorites=[x for x in r["priorites"] if x != p["sujet"]])
+        t.noter(f"sujet proposé par l'IA, accepté : {p['action']} {p['sujet']}")
+        t.reveil.set()
+    (t.donnees / C.PROPOSITIONS / f"{p['id']}.json").unlink(missing_ok=True)
+    return ""
+
+
 def lire_jsonl(chemin):
     try:
         return [json.loads(l) for l in chemin.read_text(encoding="utf-8").splitlines() if l.strip()]
@@ -980,15 +998,16 @@ def etat(t, avec_videos=False):
     if base.exists():
         for l in base.read_text(encoding="utf-8").splitlines():
             if l.strip():
-                s = json.loads(l).get("statut", "?")
-                faits[s] = faits.get(s, 0) + 1
+                f = json.loads(l)
+                if not f.get("remplace_par"):  # comme dans « Savoir » : seulement la version actuelle
+                    faits[f.get("statut", "?")] = faits.get(f.get("statut", "?"), 0) + 1
     return {**t.etat_public(), "reglages": t.reglages(), "avancement": av, "faits": faits,
             **({"videos": suivi_videos(t), "comptes": suivis.public(d / "base", t.reglages())} if avec_videos else {}),
             "video": {**{k: video.get(k) for k in ("titre", "url", "phase", "fait", "total", "passe", "ecoule_s", "estime_s")},
                       "transcription": (video.get("transcription") or [])[-3:], "images": (video.get("images") or [])[-3:],
                       "vivante": video_vivante, "id": video_id},
             "commune_ouverte": bool(T.commune.invitation(d)), "apports": T.commune.lire_etat(d).get("apports"), "pc": pc_public(), "banc": etat_banc(t), "ia": ia_publique(t, t.reglages()), "connexion": C.etat(d),
-            "questions": questions_publiques(d), "conseils": conseils_publics(d), "sens": etat_sens(t.reglages()), "relecteur": etat_sens(t.reglages(), "relecteur"),
+            "propositions": C.propositions(d), "questions": questions_publiques(d), "conseils": conseils_publics(d), "sens": etat_sens(t.reglages()), "relecteur": etat_sens(t.reglages(), "relecteur"),
             "maj": M.public(), "moteur": etat_moteur(t.reglages()), "avec_windows": avec_windows()}
 
 
@@ -1194,13 +1213,14 @@ def fabrique(t):
                     return self.envoyer(json.dumps(r, ensure_ascii=False).encode("utf-8"))
                 proches = C.sens.proches(t.donnees, t.reglages()["yt2md"], faits, [question])[0] if question.strip() else None
                 faits = R.avec_categories(faits + D.faits(t.donnees) + T.commune.faits(t.donnees, faits), base)
+                vide, faits = not faits, R.partie(faits, q.get("base", ""))
                 r = R.repondre(faits, q, R.places(base), proches,
                                lambda f: C.sens.classer(t.reglages()["yt2md"], question, f, q.get("classer") == "1"))
-                r["base_vide"] = not faits
+                r["base_vide"] = vide
                 return self.envoyer(json.dumps(r, ensure_ascii=False).encode("utf-8"))
-            if self.path == "/ciel":
+            if u.path == "/ciel":
                 base = t.donnees / "base"
-                faits = R.avec_categories(R.lire(base / "faits.jsonl") + D.faits(t.donnees), base)
+                faits = R.partie(R.avec_categories(R.lire(base / "faits.jsonl") + D.faits(t.donnees), base), parse_qs(u.query).get("base", [""])[0])
                 return self.envoyer(json.dumps(R.ciel(faits, R.places(base)), ensure_ascii=False).encode("utf-8"))
             if self.path.startswith("/fait?"):
                 base = t.donnees / "base"
@@ -1370,6 +1390,9 @@ def fabrique(t):
                     t.regler(buts={**buts, sujet: nom.strip()})
                     t.noter(f"sujet ajouté : {sujet}")
                     t.reveil.set()
+            elif self.path == "/sujet-propose":
+                if erreur := repondre_sujet(t, corps):
+                    return self.envoyer(json.dumps({**etat(t), "erreur": erreur}, ensure_ascii=False).encode("utf-8"))
             elif self.path == "/ajouter":
                 t.ajouter(str(corps.get("liens", "")).split(), corps.get("premier") is True)
                 if corps.get("suivi") is True:
@@ -1859,7 +1882,8 @@ def test():
         (Path(d) / "base").mkdir(exist_ok=True)
         (Path(d) / "base" / "faits.jsonl").write_text(json.dumps({"id": "F1", "theme": "x", "sujet": "Été", "texte": "couper les blancs", "statut": "probable"}), encoding="utf-8")
         lire = lambda chemin, **h: json.loads(urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{PORT}{chemin}", headers=h)).read())  # noqa: E731
-        assert lire("/chercher?q=%C3%A9t%C3%A9")["faits"][0]["id"] == "F1" and lire("/chercher?q=ete&statut=verifie")["total"] == 0
+        assert lire("/chercher?q=%C3%A9t%C3%A9&base=averifier")["faits"][0]["id"] == "F1" and lire("/chercher?q=%C3%A9t%C3%A9")["total"] == 0 and not lire("/chercher?q=")["base_vide"]
+        assert [e[0] for e in lire("/ciel?base=averifier")["etoiles"]] == ["F1"] and not lire("/ciel")["etoiles"] and lire("/chercher?q=ete&statut=verifie")["total"] == 0
         try:
             lire("/chercher?q=ete", Host="exemple.com")
             raise AssertionError("un autre site a pu lire la base")
@@ -1978,6 +2002,22 @@ def test():
             assert err.code == 403
         assert poster("/question", {"question": "Quelle commande montre le coût ?", "theme": "x"})["questions"] == []  # seule l'IA demande
         poster("/reglages", {"buts": {"x": "but"}, "premier_lancement_fait": True})
+        assert "déposée" in C.proposer(d, {"action": "ajouter", "sujet": "Jardin", "but": "Réussir ses tomates"}) and "déposée" in C.proposer(d, {"action": "pause", "sujet": "x"})
+        ajout, pause = lire("/etat")["propositions"]
+        assert lire("/etat")["reglages"]["buts"] == {"x": "but"} and "ne sert plus" in poster("/sujet-propose", {"id": "../reglages", "accepter": True})["erreur"]
+        assert poster("/sujet-propose", {"id": ajout["id"]})["erreur"] and len(lire("/etat")["propositions"]) == 2  # sans réponse claire : rien
+        e = poster("/sujet-propose", {"id": ajout["id"], "accepter": True})
+        assert "erreur" not in e and e["reglages"]["buts"] == {"x": "but", "jardin": "Réussir ses tomates"} and e["propositions"] == [pause]
+        assert poster("/sujet-propose", {"id": pause["id"], "accepter": False})["reglages"]["pauses"] == []
+        C.proposer(d, {"action": "pause", "sujet": "x"})
+        assert poster("/sujet-propose", {"id": lire("/etat")["propositions"][0]["id"], "accepter": True})["reglages"]["pauses"] == ["x"]
+        C.proposer(d, {"action": "ajouter", "sujet": "tri", "but": "Trier ses photos"})
+        tri = lire("/etat")["propositions"][0]["id"]
+        poster("/reglages", {"buts": {"x": "but", "tri": "mon texte"}, "pauses": []})
+        assert not lire("/etat")["propositions"]
+        e = poster("/sujet-propose", {"id": tri, "accepter": True})
+        assert e["erreur"] and e["reglages"]["buts"]["tri"] == "mon texte" and not e["propositions"]  # jamais écrasé
+        poster("/reglages", {"buts": {"x": "but"}})
 
         def importer(nom="note.txt", sujet="x", contenu=b"Une phrase privee.", **h):
             entetes = {"Origin": f"http://127.0.0.1:{PORT}", "Content-Type": "application/octet-stream",

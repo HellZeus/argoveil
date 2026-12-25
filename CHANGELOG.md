@@ -4,6 +4,11 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.66 — 25/12/2026
+
+- **Ton IA branchée peut proposer un sujet.** Demande-lui d'ajouter un sujet à apprendre ou d'en mettre un en pause : la proposition s'affiche sur l'accueil d'Argoveil, avec « Accepter » et « Refuser ». Rien ne change sans ton clic.
+- **« Ma base » ne montre plus que les faits vérifiés** et ce qui vient de tes documents. Les autres sont dans une partie à côté, « À vérifier » : rien n'est effacé, et un fait rejoint ta base si Argoveil trouve une preuve. L'accueil répond avec les faits vérifiés, et signale toujours ce qui est contredit.
+
 ## 0.9.65 — 25/12/2026
 
 - **Ouvrir Argoveil quand Windows démarre.** Nouvelle case dans « Réglages », décochée au départ. Utile si le PC redémarre tout seul : Argoveil rouvre sa fenêtre après l'ouverture de ta session et reprend le travail.

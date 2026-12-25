@@ -158,6 +158,16 @@ def avec_categories(faits, base):
     return A.appliquer(faits, A.lire(base))
 
 
+SURS = ("verifie", "document_prive")
+
+
+def partie(faits, base=""):
+    """« Ma base » ne montre que ce qui est sûr ; « averifier » : tout le reste, rien n'est effacé ; « reponse » (accueil) : le sûr et ce qui contredit."""
+    if base == "averifier":
+        return [f for f in faits if f.get("statut") not in SURS and not f.get("commune")]
+    return [f for f in faits if f.get("statut") in (SURS + ("faux", "conflit") if base == "reponse" else SURS)]
+
+
 def ciel(faits, p=None):
     """Une étoile par fait actuel, avec le rang de sa catégorie et celui de son sous-sujet."""
     p = p if A.places_valides(p) else {}
@@ -223,6 +233,7 @@ def test():
     assert ids("Comment découper un silence ?") == ["F1", "F2"]  # accents, pluriel, « faux » en dernier
     assert ids("/mm reload") == ["F3"] and ids("MYTHICMOBS") == ["F3"]
     assert ids("") == ["F3", "F2", "F1"] and ids("???") == [] and ids("recette de gâteau") == []
+    assert [[f["id"] for f in partie([*b, {"id": "C1", "statut": "en_attente", "commune": True}, {"id": "D1", "statut": "document_prive"}], x)] for x in ("", "averifier", "reponse")] == [["F3", "D1"], ["F1", "F2"], ["F2", "F3", "D1"]]
     assert ids("silence", statut="probable") == ["F1"] and ids("", theme="minecraft-serveur") == ["F3"]
     assert ids('" OR * NEAR( -') == [] and ids("l'été \"silence\"") == ["F1", "F2"]  # signes du moteur sans effet
     assert ids("enlever les pauses", proches={"F1": 0.7, "F2": 0.9}) == ["F1", "F2"]  # aucun mot commun : le sens ; « faux » reste dernier

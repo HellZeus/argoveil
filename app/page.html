@@ -337,6 +337,8 @@
       <section id="reponseA" class="carte cache" aria-live="polite"></section>
       <section class="carte hl cache" id="moteurBloc" data-moteur aria-live="polite"></section>
       <section class="carte hl cache" id="demandeCommune" role="status"></section>
+      <section class="carte hl cache" id="sujetsProposes" role="status" style="overflow-wrap:anywhere"></section>
+      <p class="detail" id="sujetsProposesInfo" role="status"></p>
       <div class="accueil-bas">
         <div>
           <section class="cache" id="premiereVideo" aria-labelledby="titreAjouterVideo">
@@ -447,7 +449,8 @@
         <h1 data-t="s.titre">Le ciel du savoir</h1>
         <p data-t="s.intro">Chaque étoile est un fait, avec sa source. Pointe une étoile pour la relier à ses faits proches. Choisis une catégorie ou écris quelques mots.</p>
       </div>
-      <div class="ciel-boutons" id="cBase" role="group" aria-label="Base affichée" data-t-aria-label="s.base" hidden><button type="button" class="second" data-b="" aria-pressed="true" data-t="a.maBase">Ma base</button><button type="button" class="second" data-b="commune" aria-pressed="false" data-t="b.commune">Base commune</button></div>
+      <div class="ciel-boutons" id="cBase" role="group" aria-label="Base affichée" data-t-aria-label="s.base" hidden><button type="button" class="second" data-b="" aria-pressed="true" data-t="a.maBase">Ma base</button><button type="button" class="second" data-b="averifier" aria-pressed="false" data-t="s.aVerifier">À vérifier</button><button type="button" class="second" data-b="commune" aria-pressed="false" data-t="b.commune">Base commune</button></div>
+          <p class="detail" id="cPartie" data-t="s.aVerifierP" hidden>Faits sans preuve suffisante, contredits ou faux. Si Argoveil trouve une vraie preuve pour l’un d’eux, il passe dans « Ma base ».</p>
           <nav class="savoir-liste" aria-label="Catégories du ciel" data-t-aria-label="s.categories" hidden><div id="sujets"></div></nav>
         <section class="carte" id="etoile" aria-labelledby="etoileTitre" hidden>
           <div class="etoile-entete"><h2 id="etoileTitre" data-t="s.faitChoisi">Fait choisi</h2><button type="button" class="second" id="etoileFermer" data-t="fermer">Fermer</button></div>
@@ -533,7 +536,7 @@
         <p class="detail" data-t="m.apprendreDetail">Quand ta base ne sait pas, ton IA peut demander à Argoveil de chercher, si tu es d’accord : il regarde des vidéos courtes, vérifie, puis range la réponse. 10 vidéos au plus par demande. Des mots-clés partent sur internet, jamais la question entière.</p>
         <div id="mesQuestions"></div></section>
       <section class="carte"><h2 data-t="m.bonASavoir">Bon à savoir</h2>
-        <details><summary data-t="m.autorise">Ce que ça autorise exactement</summary><p data-t="m.autoriseP1">Ton IA peut chercher dans tes faits vérifiés, et demander à Argoveil d’apprendre quelque chose de nouveau. Par ce connecteur, elle ne peut rien écrire dans ta base ni lire tes autres fichiers.</p>
+        <details><summary data-t="m.autorise">Ce que ça autorise exactement</summary><p data-t="m.autoriseP1">Ton IA peut chercher dans tes faits vérifiés, demander à Argoveil d’apprendre quelque chose de nouveau, et te proposer un sujet à ajouter ou à mettre en pause : rien ne change sans ton clic. Par ce connecteur, elle ne peut rien écrire dans ta base ni lire tes autres fichiers.</p>
           <p data-t="m.autoriseP2">Une IA en ligne reçoit ta question et les faits vérifiés trouvés. Le connecteur laisse de côté tes documents privés, leurs noms et les informations qui en viennent.</p></details>
         <details><summary data-t="m.debrancher">Comment débrancher</summary><p data-t="m.debrancherP">Demande à ton IA : « Débranche le connecteur argoveil. » Tu peux aussi l'enlever toi-même dans ses réglages de connecteurs (MCP).</p></details>
         <details><summary data-t="m.mots">Les mots utilisés</summary><p data-t="m.motConnecteur"><b>Connecteur</b> : une prise qui permet à ton IA de lire une source en plus de sa mémoire.</p><p data-t="m.motMcp"><b>MCP</b> : le nom technique de cette prise. Beaucoup d'IA ont la même.</p></details></section>
@@ -645,15 +648,15 @@
 /* Langue de l'interface (0.9.2) : dictionnaire unique fr/en ; t('cle', {var: valeur}) remplace {var}. Pas d'échappement HTML ici. */
 const TEXTES = {fr: {
   "a": " à ",
-  "a.aideCommune": "Réponse immédiate, dans tes {n} faits rangés et la base commune.",
+  "a.aideCommune": "Réponse immédiate, dans tes {n} faits vérifiés et la base commune.",
   "a.tonCiel": "Ton ciel",
-  "a.faitsRanges": "faits rangés",
-  "a.faitsVerifies": "vérifiés sur le web",
+  "a.faitsAVerifier": "autres, dans « À vérifier »",
+  "a.faitsVerifies": "faits vérifiés sur le web",
   "ap.valides": "partagés et validés, {a} partagés, pas encore validés",
   "s.niveauSujet": "Sujet",
   "s.niveauEtoile": "Étoile",
   "savoir.voirA": "Voir à {m}",
-  "a.aide": "Réponse immédiate, dans tes {n} faits rangés.",
+  "a.aide": "Réponse immédiate, dans tes {n} faits vérifiés.",
   "a.autres": "Autres tâches",
   "a.bonjour": "Que veux-tu savoir ?",
   "a.colleYoutube": "Colle un lien YouTube",
@@ -1071,7 +1074,7 @@ const TEXTES = {fr: {
   "m.apprendreDetail": "Quand ta base ne sait pas, ton IA peut demander à Argoveil de chercher, si tu es d’accord : il regarde des vidéos courtes, vérifie, puis range la réponse. 10 vidéos au plus par demande. Des mots-clés partent sur internet, jamais la question entière.",
   "m.aucunCompte": "Aucun compte, aucun mot de passe, aucune clé. Tu copies un texte, et c'est tout.",
   "m.autorise": "Ce que ça autorise exactement",
-  "m.autoriseP1": "Ton IA peut chercher dans tes faits vérifiés, et demander à Argoveil d’apprendre quelque chose de nouveau. Par ce connecteur, elle ne peut rien écrire dans ta base ni lire tes autres fichiers.",
+  "m.autoriseP1": "Ton IA peut chercher dans tes faits vérifiés, demander à Argoveil d’apprendre quelque chose de nouveau, et te proposer un sujet à ajouter ou à mettre en pause : rien ne change sans ton clic. Par ce connecteur, elle ne peut rien écrire dans ta base ni lire tes autres fichiers.",
   "m.autoriseP2": "Une IA en ligne reçoit ta question et les faits vérifiés trouvés. Le connecteur laisse de côté tes documents privés, leurs noms et les informations qui en viennent.",
   "m.bonASavoir": "Bon à savoir",
   "m.brancher": "Brancher mon IA",
@@ -1168,6 +1171,14 @@ const TEXTES = {fr: {
   "rl.reliee": "Reliée",
   "rl.pasReliee": "Pas reliée",
   "rl.mesDemandes": "Voir mes demandes de conseil ({n})",
+  "sp.titre": "Ton IA te propose un changement",
+  "sp.aide": "Rien ne change sans ton accord. Accepte seulement si tu l’as demandé.",
+  "sp.ajouter": "Ajouter le sujet « {nom} »",
+  "sp.pause": "Mettre en pause le sujet « {nom} »",
+  "sp.accepter": "Accepter",
+  "sp.refuser": "Refuser",
+  "sp.accepterNom": "Accepter : {nom}",
+  "sp.refuserNom": "Refuser : {nom}",
   "su.plus": "Priorité, actualité, retirer",
   "nav.idees": "Idées",
   "pause.2h": "Pause 2 heures",
@@ -1275,6 +1286,8 @@ const TEXTES = {fr: {
   "rp.seul": "Reprendre tout seul",
   "s.aideClavier": "Utilise les flèches pour te déplacer et les touches plus et moins pour zoomer. La liste des catégories suit la carte. Choisir une catégorie affiche ses faits.",
   "s.allumer": "N’allumer que certaines étoiles",
+  "s.aVerifier": "À vérifier",
+  "s.aVerifierP": "Faits sans preuve suffisante, contredits ou faux. Si Argoveil trouve une vraie preuve pour l’un d’eux, il passe dans « Ma base ».",
   "s.base": "Base affichée",
   "s.approcher": "Approcher",
   "s.but": "But",
@@ -1305,6 +1318,7 @@ const TEXTES = {fr: {
   "savoir.anciennes.un": "Ancienne version",
   "savoir.anciensAffiches": "Les faits affichés viennent de la recherche précédente.",
   "savoir.aucunFait": "Aucun fait à afficher.",
+  "savoir.rienVerifie": "Aucun fait vérifié pour l’instant. Les autres sont dans « À vérifier ».",
   "savoir.aucunResultat": "Aucun résultat avec ces filtres. Essaie d’autres mots ou enlève un filtre.",
   "savoir.baseCommune": "base commune",
   "savoir.communeVide": "La carte de la base commune n’est pas encore arrivée. Elle vient au prochain passage de l’étape « Base commune ».",
@@ -1516,15 +1530,15 @@ const TEXTES = {fr: {
   "v.voirFaits": "Voir les faits"},
 en: {
   "a": " to ",
-  "a.aideCommune": "Instant answer, from your {n} stored facts and the shared base.",
+  "a.aideCommune": "Instant answer, from your {n} verified facts and the shared base.",
   "a.tonCiel": "Your sky",
-  "a.faitsRanges": "facts stored",
-  "a.faitsVerifies": "verified on the web",
+  "a.faitsAVerifier": "others, in “To verify”",
+  "a.faitsVerifies": "facts verified on the web",
   "ap.valides": "shared and validated, {a} shared, not validated yet",
   "s.niveauSujet": "Topic",
   "s.niveauEtoile": "Star",
   "savoir.voirA": "Watch at {m}",
-  "a.aide": "Instant answer, from your {n} stored facts.",
+  "a.aide": "Instant answer, from your {n} verified facts.",
   "a.autres": "Other tasks",
   "a.bonjour": "What do you want to know?",
   "a.colleYoutube": "Paste a YouTube link",
@@ -1942,7 +1956,7 @@ en: {
   "m.apprendreDetail": "When your base doesn't know, your AI can ask Argoveil to search, if you agree: it watches short videos, checks, then files the answer. At most 10 videos per request. Keywords go out to the internet, never the whole question.",
   "m.aucunCompte": "No account, no password, no key. You copy a piece of text, and that's it.",
   "m.autorise": "What exactly this allows",
-  "m.autoriseP1": "Your AI can search your verified facts and ask Argoveil to learn something new. Through this connector, it cannot write anything to your base or read your other files.",
+  "m.autoriseP1": "Your AI can search your verified facts, ask Argoveil to learn something new, and suggest a topic to add or pause: nothing changes without your click. Through this connector, it cannot write anything to your base or read your other files.",
   "m.autoriseP2": "An online AI receives your question and the verified facts found. The connector leaves out your private documents, their names and the information taken from them.",
   "m.bonASavoir": "Good to know",
   "m.brancher": "Connect my AI",
@@ -2039,6 +2053,14 @@ en: {
   "rl.reliee": "Connected",
   "rl.pasReliee": "Not connected",
   "rl.mesDemandes": "See my advice requests ({n})",
+  "sp.titre": "Your AI suggests a change",
+  "sp.aide": "Nothing changes without your approval. Accept only if you asked for it.",
+  "sp.ajouter": "Add the topic “{nom}”",
+  "sp.pause": "Pause the topic “{nom}”",
+  "sp.accepter": "Accept",
+  "sp.refuser": "Decline",
+  "sp.accepterNom": "Accept: {nom}",
+  "sp.refuserNom": "Decline: {nom}",
   "su.plus": "Priority, news, remove",
   "nav.idees": "Ideas",
   "pause.2h": "Pause 2 hours",
@@ -2146,6 +2168,8 @@ en: {
   "rp.seul": "Resume on its own",
   "s.aideClavier": "Use the arrow keys to move around and the plus and minus keys to zoom. The list of categories comes after the map. Choosing a category shows its facts.",
   "s.allumer": "Light up only some stars",
+  "s.aVerifier": "To verify",
+  "s.aVerifierP": "Facts without enough proof, contradicted or false. If Argoveil finds real proof for one of them, it moves to “My base”.",
   "s.base": "Base shown",
   "s.approcher": "Zoom in",
   "s.but": "Goal",
@@ -2176,6 +2200,7 @@ en: {
   "savoir.anciennes.un": "Older version",
   "savoir.anciensAffiches": "The facts shown come from the previous search.",
   "savoir.aucunFait": "No facts to show.",
+  "savoir.rienVerifie": "No verified facts yet. The others are in “To verify”.",
   "savoir.aucunResultat": "No results with these filters. Try other words or remove a filter.",
   "savoir.baseCommune": "shared base",
   "savoir.communeVide": "The shared base map has not arrived yet. It comes with the next “Shared base” step.",
@@ -2460,7 +2485,7 @@ function appliquerLangue() {
   if (traduirePage.fait === l) return false;
   LANGUE = l; document.documentElement.lang = l; traduirePage.fait = l;
   traduirePage();
-  remplirStatuts();
+  remplirStatuts(CIEL.base);
   for (const k in memo) memo[k] = null;
   choixIA();
   document.querySelectorAll('[data-voyant]').forEach(v => { v.memo = null; });
@@ -2742,6 +2767,31 @@ function dessinerCommune() {
 }
 $('demandeCommune').onclick = e => { const b = e.target.closest('[data-commune]');
   if (b) api('/reglages', {commune_choix: b.dataset.commune}).then(dessiner); };
+/* Une IA branchée propose un sujet : rien ne change sans un clic ici. */
+function dessinerPropositions() {
+  $('sujetsProposes').classList.toggle('cache', !E.propositions.length);
+  poser('sujetsProposes', `<h2>${t('sp.titre')}</h2><p class="detail">${t('sp.aide')}</p>${E.propositions.map(p => `<div>
+    <p><b>${t(p.action === 'pause' ? 'sp.pause' : 'sp.ajouter', {nom: esc(p.sujet)})}</b>${p.but ? `<br>${esc(p.but)}` : ''}</p>
+    <div class="actions"><button data-sujet-propose="${p.id}" data-oui="1" aria-label="${t('sp.accepterNom', {nom: esc(p.sujet)})}">${t('sp.accepter')}</button>
+      <button class="second" data-sujet-propose="${p.id}" aria-label="${t('sp.refuserNom', {nom: esc(p.sujet)})}">${t('sp.refuser')}</button></div></div>`).join('')}`);
+}
+$('sujetsProposes').onclick = async e => {
+  const b = e.target.closest('[data-sujet-propose]');
+  if (!b) return;
+  b.disabled = true;
+  const p = E.propositions.find(x => x.id === b.dataset.sujetPropose);
+  try {
+    const retour = await api('/sujet-propose', {id: b.dataset.sujetPropose, accepter: !!b.dataset.oui});
+    if (b.dataset.oui && !retour.erreur && $('formButs').firstElementChild) {  // « Mes sujets » déjà ouvert : garder ce qui y est écrit, avec le changement accepté (sinon « Enregistrer » l'effacerait)
+      const saisie = lireButs();
+      if (p.action === 'ajouter') saisie.buts[p.sujet] = p.but;
+      else { saisie.pauses.push(p.sujet); saisie.priorites = saisie.priorites.filter(x => x !== p.sujet); }
+      $('formButs').innerHTML = formButs({...retour.reglages, ...saisie});
+    }
+    dessiner();
+    $('sujetsProposesInfo').textContent = retour.erreur || '';
+  } catch { b.disabled = false; $('sujetsProposesInfo').textContent = t('reseau'); }
+};
 function formReprise(r, simple = false) {
   return `<label>${t('rp.fini')}</label><div class="choix">
       <label><input type="radio" name="reprise" value="auto" ${coche(r, 'reprise','auto')}> ${t('rp.seul')}<small>${simple ? t('rp.apresMin', {n: r.delai_reprise_min}) : t('rp.apresDelai')}</small></label>
@@ -2863,7 +2913,11 @@ document.querySelectorAll('.reg').forEach(d => { d.ontoggle = () => { if (d.open
 function choisirBase(b) {
   if (b !== CIEL.base) { $('rQ').value = $('rStatut').value = $('rTheme').value = $('rCategorie').value = ''; CIEL.sous = null; CIEL.maxi = PAGE; }
   CIEL.base = b;
-  $('cBase').hidden = E.reglages.commune_choix !== 'commune';
+  const choisi = $('rStatut').value;
+  remplirStatuts(b); $('rStatut').value = choisi;
+  $('cBase').hidden = false;  // caché au départ : le site du serveur reprend cette page et n'a qu'une base
+  $('cBase').querySelector('[data-b=commune]').hidden = E.reglages.commune_choix !== 'commune';
+  $('cPartie').hidden = b !== 'averifier';
   for (const x of $('cBase').children) x.setAttribute('aria-pressed', String(x.dataset.b === b));
   chargerCiel(); chercher();
 }
@@ -2873,7 +2927,7 @@ function ouvrir(o) {
   onglets.forEach(x => x.dataset.onglet === (PARENT[o] || o) ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current'));
   document.querySelectorAll('[data-page]').forEach(p => p.classList.toggle('cache', p.dataset.page !== o));
   scrollTo(0, 0);
-  if (o === 'savoir') { montrerCarte(false); choisirBase(E.reglages.commune_choix === 'commune' ? CIEL.base : ''); }
+  if (o === 'savoir') { montrerCarte(false); choisirBase(CIEL.base === 'commune' && E.reglages.commune_choix !== 'commune' ? '' : CIEL.base); }
   if (o === 'demander') dessinerConseils();
   if (o === 'idees') ouvrirIdees();
   if (o === 'skills') ouvrirSkills();
@@ -2900,8 +2954,8 @@ $('formA').onsubmit = async e => {
   zone.classList.remove('cache');
   zone.innerHTML = `<p role="status">${t('a.jeCherche')}</p>`;
   let r;
-  try { r = await lireJSON('/chercher?' + new URLSearchParams({q, maxi: 8})); } catch { zone.innerHTML = `<p class="erreur">${t('reseau')}</p>`; return; }
-  const bons = r.faits.filter(f => ['verifie', 'probable', 'montre'].includes(f.statut));
+  try { r = await lireJSON('/chercher?' + new URLSearchParams({q, maxi: 8, base: 'reponse'})); } catch { zone.innerHTML = `<p class="erreur">${t('reseau')}</p>`; return; }
+  const bons = r.faits.filter(f => ['verifie', 'document_prive'].includes(f.statut));
   const contredits = r.faits.filter(f => ['faux', 'conflit'].includes(f.statut));
   const commune = E.reglages.commune_choix === 'commune';
   zone.innerHTML = (bons.length ? `<h2>${commune ? t('a.dansLesDeux') : t('a.dansTaBase')}</h2>` + bons.map(f => `
@@ -2999,11 +3053,11 @@ $('pourquoi').onclick = e => { const b = e.target.closest('button'); if (b) agir
 function dessinerTonCiel(e) {
   const a = e.reglages.commune_choix === 'commune' && e.apports, total = Object.values(e.faits).reduce((n, x) => n + x, 0), envoyes = a && a.valides + a.attente + a.refuses;
   const ligne = (n, texte) => `<dt>${fr(n)}</dt><dd>${texte}</dd>`;
-  poser('tonCiel', ligne(total, t('a.faitsRanges')) + ligne(e.faits.verifie || 0, t('a.faitsVerifies'))
+  poser('tonCiel', ligne(e.faits.verifie || 0, t('a.faitsVerifies')) + ligne(total - (e.faits.verifie || 0), t('a.faitsAVerifier'))
     + (envoyes ? ligne(a.valides, t('ap.valides', {a: fr(a.attente)}) + (a.refuses ? t('ap.refus', {r: fr(a.refuses)}) : '')) : ''));
   poser('apportsTexte', a && !envoyes ? t('ap.rien') : '');
   poser('versDemandes', e.conseils?.length ? t('rl.mesDemandes', {n: e.conseils.length}) : t('rl.demander'));
-  poser('formAAide', t(e.reglages.commune_choix === 'commune' ? 'a.aideCommune' : 'a.aide', {n: fr(total)}));
+  poser('formAAide', t(e.reglages.commune_choix === 'commune' ? 'a.aideCommune' : 'a.aide', {n: fr(e.faits.verifie || 0)}));
 }
 function lienVideo(texte) {
   const lien = /^(?:www\.)?(?:youtube\.com|youtu\.be)\//i.test(texte) ? 'https://' + texte : texte;
@@ -3554,6 +3608,7 @@ function dessiner() {
   dessinerQuestions();
   dessinerConseils();
   dessinerCommune();
+  dessinerPropositions();
   etatsReglages();
   dessinerMoteur('moteurBloc');
   const texteEtat = $('etat'), boutonPause = $('bPause');

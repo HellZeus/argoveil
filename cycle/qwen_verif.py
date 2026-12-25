@@ -776,9 +776,10 @@ def relire_absent(serveur, f):
 
 
 def a_repousser(f):
-    """« En conflit », ou « Non vérifié » faute de page (pas un avis, une pub ni une erreur de lecture de la vidéo)."""
+    """« En conflit », ou « Non vérifié » faute de page (pas un avis, une pub ni une erreur de lecture de la vidéo).
+    « reessayer » : la personne a demandé une nouvelle recherche, une fois."""
     note = f.get("note", "")
-    if note in (JAMAIS_CHERCHE, A_RELIRE):
+    if note in (JAMAIS_CHERCHE, A_RELIRE) or f.get("reessayer") and f["statut"] in ("probable", "non_verifie", "conflit"):
         return True
     if not (f["statut"] == "conflit" or f["statut"] == "non_verifie" and ("Aucune page" in note or note.startswith("N'est plus « Vérifié »"))):
         return False
@@ -791,12 +792,17 @@ def a_repousser(f):
     return jours >= REPOUSSER_JOURS
 
 
+def apres(f):
+    """Long travail de fond : après les vidéos de la personne et les faits neufs."""
+    return f.get("note") == A_RELIRE or bool(f.get("reessayer"))
+
+
 def a_approfondir(faits=None):
     """Les « Probable » jamais poussés d'abord, puis les « En conflit » et « Non vérifié » à revoir, puis les anciens « absents » à relire."""
     faits = C.lire(C.base() / "faits.jsonl") if faits is None else faits
     return sorted((f for f in faits if (f["statut"] == "probable" and not f.get("approfondi") or a_repousser(f))
                    and f.get("approfondi_essai") != date.today().isoformat() and C.actif(f.get("theme", ""))),
-                  key=lambda f: (f.get("note") == A_RELIRE, f["statut"] != "probable", C.rang(f["theme"])))
+                  key=lambda f: (apres(f), f["statut"] != "probable", C.rang(f["theme"])))
 
 
 def requetes_poussees(serveur, f):
@@ -835,7 +841,7 @@ def approfondir_paquet(serveur, maxi=20):
     Le fait passe « Vérifié », « En conflit », ou reste « Probable ». faits.jsonl est remplacé d'un coup après chaque fait."""
     faits = C.lire(C.base() / "faits.jsonl")
     choix = a_approfondir(faits)
-    choix = ([f for f in choix if f.get("note") != A_RELIRE] or choix)[:maxi]  # jamais mélangés : les anciens à relire attendent la fin des vidéos
+    choix = ([f for f in choix if not apres(f)] or choix)[:maxi]  # jamais mélangés : les anciens à relire attendent la fin des vidéos
     suivi = C.Suivi("approfondir", len(choix))
 
     def un(f):
@@ -864,6 +870,8 @@ def approfondir_paquet(serveur, maxi=20):
 
     for f, change in qwen_tri.en_parallele(un, choix):
         f.update(change)
+        if "approfondi" in change or "approfondi_essai" not in change:
+            f.pop("reessayer", None)
         if f["statut"] == "verifie":
             f.pop("avant", None)  # un fait « plus confirmé » est retrouvé
         C.ecrire_jsonl(C.base() / "faits.jsonl", faits)

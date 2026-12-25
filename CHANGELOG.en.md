@@ -4,6 +4,11 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.66 — 2026-12-25
+
+- **Your connected AI can suggest a topic.** Ask it to add a topic to learn or to pause one: the suggestion shows on the Argoveil home page, with “Accept” and “Decline”. Nothing changes without your click.
+- **“My base” now shows only verified facts** and what comes from your documents. The others are in a separate part, “To verify”: nothing is deleted, and a fact joins your base if Argoveil finds proof. The home page answers with verified facts, and still points out what is contradicted.
+
 ## 0.9.65 — 2026-12-25
 
 - **Open Argoveil when Windows starts.** New checkbox in “Settings”, off by default. Useful if the PC restarts on its own: Argoveil reopens its window after you sign in and goes back to work.

@@ -59,9 +59,9 @@ def revoir():
 
 
 def pousser():
-    """« relire » = anciens faits dits absents de la vidéo : après les vidéos de la personne, ils sont parfois plus de mille."""
+    """« relire » = anciens faits dits absents de la vidéo, ou à chercher encore une fois : après les vidéos de la personne, ils sont parfois plus de mille."""
     faits = qwen_verif.a_approfondir()
-    relire = sum(f.get("note") == qwen_verif.A_RELIRE for f in faits)
+    relire = sum(map(qwen_verif.apres, faits))
     return {"approfondir": len(faits) - relire, "relire": relire}
 
 
@@ -917,7 +917,7 @@ def test_conflit_et_video():
             assert qwen_verif.approfondir_paquet("srv") == 1 and set(appels) == {"q1"}, appels
             qwen_verif.requetes_poussees = vraies
             # « Non vérifié » faute de page et « En conflit » : repris ; un avis ou une erreur de lecture de la vidéo : jamais
-            vieux = (qwen_verif.date.today() - qwen_verif.timedelta(days=31)).isoformat()
+            auj, vieux = ((qwen_verif.date.today() - qwen_verif.timedelta(days=n)).isoformat() for n in (0, 31))
             C.ecrire_jsonl(C.base() / "faits.jsonl", [
                 {**fait, "id": "F1", "source": {"video": "v"}, "statut": "non_verifie", "preuve": "", "note": "Aucune page ne le confirme. x", "date": "x"},
                 {**fait, "id": "F2", "source": {"video": "v"}, "statut": "conflit", "preuve": "https://blog.fr/a", "note": "En conflit.", "date": "x", "approfondi": vieux},
@@ -928,6 +928,16 @@ def test_conflit_et_video():
             assert qwen_verif.approfondir_paquet("srv") == 2
             repris = {f["id"]: f for f in C.lire(C.base() / "faits.jsonl")}
             assert repris["F1"]["statut"] == "verifie" and repris["F1"]["approfondi"] and not qwen_verif.a_approfondir(), repris
+            # « reessayer » : un fait déjà cherché repart une seule fois, après les faits neufs et les vidéos ; web en panne : il garde sa place
+            neuf = {**fait, "source": {"video": "v"}, "statut": "probable", "preuve": "https://blog.fr/a", "note": "n", "date": "x"}
+            C.ecrire_jsonl(C.base() / "faits.jsonl", [{**neuf, "id": "F1", "approfondi": auj, "reessayer": True}, {**neuf, "id": "F2"}])
+            assert pousser() == {"approfondir": 1, "relire": 1} and [f["id"] for f in qwen_verif.a_approfondir()] == ["F2", "F1"]
+            assert qwen_verif.approfondir_paquet("srv") == 1 and pousser() == {"approfondir": 0, "relire": 1}
+            vraies, qwen_verif.pages_poussees = qwen_verif.pages_poussees, lambda *a: (_ for _ in ()).throw(OSError())
+            assert qwen_verif.approfondir_paquet("srv") == 1 and C.lire(C.base() / "faits.jsonl")[0]["reessayer"] and not qwen_verif.a_approfondir()
+            qwen_verif.pages_poussees = vraies
+            C.ecrire_jsonl(C.base() / "faits.jsonl", [{**f, "approfondi_essai": ""} for f in C.lire(C.base() / "faits.jsonl")])
+            assert qwen_verif.approfondir_paquet("srv") == 1 and "reessayer" not in C.lire(C.base() / "faits.jsonl")[0] and not qwen_verif.a_approfondir()
             # vidéo qui déforme : écartée sans recherche web
             qwen_tri.brut = lambda s, t, c, f=None: json.dumps({"verdict": "deforme", "citation": "Transcription : The /mm reload command", "raison": "r"}) \
                 if c == qwen_verif.DANS_VIDEO_CONSIGNE else faux_qwen(s, t, c)

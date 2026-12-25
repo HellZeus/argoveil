@@ -16,11 +16,13 @@ const nomTheme = th => {
   return nom.charAt(0).toUpperCase() + nom.slice(1);
 };
 /* À rappeler si la langue change. */
-function remplirStatuts() {
+function remplirStatuts(base = '') {
+  // dans le logiciel, chaque partie de la base n'a que ses propres fiabilités
+  const visible = k => !$('docAjout') || base === 'commune' || (['verifie', 'document_prive'].includes(k) ? !base : k === 'neuf' || !!base && k !== 'en_attente');
   const sel = $('rStatut');
   while (sel.options.length > 1) sel.remove(1);
-  sel.insertAdjacentHTML('beforeend', Object.entries(STATUTS).map(([k, n]) =>
-    `<option value="${esc(k)}">${esc(n)}</option>`).join('') + `<option value="neuf">${esc(t('savoir.statutNeuf'))}</option><option value="perdu">${esc(t('savoir.statutPerdu'))}</option>`);
+  sel.insertAdjacentHTML('beforeend', [...Object.entries(STATUTS), ['neuf', t('savoir.statutNeuf')], ['perdu', t('savoir.statutPerdu')]].filter(([k]) => visible(k)).map(([k, n]) =>
+    `<option value="${esc(k)}">${esc(n)}</option>`).join(''));
 }
 remplirStatuts();
 
@@ -167,7 +169,7 @@ async function chercher(classer = false) {
     const vide = r.base_vide ?? (!filtre && !r.total);
     CIEL.message = r.commune_vide ? t('savoir.communeVide') : vide ? t('savoir.baseVide')
       : r.total ? ''
-      : filtre ? t('savoir.aucunResultat') : t('savoir.aucunFait');
+      : filtre ? t('savoir.aucunResultat') : t($('docAjout') && !CIEL.base ? 'savoir.rienVerifie' : 'savoir.aucunFait');
     liste.innerHTML = r.faits.length ?
       `<ol role="list">${r.faits.map((f, i) => `<li data-id="${esc(f.id)}"><details${i ? '' : ' open'}>
         <summary><span>${esc(f.sujet || String(f.texte || '').slice(0, 80) || t('savoir.sansTitre'))}</span>${badge(f)}${f.sujet && f.texte ? `<span class="debut">${esc(f.texte)}</span>` : ''}</summary>${carteFait(f, false)}
