@@ -138,7 +138,7 @@ def chercher(faits, question, statut="", theme="", maxi=30, proches=None, parmi=
         notes = classer(trouves[:20]) if classer and len(trouves) > 1 else None
         if notes:
             trouves[:20] = sorted(trouves[:20], key=lambda f: (f.get("statut") == "faux", -notes[f["id"]]))
-    cles = ("id", "theme", "sujet", "texte", "type", "statut", "preuve", "note", "source", "date", "proche", "par_sens", "anciennes", "remplace_par", "projet")
+    cles = ("id", "theme", "sujet", "texte", "original", "type", "statut", "preuve", "note", "source", "date", "proche", "par_sens", "anciennes", "remplace_par", "projet")
     fiches = [{**{k: f.get(k) for k in cles}, "date": f.get("verifie_le") or f.get("date"),
                "perdu": bool(f.get("avant"))} for f in trouves[:maxi]]
     for fiche, f in zip(fiches, trouves):

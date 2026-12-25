@@ -7,7 +7,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 ## Coming next
 
 - **The home page says what is waiting, and why.** It counts the facts whose topic has no goal, those whose topic you paused, and the verified facts kept only on your PC. The topics are named, and a button opens the right setting. “See what was shared” now counts the facts kept at home, reason by reason.
-- **Shared base: clearer facts.** A fact received without a title now has one, taken from the address of its page (“Boss bar · minecraft.wiki”). If your window is in French, your PC's AI translates the English facts once the videos are done. The original sentence stays visible in the proof. A translation that changes a number or a command is rejected. The light version and “ChatGPT only” keep the facts in English.
+- **Shared base: clearer facts.** A fact received without a title now has one, taken from the address of its page (“Boss bar · minecraft.wiki”). If your window is in French, your PC's AI translates the English facts once the videos are done. The original sentence stays shown below, and it is the one your connected AI reads. A translation that changes a number or a command is rejected. The light version and “ChatGPT only” keep the facts in English.
 - **Shared base: withdrawing published facts.** The server owner can withdraw old rewritten facts that are no longer well proven. Nothing is erased and the withdrawal can be undone.
 
 ## 0.9.66 — 2026-12-25

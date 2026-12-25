@@ -115,7 +115,7 @@ function carteFait(f, avecTitre = true) {
   const moment = !/^doc_/.test(s.video || '') && auMoment(s) !== s.url && /^(?:\d+:)?\d+:\d+/.exec(s.minutage || '')?.[0];
   const actions = prive ? '' : moment ? lien(auMoment(s), '▶ ' + t('savoir.voirA', {m: moment}), 'moment') + preuve : preuve + lien(auMoment(s), `${origine} · ${nomSource(s.url, t('savoir.sourceOriginale'))}`);
   return `<article class="fait" data-id="${esc(f.id || '')}">${avecTitre ? `${badge(f)}<h3>${esc(f.sujet)}</h3>` : ''}
-    <p>${esc(f.texte)}</p>
+    <p>${esc(f.texte)}</p>${/^C/.test(f.id) && f.original ? `<p class="detail">${esc(t('savoir.traduit'))} <span lang="en">${esc(f.original)}</span></p>` : ''}
     ${preuveFait(f, statut)}${parSonOrigine(f) ? `<p class="detail">${esc(t('savoir.origineP'))}</p>` : ''}
     <div class="detail">${f.categorie_nom ? esc(f.categorie_nom) + ' · ' : ''}${esc(nomTheme(f.theme))}${s.minutage ? ' · ' + esc(t('savoir.minutage', {minutage: s.minutage})) : ''}${esc(quand(f))}${f.commune ? ' · ' + esc(t('savoir.baseCommune')) : ''}${f.perdu && !f.remplace_par ? ` · <b>${esc(t('savoir.plusConfirme'))}</b>` : ''}${f.par_sens ? ' · ' + esc(t('savoir.memeSens')) : f.proche ? ' · ' + esc(t('savoir.partie')) : ''}</div>
     ${prive ? `<details><summary>${esc(t('savoir.citation'))} · ${esc(s.nom || t('savoir.document'))}</summary><p style="white-space:pre-wrap">${esc(s.citation)}</p></details>` : ''}

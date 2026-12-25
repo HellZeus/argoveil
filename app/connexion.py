@@ -400,6 +400,11 @@ def ancienne(f):
     return f" Ancienne version, remplacée le {jour(a['au']) or 'jour inconnu'} : « {a['texte'][:300]} »"
 
 
+def phrase(f):
+    """Un fait commun dans sa langue d'origine : environ 1 traduction sur 13 perd un détail (52 relues le 25/12/2026). La recherche, elle, passe par les deux textes."""
+    return f["original"] if f["id"].startswith("C") and f.get("original") else f["texte"]
+
+
 def lire_base(donnees, question, anglais="", ia=""):
     faits = [f for f in R.lire(Path(donnees) / "base" / "faits.jsonl") if f.get("statut") == "verifie"]
     faits += [f for f in commune.faits(donnees, faits) if f.get("statut") == "verifie"]  # validés par d'autres personnes
@@ -418,7 +423,7 @@ def lire_base(donnees, question, anglais="", ia=""):
     noter(donnees, ia=ia, question=question, faits=len(trouves))
     if not trouves:
         return MUETTE
-    return ENTETE + "\n".join(f"- {f['id']} | {f['sujet']} : {f['texte']} Source : {f['preuve'] or (f['source'] or {}).get('url') or 'non notée'}{quand(f['date'])}{projet(f)}{ancienne(f)}"
+    return ENTETE + "\n".join(f"- {f['id']} | {f['sujet']} : {phrase(f)} Source : {f['preuve'] or (f['source'] or {}).get('url') or 'non notée'}{quand(f['date'])}{projet(f)}{ancienne(f)}"
                               for f in trouves)
 
 

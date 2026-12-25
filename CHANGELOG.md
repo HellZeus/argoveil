@@ -7,7 +7,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 ## À venir
 
 - **L'accueil dit ce qui attend, et pourquoi.** Il compte les faits dont le sujet n'a pas de but, ceux dont tu as mis le sujet en pause, et les faits vérifiés gardés seulement chez toi. Les sujets sont nommés, et un bouton mène au bon réglage. « Voir ce qui a été partagé » compte maintenant les faits gardés, raison par raison.
-- **Base commune : des faits plus clairs.** Un fait reçu sans titre en a maintenant un, tiré de l'adresse de sa page (« Boss bar · minecraft.wiki »). Si ta fenêtre est en français, l'IA de ton PC traduit les faits en anglais, une fois les vidéos finies. La phrase d'origine reste visible dans la preuve. Une traduction qui change un chiffre ou une commande est refusée. La version légère et « ChatGPT seul » gardent les faits en anglais.
+- **Base commune : des faits plus clairs.** Un fait reçu sans titre en a maintenant un, tiré de l'adresse de sa page (« Boss bar · minecraft.wiki »). Si ta fenêtre est en français, l'IA de ton PC traduit les faits en anglais, une fois les vidéos finies. La phrase d'origine reste affichée dessous, et c'est elle que lit ton IA branchée. Une traduction qui change un chiffre ou une commande est refusée. La version légère et « ChatGPT seul » gardent les faits en anglais.
 - **Base commune : retirer des faits publiés.** Le propriétaire du serveur peut retirer d'anciens faits réécrits qui ne sont plus bien prouvés. Rien n'est effacé et le retrait s'annule.
 
 ## 0.9.66 — 25/12/2026
