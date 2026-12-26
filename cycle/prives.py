@@ -204,7 +204,7 @@ def _chercher(client, serveur, t):
     pdf = qwen_verif.qwen_doc.PDF_PERMIS
     qwen_verif.qwen_doc.PDF_PERMIS = False  # comme pour toute tâche venue du serveur
     try:
-        r = qwen_verif.pousser_un(serveur, {**t["fait"], "statut": "non_verifie", "preuve": "", "note": ""})
+        r = qwen_verif.pousser_un(serveur, {**t["fait"], "statut": "non_verifie", "preuve": "", "note": "", "pages_chef": t.get("pages") or []})
     except BaseException:
         client.envoyer("/prives", action="rendre", id=t["id"], jeton=t["jeton"])
         raise
@@ -223,6 +223,7 @@ def test():
     from concurrent.futures import ThreadPoolExecutor
 
     import chef as K
+    from unittest.mock import patch
     import commune
     import qwen_verif
     import volontaire as V
@@ -270,7 +271,10 @@ def test():
             try:
                 bonne = "[officielle] https://github.com/a/b : Citation : « Le port numéro un est ouvert par défaut. »"
                 qwen_verif.pousser_un = lambda s, f: {"approfondi": "2026 : 3 pages", "statut": "verifie", "preuve": "https://github.com/a/b", "note": bonne, "verifie_le": "x"}
+                with patch.object(K.index_docs, "pour_fait", lambda dossier, f: ["https://docs.papermc.io/a"]):
+                    assert pc["aide"].envoyer("/prives", action="prendre")["fait"]["pages"] == ["https://docs.papermc.io/a"]
                 a1 = pc["aide"].envoyer("/prives", action="prendre")["fait"]
+                assert a1["pages"] == []
                 a2 = pc["aide2"].envoyer("/prives", action="prendre")["fait"]
                 assert a1["id"] != a2["id"] and pc["aide"].envoyer("/prives", action="prendre")["fait"]["id"] == a1["id"]
                 assert pc["aide2"].envoyer("/prives", action="repondre", id=a1["id"], jeton=a2["jeton"], reponse={"approfondi": "x"})["resultat"] == "trop_tard"

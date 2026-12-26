@@ -188,7 +188,7 @@ INACTIVITE_S = 30 * 86400
 PREAVIS_S = 7 * 86400
 REFUS_MAX, PIEGES_RATES_MAX = 3, 2  # au-delà, une clé inscrite est écartée (retirée) : ses avis ne comptent plus
 ROUTES_VERIF = ("/etat", "/tache", "/rendre", "/reponse", "/validee", "/source_publique")  # /source_publique : le vérificateur passe par l'empreinte avant toute citation
-TOUTES_ROUTES = (*ROUTES_VERIF, "/proposer", "/carte", "/rapport", "/video", "/video_finie", "/videos_manques", "/relire", "/prives", "/docs")  # vidéos communes : jamais le vérificateur du serveur (pas de carte graphique)
+TOUTES_ROUTES = (*ROUTES_VERIF, "/proposer", "/carte", "/rapport", "/video", "/video_finie", "/videos_manques", "/relire", "/prives")  # vidéos communes : jamais le vérificateur du serveur (pas de carte graphique)
 # Pourquoi un PC n'aide pas, dit par lui à la fin de son passage (/etat) : liste fermée, jamais un texte libre
 RAISONS = ("aide", "rien", "rendue", "pause", "heures", "carte", "quota", "quota_illisible", "codex_absent", "codex_deconnecte", "codex_erreur",
            "moteur_absent", "modele_absent", "memoire", "panne", "autre")
@@ -1610,7 +1610,9 @@ class Chef:
                 self.noter_travail(db, nom, t0)
             # confiance seulement : les sites qui ont déjà prouvé ce fait. Une seconde preuve du même site ne compte pas, autant chercher ailleurs tout de suite
             sites = sorted({site_enregistrable(c[0]) for a in db.execute("SELECT confs FROM avis WHERE tache=? AND sens='pour'", (t["id"],)) for c in json.loads(a["confs"])}) if conf else []
-        return {"id": t["id"], "jeton": jeton, "genre": "verifier_fait", "fait": json.loads(t["fait"]), **({"sites": sites} if sites else {})}
+        fait = json.loads(t["fait"])
+        pages = [u for u in index_docs.pour_fait(self.dossier, fait) if site_enregistrable(u) not in sites]  # travail préparé : le PC lit ces pages avant de chercher sur le web
+        return {"id": t["id"], "jeton": jeton, "genre": "verifier_fait", "fait": fait, **({"sites": sites} if sites else {}), **({"pages": pages} if pages else {})}
 
     def recevoir(self, nom, id_, jeton, reponse):
         """« recu », « deja_recu » (renvoyée après une coupure) ou « trop_tard » (la tâche est repartie à un autre)."""
@@ -2861,12 +2863,10 @@ def serveur(chef, ip="127.0.0.1", port=PORT, secret_proxy=None):
                 if self.path == "/prives":
                     if not chef.de_l_equipe(nom):
                         return self.repondre(403, {"erreur": "réservé aux machines de la maison"})
-                    return self.repondre(200, chef.prives(nom, d))
-                if self.path == "/docs":  # les mots cherchés ne sont ni gardés ni journalisés
-                    site, requete = d["site"], d["requete"]
-                    if not isinstance(site, str) or not isinstance(requete, str) or not 0 < len(requete) <= 300:
-                        raise ValueError("recherche")
-                    return self.repondre(200, {"pages": index_docs.chercher(chef.dossier, site, requete)})
+                    r = chef.prives(nom, d)
+                    if r.get("fait"):
+                        r["fait"]["pages"] = index_docs.pour_fait(chef.dossier, r["fait"]["fait"])  # travail préparé, comme pour /tache
+                    return self.repondre(200, r)
                 if self.path == "/rapport":
                     n = chef.rapport(nom, d["texte"])
                     return self.repondre(200, {"recu": n}) if n else self.repondre(429, {"erreur": "trop de rapports aujourd'hui, réessaie demain"})
@@ -6122,7 +6122,10 @@ def test_videos():
         x = c.donner("bob", hasard=lambda: 1)
         assert "sites" not in x and c.rendre("bob", x["id"], x["jeton"])
         c.db.execute("INSERT INTO avis(tache, volontaire, sens, confs, note, quand) VALUES(?, 'ana', 'pour', ?, '', 0)", (x["id"], json.dumps([["https://docs.claude.com/a", "autre", ""]])))
-        assert c.donner("bob", hasard=lambda: 1)["sites"] == ["claude.com"]
+        with patch.object(index_docs, "pour_fait", lambda dossier, f: ["https://code.claude.com/docs/en/a", "https://docs.papermc.io/b"] if f.get("texte") else 1 / 0):
+            x = c.donner("bob", hasard=lambda: 1)
+        assert x["sites"] == ["claude.com"] and x["pages"] == ["https://docs.papermc.io/b"]  # adresses préparées, jamais d'un site qui a déjà prouvé le fait
+        assert "pages" not in c.donner("bob", hasard=lambda: 1)
         c.role("dan", "verifier")
         assert poster("dan", "/video")[0] == 403 and poster("dan", "/videos_manques", theme="ia", notions=[])[0] == 403
         s.shutdown()

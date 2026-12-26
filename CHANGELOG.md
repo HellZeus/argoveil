@@ -6,7 +6,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 
 ## À venir
 
-- **Moins de recherches web pour vérifier.** Avec le choix « Base commune », Argoveil demande d'abord au serveur commun quelles pages des documentations de Claude et de Paper parlent du sujet. Il garde les moteurs de recherche pour le reste. Le serveur ne note pas ces recherches, et tes questions n'y vont jamais.
+- **Le serveur commun prépare le travail.** Quand il donne un fait à vérifier, il y joint les pages des documentations de Claude ou de Paper qui en parlent vraiment. Argoveil les lit d'abord et ne cherche sur le web que si elles ne suffisent pas. S'il n'est pas sûr qu'une page parle du fait, le serveur n'en joint aucune.
 
 ## 0.9.74 — 26/12/2026
 

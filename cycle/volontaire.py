@@ -74,12 +74,18 @@ def maison(hote):
     return hote in ("localhost", "127.0.0.1", "::1")  # une IP privée du réseau ne passe pas : le http en clair reste sur ce PC
 
 
-def verifier(serveur, fait, sites=()):
+def verifier(serveur, fait, sites=(), pages=()):
     """Réponse à envoyer au chef, ou None si la recherche web est en panne (la tâche est alors rendue)."""
+    garder = lambda u: C.url_partageable(u) and not deja_prouve(u, sites)  # noqa: E731 — une page d'un site inconnu ne pourra jamais partir : ne pas la lire
+    lire = lambda **k: qwen_verif.chercher_preuves(serveur, {**fait, "statut": "non_verifie", "preuve": "", "note": ""}, fait, confs, contre_out=contre, garder=garder, **k)  # noqa: E731
     confs, contre = [], []  # rempli par chercher_preuves : (lien, niveau, « … Citation : « phrase » »), et la page qui contredit vraiment (lien, niveau, note, extrait)
     qwen_verif.qwen_doc.PDF_PERMIS = False  # tâche venue d'ailleurs : jamais de lecteur de PDF sur un document trouvé sur le web
     try:
-        s = qwen_verif.chercher_preuves(serveur, {**fait, "statut": "non_verifie", "preuve": "", "note": ""}, fait, confs, contre_out=contre, garder=lambda u: C.url_partageable(u) and not deja_prouve(u, sites))  # une page d'un site inconnu ne pourra jamais partir : ne pas la lire
+        s = lire(pages=pages) if (pages := [u for u in pages if isinstance(u, str) and garder(u)][:2]) else None  # préparées par le chef : si elles tranchent, aucune recherche web
+        if not s or s["statut"] not in ("verifie", "conflit"):
+            confs.clear()
+            contre.clear()
+            s = lire()
     finally:
         qwen_verif.qwen_doc.PDF_PERMIS = True
     if s["note"].startswith("Recherche web impossible"):
@@ -127,7 +133,7 @@ def faire_une(client, serveur, modele="petit"):
     t = client.envoyer("/tache")["tache"]
     if not t:
         return "rien"
-    reponse = verifier(serveur, t["fait"], t.get("sites") or ()) if t.get("genre") == "verifier_fait" else None
+    reponse = verifier(serveur, t["fait"], t.get("sites") or (), t.get("pages") or ()) if t.get("genre") == "verifier_fait" else None
     if reponse is not None:
         reponse = sources_publiques(client, reponse)
     if reponse is None:
@@ -579,6 +585,21 @@ def test():
             try:
                 assert verifier("", {"texte": "x", "sujet": "s"})["code"] == "introuvable" and lus == ["https://minecraft.wiki/w/Renvoi", "https://minecraft.wiki/w/Server", "IA"], lus
                 lus.clear()
+                assert verifier("", {"texte": "x", "sujet": "s"}, pages=["https://blog.inconnu.test/0", 3, "https://docs.papermc.io/a"])["code"] == "introuvable"  # rien dedans : recherche web, comme avant
+                assert lus == ["https://docs.papermc.io/a", "IA", "https://minecraft.wiki/w/Renvoi", "https://minecraft.wiki/w/Server", "IA"], lus
+                lus.clear()
+                vrai_web, C.recherche_web = C.recherche_web, lambda *a, **k: 1 / 0
+                qwen_verif.qwen_doc.lire_page = lambda u, *a: (page, u)
+                qwen_tri.brut = lambda *a, **k: json.dumps({"verdict": "confirme", "citation": phrase, "raison": "écrit", "elements": [], "fait_dit": "", "page_dit": "", "oppose": False})
+                confirme = C.page_preuve_confirmee
+                C.page_preuve_confirmee = lambda u: "public"
+                try:
+                    r = verifier("", {"texte": phrase, "sujet": "Port"}, pages=["https://minecraft.wiki/w/Server"])
+                    assert r["code"] == "confirme" and r["preuves"][0]["url"] == "https://minecraft.wiki/w/Server", r  # prouvé par la page du chef : aucune recherche web
+                finally:
+                    C.page_preuve_confirmee, C.recherche_web = confirme, vrai_web
+                    qwen_verif.qwen_doc.lire_page = lambda u, *a: (lus.append(u), ("texte", u))[1]
+                    qwen_tri.brut = lambda s, q, *a: (lus.append("IA"), '{"statut": "rien"}')[1]
                 qwen_verif.chercher_preuves("", {"texte": "x", "sujet": "s", "note": ""}, {"texte": "x"}, [])  # chez soi : rien ne change, 5 résultats, tous les sites
                 assert [u for u in lus if u != "IA"] == ["https://blog.inconnu.test/%d" % i for i in range(3)], lus
             finally:

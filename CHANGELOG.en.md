@@ -6,7 +6,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 
 ## Coming next
 
-- **Fewer web searches to check facts.** With the "Shared base" choice, Argoveil first asks the shared server which pages of the Claude and Paper documentation cover the topic. It keeps the search engines for everything else. The server does not record these searches, and your questions never go there.
+- **The shared server prepares the work.** When it hands out a fact to check, it adds the pages of the Claude or Paper documentation that really cover it. Argoveil reads them first and searches the web only if they are not enough. If the server is not sure a page covers the fact, it adds none.
 
 ## 0.9.74 — 2026-12-26
 

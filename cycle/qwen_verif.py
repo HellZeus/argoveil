@@ -30,7 +30,6 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import commune  # noqa: E402
 import connaissances as C  # noqa: E402
 import depots  # noqa: E402
 import prives  # noqa: E402
@@ -841,7 +840,7 @@ def pages_poussees(f, q, deja):
     urls, reussies = [], 0
     for site in (*sites[:4], None):
         try:
-            urls += [r["url"] for r in commune.pages_docs(q, site)[:3] or C.recherche_web(q, site=site, maxi=3, exclure=qwen_doc.VIDEO_SITES)
+            urls += [r["url"] for r in C.recherche_web(q, site=site, maxi=3, exclure=qwen_doc.VIDEO_SITES)
                      if str(r.get("url", "")).startswith("http")]
             reussies += 1
         except (OSError, ValueError, KeyError, IndexError):
@@ -860,6 +859,10 @@ def pousser_un(serveur, f):
     """Recherche poussée d'un fait : 2 recherches reformulées, 6 pages. Rend les champs à changer ; sans « approfondi » = recherche web en panne."""
     # un fait sans preuve (« Non vérifié ») n'a pas de première source à compter
     confs = [(f["preuve"], C.niveau(f["preuve"], f), f.get("note", "")[:300])] if f.get("preuve") else []
+    if pages := [u for u in f.get("pages_chef") or [] if isinstance(u, str) and C.url_partageable(u)][:2]:  # préparées par le serveur : si elles tranchent, aucune recherche web
+        nouveau = chercher_preuves(serveur, {**f}, f, confs, pages=pages)
+        if nouveau["statut"] in ("verifie", "conflit"):
+            return {"approfondi": f"{date.today().isoformat()} : pages du serveur", "verifie_le": date.today().isoformat(), **{k: nouveau[k] for k in ("statut", "preuve", "note")}}
     requetes, deja, nouveau, lues = requetes_poussees(serveur, f), {C.source(f["preuve"], f)} if f.get("preuve") else set(), None, 0
     for n, q in enumerate(requetes):
         # 2e recherche seulement si la 1re n'a rien tranché : moitié moins d'appels au web pour un fait vite prouvé
@@ -1362,6 +1365,15 @@ def test():
         with patch.object(sys.modules[__name__], "requetes_poussees", lambda *a: ["q"]), patch.object(sys.modules[__name__], "pages_poussees", lambda *a: []), \
                 patch.object(sys.modules[__name__], "chercher_preuves", lambda *a, **k: dict(rate)):
             assert approfondir_paquet("srv") == 1
+        lues, prepare = [], {**f("F9", "Paper demande Java 21."), "pages_chef": ["https://docs.papermc.io/a", 3]}  # pages préparées par le serveur
+        with patch.object(sys.modules[__name__], "requetes_poussees", lambda *a: lues.append("web") or ["q"]), patch.object(sys.modules[__name__], "pages_poussees", lambda *a: []):
+            for statut, attendu in (("verifie", [["https://docs.papermc.io/a"]]), ("non_verifie", [["https://docs.papermc.io/a"], "web", []])):
+                lues.clear()
+                with patch.object(sys.modules[__name__], "chercher_preuves", lambda *a, pages, **k: lues.append(pages) or {**rate, "statut": statut}):
+                    r = pousser_un("", prepare)
+                assert lues == attendu and "approfondi" in r and (r.get("statut") == "verifie") == (statut == "verifie"), (lues, r)  # elles tranchent : aucune recherche web ; sinon, comme avant
+            with patch.object(sys.modules[__name__], "chercher_preuves", lambda *a, **k: dict(rate)), patch.object(sys.modules[__name__], "requetes_poussees", lambda *a: ["q"]), patch.object(sys.modules[__name__], "pages_poussees", side_effect=OSError):
+                assert "approfondi" not in pousser_un("", prepare)  # web en panne : les pages du serveur seules ne ferment jamais un fait
         repris = {x["id"]: x for x in C.lire(C.base() / "faits.jsonl")}
         assert (repris["F1"]["type"], repris["F1"]["note"]) == ("outil", rate["note"]) and repris["F2"]["type"] == repris["F3"]["type"] == "avis" and not a_approfondir(), repris
     with tempfile.TemporaryDirectory() as d, patch.object(C, "generer", lambda: None):

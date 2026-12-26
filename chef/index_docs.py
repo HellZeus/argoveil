@@ -1,8 +1,8 @@
 """Index des documentations officielles, sur le serveur commun : quelles pages parlent de quoi. Les adresses et les titres sont gardés, jamais le texte.
-Un PC lui demande d'abord quand il cherche dans un seul de ces sites ; le moteur de recherche web ne sert plus que pour le reste.
+Le serveur joint les pages en rapport à chaque fait qu'il donne à vérifier : le PC les lit avant de chercher sur le web.
 
   python index_docs.py DOSSIER            relit les sites dont l'index a plus d'un jour (un site en panne garde son ancien index)
-  python index_docs.py DOSSIER SITE MOTS  les meilleures pages
+  python index_docs.py DOSSIER SUJET TEXTE  les pages jointes à ce fait
   python index_docs.py test"""
 import contextlib
 import gzip
@@ -11,7 +11,6 @@ import re
 import sqlite3
 import sys
 import time
-import urllib.error
 import urllib.request
 from html.parser import HTMLParser
 from pathlib import Path
@@ -21,7 +20,7 @@ AGE_S = 20 * 3600          # un site est relu une fois par jour
 PAGE_MAX = 200_000         # caractères indexés par page : les référentiels d'API de plusieurs Mo répètent les mêmes champs
 FICHIER_MAX = 200_000_000  # octets lus par adresse
 PAGES_MAX = 1000           # pages lues une par une, par site
-MEMES = {"docs.claude.com": "platform.claude.com", "docs.anthropic.com": "platform.claude.com"}  # anciennes adresses, qui renvoient vers la nouvelle
+RARE = 0.03                # un mot présent dans plus de 3 % des parties d'un site ne prouve pas qu'une page parle du fait
 
 
 def lignes(url):
@@ -33,6 +32,8 @@ def lignes(url):
             if lus > FICHIER_MAX:
                 raise ValueError("réponse trop grosse")
             yield ligne.decode("utf-8", "replace")
+        if r.length:  # connexion coupée avant la fin
+            raise ValueError("réponse incomplète")
 
 
 def lire(url):
@@ -111,7 +112,7 @@ def paper():
         if not url.startswith("https://docs.papermc.io/"):
             continue
         time.sleep(1)  # une page par seconde
-        with contextlib.suppress(urllib.error.HTTPError):  # page annoncée mais retirée ; un site en panne lève autre chose et garde son ancien index
+        with contextlib.suppress(OSError, ValueError):  # page retirée ou trop lente ; trop de pages manquantes = ancien index gardé (construire)
             p = _Page()
             p.feed(lire(url))
             yield url, p.titre.split(" | ")[0], [(t.strip("¶# \n"), x) for t, x in p.parties if t or x.strip()]
@@ -119,6 +120,11 @@ def paper():
 
 # site : (lecture, pages au moins). Moins de pages = le site a changé de forme : l'ancien index reste
 SITES = {"code.claude.com": (claude_code, 80), "platform.claude.com": (claude_plateforme, 500), "docs.papermc.io": (paper, 80)}
+
+
+NOMS = {"code.claude.com": r"claude|anthropic", "platform.claude.com": r"claude|anthropic", "docs.papermc.io": r"papermc|paper|folia|velocity|bukkit|spigot"}  # le fait doit nommer le logiciel
+COURANTS = set("code les des une est dans pour avec sur par que qui pas plus sans peut être son ses aux ou et la le un de du en au ce cette ces il elle on se sa ne lors comme afin "
+               "permet permettre utiliser utilise faut deux trois fichier commande option mode".split())
 
 
 def fichier(dossier, site):
@@ -138,6 +144,9 @@ def construire(chemin, site, pages, mini):
             for t, x in parties:
                 db.execute("INSERT INTO mots(rowid, titre, texte) VALUES(?,?,?)", (db.execute("INSERT INTO parties(page) VALUES(?)", (page,)).lastrowid, f"{titre} {t}", x))
         n = db.execute("SELECT COUNT(*) FROM pages").fetchone()[0]
+        if chemin.is_file() and time.time() - chemin.stat().st_mtime < 7 * 86400:  # le site a perdu un tiers de ses pages : sûrement une lecture ratée ; cru au bout d'une semaine
+            with contextlib.suppress(sqlite3.Error), contextlib.closing(sqlite3.connect(f"{chemin.as_uri()}?mode=ro", uri=True)) as avant:
+                mini = max(mini, avant.execute("SELECT COUNT(*) FROM pages").fetchone()[0] * 2 // 3)
         if n < mini:
             raise ValueError(f"{n} pages lues, {mini} attendues au moins")
         db.execute("INSERT INTO mots(mots) VALUES('optimize')")
@@ -161,18 +170,34 @@ def relire(dossier):
     return dit
 
 
-def chercher(dossier, site, requete, maxi=5):
-    """[{url, title}], la meilleure page d'abord ; None si ce site n'est pas dans l'index."""
-    f = fichier(dossier, MEMES.get(site, site)) if MEMES.get(site, site) in SITES else None
-    if not f or not f.is_file():
-        return None
-    mots = list(dict.fromkeys(re.findall(r"[^\W_]{2,}", requete.lower())))[:24]
-    if not mots:
-        return []
-    with contextlib.closing(sqlite3.connect(f"{f.as_uri()}?mode=ro", uri=True)) as db:
-        lignes = db.execute("SELECT p.url, p.titre FROM mots JOIN parties l ON l.id=mots.rowid JOIN pages p ON p.id=l.page WHERE mots MATCH ? ORDER BY rank LIMIT ?",
-                            (" OR ".join(f'"{m}"' for m in mots), maxi * 20)).fetchall()
-    return [{"url": u, "title": t} for u, t in dict.fromkeys(lignes)][:maxi]
+def pour_fait(dossier, fait, maxi=2):
+    """Adresses des pages qui parlent vraiment de ce fait, [] sinon : rien vaut mieux qu'une page à côté.
+    Il faut que le fait nomme le logiciel, et que deux de ses mots rares soient dans la même partie de la page.
+    Mesuré le 26/12/2026 sur 200 faits prouvés par code.claude.com : 104 reçoivent des adresses, 94 fois avec la page qui les a prouvés."""
+    texte = f"{fait.get('sujet', '')} {fait.get('texte', '')}".lower()
+    urls = []
+    for site, nom in NOMS.items():
+        f = fichier(dossier, site)
+        if not re.search(nom, texte) or not f.is_file():
+            continue
+        mots = [m for m in dict.fromkeys(re.findall(r"[^\W_]{2,}", texte)) if m not in COURANTS and not re.fullmatch(nom, m)][:24]
+        try:
+            with contextlib.closing(sqlite3.connect(f"{f.as_uri()}?mode=ro", uri=True)) as db:
+                total, vus = db.execute("SELECT COUNT(*) FROM parties").fetchone()[0], {}
+                for m in mots:
+                    lignes = db.execute("SELECT rowid FROM mots WHERE mots MATCH ?", (f'"{m}"',)).fetchall()
+                    if len(lignes) <= max(1, total * RARE):
+                        for (r,) in lignes:
+                            vus[r] = vus.get(r, 0) + 1
+                if max(vus.values(), default=0) < 2:
+                    continue
+                for r, u in db.execute("SELECT mots.rowid, p.url FROM mots JOIN parties l ON l.id=mots.rowid JOIN pages p ON p.id=l.page WHERE mots MATCH ? ORDER BY rank LIMIT 40",
+                                       (" OR ".join(f'"{m}"' for m in mots),)):
+                    if vus.get(r, 0) >= 2 and u not in urls:
+                        urls.append(u)
+        except sqlite3.Error:  # index abîmé : le PC cherche sur le web, comme avant
+            continue
+    return urls[:maxi]
 
 
 def test():
@@ -187,15 +212,25 @@ def test():
     with tempfile.TemporaryDirectory() as d:
         try:
             SITES.clear()
-            SITES["docs.papermc.io"] = (lambda: [("https://docs.papermc.io/chat", "Chat", [("", "miaule"), ("Repas", "croquettes")]), ("https://docs.papermc.io/chien", "Chien", [("", "aboie")]),
+            SITES["docs.papermc.io"] = (lambda: [("https://docs.papermc.io/chat", "Chat", [("", "miaule"), ("Repas", "croquettes")]), ("https://docs.papermc.io/chien", "Chien", [("", "aboie fort")]),
                                                  ("https://ailleurs.invalid/x", "Chien", [("", "aboie")])], 2)
-            assert chercher(d, "docs.papermc.io", "aboie") is None and relire(d) == ["docs.papermc.io : 2 pages"] and relire(d) == []
-            assert chercher(d, "docs.papermc.io", 'Aboie" OR NEAR(') == [{"url": "https://docs.papermc.io/chien", "title": "Chien"}]
-            assert chercher(d, "docs.papermc.io", "\"* ") == [] and chercher(d, "../secret", "x") is None and chercher(d, "docs.claude.com", "x") is None
+            chat = {"sujet": "Paper", "texte": "Le chat miaule avant ses croquettes"}
+            assert pour_fait(d, chat) == [] and relire(d) == ["docs.papermc.io : 2 pages"] and relire(d) == []
+            assert pour_fait(d, chat) == []  # un seul mot rare par partie : page peut-être à côté
+            assert pour_fait(d, {"sujet": "Paper", "texte": 'aboie" fort OR NEAR('}) == ["https://docs.papermc.io/chien"]
+            assert pour_fait(d, {"texte": "aboie fort"}) == [] == pour_fait(d, {"texte": "\"* paper"}) == pour_fait(d, {})  # logiciel pas nommé, ou aucun mot
             f = fichier(d, "docs.papermc.io")
+            os.utime(f, (time.time() - AGE_S - 9,) * 2)
+            SITES["docs.papermc.io"] = (lambda: [("https://docs.papermc.io/seul", "Seul", [])], 0)  # une partie des pages manque : l'ancien index sert toujours
+            with contextlib.closing(sqlite3.connect(f)) as db:
+                db.executemany("INSERT INTO pages(url) VALUES(?)", [("a",), ("b",)])
+                db.commit()
+            os.utime(f, (time.time() - AGE_S - 9,) * 2)
+            assert "ancien index gardé" in relire(d)[0] and pour_fait(d, {"texte": "paper aboie fort"})
             os.utime(f, (1, 1))
-            SITES["docs.papermc.io"] = (lambda: [], 2)  # le site a changé de forme : l'ancien index sert toujours
-            assert "ancien index gardé" in relire(d)[0] and chercher(d, "docs.papermc.io", "croquettes")[0]["title"] == "Chat"
+            assert relire(d) == ["docs.papermc.io : 1 pages"]
+            f.write_bytes(b"abime" * 999)
+            assert pour_fait(d, {"texte": "paper aboie fort"}) == []
         finally:
             SITES.clear()
             SITES.update(vrais)
@@ -208,8 +243,7 @@ if __name__ == "__main__":
         test()
     elif len(a) == 1:
         print(*relire(a[0]), sep="\n")
-    elif len(a) >= 3:
-        for r in chercher(a[0], a[1], " ".join(a[2:]), 10) or []:
-            print(r["url"], "|", r["title"])
+    elif len(a) == 3:
+        print(*pour_fait(a[0], {"sujet": a[1], "texte": a[2]}), sep="\n")
     else:
         sys.exit(__doc__)

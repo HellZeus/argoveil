@@ -86,7 +86,7 @@ Avec un abonnement ChatGPT et l’application Codex, tu peux aussi laisser ChatG
 
 **La base commune, seulement si tu la choisis :**
 - **Garder chez moi** : rien n’est partagé, et tu ne lis pas la base commune.
-- **Base commune** : tes faits vérifiés sont partagés tout seuls avec leur source publique, ton PC aide à vérifier ceux des autres, et tu profites des leurs. Tes documents, tes sujets et tes questions n’y vont jamais. Pour vérifier un fait, quelques mots-clés passent aussi par notre serveur, qui connaît les pages des documentations officielles ; il ne les garde pas. Dans Réglages, tu vois ce qui est parti et tu peux changer d’avis.
+- **Base commune** : tes faits vérifiés sont partagés tout seuls avec leur source publique, ton PC aide à vérifier ceux des autres, et tu profites des leurs. Tes documents, tes sujets et tes questions n’y vont jamais. Dans Réglages, tu vois ce qui est parti et tu peux changer d’avis.
 
 ## Une idée, une question ?
 

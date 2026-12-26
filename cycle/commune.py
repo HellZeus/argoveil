@@ -441,29 +441,6 @@ def travail_pret(donnees, reglages):
         return False
 
 
-SITES_DOCS = ("code.claude.com", "docs.claude.com", "docs.anthropic.com", "docs.papermc.io")  # dans l'index du serveur (chef/index_docs.py)
-_DOCS_REPOS = [0.0]  # serveur muet ou trop ancien : pas redemandé avant cette heure
-
-
-def pages_docs(requete, site):
-    """Pages d'une documentation officielle, demandées au serveur commun : une recherche web de moins. [] = à chercher sur le web.
-    Seulement avec le choix « Base commune », et pour vérifier un fait : jamais une question de la personne."""
-    d = C.donnees()
-    if site not in SITES_DOCS or time.monotonic() < _DOCS_REPOS[0] or not lire_commune(d) or any(m.lower() in requete.lower() for m in mots_prives(d)):
-        return []
-    import http.client
-    import volontaire as V
-    try:
-        inv = invitation(d)
-        if not inv or not origine_ok(d, inv["adresse"]):
-            return []
-        pages = V.Client(inv["adresse"], inv["cle"], delai=5).envoyer("/docs", site=site, requete=requete[:300])["pages"] or []
-        return [p for p in pages if C.url_partageable(p["url"])]
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, http.client.HTTPException):
-        _DOCS_REPOS[0] = time.monotonic() + 600
-        return []
-
-
 def a_faire(donnees, reglages):
     """Vrai si l'étape « Base commune » doit passer maintenant (seulement avec le choix « Base commune »)."""
     if not lire_commune(donnees) or not (invitation(donnees) or adresse_publique()):
@@ -1386,24 +1363,6 @@ def test():
         noter_etat(d, prochain=0)
         passage(aider=lambda n: "recu")
         assert lire_etat(d)["version_publiee"] == "9.9.2"  # et à un PC qui aide, à la fin de son passage
-        # index des documentations : demandé au serveur ; hors de l'index, choix « chez moi », mot privé ou serveur en panne : recherche web
-        import index_docs
-        inv_docs = invitation(d)
-        from unittest.mock import patch as remplacer
-        f_docs = index_docs.fichier(chef.dossier, "docs.papermc.io")
-        f_docs.parent.mkdir()
-        index_docs.construire(f_docs, "docs.papermc.io", [("https://docs.papermc.io/paper/reload", "Reload", [("", "restart the server")])], 1)
-        with remplacer.object(C, "donnees", lambda: d), remplacer.dict(globals(), _DOCS_REPOS=[0.0]):
-            assert [x["url"] for x in pages_docs("server restart", "docs.papermc.io")] == ["https://docs.papermc.io/paper/reload"]
-            assert pages_docs("server restart", "docs.claude.com") == [] == pages_docs("server restart", "github.com") and _DOCS_REPOS == [0.0]
-            with remplacer.dict(globals(), mots_prives=lambda d: ["Monprenom"]), remplacer.dict(globals(), invitation=lambda d: 1 / 0):
-                assert pages_docs("restart monprenom", "docs.papermc.io") == []  # rien n'est parti
-            with remplacer.dict(globals(), lire_commune=lambda d: False), remplacer.dict(globals(), invitation=lambda d: 1 / 0):
-                assert pages_docs("restart", "docs.papermc.io") == []
-            assert pages_docs("x" * 300 + " é", "docs.papermc.io") == [] and _DOCS_REPOS == [0.0]  # trop long : coupé, pas refusé
-            with remplacer.dict(globals(), invitation=lambda d: {"adresse": inv_docs["adresse"], "cle": "fausse"}):
-                assert pages_docs("restart", "docs.papermc.io") == [] and _DOCS_REPOS[0] > time.monotonic()  # au repos : plus rien n'est demandé
-            assert pages_docs("restart", "docs.papermc.io") == []
         # traduction sur le PC : seulement l'anglais, une fois, l'original gardé ; une traduction qui change un chiffre est refusée ; rien si la fenêtre est en anglais
         import qwen_tri
         vrai_brut, garde_commune, garde_regl = qwen_tri.brut, (d / "base" / "commune.jsonl").read_bytes(), (d / "reglages.json").read_text(encoding="utf-8")
