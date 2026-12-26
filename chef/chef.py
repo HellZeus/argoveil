@@ -193,7 +193,8 @@ RAISONS = ("aide", "rien", "rendue", "pause", "heures", "carte", "quota", "quota
 # /rapport : texte envoyé par une personne qui demande de l'aide (bouton d'Argoveil), lu seulement par le propriétaire
 PRIVES_A_LA_FOIS = 16  # faits de /prives cherchés en même temps par une même clé
 PRIVES_MAX, PRIVES_PAR_ENVOI, PRIVES_ESSAIS, PRIVES_VIE_S = 1000, 100, 3, 8 * 86400  # /prives : faits en route par machine, par envoi, essais avant de revenir à leur auteur, et durée de garde (l'auteur les reprend au bout de 7 jours)
-PRIVES_CHAMPS = {"id": 100, "texte": 2000, "sujet": 300, "theme": 100, "type": 40, "categorie": 60, "projet": 200, "version": 100}
+PRIVES_CHAMPS = {  # mêmes limites que cycle/prives.py (contrôlé par son test)
+    "id": 100, "texte": 2000, "sujet": 300, "theme": 100, "type": 40, "categorie": 60, "projet": 200, "version": 100}
 RAPPORT_MAX, RAPPORTS_PAR_JOUR, RAPPORTS_GARDES, RAPPORTS_TOTAL, RAPPORT_VIE_JOURS = 20_000, 10, 5, 500, 30
 # Le rôle est dans la base, avec la clé : une clé sans rôle connu n'ouvre aucune route (403). « tout » = invitation du propriétaire.
 CHEMINS = {"verifier": ROUTES_VERIF, "membre": TOUTES_ROUTES, "tout": TOUTES_ROUTES}
@@ -996,7 +997,7 @@ class Chef:
             if v["actif"] == -1:
                 return None, True
             debut = v["travail_depuis"]
-            if debut is not None and t0 >= debut + INACTIVITE_S:
+            if debut is not None and t0 >= debut + INACTIVITE_S and not self.de_l_equipe(v["nom"]):  # machine de la maison : elle peut ne servir qu'à /prives
                 self.retirer(v["nom"], inactivite=True)
                 return None, True
             if t0 - (v["vu"] or 0) >= 60:  # « vu » au plus une fois par minute

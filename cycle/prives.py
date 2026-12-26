@@ -16,7 +16,7 @@ import connaissances as C  # noqa: E402
 EN_ROUTE = 200   # faits d'un PC en attente sur le serveur ; le reste est encore cherché ici
 ENVOI_MAX = 40_000  # octets par envoi : le serveur en refuse plus de 64 000 (un accent en compte 6)
 JOURS = 7        # sans réponse après ce délai, le fait est de nouveau cherché ici
-CHAMPS = ("sujet", "texte", "theme", "type", "categorie", "projet", "version")  # ce qui part, avec l'adresse de la source : ni note, ni pages essayées, ni nom de la vidéo
+CHAMPS = {"texte": 2000, "sujet": 300, "theme": 100, "type": 40, "categorie": 60, "projet": 200, "version": 100}  # signes au plus, comme au serveur ; ce qui part, avec l'adresse de la source : ni note, ni pages essayées, ni nom de la vidéo
 STATUTS = ("verifie", "conflit", "probable")
 
 
@@ -32,7 +32,8 @@ def a_confier(faits, mots):
         if f.get("reessayer") and f.get("id") and f.get("note") != qwen_verif.A_RELIRE and not f.get("parti") and f.get("statut") in ("probable", "non_verifie", "conflit") and C.actif(f.get("theme", "")):
             envoi = {"id": f["id"], **{k: str(f[k]) for k in CHAMPS if f.get(k)}, "source": {"url": str((f.get("source") or {}).get("url") or "")}}
             # sans la note ni l'ancienne preuve : elles ne partent pas. Même filtre que le partage ordinaire
-            if len(envoi["texte"]) <= 2000 and not commune.raison_privee({**f, "note": "", "preuve": ""}, mots, en_plus=[envoi.get(k, "") for k in CHAMPS]):
+            tient = len(str(f["id"])) <= 100 and len(envoi["source"]["url"]) <= 2000 and all(len(envoi.get(k, "")) <= n for k, n in CHAMPS.items())  # un seul trop long ferait refuser tout l'envoi
+            if tient and not commune.raison_privee({**f, "note": "", "preuve": ""}, mots, en_plus=[envoi.get(k, "") for k in CHAMPS]):
                 yield f, envoi
 
 
@@ -53,6 +54,19 @@ def changement(r, statut="non_verifie", lire=None):
                 return None
         propre.update(statut=r["statut"], preuve=preuve, note=note, verifie_le=date.today().isoformat())
     return propre
+
+
+def retirer_du_serveur(donnees):
+    """« Garder chez moi » : dernier contact, pour effacer du serveur les faits confiés. Raté : le serveur les efface seul après 8 jours. Ici, ils sont de nouveau cherchés après 7 jours."""
+    import commune
+    import volontaire
+    if commune.lire_etat(donnees).get("equipe") is not True or not (inv := commune.invitation(donnees)) or not commune.origine_ok(donnees, inv["adresse"]):
+        return False
+    try:
+        volontaire.Client(inv["adresse"], inv["cle"]).envoyer("/prives", action="reprendre")
+        return True
+    except (OSError, ValueError, KeyError):
+        return False
 
 
 def echanger(client, donnees):
@@ -255,6 +269,21 @@ def test():
             with chef.ecrire() as db:
                 db.execute("UPDATE prives SET quand=1")
             assert chef.etat_membre("aide2", "complet")["prives"] == 0 and pc["aide2"].envoyer("/prives", action="prendre")["fait"] is None
+            # un champ trop long ne bloque pas les autres ; « Garder chez moi » vide le serveur ; une machine de la maison n'est jamais retirée pour inactivité
+            assert {"id": 100, **CHAMPS} == K.PRIVES_CHAMPS
+            assert chef.equipe("maison", True)
+            ecrire([fait(300, sujet="x" * 301), fait(301, source={"url": "https://github.com/" + "a" * 2000}), fait(302)])
+            assert echanger(pc["maison"], d) == (0, 1) and base()["f302"].get("parti") and not base()["f300"].get("parti")
+            vrais = commune.lire_etat, commune.invitation, commune.origine_ok
+            commune.lire_etat, commune.invitation, commune.origine_ok = lambda x: {"equipe": True}, lambda x: {"adresse": pc["maison"].adresse, "cle": cles["maison"]}, lambda *a: True
+            try:
+                assert retirer_du_serveur(d) and chef.db.execute("SELECT COUNT(*) FROM prives").fetchone()[0] == 0
+            finally:
+                commune.lire_etat, commune.invitation, commune.origine_ok = vrais
+            nom = chef.qui(membre.cle)
+            with chef.ecrire() as db:
+                db.execute("UPDATE inscrits SET travail_depuis=1 WHERE nom=?", (nom,))
+            assert chef.equipe(nom, True) and chef.qui(membre.cle) == nom and chef.equipe(nom, False) and chef.qui(membre.cle) is None
             # plusieurs faits à la fois avec une seule clé : jamais deux fois le même, chacun une seule réponse
             assert chef.equipe("aide", True)
             regler(prives_partir=True)
