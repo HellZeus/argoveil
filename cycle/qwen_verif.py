@@ -1379,7 +1379,7 @@ def test():
         assert reprendre_absents() == 3 and reprendre_absents() == 0 and [x["id"] for x in a_approfondir()] == ["F1", "F2", "F5"]
         ia = lambda s, t, *a: json.dumps({"verdict": "absent" if "Fabric" in t else "dit", "citation": "", "raison": "r"})  # noqa: E731
         preuves = lambda s, sortie, f, confs, **k: {**sortie, "note": "Recherche web impossible : x"} if f["texte"] == "Panne" else {**sortie, "statut": "probable", "preuve": "https://p", "note": "vu"}  # noqa: E731
-        with patch.object(qwen_tri, "brut", ia), patch.object(sys.modules[__name__], "chercher_preuves", preuves):
+        with patch.object(qwen_tri, "brut", ia), patch.object(sys.modules[__name__], "chercher_preuves", preuves), patch.object(sys.modules[__name__], "pages_poussees", lambda *a: []):  # jamais une vraie recherche
             assert approfondir_paquet("srv") == 3
             assert [(x["id"], apres(x)) for x in a_approfondir()] == [("F1", True)]  # relu « Probable » : reste un ancien, sinon les vidéos attendraient tous les autres
             C.ecrire_jsonl(base, [*C.lire(base), {**f("F6", "z", A_RELIRE)}, {**f("F7", "z", "vu"), "statut": "probable"}])
