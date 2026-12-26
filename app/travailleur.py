@@ -152,12 +152,12 @@ class Travailleur:
         self.accord = False          # la personne a cliqué « Reprendre » (mode « demander »)
         self.raison, self.libre_depuis, self.etat = "", None, "démarrage"
         self.choix_lance = None      # choix de l'IA au lancement de l'étape en cours
-        self.echecs, self.panne_fin, self.debut_etape = {}, 0.0, 0.0  # arrêts anormaux de suite, par étape
+        self.echecs, self.pannes, self.debut_etape = {}, {}, 0.0  # arrêts anormaux de suite et fin de mise de côté, par étape
         self.astra, self.echecs_astra = {}, {}  # « Astra seul » : attentes en cours (« video » et « texte »), pannes de suite par vidéo
         self.journal = []
         self.arret, self.verrou = threading.Event(), threading.Lock()
         self.reveil = threading.Event()
-        self.panne_etape = ""
+        self.maj_vue = 0.0
         self.acces = threading.Lock()  # requêtes de la fenêtre
         self.verrou_tour = threading.Lock()  # lancement ou arrêt d'une étape
         self.profil_mesure = None
@@ -333,19 +333,19 @@ class Travailleur:
         reste = int(self.conseils_a_faire())
         self.restes = {**(self.restes or {}), cle: reste}
         video_permise, fond_permis = not self.attente_astra(r), not self.attente_astra(r, "texte")  # « Astra seul » sans quota
-        if reste and video_permise:
+        if reste and video_permise and not self.en_panne(nom):
             return nom, [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), cle]
-        if commune.prives.a_passer(self.donnees, r):  # quelques secondes, sans carte graphique : jamais les 30 min de la base commune
+        if not self.en_panne("Tes autres machines") and commune.prives.a_passer(self.donnees, r):  # quelques secondes, sans carte graphique : jamais les 30 min de la base commune
             return "Tes autres machines", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "prives"]
         leger = self.leger_chatgpt(r)
         if self.profil(r) == "potato" and not leger:  # sans carte graphique : ni moteur vidéo, ni Qwen, ni ciel ; seulement lire la base commune
-            return ("Base commune", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "commune"]) if commune.a_faire(self.donnees, r) else None
+            return ("Base commune", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "commune"]) if not self.en_panne("Base commune") and commune.a_faire(self.donnees, r) else None
         if not leger and self.attend(r):
             return None
-        if video_permise and self.skills.en_attente():
+        if video_permise and not self.en_panne("Explication d'un skill") and self.skills.en_attente():
             return "Explication d'un skill", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "skills"]
         # base commune : à son tour toutes les 30 min, même avec du travail en attente (sinon un PC bien rempli ne partage et n'aide jamais)
-        if (r.get("commune_d_abord") is True or time.time() - self.commune_a >= COMMUNE_S) and commune.a_faire(self.donnees, r):
+        if (r.get("commune_d_abord") is True or time.time() - self.commune_a >= COMMUNE_S) and not self.en_panne("Base commune") and commune.a_faire(self.donnees, r):
             self.commune_a = time.time()
             return "Base commune", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "commune"]
         # Tout le savoir déjà là est fini d'abord (vérifié, approfondi, revu, rangé dans le ciel) ;
@@ -362,22 +362,24 @@ class Travailleur:
                          ("bouge", "Revérification des vieux faits"), ("revoir", "Revérification des vieux faits"),
                          ("video_question", ""), ("recherche", "Recherche de vidéos")):
             if cle == "video_question":  # la question de la personne passe avant le reste de la file
-                if video_permise and (ids := self.premiers() or ([restes[cle]] if restes.get(cle) else [])) and self.preparer_lot(ids):
+                if video_permise and not self.en_panne(analyse[0]) and (ids := self.premiers() or ([restes[cle]] if restes.get(cle) else [])) and self.preparer_lot(ids):
                     return analyse
+            elif self.en_panne(nom):
+                continue
             elif cle == "approfondir" and self.tour_anciens and restes.get("relire") and fond_permis and not (self.premiers() or restes.get("video_question")):  # une recherche sur deux, jamais avant une vidéo demandée : après toutes les vidéos, les anciens ne passaient jamais
                 self.tour_anciens = False
                 return nom, [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "anciens"]
             elif restes.get(cle) and (cle in ("depots", "comptes") or (video_permise if cle in ("documents", "questions") else fond_permis)):
                 self.tour_anciens = self.tour_anciens or cle == "approfondir"
                 return nom, [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "revoir" if cle in ("bouge", "revoir") else cle]
-        if video_permise and any((self.file / "a_faire").glob("*.txt")) and self.preparer_lot():
+        if video_permise and not self.en_panne(analyse[0]) and any((self.file / "a_faire").glob("*.txt")) and self.preparer_lot():
             return analyse
-        if restes.get("traduire") and not leger:  # faits communs en anglais, pour la lecture : après les vidéos
+        if restes.get("traduire") and not leger and not self.en_panne("Traduction des faits communs"):  # faits communs en anglais, pour la lecture : après les vidéos
             return "Traduction des faits communs", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "traduire"]
-        if restes.get("relire") and fond_permis:  # anciens faits dits absents de la vidéo : après toutes les vidéos
+        if restes.get("relire") and fond_permis and not self.en_panne("Recherche poussée"):  # anciens faits dits absents de la vidéo : après toutes les vidéos
             return "Recherche poussée", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "approfondir"]
         # plus rien d'autre à faire : la base commune passe sans attendre ses 30 min
-        if commune.a_faire(self.donnees, r):
+        if not self.en_panne("Base commune") and commune.a_faire(self.donnees, r):
             return "Base commune", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "commune"]
         return None
 
@@ -420,6 +422,10 @@ class Travailleur:
             self.noter_raison(fiche.stem, "chatgpt")
             self.noter(f"vidéo en échec : {fiche.stem} (Astra a échoué {ESSAIS_MAX} fois dessus)")
 
+    def en_panne(self, nom):
+        """Cette étape s'est arrêtée plusieurs fois de suite : mise de côté un moment. Les autres continuent."""
+        return time.time() < self.pannes.get(nom, 0)
+
     def noter_echec(self, code):
         """Étape arrêtée sur une erreur. Après ESSAIS_MAX fois de suite : la vidéo en cours va dans « erreurs » ;
         si aucune vidéo n'est en cause (moteur en panne dès le lancement), la file est gardée et on attend."""
@@ -439,8 +445,7 @@ class Travailleur:
                 self.noter(f"vidéo en échec : {video} (le moteur s'est arrêté {ESSAIS_MAX} fois dessus)")
                 self.echecs.pop(self.etape)
                 return
-        self.panne_etape = self.etape
-        self.panne_fin = time.time() + ATTENTE_PANNE_S
+        self.pannes[self.etape] = time.time() + ATTENTE_PANNE_S
         self.noter(f"panne : {self.etape} s'est arrêtée {self.echecs[self.etape]} fois de suite (détail dans erreurs.log)")
 
     def lancer(self, nom, cmd, r):
@@ -504,7 +509,7 @@ class Travailleur:
             self.lire_attente_astra()
             self.noter_echec(code)
             self.etape = ""
-        if time.time() < self.panne_fin or not commune.a_faire(self.donnees, r):
+        if self.en_panne("Base commune") or not commune.a_faire(self.donnees, r):
             return False
         self.commune_a = time.time()
         self.lancer("Base commune", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "commune"], r)
@@ -591,7 +596,7 @@ class Travailleur:
                 self.accord = False
             self.raison, self.libre_depuis = raison, None
             self.restes = {**(self.restes or {}), "conseils": int(self.conseils_a_faire())}
-            self.panne_fin, self.astra = 0.0, {}  # après une pause, nouvel essai sans attendre
+            self.pannes, self.astra = {}, {}  # après une pause, nouvel essai sans attendre
             self.etat = "pause"
             return
         if self.raison:  # la pause vient de finir : on attend le délai, ou l'accord de la personne
@@ -629,10 +634,6 @@ class Travailleur:
             self.ranger_videos()
             self.noter_echec(code)
         conseil_attend = self.conseils_a_faire()
-        if time.time() < self.panne_fin and (self.panne_etape == ETAPE_CONSEILS[1] or not conseil_attend):
-            self.etape = ""
-            self.etat = f"en panne, nouvel essai dans {int((self.panne_fin - time.time()) // 60) + 1} min (détail dans erreurs.log)"
-            return
         attend = self.profil(r) != "potato" and not conseil_attend and self.attend(r)
         if attend and (self.banc_requis or r["yt2md"]):
             self.etape = ""
@@ -644,6 +645,13 @@ class Travailleur:
         if suite:
             self.lancer(*suite, r)
             self.etat = "travail"
+        elif fins := [f for f in self.pannes.values() if time.time() < f]:
+            self.etape = ""
+            self.etat = f"en panne, nouvel essai dans {int((min(fins) - time.time()) // 60) + 1} min (détail dans erreurs.log)"
+            if time.time() - self.maj_vue >= 60:  # la réparation est peut-être déjà en ligne : elle n'attend pas la fin du délai
+                self.maj_vue = time.time()
+                if self.maj_avant():
+                    self.noter("mise à jour pendant une panne")
         else:
             self.etape, self.etat = "", "rien à faire"
 
@@ -1038,9 +1046,22 @@ def test():
             return len(n)
         assert planter("") == ESSAIS_MAX and t.etat.startswith("en panne"), t.etat
         assert (t.file / "a_faire" / "abcdefghijk.txt").exists()  # aucune vidéo en cause : rien n'est perdu
-        t.panne_fin = 0.0
+        # une étape en panne ne bloque plus les autres ; la réparation en ligne est prise pendant l'attente, une demande par minute au plus
+        assert t.en_panne("Analyse des vidéos") and t.prochaine_etape(t.reglages()) is None
+        vrai_reste, t.a_faire_cycle = t.a_faire_cycle, lambda r: {"tri": 1, "video_question": "abcdefghijk"}
+        assert t.prochaine_etape(t.reglages())[0] == "Tri par Qwen"
+        t.pannes["Tri par Qwen"] = time.time() + 60
+        assert t.prochaine_etape(t.reglages()) is None
+        del t.pannes["Tri par Qwen"]
+        t.a_faire_cycle, vraie_maj, demandes, t.maj_vue = vrai_reste, t.maj_avant, [], 0.0
+        t.maj_avant = lambda: demandes.append(1)
+        t.tour()
+        t.tour()
+        assert len(demandes) == 1 and t.etat.startswith("en panne"), (demandes, t.etat)
+        t.maj_avant = vraie_maj
+        t.pannes = {}
         assert planter("") == 1 and t.etat.startswith("en panne")  # au nouvel essai : un seul lancement, puis attente
-        t.panne_fin, t.echecs = 0.0, {}
+        t.pannes, t.echecs = {}, {}
         assert planter("abcdefghijk") == ESSAIS_MAX and t.etat == "rien à faire", t.etat
         assert (t.file / "erreurs" / "abcdefghijk.txt").exists()
         garde.raison_pause = vrai

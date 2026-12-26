@@ -4,6 +4,10 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## Coming next
+
+- **A failing step no longer holds up the rest.** Before, a single step that stopped several times held everything up for 30 minutes. It is now set aside on its own, and your videos and checks go on. If automatic updates are on, a fix is installed without waiting for this delay to end.
+
 ## 0.9.71 — 2026-12-26
 
 - **The “Your other machines” step works.** In 0.9.70 it stopped with an error and held up everything else for people who had ticked the box.

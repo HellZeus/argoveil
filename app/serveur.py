@@ -1349,7 +1349,7 @@ def outils_donnees(t, corps):
                 B.restaurer(d, corps.get("choix"))
                 t.etape, t.etat, t.restes = "", "pause", None
                 t.raison, t.accord, t.libre_depuis, t.pause_jusqua = "pause demandée", False, None, 0.0
-                t.echecs, t.panne_fin = {}, 0.0
+                t.echecs, t.pannes = {}, {}
                 return {"message": "Restauration terminée. L’ancien état est dans le dossier Sauvegardes. Clique sur Reprendre quand tu veux."}
             finally:
                 if action == "sauver":
@@ -1644,7 +1644,7 @@ def fabrique(t):
                     with t.verrou:
                         T.commune.C.ecrire_atomique(base / "idees_avis.json", json.dumps({**{k: v for k, v in T.commune.C.avis_idees(base).items() if k != fait}, **({fait: avis} if avis else {})}))
             elif self.path == "/reprendre":
-                t.panne_fin = 0.0  # « Réessayer maintenant » après une panne : même bouton
+                t.pannes = {}  # « Réessayer maintenant » après une panne : même bouton
                 t.reprendre()
             self.envoyer(json.dumps(etat(t), ensure_ascii=False).encode("utf-8"))
 
