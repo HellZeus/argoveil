@@ -191,6 +191,7 @@ TOUTES_ROUTES = (*ROUTES_VERIF, "/proposer", "/carte", "/rapport", "/video", "/v
 RAISONS = ("aide", "rien", "rendue", "pause", "heures", "carte", "quota", "quota_illisible", "codex_absent", "codex_deconnecte", "codex_erreur",
            "moteur_absent", "modele_absent", "memoire", "panne", "autre")
 # /rapport : texte envoyé par une personne qui demande de l'aide (bouton d'Argoveil), lu seulement par le propriétaire
+PRIVES_A_LA_FOIS = 16  # faits de /prives cherchés en même temps par une même clé
 PRIVES_MAX, PRIVES_PAR_ENVOI, PRIVES_ESSAIS, PRIVES_VIE_S = 1000, 100, 3, 8 * 86400  # /prives : faits en route par machine, par envoi, essais avant de revenir à leur auteur, et durée de garde (l'auteur les reprend au bout de 7 jours)
 PRIVES_CHAMPS = {"id": 100, "texte": 2000, "sujet": 300, "theme": 100, "type": 40, "categorie": 60, "projet": 200, "version": 100}
 RAPPORT_MAX, RAPPORTS_PAR_JOUR, RAPPORTS_GARDES, RAPPORTS_TOTAL, RAPPORT_VIE_JOURS = 20_000, 10, 5, 500, 30
@@ -2347,8 +2348,12 @@ class Chef:
                 db.executemany("DELETE FROM prives WHERE auteur=? AND id=? AND etat='fini'", [(nom, i) for i in ids])
                 return {"ok": True}
             if action == "prendre":
+                tenus = d.get("tenus", [])  # faits que cette machine cherche déjà : elle en prend un de plus ; sans « tenus », un seul à la fois
+                if not isinstance(tenus, list) or len(tenus) >= PRIVES_A_LA_FOIS or not all(type(i) is int and 0 < i < 2**63 for i in tenus):
+                    raise ValueError("tenus")
                 db.execute("UPDATE prives SET etat=CASE WHEN essais>=? THEN 'fini' ELSE 'a_faire' END, volontaire=NULL, jeton=NULL WHERE etat='en_cours' AND echeance<?", (PRIVES_ESSAIS, t0))
-                t = db.execute("SELECT rowid AS r, * FROM prives WHERE auteur<>:n AND (etat='a_faire' OR etat='en_cours' AND volontaire=:n) ORDER BY etat='a_faire', essais, quand LIMIT 1", {"n": nom}).fetchone()
+                t = db.execute("SELECT rowid AS r, * FROM prives WHERE auteur<>:n AND (etat='a_faire' OR etat='en_cours' AND volontaire=:n AND rowid NOT IN (SELECT value FROM json_each(:tenus))) "
+                               "ORDER BY etat='a_faire', essais, quand LIMIT 1", {"n": nom, "tenus": json.dumps(tenus)}).fetchone()
                 if not t:
                     return {"fait": None}
                 jeton = t["jeton"] or secrets.token_urlsafe(16)

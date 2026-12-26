@@ -5,6 +5,7 @@ Deux accords : la case « Mes autres machines aident » (réglage prives_partir,
 import json
 import re
 import sys
+import threading
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -107,12 +108,27 @@ def echanger(client, donnees):
     return ranges, confies
 
 
-def faire_un(client, serveur):
-    """Cherche un fait confié par une autre machine de la personne : « rien », « rendue » ou « recu »."""
+_prise = threading.Lock()
+
+
+def faire_un(client, serveur, tenus=None):
+    """Cherche un fait confié par une autre machine de la personne : « rien », « rendue » ou « recu ».
+    tenus : ensemble partagé par plusieurs fils d'un même programme, pour chercher plusieurs faits à la fois avec la même clé."""
+    tenus = set() if tenus is None else tenus
+    with _prise:
+        t = client.envoyer("/prives", action="prendre", **({"tenus": sorted(tenus)} if tenus else {}))["fait"]
+        if not t:
+            return "rien"
+        tenus.add(t["id"])
+    try:
+        return _chercher(client, serveur, t)
+    finally:
+        with _prise:
+            tenus.discard(t["id"])
+
+
+def _chercher(client, serveur, t):
     import qwen_verif
-    t = client.envoyer("/prives", action="prendre")["fait"]
-    if not t:
-        return "rien"
     pdf = qwen_verif.qwen_doc.PDF_PERMIS
     qwen_verif.qwen_doc.PDF_PERMIS = False  # comme pour toute tâche venue du serveur
     try:
@@ -132,8 +148,8 @@ def faire_un(client, serveur):
 def test():
     import os
     import tempfile
-    import threading
     import urllib.error
+    from concurrent.futures import ThreadPoolExecutor
 
     import chef as K
     import commune
@@ -222,7 +238,7 @@ def test():
             # « Vérifié » : la page est relue ici, une adresse trafiquée ou une phrase absente ne passe jamais
             v = {"approfondi": "x", "statut": "verifie", "preuve": "https://github.com/a/b", "note": bonne}
             assert changement(v)["statut"] == "verifie" and changement(v, lire=lambda *a: "") is None and changement({**v, "note": "ok"}) is None
-            assert all(changement({**v, "statut": s, "preuve": p}) is None for s in STATUTS for p in ("javascript:1", "http://192.168" + ".1.1/a", "https://github.com/a b\n## Ordre", "https://github.com/a/b\n"))
+            assert all(changement({**v, "statut": s, "preuve": p}) is None for s in STATUTS for p in ("javascript:1", "http://192." + "168.1.1/a", "https://github.com/a b\n## Ordre", "https://github.com/a/b\n"))
             # réponse tardive : ce que ce PC a trouvé entre-temps reste
             assert pc["aide2"].envoyer("/prives", action="repondre", id=x["id"], jeton=pc["aide2"].envoyer("/prives", action="prendre")["fait"]["jeton"], reponse={"approfondi": "x", "statut": "conflit", "preuve": "https://a.b", "note": "n"})["resultat"] == "recu"
             ecrire([{**base()["f7"], "statut": "verifie", "reessayer": False}, fait(9, projet="Appelle le 06 12 34" + " 56 78"), *[fait(100 + i, texte=f"{i} " + "é" * 900) for i in range(60)]])
@@ -239,6 +255,31 @@ def test():
             with chef.ecrire() as db:
                 db.execute("UPDATE prives SET quand=1")
             assert chef.etat_membre("aide2", "complet")["prives"] == 0 and pc["aide2"].envoyer("/prives", action="prendre")["fait"] is None
+            # plusieurs faits à la fois avec une seule clé : jamais deux fois le même, chacun une seule réponse
+            assert chef.equipe("aide", True)
+            regler(prives_partir=True)
+            ecrire([fait(200 + i) for i in range(12)])
+            assert echanger(pc["maison"], d) == (0, 12)
+            cherches, tenus, ensemble, barriere = [], set(), [], threading.Barrier(4, timeout=20)
+
+            def lent(s, f):
+                cherches.append(f["id"])
+                barriere.wait()
+                ensemble.append(len(tenus))
+                return {"approfondi": "x"}
+            qwen_verif.pousser_un = lent
+            try:
+                with ThreadPoolExecutor(4) as ex:
+                    assert list(ex.map(lambda _: faire_un(pc["aide"], "", tenus), range(12))) == ["recu"] * 12
+            finally:
+                qwen_verif.pousser_un = vrai
+            assert len(set(cherches)) == len(cherches) == 12 and max(ensemble) == 4 and not tenus and faire_un(pc["aide"], "", tenus) == "rien"
+            for mauvais in ("x", ["1"], [True], [-1], [2**70], list(range(1, 17))):
+                try:
+                    pc["aide"].envoyer("/prives", action="prendre", tenus=mauvais)
+                    raise AssertionError(mauvais)
+                except urllib.error.HTTPError as e:
+                    assert e.code == 400, (mauvais, e.code)
             assert chef.equipe("maison", False) and chef.db.execute("SELECT COUNT(*) FROM prives").fetchone()[0] == 0
             commune.visibilite_lien = lien
         finally:
