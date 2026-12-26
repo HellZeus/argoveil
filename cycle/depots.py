@@ -40,17 +40,21 @@ def a_suivre(faits=None):
 
 
 def est_original(d, api=api):
-    """Vrai si ce projet n'est pas une copie : ni « fork », ni un nom repris d'un projet plus connu (des copies piégées existent). Peu connu : faux, dans le doute."""
+    """Vrai si ce projet n'est pas une copie : ni « fork », ni un nom repris d'un projet plus connu (des copies piégées existent). Peu connu : faux, dans le doute.
+    None si GitHub refuse la recherche : à redemander un autre jour."""
     if d.get("fork") or (d.get("stargazers_count") or 0) < ETOILES:
         return False
     nom = d["full_name"].partition("/")[2].lower()
     time.sleep(ENTRE_RECHERCHES)
-    res = api(f"search/repositories?q={nom}+in:name+fork:true&sort=stars&per_page=20").get("items") or []
+    try:
+        res = api(f"search/repositories?q={nom}+in:name+fork:true&sort=stars&per_page=20").get("items") or []
+    except urllib.error.HTTPError:
+        return None
     memes = [x["full_name"].lower() for x in res if x["full_name"].partition("/")[2].lower() == nom]
     return memes[:1] == [d["full_name"].lower()]
 
 
-def regarder(nom, avant, api=api):
+def regarder(nom, avant, api=api, recherche=True):
     """Nouvel état du projet. « repere » change quand il faut recontrôler les faits ; « repere_le » = depuis quand."""
     jour, d = date.today().isoformat(), api(f"repos/{nom}")
     r = {**avant, "depot": nom, "vu_le": jour}
@@ -59,8 +63,8 @@ def regarder(nom, avant, api=api):
     if avant.get("id") and avant["id"] != d["id"]:  # même adresse, autre projet : une copie piégée peut prendre un nom libéré
         return {**r, "etat": "remplace", **({} if avant.get("etat") == "remplace" else {"repere": "remplace", "repere_le": jour})}
     r.update(id=d["id"], nom=d["full_name"], etat="archive" if d.get("archived") else "renomme" if d["full_name"].lower() != nom else "suivi")
-    if "original" not in avant:
-        r["original"] = est_original(d, api)
+    if "original" not in avant and recherche and (original := est_original(d, api)) is not None:  # inconnu : sa page ne compte pas encore comme officielle
+        r["original"] = original
     if "version" in avant and avant.get("pousse") == d.get("pushed_at"):  # rien n'a bougé : une seule demande
         return r
     v = api(f"repos/{d['full_name']}/releases/latest")
@@ -96,17 +100,19 @@ def confirmer_officiel():
 
 def suivre_paquet(maxi=PAQUET, api=api):
     """Regarde au plus maxi projets. Limite presque atteinte ou panne : on garde ce qui est fait, et on attend une heure."""
-    choix, suivis = a_suivre()[:maxi], connus()
+    choix, suivis, recherche = a_suivre()[:maxi], connus(), True
     suivi = C.Suivi("depots", len(choix))
     for nom in choix:
         if RESTE.get("core", RESERVE) < RESERVE:
             C.ecrire_atomique(C.base() / "depots_pause.txt", "attente\n")
             break
         try:
-            d = regarder(nom, suivis.get(nom, {}), api)
+            d = regarder(nom, suivis.get(nom, {}), api, recherche)
         except (OSError, ValueError, KeyError):
             C.ecrire_atomique(C.base() / "depots_pause.txt", "attente\n")
             break
+        if d["etat"] in ("suivi", "renomme", "archive") and "original" not in d:
+            recherche = False  # recherche refusée : ne pas insister pendant ce paquet, les projets suivants passent quand même
         neuf = d.get("repere") != suivis.get(nom, {}).get("repere")
         suivis[nom] = d
         C.ecrire_jsonl(fichier(), suivis.values())
@@ -180,6 +186,21 @@ def test():
         a, b, *docs = C.lire(C.base() / "faits.jsonl")
         assert [x["statut"] for x in docs] == ["verifie", "probable", "probable"], docs
         assert (a["statut"], b["statut"]) == ("verifie", "probable") and a["note"].startswith(f"[officielle] {page} : "), a
+
+        # GitHub refuse seulement ses recherches : les projets passent tous, une seule recherche est tentée, et l'original reste à contrôler
+        def sans_recherche(c):
+            appels.append(c)
+            if c.startswith("search/"):
+                raise urllib.error.HTTPError("u", 403, "limite", {}, None)
+            nom = c.split("/")[2]
+            return {"tag_name": "v1"} if "releases" in c else {"id": nom, "full_name": f"bon/{nom}", "stargazers_count": 900, "pushed_at": "a"}
+        fichier().unlink()
+        C.ecrire_jsonl(C.base() / "faits.jsonl", [f(f"F{i}", f"https://github.com/bon/outil{i}") for i in range(3)])
+        appels.clear()
+        assert suivre_paquet(api=sans_recherche) == 3 and sum(c.startswith("search/") for c in appels) == 1
+        assert [(x["version"], "original" in x) for x in connus().values()] == [("v1", False)] * 3 and a_suivre() == [] and not (C.base() / "depots_pause.txt").exists()
+        assert regarder("bon/outil0", connus()["bon/outil0"], lambda c: {"items": [{"full_name": "bon/outil0"}]} if c.startswith("search/") else sans_recherche(c))["original"] is True
+        C.ecrire_jsonl(C.base() / "faits.jsonl", faits)
 
         # limite de GitHub atteinte : rien n'est perdu ni conclu, et on attend
         def refuse(c):

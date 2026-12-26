@@ -4,6 +4,10 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## Coming next
+
+- **Software tracking no longer gets stuck on one project.** When GitHub refused a side search, tracking stopped and always resumed on the same project. It now goes on with the next ones and redoes that search another day.
+
 ## 0.9.72 — 2026-12-26
 
 - **A failing step no longer holds up the rest.** Before, a single step that stopped several times held everything up for 30 minutes. It is now set aside on its own, your videos and checks go on, and the home page tells you which one is waiting, with “Retry now”. If automatic updates are on, a fix is installed without waiting for this delay to end.
