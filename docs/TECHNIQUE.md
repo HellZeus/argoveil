@@ -508,3 +508,6 @@ Voir `installateur/README.md`.
 - Étape `traduire` (après les vidéos, avant `relire`) : `commune.traduire` passe par `qwen_tri.en_francais`, donc par `meme_sens`. Résultat dans `base\commune_fr.json` : `{sha256(texte)[:24]: traduction, "" si refusée, ou nombre de pannes (3 = laissé en anglais)}`.  `connexion.phrase` donne l’original à l’IA branchée. `faits()` rend `texte` traduit et `original`. Jamais avec ChatGPT, jamais envoyé. Effacer ce fichier = tout retraduire.
 - `commune.en_francais` lit `reglages.json` dans le dossier de données : la fenêtre et `connexion.py` n'ont pas `CYCLE_REGLAGES`.
 - `chef.py DOSSIER retirer_faits NUMEROS.json [annuler]` : état `refuse`, marque `retire` dans `resultat`, `pub` libéré (`pub_plancher`), nouvelle `generation` : les PC relisent tout. Fait, preuve et avis restent ; `annuler` republie sous un numéro neuf.
+
+## Version anglaise (version 0.9.68)
+- Tout message du programme montré à l'écran a son anglais dans `TRADUCTIONS` (`app/serveur.py`) ; `{}` remplace une partie variable, et le premier modèle qui correspond gagne. `_CLES_TEXTE` dit quelles clés d'une réponse sont traduites. Un « texte » posé à côté d'un « sujet » est un fait : jamais traduit.

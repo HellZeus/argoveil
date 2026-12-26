@@ -4,7 +4,7 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
-## À venir
+## 0.9.68 — 26/12/2026
 
 - **Version anglaise : beaucoup moins de français.** Les catégories du ciel, la raison d'un fait gardé chez toi et environ 90 messages (sauvegardes, documents, base commune, test de la machine) s'affichaient encore en français. La notification de mise à jour suit aussi ta langue, et un test surveille ces messages.
 

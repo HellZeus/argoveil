@@ -286,7 +286,7 @@ def sans_demi_emoji(observation):
 
 def lectures(libre=None):
     """(groupes lus en même temps par la carte, jetons au plus par image). Trois vont 1,4 fois plus vite qu'un seul (RTX 2080 Ti).
-    Il faut 300 Mo de plus par lecture, et 190 Mo pour relire une image en grand. Mémoire inconnue (carte AMD) : comme avant."""
+    Il faut 300 Mo de plus par lecture, et 190 Mo pour relire une image en grand. Mémoire inconnue (carte AMD) : une seule. Deux à la fois sur une RX 5700 XT inventent le texte d'une image sur 24 (essai du 26/12/2026)."""
     if libre is None:
         try:
             libre = int(subprocess.run(["nvidia-smi", "-i", os.environ.get("CUDA_VISIBLE_DEVICES", "0"), "--query-gpu=memory.free",

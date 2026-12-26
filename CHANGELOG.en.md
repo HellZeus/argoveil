@@ -4,7 +4,7 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
-## Coming next
+## 0.9.68 — 2026-12-26
 
 - **English version: far less French.** The categories of the sky, the reason a fact is kept at home, and about 90 messages (backups, documents, shared base, machine test) were still shown in French. The update notification now follows your language too, and a test watches these messages.
 
