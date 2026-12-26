@@ -26,7 +26,7 @@ RACINE = ICI.parent
 sys.path.insert(1, str(RACINE / "cycle"))
 import commune  # noqa: E402
 ETAPE_CONSEILS = ("conseils", "Je cherche ta réponse")
-SANS_MOTEUR = {"Base commune", "Tes autres machines"}  # leur panne (réseau, serveur) ne dit rien du moteur vidéo ni de l'IA
+AVEC_IA = {ETAPE_CONSEILS[1], "Tri par Qwen", "Vérification par Qwen", "Recherche poussée", "Traduction des faits communs"}  # en panne en même temps que l'analyse : le moteur est en cause, pas la vidéo
 LOT_MAX = 10            # vidéos analysées d'affilée avant de trier et vérifier
 ESSAIS_MAX = 3          # arrêts anormaux de suite d'une même étape avant de ne plus la relancer tout de suite
 ATTENTE_PANNE_S = 1800  # puis un nouvel essai toutes les 30 min
@@ -158,7 +158,7 @@ class Travailleur:
         self.journal = []
         self.arret, self.verrou = threading.Event(), threading.Lock()
         self.reveil = threading.Event()
-        self.maj_vue = 0.0
+        self.maj_vue, self.epargnees = 0.0, {}
         self.acces = threading.Lock()  # requêtes de la fenêtre
         self.verrou_tour = threading.Lock()  # lancement ou arrêt d'une étape
         self.profil_mesure = None
@@ -441,15 +441,17 @@ class Travailleur:
             suivi = self.dossier_travail(self.reglages()) / "progression.json"
             video = (lire_json(suivi, {}) or {}).get("video") if suivi.exists() and suivi.stat().st_mtime >= self.debut_etape else ""
             fiche = self.file / "a_faire" / f"{video}.txt"
-            if video and fiche.exists() and set(self.pannes) - SANS_MOTEUR - {self.etape}:
-                os.utime(fiche)  # une autre étape est en panne aussi : c'est sans doute le moteur, pas la vidéo. Gardée, en fin de file
+            if video and fiche.exists() and AVEC_IA & set(self.pannes) and self.epargnees.get(video, 0) < 2:  # deux fois au plus : une mauvaise vidéo finit par sortir
+                self.epargnees[video] = self.epargnees.get(video, 0) + 1
+                os.utime(fiche)  # en fin de file, même si elle était demandée en premier
+                (self.file / "en_premier.txt").write_text("".join(i + "\n" for i in self.premiers() if i != video), encoding="utf-8")
             elif video and fiche.exists():
                 os.replace(fiche, self.file / "erreurs" / fiche.name)
                 self.noter_raison(video, "moteur")
                 self.noter(f"vidéo en échec : {video} (le moteur s'est arrêté {ESSAIS_MAX} fois dessus)")
                 self.echecs.pop(self.etape)
                 return
-        # gardée jusqu'à ce que l'étape réussisse ; même fin pour toutes : un seul nouvel essai groupé, une seule notification
+        # même fin pour toutes : un seul nouvel essai groupé, une seule notification
         self.pannes[self.etape] = max([f for f in self.pannes.values() if time.time() < f], default=time.time() + ATTENTE_PANNE_S)
         self.noter(f"panne : {self.etape} s'est arrêtée {self.echecs[self.etape]} fois de suite (détail dans erreurs.log)")
 
@@ -571,6 +573,8 @@ class Travailleur:
 
     def tour(self):
         r = self.reglages()
+        # une panne finie reste connue encore un délai, le temps du nouvel essai ; ensuite l'étape n'a plus rien à faire : oubliée
+        self.pannes = {nom: fin for nom, fin in self.pannes.items() if time.time() < fin + ATTENTE_PANNE_S}
         if self.commune_d_abord(r):
             return
         if not r["premier_lancement_fait"]:
@@ -1080,8 +1084,13 @@ def test():
         t.pannes, t.echecs = {"Tri par Qwen": fin}, {}
         assert planter("abcdefghijk") == ESSAIS_MAX and t.pannes["Analyse des vidéos"] == fin
         assert (t.file / "a_faire" / "abcdefghijk.txt").exists() and t.besoin() == "panne"
-        t.pannes, t.echecs = {"Base commune": 1.0}, {}
-        assert planter("abcdefghijk") == ESSAIS_MAX and t.etat == "rien à faire", t.etat
+        t.pannes, t.echecs = {"Tri par Qwen": time.time() - 5}, {}  # délai fini à l'instant : le moteur est encore suspect, la vidéo est épargnée
+        assert planter("abcdefghijk") == ESSAIS_MAX and (t.file / "a_faire" / "abcdefghijk.txt").exists() and t.epargnees == {"abcdefghijk": 2}
+        t.pannes = {"Tri par Qwen": time.time() - 5}
+        assert planter("abcdefghijk") == 1 and (t.file / "erreurs" / "abcdefghijk.txt").exists()  # la troisième fois, elle sort
+        os.replace(t.file / "erreurs" / "abcdefghijk.txt", t.file / "a_faire" / "abcdefghijk.txt")
+        t.pannes, t.echecs, t.epargnees = {"Base commune": time.time() + 60, "Tri par Qwen": 1.0}, {}, {}  # réseau, ou vieille panne oubliée : la vidéo est en cause
+        assert planter("abcdefghijk") == ESSAIS_MAX and list(t.pannes) == ["Base commune"], (t.etat, t.pannes)
         assert (t.file / "erreurs" / "abcdefghijk.txt").exists()
         t.etape = "Base commune"
         t.noter_echec(0)
