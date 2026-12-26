@@ -77,14 +77,13 @@ def maison(hote):
 def verifier(serveur, fait, sites=(), pages=()):
     """Réponse à envoyer au chef, ou None si la recherche web est en panne (la tâche est alors rendue)."""
     garder = lambda u: C.url_partageable(u) and not deja_prouve(u, sites)  # noqa: E731 — une page d'un site inconnu ne pourra jamais partir : ne pas la lire
-    lire = lambda **k: qwen_verif.chercher_preuves(serveur, {**fait, "statut": "non_verifie", "preuve": "", "note": ""}, fait, confs, contre_out=contre, garder=garder, **k)  # noqa: E731
+    lire = lambda **k: qwen_verif.chercher_preuves(serveur, {**fait, "statut": "non_verifie", "preuve": "", "note": ""}, fait, confs, contre_out=contre, garder=garder, contres=contres, **k)  # noqa: E731
+    contres = []  # contradictions lues : gardées de la page préparée à la recherche web
     confs, contre = [], []  # rempli par chercher_preuves : (lien, niveau, « … Citation : « phrase » »), et la page qui contredit vraiment (lien, niveau, note, extrait)
     qwen_verif.qwen_doc.PDF_PERMIS = False  # tâche venue d'ailleurs : jamais de lecteur de PDF sur un document trouvé sur le web
     try:
         s = lire(pages=pages) if (pages := [u for u in pages if isinstance(u, str) and garder(u)][:2]) else None  # préparées par le chef : si elles tranchent, aucune recherche web
         if not s or s["statut"] not in ("verifie", "conflit"):
-            confs.clear()
-            contre.clear()
             s = lire()
     finally:
         qwen_verif.qwen_doc.PDF_PERMIS = True
@@ -590,6 +589,16 @@ def test():
                 lus.clear()
                 vrai_web, C.recherche_web = C.recherche_web, lambda *a, **k: 1 / 0
                 qwen_verif.qwen_doc.lire_page = lambda u, *a: (page, u)
+                vrai_fait, qwen_verif.lire_fait = qwen_verif.lire_fait, lambda s, t, u, x, sujet: ("contredit" if "papermc" in u else "verifie", phrase, "écrit")
+                vraie_alerte, qwen_verif.fausse_alerte = qwen_verif.fausse_alerte, lambda *a: False
+                C.recherche_web = lambda *a, **k: [{"url": "https://minecraft.wiki/w/Server"}]
+                try:  # la page préparée contredit, le web confirme : en conflit, jamais « confirmé »
+                    r = verifier("", {"texte": phrase, "sujet": "Port"}, pages=["https://docs.papermc.io/a"])
+                    assert r["code"] != "confirme" and r["preuves"] == [], r
+                    x = qwen_verif.pousser_un("", {"texte": phrase, "sujet": "Port", "theme": "minecraft-x", "statut": "non_verifie", "note": "", "pages_chef": ["https://docs.papermc.io/a"]})
+                    assert x["statut"] == "conflit", x
+                finally:
+                    qwen_verif.lire_fait, qwen_verif.fausse_alerte, C.recherche_web = vrai_fait, vraie_alerte, lambda *a, **k: 1 / 0
                 qwen_tri.brut = lambda *a, **k: json.dumps({"verdict": "confirme", "citation": phrase, "raison": "écrit", "elements": [], "fait_dit": "", "page_dit": "", "oppose": False})
                 confirme = C.page_preuve_confirmee
                 C.page_preuve_confirmee = lambda u: "public"

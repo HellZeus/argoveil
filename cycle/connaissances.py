@@ -891,6 +891,7 @@ def attente_web(essai, demande=None):
 
 def recherche_web(requete, site=None, maxi=10, exclure=(), objectif="", apres=""):
     """Recherche web (Keenable sans clé, puis les moteurs dont la personne a collé une clé) : [{title, url, snippet, …}]. Lève OSError/ValueError si ça échoue.
+    site : un seul, ou plusieurs séparés par des virgules (une seule recherche pour tous).
     objectif : le but de l'utilisateur, que le moteur utilise pour classer les pages. apres : « 7d » = pages des 7 derniers jours."""
     if apres:
         return _recherche_web(requete, site, maxi, exclure, objectif, apres)[1]
@@ -978,6 +979,8 @@ def _appel_moteur(nom, cle, req):
 
 
 def _arguments_keenable(requete, site, maxi, exclure, objectif, apres):
+    if site and "," in site:  # plusieurs sites : opérateurs de Keenable (TinyFish prend la liste telle quelle)
+        requete, site = f"{requete} {' OR '.join('site:' + s for s in site.split(','))}", None
     args = {"query": requete, "max_results": maxi, "output_format": "json", "exclude_domains": [*exclure, *ECARTES],
             **({"objective": objectif} if objectif else {}), **({"published_after": apres} if apres else {}), **({"site": site} if site else {})}
     return json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "search_web_pages", "arguments": args}}).encode()

@@ -551,11 +551,12 @@ def trancher(serveur, sortie, confs, raisons, contres, retenues=None):
     return sortie
 
 
-def chercher_preuves(serveur, sortie, f, confs, pages=None, maxi_pages=3, sauf=frozenset(), lectures=None, contre_out=None, garder=None):
+def chercher_preuves(serveur, sortie, f, confs, pages=None, maxi_pages=3, sauf=frozenset(), lectures=None, contre_out=None, garder=None, contres=None):
     """Recherche web écrite ; pages officielles lues d'abord, maxi_pages au plus ; arrêt dès que « Vérifié » est acquis.
     pages : liste d'URL déjà trouvées (recherche poussée) ; sinon une recherche simple.
     sauf : sites à ne pas lire.
     contre_out (liste, facultatif) : reçoit la page qui contredit vraiment le fait (voir trancher).
+    contres (liste, facultatif) : contradictions déjà lues lors d'un passage précédent ; celles de ce passage y sont ajoutées, aucune n'est oubliée.
     garder (facultatif) : garder(url) dit si la page peut servir ; les autres sont écartées AVANT d'être lues, sur une recherche plus large."""
     if pages is None:
         requete = f"{sortie['sujet']} {sortie['texte'][:200]}"
@@ -565,8 +566,9 @@ def chercher_preuves(serveur, sortie, f, confs, pages=None, maxi_pages=3, sauf=f
         except (OSError, ValueError, KeyError, IndexError) as e:
             sortie["note"] = f"Recherche web impossible : {e}"
             return sortie
-    raisons, contres, vus = [], [], {C.source(c[0], f) for c in confs} | sauf
-    pages = sorted((u for u in pages if C.source(u, f) not in vus), key=lambda u: RANG[C.niveau(u, f)])[:maxi_pages]  # tri stable
+    contres = [] if contres is None else contres
+    raisons, vus, lues = [], {C.source(c[0], f) for c in confs} | sauf, {c[0] for c in contres}
+    pages = sorted((u for u in pages if C.source(u, f) not in vus and u not in lues), key=lambda u: RANG[C.niveau(u, f)])[:maxi_pages]  # tri stable
     for i, url in enumerate(pages):
         # déjà une confirmation : une page ni officielle ni reconnue ne change plus le statut, dans aucun sens (voir conclure) ; les suivantes non plus (triées).
         # 83 % des lectures de la recherche poussée le 20/12/2026. La base commune (contre_out) garde toutes ses preuves.
@@ -839,10 +841,9 @@ def pages_poussees(f, q, deja):
     sites = next((v for k, v in SITES_POUSSES.items() if f.get("theme", "").startswith(k)), ())
     urls, reussies = [], 0
     # tous les sites du thème en UNE recherche (essai du 26/12/2026 sur 40 faits : 79 recherches au lieu de 196, bonne page 24 fois contre 25)
-    groupe = [(f"{q} {' OR '.join(f'site:{x}' for x in sites[:4])}", 12)] if sites else []
-    for requete, maxi in (*groupe, (q, 3)):
+    for site, maxi in (*([(",".join(sites[:4]), 12)] if sites else []), (None, 3)):
         try:
-            urls += [r["url"] for r in C.recherche_web(requete, maxi=maxi, exclure=qwen_doc.VIDEO_SITES)
+            urls += [r["url"] for r in C.recherche_web(q, site=site, maxi=maxi, exclure=qwen_doc.VIDEO_SITES)
                      if str(r.get("url", "")).startswith("http")]
             reussies += 1
         except (OSError, ValueError, KeyError, IndexError):
@@ -861,8 +862,9 @@ def pousser_un(serveur, f):
     """Recherche poussée d'un fait : 2 recherches reformulées, 6 pages. Rend les champs à changer ; sans « approfondi » = recherche web en panne."""
     # un fait sans preuve (« Non vérifié ») n'a pas de première source à compter
     confs = [(f["preuve"], C.niveau(f["preuve"], f), f.get("note", "")[:300])] if f.get("preuve") else []
+    contres = []  # une contradiction lue compte jusqu'à la fin, quelle que soit la recherche qui l'a trouvée
     if pages := [u for u in f.get("pages_chef") or [] if isinstance(u, str) and C.url_partageable(u)][:2]:  # préparées par le serveur : si elles tranchent, aucune recherche web
-        nouveau = chercher_preuves(serveur, {**f}, f, confs, pages=pages)
+        nouveau = chercher_preuves(serveur, {**f}, f, confs, pages=pages, contres=contres)
         if nouveau["statut"] in ("verifie", "conflit"):
             return {"approfondi": f"{date.today().isoformat()} : pages du serveur", "verifie_le": date.today().isoformat(), **{k: nouveau[k] for k in ("statut", "preuve", "note")}}
     requetes, deja, nouveau, lues = requetes_poussees(serveur, f), {C.source(f["preuve"], f)} if f.get("preuve") else set(), None, 0
@@ -874,7 +876,7 @@ def pousser_un(serveur, f):
             if nouveau is None:
                 return {"approfondi_essai": date.today().isoformat()}
             break
-        nouveau = chercher_preuves(serveur, {**f}, f, confs, pages=pages, maxi_pages=3, sauf=frozenset(deja))
+        nouveau = chercher_preuves(serveur, {**f}, f, confs, pages=pages, maxi_pages=3, sauf=frozenset(deja), contres=contres)
         lues += len([u for u in pages if not confs or C.niveau(u, f) != "autre"][:3])
         deja |= {C.source(u, f) for u in sorted(pages, key=lambda u: RANG[C.niveau(u, f)])[:3]}
         if nouveau["statut"] in ("verifie", "conflit"):
@@ -1368,21 +1370,21 @@ def test():
                 patch.object(sys.modules[__name__], "chercher_preuves", lambda *a, **k: dict(rate)):
             assert approfondir_paquet("srv") == 1
         recherches, panne = [], []
-        def web(q, maxi, exclure):
-            recherches.append((q, maxi))
+        def web(q, site, maxi, exclure):
+            recherches.append((site, maxi))
             if len(recherches) in panne:
                 raise OSError("panne")
             return [{"url": "https://docs.papermc.io/a"}, {"url": "https://docs.papermc.io/b"}, {"url": f"https://s{maxi}.test/"}]
         with patch.object(C, "recherche_web", web):
             assert pages_poussees({"theme": "minecraft-x"}, "tps", set()) == ["https://docs.papermc.io/a", "https://s12.test/", "https://s3.test/"]
-            assert recherches == [("tps site:docs.papermc.io OR site:minecraft.wiki OR site:spigotmc.org OR site:hangar.papermc.io", 12), ("tps", 3)], recherches
+            assert recherches == [("docs.papermc.io,minecraft.wiki,spigotmc.org,hangar.papermc.io", 12), (None, 3)], recherches
             recherches.clear()
             panne[:] = [1]
             assert len(pages_poussees({"theme": "minecraft-x"}, "tps", set())) == 2 and len(recherches) == 2  # une seule en panne : l'autre suffit
             recherches.clear()
             panne.clear()
             assert pages_poussees({"theme": "srv"}, "tps", set())
-            assert recherches == [("tps", 3)]  # thème sans sites connus
+            assert recherches == [(None, 3)]  # thème sans sites connus
             recherches.clear()
             panne[:] = [1, 2]
             try:

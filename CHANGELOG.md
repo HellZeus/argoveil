@@ -6,8 +6,8 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 
 ## À venir
 
-- **Le serveur commun prépare le travail.** Quand il donne un fait à vérifier, il y joint les pages des documentations de Claude ou de Paper qui en parlent vraiment. Argoveil les lit d'abord et ne cherche sur le web que si elles ne suffisent pas. S'il n'est pas sûr qu'une page parle du fait, le serveur n'en joint aucune.
-- **Moins de recherches web.** Pour un fait difficile, Argoveil cherche dans tous les sites reconnus du sujet en une seule fois, au lieu d'une recherche par site.
+- **Le serveur commun prépare le travail.** Quand il donne un fait à vérifier, il y joint les pages des documentations de Claude Code ou de Paper qui en parlent vraiment. Argoveil les lit d'abord et ne cherche sur le web que si elles ne suffisent pas. S'il n'est pas sûr qu'une page parle du fait, le serveur n'en joint aucune.
+- **Moins de recherches web.** Pour un fait difficile, Argoveil cherche dans les principaux sites reconnus du sujet en une seule fois, au lieu d'une recherche par site.
 - **Plus d'anciens faits vérifiés par tes autres machines.** Certains restaient sur ton PC parce qu'Argoveil ne savait pas si leur vidéo YouTube était publique. Il le demande maintenant, une fois par vidéo. Les faits d'une vidéo privée ou non répertoriée restent chez toi.
 
 ## 0.9.74 — 26/12/2026

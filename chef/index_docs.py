@@ -24,7 +24,7 @@ RARE = 0.03                # un mot présent dans plus de 3 % des parties d'un s
 
 
 def lignes(url):
-    """Lignes d'une adresse, au fur et à mesure : un fichier de 76 Mo ne tient jamais entier en mémoire."""
+    """Lignes d'une adresse, au fur et à mesure : un gros fichier ne tient jamais entier en mémoire."""
     with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=120) as r:
         lus = 0
         for ligne in gzip.GzipFile(fileobj=r) if r.headers.get("Content-Encoding") == "gzip" else r:
@@ -103,10 +103,6 @@ def claude_code():
     return pages_md(lignes("https://code.claude.com/docs/llms-full.txt"), "# ", "Source: ")
 
 
-def claude_plateforme():
-    return pages_md(lignes("https://platform.claude.com/llms-full.txt"), "title: ", "url: ")
-
-
 def paper():
     for url in re.findall(r"<loc>([^<]+)", lire("https://docs.papermc.io/sitemap-0.xml"))[:PAGES_MAX]:
         if not url.startswith("https://docs.papermc.io/"):
@@ -119,11 +115,10 @@ def paper():
 
 
 # site : (lecture, pages au moins). Moins de pages = le site a changé de forme : l'ancien index reste
-SITES = {"code.claude.com": (claude_code, 80), "platform.claude.com": (claude_plateforme, 500), "docs.papermc.io": (paper, 80)}
+SITES = {"code.claude.com": (claude_code, 80), "docs.papermc.io": (paper, 80)}
 
 
-NOMS = {"code.claude.com": r"claude|anthropic", "platform.claude.com": r"claude|anthropic", "docs.papermc.io": r"papermc|paper|folia|velocity|bukkit|spigot"}  # le fait doit nommer le logiciel
-COURANTS = set("code les des une est dans pour avec sur par que qui pas plus sans peut être son ses aux ou et la le un de du en au ce cette ces il elle on se sa ne lors comme afin "
+COURANTS = set("claude anthropic paper papermc code les des une est dans pour avec sur par que qui pas plus sans peut être son ses aux ou et la le un de du en au ce cette ces il elle on se sa ne lors comme afin "
                "permet permettre utiliser utilise faut deux trois fichier commande option mode".split())
 
 
@@ -170,34 +165,43 @@ def relire(dossier):
     return dit
 
 
+def site_du_fait(fait, texte):
+    """La seule documentation qui peut parler de ce fait ; None si son logiciel n'est pas nommé."""
+    nomme = lambda noms: re.search(rf"(?<![^\W_])(?:{noms})(?![^\W_])", texte)  # noqa: E731 — « wallpaper » n'est pas Paper
+    if nomme("papermc|bukkit|spigot") or nomme("paper|folia|velocity") and "minecraft" in f"{fait.get('theme', '')} {texte}":  # sans Minecraft : de l'anglais ordinaire
+        return "docs.papermc.io"
+    if nomme("claude|anthropic"):
+        return None if nomme("api|sdk|tokens?") and "claude code" not in texte else "code.claude.com"  # l'API a une autre documentation, essayée puis retirée : ses pages étaient souvent à côté
+    return None
+
+
 def pour_fait(dossier, fait, maxi=2):
     """Adresses des pages qui parlent vraiment de ce fait, [] sinon : rien vaut mieux qu'une page à côté.
-    Il faut que le fait nomme le logiciel, et que deux de ses mots rares soient dans la même partie de la page.
-    Mesuré le 26/12/2026 sur 200 faits prouvés par code.claude.com : 104 reçoivent des adresses, 94 fois avec la page qui les a prouvés."""
+    Il faut que le fait nomme le logiciel, et que les deux tiers de ses mots rares (deux au moins) soient dans la même partie de la page.
+    Mesuré le 26/12/2026 sur 611 faits prouvés par code.claude.com : 144 reçoivent des adresses, 126 fois avec la page qui les a prouvés."""
     texte = f"{fait.get('sujet', '')} {fait.get('texte', '')}".lower()
-    urls = []
-    for site, nom in NOMS.items():
-        f = fichier(dossier, site)
-        if not re.search(nom, texte) or not f.is_file():
-            continue
-        mots = [m for m in dict.fromkeys(re.findall(r"[^\W_]{2,}", texte)) if m not in COURANTS and not re.fullmatch(nom, m)][:24]
-        try:
-            with contextlib.closing(sqlite3.connect(f"{f.as_uri()}?mode=ro", uri=True)) as db:
-                total, vus = db.execute("SELECT COUNT(*) FROM parties").fetchone()[0], {}
-                for m in mots:
-                    lignes = db.execute("SELECT rowid FROM mots WHERE mots MATCH ?", (f'"{m}"',)).fetchall()
-                    if len(lignes) <= max(1, total * RARE):
-                        for (r,) in lignes:
-                            vus[r] = vus.get(r, 0) + 1
-                if max(vus.values(), default=0) < 2:
-                    continue
-                for r, u in db.execute("SELECT mots.rowid, p.url FROM mots JOIN parties l ON l.id=mots.rowid JOIN pages p ON p.id=l.page WHERE mots MATCH ? ORDER BY rank LIMIT 40",
-                                       (" OR ".join(f'"{m}"' for m in mots),)):
-                    if vus.get(r, 0) >= 2 and u not in urls:
-                        urls.append(u)
-        except sqlite3.Error:  # index abîmé : le PC cherche sur le web, comme avant
-            continue
-    return urls[:maxi]
+    site = site_du_fait(fait, texte)
+    f = fichier(dossier, site) if site else None
+    mots = [m for m in dict.fromkeys(re.findall(r"[^\W_]{2,}", texte)) if m not in COURANTS][:24]
+    if not mots or not f or not f.is_file():
+        return []
+    try:
+        with contextlib.closing(sqlite3.connect(f"{f.as_uri()}?mode=ro", uri=True)) as db:
+            total, vus, rares = db.execute("SELECT COUNT(*) FROM parties").fetchone()[0], {}, 0
+            for m in mots:
+                lignes = db.execute("SELECT rowid FROM mots WHERE mots MATCH ?", (f'"{m}"',)).fetchall()
+                if 0 < len(lignes) <= max(1, total * RARE):
+                    rares += 1
+                    for (r,) in lignes:
+                        vus[r] = vus.get(r, 0) + 1
+            bonnes = {r for r, n in vus.items() if n >= max(2, rares * 2 / 3)}
+            if not bonnes:
+                return []
+            lignes = db.execute("SELECT mots.rowid, p.url FROM mots JOIN parties l ON l.id=mots.rowid JOIN pages p ON p.id=l.page WHERE mots MATCH ? ORDER BY rank LIMIT 40",
+                                (" OR ".join(f'"{m}"' for m in mots),)).fetchall()
+            return list(dict.fromkeys(u for r, u in lignes if r in bonnes))[:maxi]
+    except sqlite3.Error:  # index abîmé : le PC cherche sur le web, comme avant
+        return []
 
 
 def test():
@@ -214,10 +218,11 @@ def test():
             SITES.clear()
             SITES["docs.papermc.io"] = (lambda: [("https://docs.papermc.io/chat", "Chat", [("", "miaule"), ("Repas", "croquettes")]), ("https://docs.papermc.io/chien", "Chien", [("", "aboie fort")]),
                                                  ("https://ailleurs.invalid/x", "Chien", [("", "aboie")])], 2)
-            chat = {"sujet": "Paper", "texte": "Le chat miaule avant ses croquettes"}
+            chat = {"theme": "minecraft-x", "sujet": "Paper", "texte": "Le chat miaule avant ses croquettes"}
             assert pour_fait(d, chat) == [] and relire(d) == ["docs.papermc.io : 2 pages"] and relire(d) == []
             assert pour_fait(d, chat) == []  # un seul mot rare par partie : page peut-être à côté
-            assert pour_fait(d, {"sujet": "Paper", "texte": 'aboie" fort OR NEAR('}) == ["https://docs.papermc.io/chien"]
+            assert pour_fait(d, {"sujet": "PaperMC", "texte": 'aboie" fort OR NEAR('}) == ["https://docs.papermc.io/chien"]
+            assert not any(pour_fait(d, {"texte": t + " aboie fort"}) for t in ("wallpaper minecraft", "velocity roblox", "paper"))
             assert pour_fait(d, {"texte": "aboie fort"}) == [] == pour_fait(d, {"texte": "\"* paper"}) == pour_fait(d, {})  # logiciel pas nommé, ou aucun mot
             f = fichier(d, "docs.papermc.io")
             os.utime(f, (time.time() - AGE_S - 9,) * 2)
@@ -226,11 +231,11 @@ def test():
                 db.executemany("INSERT INTO pages(url) VALUES(?)", [("a",), ("b",)])
                 db.commit()
             os.utime(f, (time.time() - AGE_S - 9,) * 2)
-            assert "ancien index gardé" in relire(d)[0] and pour_fait(d, {"texte": "paper aboie fort"})
+            assert "ancien index gardé" in relire(d)[0] and pour_fait(d, {"texte": "papermc aboie fort"})
             os.utime(f, (1, 1))
             assert relire(d) == ["docs.papermc.io : 1 pages"]
             f.write_bytes(b"abime" * 999)
-            assert pour_fait(d, {"texte": "paper aboie fort"}) == []
+            assert pour_fait(d, {"texte": "papermc aboie fort"}) == []
         finally:
             SITES.clear()
             SITES.update(vrais)

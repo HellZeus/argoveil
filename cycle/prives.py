@@ -311,8 +311,10 @@ def test():
                 assert faire_un(pc["aide"], "") == "recu"
                 qwen_verif.pousser_un = lambda s, f: {"approfondi": "2026 : 6 pages"}
                 assert faire_un(pc["aide2"], "") == "recu"
-                qwen_verif.pousser_un = lambda s, f: {"approfondi_essai": "2026"}
-                assert [faire_un(pc["aide"], "") for _ in range(K.PRIVES_ESSAIS)] == ["rendue"] * K.PRIVES_ESSAIS and faire_un(pc["aide"], "") == "rien"
+                recus = []  # les pages préparées par le serveur arrivent jusqu'à la vérification
+                qwen_verif.pousser_un = lambda s, f: recus.append(f["pages_chef"]) or {"approfondi_essai": "2026"}
+                with patch.object(K.index_docs, "pour_fait", lambda dossier, f: ["https://docs.papermc.io/a"]):
+                    assert [faire_un(pc["aide"], "") for _ in range(K.PRIVES_ESSAIS)] == ["rendue"] * K.PRIVES_ESSAIS and faire_un(pc["aide"], "") == "rien" and recus == [["https://docs.papermc.io/a"]] * K.PRIVES_ESSAIS, recus
             finally:
                 qwen_verif.pousser_un = vrai
             lien, commune.visibilite_lien = commune.visibilite_lien, lambda u, p="": "public" if "ouvert par défaut" in p else ""

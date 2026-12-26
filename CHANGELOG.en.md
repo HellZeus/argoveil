@@ -6,8 +6,8 @@ The most recent version is at the top. The installer is on the [releases](../../
 
 ## Coming next
 
-- **The shared server prepares the work.** When it hands out a fact to check, it adds the pages of the Claude or Paper documentation that really cover it. Argoveil reads them first and searches the web only if they are not enough. If the server is not sure a page covers the fact, it adds none.
-- **Fewer web searches.** For a hard fact, Argoveil searches all the trusted sites for the topic at once instead of one search per site.
+- **The shared server prepares the work.** When it hands out a fact to check, it adds the pages of the Claude Code or Paper documentation that really cover it. Argoveil reads them first and searches the web only if they are not enough. If the server is not sure a page covers the fact, it adds none.
+- **Fewer web searches.** For a hard fact, Argoveil searches the main trusted sites for the topic at once instead of one search per site.
 - **More old facts checked by your other machines.** Some stayed on your PC because Argoveil did not know whether their YouTube video was public. It now asks, once per video. Facts from a private or unlisted video stay with you.
 
 ## 0.9.74 — 2026-12-26

@@ -102,6 +102,8 @@ def test_moteurs():
         reponses[:] = [ok]
         assert C.recherche_web("un") == page and appels == [("keenable", "", C.KEENABLE)]
         reponses[:] = [limite, {"results": [{"url": "https://meta.stackoverflow.com/q"}, *page]}, {"results": page}]
+        envoi = json.loads(C._arguments_keenable("tps", "a.test,b.test", 12, (), "", ""))["params"]["arguments"]
+        assert envoi["query"] == "tps site:a.test OR site:b.test" and "site" not in envoi and json.loads(C._arguments_keenable("tps", "a.test", 3, (), "", ""))["params"]["arguments"]["site"] == "a.test"
         assert C.recherche_web("deux", exclure=("x.invalid",)) == page and C.recherche_web("trois", site="b.invalid", apres="7d") == page
         assert [a[:2] for a in appels[1:]] == [("keenable", ""), ("tinyfish", "t" * 20), ("tinyfish", "t" * 20)] and "recency_minutes=10080" in appels[-1][2]
         assert not any("t" * 20 in a[2] for a in appels)  # jamais dans l'adresse
