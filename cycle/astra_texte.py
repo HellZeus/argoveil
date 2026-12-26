@@ -56,7 +56,7 @@ FORME = {"type": "object", "additionalProperties": False, "required": ["reponses
 def choisi():
     try:
         return C.reglages().get("analyse") == "astra_seul"
-    except (OSError, ValueError, KeyError, RuntimeError):
+    except (OSError, ValueError, KeyError):
         return False
 
 
