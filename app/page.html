@@ -355,6 +355,7 @@
             <div class="barre cache" id="barreMaintenant"><i></i></div>
             <p class="detail cache" id="avanceMaintenant"></p>
             <div id="pourquoi"></div>
+            <div id="pannesTexte" style="margin-top:16px"></div>
             <div id="arretes" style="margin-top:16px"></div>
           </section>
         </div>
@@ -1004,6 +1005,7 @@ const TEXTES = {fr: {
   "w.accord": "Argoveil attend ton accord pour continuer.",
   "w.banc": "Argoveil doit d’abord essayer les modèles sur ton PC pour choisir le bon.",
   "w.heures": "Argoveil travaille seulement pendant les heures que tu as choisies.",
+  "w.misDeCote": "« {x} » a échoué plusieurs fois. Nouvel essai dans {a} min ; le reste continue.",
   "w.panne": "Un problème a arrêté cette tâche. Rien n’est perdu : Argoveil réessaie tout seul.",
   "w.pause": "Tu as mis Argoveil en pause.",
   "w.prete": "Argoveil laisse ton PC tranquille et attend que ce programme soit fermé.",
@@ -1898,6 +1900,7 @@ en: {
   "w.accord": "Argoveil is waiting for your OK to continue.",
   "w.banc": "Argoveil first needs to try the models on your PC to pick the right one.",
   "w.heures": "Argoveil only works during the hours you chose.",
+  "w.misDeCote": "“{x}” failed several times. Retrying in {a} min; everything else goes on.",
   "w.panne": "A problem stopped this task. Nothing is lost: Argoveil will retry by itself.",
   "w.pause": "You paused Argoveil.",
   "w.prete": "Argoveil leaves your PC alone and waits until this program is closed.",
@@ -3076,7 +3079,7 @@ function agir(action) {
   const cible = bloc && $(bloc);  // après : les Réglages sont redessinés à l'ouverture
   if (cible) { const l = cible.closest('.reg'); if (l) ouvrirLigne(l.id.slice(4)); const d = cible.closest('details'); if (d) d.open = true;  cible.scrollIntoView({block: 'center'}); (cible.matches('input, button') ? cible : cible.querySelector('button:not(:disabled), select, input'))?.focus({preventScroll: true}); }
 }
-for (const id of ['pourquoi', 'arretes', 'gardesTexte']) $(id).onclick = e => { const b = e.target.closest('button'); if (b) agir(b.dataset.action); };
+for (const id of ['pourquoi', 'pannesTexte', 'arretes', 'gardesTexte']) $(id).onclick = e => { const b = e.target.closest('button'); if (b) agir(b.dataset.action); };
 $('arretes').addEventListener('click', e => {  // le sujet sans but qui bloque le plus de faits est déjà écrit : il ne manque que le but
   const nom = E.restes.sujets_sans_but?.[0]?.[0];
   if (!e.target.closest('button') || !nom || !$('ajouterSujet') || [...document.querySelectorAll('#mesSujets .sNom')].some(x => x.value.trim() === nom)) return;
@@ -3088,6 +3091,9 @@ $('arretes').addEventListener('click', e => {  // le sujet sans but qui bloque l
 const attente = (lignes, bouton, action) => lignes.length ? lignes.map(l => `<p class="detail">${l}</p>`).join('') + `<button type="button" class="second" data-action="${action}">${t(bouton)}</button>` : '';
 function dessinerAttentes(e) {
   poser('arretes', attente([['sans_but', 'w.sansBut'], ['en_pause', 'w.sujetPause']].filter(([k]) => e.restes[k]).map(([k, cle]) => t(cle, {n: fr(e.restes[k])}) + ' ' + (e.restes['sujets_' + k] || []).map(([nom, n]) => `${esc(nom)} (${fr(n)})`).join(', ')), 'w.b.sujets', 'reglages#formButs'));
+  const nomPanne = n => { const c = Object.keys(ETAPES).find(k => ETAPES[k] === n); return esc(c ? nomEtape(c) : n.startsWith('Analyse') ? t('cy.analyse').replace(/^\d+\. /, '') : n); };
+  const pannes = e.etat === 'travail' ? Object.entries(e.pannes || {}) : [];  // sinon « En ce moment » le dit déjà
+  poser('pannesTexte', attente(pannes.map(([n, a]) => t('w.misDeCote', {x: nomPanne(n), a})), 'w.b.reessayer', '/reprendre'));
   poser('gardesTexte', attente(e.reglages.commune_choix === 'commune' && e.gardes ? [t('w.gardes', {n: fr(e.gardes)})] : [], 'w.b.gardes', 'reglages#communeBloc'));
 }
 function dessinerTonCiel(e) {

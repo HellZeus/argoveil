@@ -103,10 +103,13 @@ def avant_tache(dossier):
         tag = derniere(v["depot"])
         if rang(tag) <= rang(v["version"]) or essai.is_file() and essai.read_text(encoding="utf-8") == tag:
             return False
+        if time.monotonic() - _dernier.get("rate", -ENTRE_DEUX) < ENTRE_DEUX:  # fichier abîmé ou coupé : pas retéléchargé sans arrêt
+            return False
         n = regarder(v["depot"], v["version"])
         if not n:
             return False
         ETAT.update(nouvelle=n, fichier=None, texte="", pourcent=0)
+        _dernier["rate"] = time.monotonic()
         ETAT["fichier"] = str(telecharger(n, dossier))
         essai.write_text(tag, encoding="utf-8")
     except (OSError, ValueError):
@@ -340,6 +343,8 @@ def test():
         rep.update(tag_name="v0.2", assets=[{**fichier, "digest": "sha256:" + "0" * 64}])
         assert not avant_tache(d) and not lance.called and ETAT["pourcent"] is None
         rep.update(assets=[fichier])
+        assert not avant_tache(d)  # raté à l'instant : pas retéléchargé tout de suite
+        _dernier["rate"] = -ENTRE_DEUX
         assert avant_tache(d) and lance.call_count == 1 and avant_tache(d) and lance.call_count == 1
         ETAT.update(installe=False)  # Argoveil rouvert dans l'ancienne version : l'installation a raté, il n'insiste pas
         assert not avant_tache(d) and lance.call_count == 1

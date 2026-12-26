@@ -26,6 +26,7 @@ RACINE = ICI.parent
 sys.path.insert(1, str(RACINE / "cycle"))
 import commune  # noqa: E402
 ETAPE_CONSEILS = ("conseils", "Je cherche ta réponse")
+SANS_MOTEUR = {"Base commune", "Tes autres machines"}  # leur panne (réseau, serveur) ne dit rien du moteur vidéo ni de l'IA
 LOT_MAX = 10            # vidéos analysées d'affilée avant de trier et vérifier
 ESSAIS_MAX = 3          # arrêts anormaux de suite d'une même étape avant de ne plus la relancer tout de suite
 ATTENTE_PANNE_S = 1800  # puis un nouvel essai toutes les 30 min
@@ -431,6 +432,7 @@ class Travailleur:
         si aucune vidéo n'est en cause (moteur en panne dès le lancement), la file est gardée et on attend."""
         if code == 0:
             self.echecs.pop(self.etape, None)
+            self.pannes.pop(self.etape, None)
             return
         self.echecs[self.etape] = self.echecs.get(self.etape, 0) + 1
         if self.echecs[self.etape] < ESSAIS_MAX:
@@ -439,13 +441,16 @@ class Travailleur:
             suivi = self.dossier_travail(self.reglages()) / "progression.json"
             video = (lire_json(suivi, {}) or {}).get("video") if suivi.exists() and suivi.stat().st_mtime >= self.debut_etape else ""
             fiche = self.file / "a_faire" / f"{video}.txt"
-            if video and fiche.exists():
+            if video and fiche.exists() and set(self.pannes) - SANS_MOTEUR - {self.etape}:
+                os.utime(fiche)  # une autre étape est en panne aussi : c'est sans doute le moteur, pas la vidéo. Gardée, en fin de file
+            elif video and fiche.exists():
                 os.replace(fiche, self.file / "erreurs" / fiche.name)
                 self.noter_raison(video, "moteur")
                 self.noter(f"vidéo en échec : {video} (le moteur s'est arrêté {ESSAIS_MAX} fois dessus)")
                 self.echecs.pop(self.etape)
                 return
-        self.pannes[self.etape] = time.time() + ATTENTE_PANNE_S
+        # gardée jusqu'à ce que l'étape réussisse ; même fin pour toutes : un seul nouvel essai groupé, une seule notification
+        self.pannes[self.etape] = max([f for f in self.pannes.values() if time.time() < f], default=time.time() + ATTENTE_PANNE_S)
         self.noter(f"panne : {self.etape} s'est arrêtée {self.echecs[self.etape]} fois de suite (détail dans erreurs.log)")
 
     def lancer(self, nom, cmd, r):
@@ -529,7 +534,7 @@ class Travailleur:
         """Ce qui attend une action de la personne, "" si rien."""
         if any(q.get("etat") == "attente" for q in C.fiches_conseils(self.donnees)):
             return "question"
-        return "accord" if self.etat.startswith("attente de ton accord") else "panne" if self.etat.startswith("en panne") else ""
+        return "accord" if self.etat.startswith("attente de ton accord") else "panne" if self.pannes else ""
 
     def nouveautes(self):
         """Vidéos que les comptes suivis viennent de publier (cycle\\comptes.py) : regardées en premier. Rend la liste, une seule fois."""
@@ -611,7 +616,7 @@ class Travailleur:
             self.noter("reprise")
             self.raison, self.accord = "", False
         if self.proc and self.proc.poll() is None:
-            if self.etape != ETAPE_CONSEILS[1] and any(
+            if self.etape != ETAPE_CONSEILS[1] and not self.en_panne(ETAPE_CONSEILS[1]) and any(
                 "demande" in a or "reponses" in a
                 for p in self.boite_conseils() if isinstance(a := lire_json(p), dict)
             ):
@@ -633,7 +638,7 @@ class Travailleur:
             self.lire_attente_astra()
             self.ranger_videos()
             self.noter_echec(code)
-        conseil_attend = self.conseils_a_faire()
+        conseil_attend = not self.en_panne(ETAPE_CONSEILS[1]) and self.conseils_a_faire()
         attend = self.profil(r) != "potato" and not conseil_attend and self.attend(r)
         if attend and (self.banc_requis or r["yt2md"]):
             self.etape = ""
@@ -676,6 +681,7 @@ class Travailleur:
     def etat_public(self):
         return {"etat": self.etat, "etape": self.etape, "raison": self.raison, "pause_main": self.pause_main, "accord": self.accord, "pause_jusqua": self.pause_jusqua if self.pause_main else 0, "restes": self.restes or {}, "astra": self.attente_astra(self.reglages(), "texte"),
                 "file": {d: sum(1 for _ in (self.file / d).glob("*.txt")) for d in ("a_faire", "fini", "erreurs")},
+                "pannes": {nom: int((fin - time.time()) // 60) + 1 for nom, fin in list(self.pannes.items()) if time.time() < fin},
                 "journal": self.journal[-15:]}
 
 
@@ -903,7 +909,7 @@ def test():
             for _ in range(3):
                 n.annoncer()
             assert dits == ["Tes vidéos sont finies"], dits
-            n.etat = "en panne, nouvel essai dans 3 min"
+            n.pannes = {"Tri par Qwen": 1.0}
             n.annoncer()
             n.annoncer()
             assert dits[1:] == ["Argoveil a besoin de toi"], dits
@@ -1059,11 +1065,28 @@ def test():
         t.tour()
         assert len(demandes) == 1 and t.etat.startswith("en panne"), (demandes, t.etat)
         t.maj_avant = vraie_maj
-        t.pannes = {}
+        t.pannes["Analyse des vidéos"] = 1.0
         assert planter("") == 1 and t.etat.startswith("en panne")  # au nouvel essai : un seul lancement, puis attente
-        t.pannes, t.echecs = {}, {}
+        # question en attente et sa recherche en panne : l'étape en cours n'est pas coupée
+        vraie_boite, t.boite_conseils = t.boite_conseils, lambda: [Path(d) / "question.json"]
+        ecrire_json(Path(d) / "question.json", {"demande": "?"})
+        t.pannes, t.proc, t.etape, t.choix_lance = {ETAPE_CONSEILS[1]: time.time() + 60}, SimpleNamespace(poll=lambda: None), "Tri par Qwen", None
+        t.tour()
+        assert t.proc and t.etat == "travail" and list(t.etat_public()["pannes"]) == [ETAPE_CONSEILS[1]], t.etat
+        t.boite_conseils, t.proc, t.etape = vraie_boite, None, ""
+        (Path(d) / "question.json").unlink()
+        # le tri est en panne aussi : c'est le moteur, la vidéo reste en file ; même fin pour les deux ; une panne de réseau ne compte pas
+        fin = time.time() + 60
+        t.pannes, t.echecs = {"Tri par Qwen": fin}, {}
+        assert planter("abcdefghijk") == ESSAIS_MAX and t.pannes["Analyse des vidéos"] == fin
+        assert (t.file / "a_faire" / "abcdefghijk.txt").exists() and t.besoin() == "panne"
+        t.pannes, t.echecs = {"Base commune": 1.0}, {}
         assert planter("abcdefghijk") == ESSAIS_MAX and t.etat == "rien à faire", t.etat
         assert (t.file / "erreurs" / "abcdefghijk.txt").exists()
+        t.etape = "Base commune"
+        t.noter_echec(0)
+        assert not t.pannes and not t.besoin()  # réussie : plus rien à signaler
+        t.etape = ""
         garde.raison_pause = vrai
         # choix de l'IA changé pendant une étape : elle s'arrête et repart avec le nouveau choix ; inchangé : elle continue
         vrais_ = garde.raison_pause, t.reglages, t.lancer, t.arreter, t.prochaine_etape, t.banc_requis
