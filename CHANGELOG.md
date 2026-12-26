@@ -6,7 +6,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 
 ## À venir
 
-- **La version anglaise est vraiment en anglais.** Les catégories du ciel, la raison d'un fait gardé chez toi et environ 75 messages d'erreur (sauvegardes, documents, base commune) s'affichaient encore en français. Un test empêche que cela revienne.
+- **Version anglaise : beaucoup moins de français.** Les catégories du ciel, la raison d'un fait gardé chez toi et environ 90 messages (sauvegardes, documents, base commune, test de la machine) s'affichaient encore en français. La notification de mise à jour suit aussi ta langue, et un test surveille ces messages.
 
 ## 0.9.67 — 25/12/2026
 

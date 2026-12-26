@@ -152,8 +152,10 @@ def toast(titre, texte, lien="", bouton=""):
               "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($id).Show([Windows.UI.Notifications.ToastNotification]::new($x))\n")
 
 
-def notifier(version, lien):
+def notifier(version, lien, langue="fr"):
     """Nouvelle version prête ; un clic l'installe puis relance Argoveil."""
+    if langue == "en":
+        return toast(f"Argoveil {version} is ready", "Click to install it: Argoveil closes and reopens by itself.", lien, "Install now")
     toast(f"Argoveil {version} est prêt", "Clique pour l'installer : Argoveil se ferme et se rouvre tout seul.", lien, "Installer maintenant")
 
 
@@ -187,7 +189,7 @@ def a_regarder(version):
     return rang(version) > rang(connue) and time.monotonic() - _dernier["essai"] > ENTRE_DEUX
 
 
-def veiller(oui, dossier=None, port=None, annonce=lambda: ""):
+def veiller(oui, dossier=None, port=None, annonce=lambda: "", langue=lambda: "fr"):
     """Tourne en fond : une demande au démarrage, à l'ouverture de la fenêtre, puis toutes les 6 heures, ou dès que la base commune
     annonce une version (« annonce() », lue chaque minute). « oui() » dit si la personne accepte
     encore cet avis. Une version trouvée est téléchargée et contrôlée tout de suite, puis annoncée par une notification (une fois par version)."""
@@ -199,7 +201,7 @@ def veiller(oui, dossier=None, port=None, annonce=lambda: ""):
         if n and ETAT["fichier"] and port and annoncee != n["version"]:
             annoncee = n["version"]
             ETAT["code"] = ETAT["code"] or secrets.token_hex(16)
-            notifier(n["version"], f"http://127.0.0.1:{port}/maj/installer?code={ETAT['code']}")
+            notifier(n["version"], f"http://127.0.0.1:{port}/maj/installer?code={ETAT['code']}", langue())
         fin = time.monotonic() + attente
         while not _reveil.wait(min(60, max(0, fin - time.monotonic()))) and time.monotonic() < fin and not a_regarder(annonce()):
             pass

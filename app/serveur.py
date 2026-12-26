@@ -221,6 +221,43 @@ TRADUCTIONS = {
         "full screen: {}",
     "carte graphique prise par : {}":
         "graphics card used by: {}",
+    # banc d'essai et version légère (le modèle le plus long d'abord : le premier qui correspond gagne)
+    "Version légère : lecture et partage seulement (pas assez de mémoire libre, ou IA de vérification pas encore téléchargée)":
+        "Light version: reading and sharing only (not enough free memory, or the checking AI isn't downloaded yet)",
+    "Aucun modèle n'est assez précis sur cette machine (seuil 0,7 ; 0,65 à l'épreuve réelle).":
+        "No model is accurate enough on this machine (threshold 0.7; 0.65 in the real test).",
+    "Version légère : vérification sur le processeur (lent)":
+        "Light version: checking on the processor (slow)",
+    "Choisi selon la mémoire de ta carte graphique.":
+        "Chosen based on your graphics card's memory.",
+    "Choisi par toi dans la liste.":
+        "Chosen by you in the list.",
+    "essai impossible":
+        "test not possible",
+    "{} ({}, {} Go) : précision {}, {} faits/min ; encodage {} ; groupes de {} images ; son {}.":
+        "{} ({}, {} GB): accuracy {}, {} facts/min; encoding {}; groups of {} images; sound {}.",
+    "{} ({}, {} Go) : précision {}, {} faits/min ; encodage {} ; groupes de {} images.":
+        "{} ({}, {} GB): accuracy {}, {} facts/min; encoding {}; groups of {} images.",
+    "Pas assez de place : il faut {} Go, il reste {} Go sur ce disque.":
+        "Not enough space: {} GB needed, {} GB left on this disk.",
+    "Le serveur a refusé le téléchargement de {} (erreur {}).":
+        "The server refused the download of {} (error {}).",
+    "Je ne peux pas noter le dossier choisi : {}":
+        "The chosen folder couldn't be saved: {}",
+    "accord de vérification réel {} sous {}":
+        "agreement on real checks {} below {}",
+    "lecture des images réelles {} sous {}":
+        "reading of real images {} below {}",
+    "vérification des faits {} sous {}":
+        "fact checking {} below {}",
+    "lecture des images {} sous {}":
+        "image reading {} below {}",
+    "rappel du tri réel {} sous {}":
+        "recall of real sorting {} below {}",
+    "essai impossible : {}":
+        "test not possible: {}",
+    "précision {} sous {}":
+        "accuracy {} below {}",
     # catégories, faits gardés, sauvegardes, documents et base commune
     "Jeux vidéo":
         "Video games",
@@ -409,7 +446,7 @@ TRADUCTIONS = {
 }
 _MODELES = [(re.compile("".join("(.+?)" if p == "{}" else re.escape(p) for p in re.split(r"(\{\})", fr)) + r"\Z", re.S), en)
             for fr, en in TRADUCTIONS.items() if "{}" in fr]
-_CLES_TEXTE = ("erreur", "message", "message_gpu", "raison", "raisons", "texte", "libelle", "categorie_nom")
+_CLES_TEXTE = ("erreur", "message", "message_gpu", "raison", "raisons", "texte", "libelle", "categorie_nom", "mode", "pourquoi")
 _SANS_TRADUIRE = ("faits", "idees", "questions", "conseils", "videos", "resultats", "documents", "fichiers", "rapport")  # données, jamais des messages
 
 
@@ -429,7 +466,8 @@ def traduire(valeur, langue, cle=""):
     """Traduit les messages d'une réponse JSON ; les protocoles (etat, etape, phase…) et les données ne sont jamais touchés."""
     if isinstance(valeur, dict):
         return {k: [{**f, "categorie_nom": tr(f["categorie_nom"], langue)} if isinstance(f, dict) and "categorie_nom" in f else f for f in v] if k in _SANS_TRADUIRE and isinstance(v, list)
-                else v if k in _SANS_TRADUIRE else traduire(v, langue, "libelle" if cle == "categories" else k) for k, v in valeur.items()}
+                else v if (k in _SANS_TRADUIRE and not (k == "resultats" and isinstance(v, dict))) or (k == "texte" and "sujet" in valeur)  # le banc est traduit, le texte d'un fait jamais
+                else traduire(v, langue, "libelle" if cle == "categories" else k) for k, v in valeur.items()}
     if isinstance(valeur, list):
         return [traduire(v, langue, cle) for v in valeur]
     return tr(valeur, langue) if cle in _CLES_TEXTE else valeur
@@ -1967,7 +2005,7 @@ def demarrer_seul(donnees, fenetre):
 
     travail = threading.Thread(target=travailler, daemon=True)
     travail.start()
-    threading.Thread(target=M.veiller, args=(avis_maj, t.donnees / "mises_a_jour", PORT, lambda: T.commune.lire_etat(t.donnees).get("version_publiee", "")), daemon=True).start()
+    threading.Thread(target=M.veiller, args=(avis_maj, t.donnees / "mises_a_jour", PORT, lambda: T.commune.lire_etat(t.donnees).get("version_publiee", ""), lambda: t.reglages().get("langue")), daemon=True).start()
     if fenetre:
         threading.Timer(1, remplacer_fenetre, args=((PORT, jeton),)).start()
 
@@ -2143,6 +2181,12 @@ def test():
         assert all(tr(v) != v for v in R.A.NOMS.values())
         assert traduire({"categories": {"cuisine": "Cuisine"}, "faits": [{"texte": "Divers", "categorie_nom": "Cuisine"}], "raisons": [["lien pas public", 2]]}, "en") == {
             "categories": {"cuisine": "Cooking"}, "faits": [{"texte": "Divers", "categorie_nom": "Cooking"}], "raisons": [["link not public", 2]]}
+        garde = {"sujet": "Réseau", "texte": "Si le routeur ne répond plus", "raison": "donnée privée"}
+        assert traduire({"gardes": [garde]}, "en") == {"gardes": [{**garde, "raison": "private data"}]}  # le fait de la personne reste tel quel
+        assert traduire({"resultats": {"modeles": [{"raison": "lecture des images réelles 0.50 sous 0.6"}], "choix": {"pourquoi": "Choisi par toi dans la liste."}}}, "en") == {
+            "resultats": {"modeles": [{"raison": "reading of real images 0.50 below 0.6"}], "choix": {"pourquoi": "Chosen by you in the list."}}}
+        assert all(tr(r) != r for r in ("source pas publique", "lien pas public", "site non reconnu", "donnée privée", "pas de citation publique", "pas lisible depuis internet",
+                   f"trop gros pour l'envoi (plus de {T.commune.OCTETS_ENVOI} octets)", T.commune.MODE_CPU, T.commune.MODE_LECTURE, "coffre de Windows indisponible", "modèle choisi absent ou refusé"))
         # langue (0.9.2) : « en » enregistrée et relue, « de » refusée, une erreur connue sort en anglais, le français reste le défaut
         assert lire("/etat")["reglages"]["langue"] == "fr" and envoi({"langue": "de"})["erreur"] and lire("/etat")["reglages"]["langue"] == "fr"
         assert envoi({"langue": "en"})["reglages"]["langue"] == "en" and lire("/etat")["reglages"]["langue"] == "en"

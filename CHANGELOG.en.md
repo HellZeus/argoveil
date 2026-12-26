@@ -6,7 +6,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 
 ## Coming next
 
-- **The English version is really in English.** The categories of the sky, the reason a fact is kept at home, and about 75 error messages (backups, documents, shared base) were still shown in French. A test keeps this from coming back.
+- **English version: far less French.** The categories of the sky, the reason a fact is kept at home, and about 90 messages (backups, documents, shared base, machine test) were still shown in French. The update notification now follows your language too, and a test watches these messages.
 
 ## 0.9.67 — 2026-12-25
 
