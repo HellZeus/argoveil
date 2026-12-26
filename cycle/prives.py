@@ -72,6 +72,16 @@ def retirer_du_serveur(donnees):
         return False
 
 
+def demarquer(donnees):
+    """Le serveur n'a plus aucun fait de ce PC : il les cherche de nouveau, ou les confiera encore. Les vieilles marques restent : personne n'a répondu en 7 jours, c'est à ce PC."""
+    fichier = Path(donnees) / "base" / "faits.jsonl"
+    faits = C.lire(fichier)
+    if partis := [f for f in faits if ailleurs(f)]:
+        for f in partis:
+            del f["parti"]
+        C.ecrire_jsonl(fichier, faits)
+
+
 def echanger(client, donnees):
     """Range les réponses arrivées, puis confie d'autres faits. Rend (rangés, confiés). La base est écrite AVANT l'accusé de réception : une coupure ne perd rien."""
     import commune
@@ -105,7 +115,10 @@ def echanger(client, donnees):
                 del f["parti"]
             C.ecrire_jsonl(fichier, faits)
     else:
-        place = EN_ROUTE - client.envoyer("/prives", action="etat")["en_route"]
+        en_route = client.envoyer("/prives", action="etat")["en_route"]
+        if not en_route:  # effacés là-bas entre-temps (« Garder chez moi » puis retour)
+            demarquer(donnees)
+        place = EN_ROUTE - en_route
         if place > 0:
             faits, lot = C.lire(fichier), []
             for f, envoi in a_confier([f for f in faits if not f.get("prives_non")], commune.mots_prives(donnees)):
@@ -156,7 +169,11 @@ def passage():
                 commune.noter_etat(d, prives_dehors=False)
             # des réponses peuvent arriver : à regarder après chaque tâche
             attente = 60 if any(ailleurs(f) for f in C.lire(Path(d) / "base" / "faits.jsonl")) else 1800
-    except (OSError, ValueError, KeyError, http.client.HTTPException):  # refus compris : « Base commune » dira pourquoi
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403):  # machine sortie de l'équipe : le serveur a déjà tout effacé
+            demarquer(d)
+            commune.noter_etat(d, prives_dehors=False)
+    except (OSError, ValueError, KeyError, http.client.HTTPException):
         pass
     finally:  # même après une erreur imprévue : jamais une étape qui repasse sans arrêt avant les autres
         commune.noter_etat(d, prives_prochain=time.time() + (attente if voulu(d) == veut else 0))  # case changée pendant l'échange : un autre tout de suite
@@ -366,6 +383,21 @@ def test():
                 assert 0 < en_route() <= 100 and a_passer(d, {})
                 passage()
                 assert en_route() == 0 and not any(f.get("parti") for f in base().values())
+                # « Garder chez moi » puis retour avant le passage : effacés au serveur, donc confiés de nouveau
+                regler(prives_partir=True)
+                ecrire([fait(293), fait(294)])
+                passage()
+                pc["maison"].envoyer("/prives", action="reprendre")
+                passage()
+                assert en_route() == 2 and suite() == 60
+                # sortie de l'équipe puis « Garder chez moi » : plus aucun contact, les faits sont de nouveau cherchés ici
+                assert chef.equipe("maison", False)
+                regler(commune_choix="chez_moi")
+                commune.noter_etat(d, prives_prochain=0)
+                passage()
+                commune.noter_etat(d, prives_prochain=0)
+                assert not a_passer(d, {}) and not any(f.get("parti") for f in base().values())
+                assert chef.equipe("maison", True)
                 # vieille marque sans réponse : pas un échange par minute ; erreur imprévue : l'heure suivante est notée quand même
                 regler(prives_partir=True)
                 ecrire([fait(292, parti="2020-01-01", reessayer=False)])
