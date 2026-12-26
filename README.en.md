@@ -72,7 +72,9 @@ Claude, Codex, Cursor or another AI can read your base before answering, and cit
 With a ChatGPT subscription and the Codex app, you can also let ChatGPT watch the videos, even in the light version, within the limit you choose. No Mac or Linux version yet.
 
 **Trial version:** it may still have flaws. A Windows or antivirus screen scares you? See the [installation help](docs/AIDE_INSTALLATION.en.md).
+
 **Updates:** Argoveil tells you and installs them in one click ([changelog](CHANGELOG.en.md)).
+
 **Uninstall:** from Windows; it asks whether it should also delete the video engine.
 
 ## Your data

@@ -14,7 +14,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 
 - **Chercher plus longtemps.** Dans Réglages, « Moteur et modèles », tu peux coller une clé gratuite Keenable, TinyFish ou GitHub. Quand un moteur de recherche arrive à sa limite, Argoveil passe au suivant au lieu de s'arrêter. Les clés restent dans le coffre de Windows. Sans clé, rien ne change.
 - **Le suivi des logiciels n'attend presque plus.** Argoveil demande les noms de versions par « git », qui ne compte pas dans la limite de 60 demandes par heure de GitHub. Il n'interroge le service limité que pour les logiciels qui ont bougé, et une fois par semaine pour les autres.
-- **Lire les pages vides.** Quelques pages ne s'affichent que dans un vrai navigateur. Argoveil peut maintenant les ouvrir avec Obscura, à télécharger dans Réglages si tu le veux (73 Mo).
+- **Lire les pages qui paraissent vides.** Quelques pages ne s'affichent que dans un vrai navigateur. Argoveil peut maintenant les ouvrir avec Obscura, à télécharger dans Réglages si tu le veux (73 Mo).
 
 ## 0.9.73 — 26/12/2026
 
@@ -27,28 +27,28 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 ## 0.9.71 — 26/12/2026
 
 - **L'étape « Tes autres machines » fonctionne.** Dans la 0.9.70, elle s'arrêtait sur une erreur et bloquait le reste chez ceux qui avaient coché la case.
-- **Décocher « Mes autres machines aident à vérifier » reprend toujours tes faits.** Si le serveur était injoignable, ou si l'envoi était en cours, des faits pouvaient rester sur le serveur jusqu'à 8 jours. Argoveil arrête maintenant l'envoi et réessaie jusqu'à les avoir repris, aussi avec « Garder chez moi ».
+- **Décocher « Mes autres machines aident à vérifier » reprend toujours tes faits.** Si le serveur était injoignable, ou si l'envoi était en cours, des faits pouvaient rester sur le serveur jusqu'à 8 jours. Argoveil arrête maintenant l'envoi et réessaie jusqu'à les avoir repris, y compris quand tu choisis « Garder chez moi ».
 
 ## 0.9.70 — 26/12/2026
 
-- **Tes autres machines répondent sans attendre.** L'envoi de tes anciens faits et le retour des réponses attendaient jusqu'à 30 minutes, avec l'étape « Base commune ». Ils passent maintenant entre deux tâches, et juste après avoir coché la case. Tous tes anciens faits à revoir partent d'un coup, au lieu de 200 à la fois.
+- **Tes autres machines répondent sans attendre.** L'envoi de tes anciens faits et le retour des réponses attendaient jusqu'à 30 minutes, avec l'étape « Base commune ». Ils passent maintenant entre deux tâches, et dès que tu coches la case. Tous tes anciens faits à revoir partent d'un coup, au lieu de 200 à la fois.
 
 ## 0.9.69 — 26/12/2026
 
 - **ChatGPT : moins de temps perdu quand Codex ne répond pas.** Une demande restée 15 minutes sans réponse était refaite aussitôt : jusqu'à 30 minutes perdues. Elle ne l'est plus. Argoveil note aussi la durée de chaque demande, sans son contenu, pour choisir plus tard un délai plus juste.
 - **Tes autres machines vérifient tes faits.** Si tu as plusieurs PC reliés et que le propriétaire du serveur les a regroupés, une case (décochée au départ) confie tes anciens faits à revoir à tes autres machines en passant par le serveur. Personne d'autre ne les voit, et ils sont effacés du serveur dès que ta réponse est rangée. Les faits avec une donnée privée, ou dont la source n'est pas publique, ne partent pas.
 - **« Reprendre » n'est plus oublié.** Si tu cliquais sur « Reprendre » alors qu'une autre raison de pause durait encore (carte graphique prise, jeu, heures choisies), ton clic était perdu : Argoveil demandait un second clic, ou attendait son délai. Il garde maintenant ton clic et repart dès que c'est possible, jamais pendant un jeu. En attendant, le bouton « Pause » permet de changer d'avis.
-- **Les anciens faits à vérifier avancent enfin.** Ils attendaient la fin de toutes les vidéos et de tous les faits neufs : sur un PC bien rempli, leur tour n'arrivait jamais. Quand des faits neufs sont à chercher plus loin, une recherche sur deux est maintenant pour les anciens. Une vidéo que tu as demandée passe toujours avant eux.
+- **Les anciens faits à vérifier avancent enfin.** Ils attendaient la fin de toutes les vidéos et de tous les faits neufs : sur un PC bien rempli, leur tour n'arrivait jamais. Quand des faits neufs demandent une recherche plus poussée, une recherche sur deux est maintenant pour les anciens. Une vidéo que tu as demandée passe toujours avant eux.
 
 ## 0.9.68 — 26/12/2026
 
-- **Version anglaise : beaucoup moins de français.** Les catégories du ciel, la raison d'un fait gardé chez toi et environ 90 messages (sauvegardes, documents, base commune, test de la machine) s'affichaient encore en français. La notification de mise à jour suit aussi ta langue, et un test surveille ces messages.
+- **L'application en anglais est mieux traduite.** Les catégories de la carte du ciel, la raison pour laquelle un fait reste chez toi et environ 90 messages (sauvegardes, documents, base commune, test de la machine) s'affichaient encore en français. La notification de mise à jour s'affiche maintenant dans ta langue, et un test vérifie que ces messages restent traduits.
 
 ## 0.9.67 — 25/12/2026
 
 - **L'accueil dit ce qui attend, et pourquoi.** Il compte les faits dont le sujet n'a pas de but, ceux dont tu as mis le sujet en pause, et les faits vérifiés gardés seulement chez toi. Les sujets sont nommés, et un bouton mène au bon réglage. « Voir ce qui a été partagé » compte maintenant les faits gardés, raison par raison.
-- **Base commune : des faits plus clairs.** Un fait reçu sans titre en a maintenant un, tiré de l'adresse de sa page (« Boss bar · minecraft.wiki »). Si ta fenêtre est en français, l'IA de ton PC traduit les faits en anglais, une fois les vidéos finies. La phrase d'origine reste affichée dessous, et c'est elle que lit ton IA branchée. Une traduction qui change un chiffre ou une commande est refusée. La version légère et « ChatGPT seul » gardent les faits en anglais.
-- **Base commune : retirer des faits publiés.** Le propriétaire du serveur peut retirer d'anciens faits réécrits qui ne sont plus bien prouvés. Rien n'est effacé et le retrait s'annule.
+- **Base commune : des faits plus clairs.** Un fait reçu sans titre en a maintenant un, tiré de l'adresse de sa page (« Boss bar · minecraft.wiki »). Si ta fenêtre est en français, l'IA de ton PC traduit les faits écrits en anglais, une fois les vidéos finies. La phrase d'origine reste affichée dessous, et c'est elle que lit ton IA branchée. Une traduction qui change un chiffre ou une commande est refusée. La version légère et « ChatGPT seul » gardent les faits en anglais.
+- **Base commune : retirer des faits publiés.** Le propriétaire du serveur peut retirer d'anciens faits réécrits qui ne sont plus bien prouvés. Rien n'est effacé et le retrait peut être annulé.
 
 ## 0.9.66 — 25/12/2026
 
@@ -58,7 +58,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 ## 0.9.65 — 25/12/2026
 
 - **Ouvrir Argoveil quand Windows démarre.** Nouvelle case dans « Réglages », décochée au départ. Utile si le PC redémarre tout seul : Argoveil rouvre sa fenêtre après l'ouverture de ta session et reprend le travail.
-- **Vérification : moins de bonnes preuves perdues.** L'IA doit recopier la phrase de la page qui prouve le fait, et Argoveil vérifie que cette phrase y est. Il la refusait si l'IA l'avait raccourcie par « ... », avait oublié un signe de mise en forme, ou si le fait était seulement une commande courte (« /advisor opus »). Argoveil retrouve maintenant le vrai passage dans la page. Un nom écrit avec d'autres majuscules, ou « slash » au lieu de « / », ne fait plus refuser non plus.
+- **Vérification : moins de bonnes preuves perdues.** L'IA doit recopier la phrase de la page qui prouve le fait, et Argoveil vérifie que cette phrase y est. Il la refusait si l'IA l'avait raccourcie par « ... », avait oublié un signe de mise en forme, ou si le fait était seulement une commande courte (« /advisor opus »). Argoveil retrouve maintenant le vrai passage dans la page. Un nom écrit avec d'autres majuscules, ou « slash » au lieu de « / », ne fait plus refuser la preuve non plus.
 - **Base commune : les chaînes d'un même sujet passent à tour de rôle.** Les vidéos d'une deuxième chaîne attendaient que toutes celles de la première soient données. Dans un même sujet, le serveur prend maintenant une vidéo de chaque chaîne, l'une après l'autre.
 
 ## 0.9.64 — 24/12/2026
@@ -94,7 +94,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 
 ## 0.9.58 — 24/12/2026
 
-- **Moins de bonnes preuves refusées.** Quand le petit relecteur juge qu'une page ne prouve pas tout le fait, l'IA locale relit maintenant l'extrait en cherchant ce qui manque. Si elle ne trouve aucun manque, la preuve est gardée. Mesuré sur des preuves relues une par une : sur 50 bonnes preuves refusées à tort, 12 sont rattrapées ; sur 22 refusées avec raison, 1 passe. Cette relecture prend environ 5 secondes par preuve refusée par le petit relecteur. Mesures faites avec Qwen3.5-9B sur une carte NVIDIA. Rien ne change sans le petit relecteur, avec ChatGPT, ni avec la vérification sur le processeur, pas mesurée.
+- **Moins de bonnes preuves refusées.** Quand le petit relecteur juge qu'une page ne prouve pas tout le fait, l'IA locale relit maintenant l'extrait en cherchant ce qui manque. Si elle ne trouve aucun manque, la preuve est gardée. Mesuré sur des preuves relues une par une : sur 50 bonnes preuves refusées à tort, 12 sont rattrapées ; sur 22 refusées avec raison, 1 passe. Cette relecture prend environ 5 secondes par preuve refusée par le petit relecteur. Mesures faites avec Qwen3.5-9B sur une carte NVIDIA. Rien ne change sans le petit relecteur, avec ChatGPT, ni avec la vérification sur le processeur, qui n'a pas été mesurée.
 - **Documentations officielles de Ray et de Xinference reconnues**, pour les faits qui parlent de ces outils et seulement avec les pages « latest ». La plupart des faits « Probable » déjà prouvés par ces pages remontent tout seuls quand Argoveil suit les projets GitHub de ta base ; ceux qui vantent une vitesse ou un gain restent « Probable ». Ces deux sites rejoignent aussi les sites connus du partage.
 
 ## 0.9.57 — 24/12/2026
@@ -105,12 +105,12 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 ## 0.9.56 — 24/12/2026
 
 - **Base commune mieux rangée.** Les faits partagés arrivent sans catégorie, car rien de personnel ne part de chez toi : 2 460 sur 3 620 tombaient dans « Divers ». Ils sont maintenant rangés d'après l'adresse de leur preuve : une page du wiki Minecraft va dans « Jeux vidéo », par exemple. Sans IA, et sans rien changer dans la base. Sur 6 112 faits déjà classés par l'IA, l'adresse donne la même catégorie 5 953 fois. Un site qu'Argoveil ne connaît pas encore va toujours dans « Divers ».
-- **Anciens faits écartés à tort, relus une fois.** Les faits marqués « absent de la vidéo » par les versions d'avant sont relus avec le bon passage, puis cherchés sur le web. Cela passe après toutes les vidéos en attente, à raison de 13 secondes par fait environ. Le gain est modeste : sur 60 faits essayés, 9 deviennent « Probable » et aucun « Vérifié », car beaucoup n'existent que dans la vidéo. Sans carte graphique et sans ChatGPT seul, cette relecture n'a pas lieu.
+- **Anciens faits écartés à tort, relus une fois.** Les faits marqués « absent de la vidéo » par les versions d'avant sont relus avec le bon passage, puis cherchés sur le web. Cela passe après toutes les vidéos en attente, à raison de 13 secondes par fait environ. Le gain est modeste : sur 60 faits essayés, 9 deviennent « Probable » et aucun « Vérifié », car beaucoup n'existent que dans la vidéo. Cette relecture demande une carte graphique ou le mode « ChatGPT seul ».
 
 ## 0.9.55 — 23/12/2026
 
-- **Moins de faits écartés à tort.** Avant de vérifier un fait sur le web, Argoveil relit l'endroit de la vidéo d'où il vient. Sur une longue vidéo aux écrans très chargés, il relisait souvent le mauvais endroit et écartait le fait comme « absent de la vidéo ». Il cherche maintenant près du minutage du fait et donne plus de poids aux mots rares. Mesuré sur une vidéo de ce type : 221 faits écartés sur 240 sont retrouvés. Sans l'IA, le bon passage est donné pour 677 faits sur 762, contre 224, sur 121 vidéos au plus.
-- **Chiffres mieux surveillés.** L'IA remarque mal un chiffre changé. Si un chiffre du fait manque dans le passage relu, le fait n'est plus jamais accepté sur la seule foi de la vidéo : il passe par la recherche web. Un mauvais chiffre écrit ailleurs dans le même passage peut encore échapper à ce contrôle.
+- **Moins de faits écartés à tort.** Avant de vérifier un fait sur le web, Argoveil relit l'endroit de la vidéo d'où il vient. Sur une longue vidéo aux écrans très chargés, il relisait souvent le mauvais endroit et écartait le fait comme « absent de la vidéo ». Il cherche maintenant près du minutage du fait et donne plus de poids aux mots rares. Mesuré sur une vidéo de ce type : 221 faits écartés sur 240 sont retrouvés. Sans l'IA, le bon passage est donné pour 677 faits sur 762, contre 224 (mesure faite sur 121 vidéos au plus).
+- **Chiffres mieux surveillés.** L'IA repère mal un chiffre modifié. Si un chiffre du fait manque dans le passage relu, le fait n'est plus jamais accepté sur la seule foi de la vidéo : il passe par la recherche web. Si le mauvais chiffre figure ailleurs dans le même passage, ce contrôle peut encore le laisser passer.
 - **Vérification plus longue sur certaines vidéos**, surtout aux écrans chargés : davantage de faits vont jusqu'à la recherche web. Un fait retrouvé dans la vidéo n'est pas encore un fait vérifié.
 - **Pas concernés :** les faits déjà vérifiés ou déjà écartés ne sont pas repris.
 
@@ -125,7 +125,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 
 - **Écrans pleins de petit texte mieux lus.** Quand Windows voit beaucoup de texte à l'écran, l'IA du PC reçoit tout de suite l'image en grand. Avant, elle la recevait réduite et devinait une partie des mots. Mesuré sur la minute la plus chargée d'une vidéo : 95 % des mots écrits par l'IA sont aussi vus par Windows, contre 73 %, et elle retrouve 55 % du texte vu par Windows, contre 31 %. En échange, un peu moins de nombres et d'adresses confirmés par Windows : 126 au lieu de 142, surtout des lignes de journal technique. Des erreurs restent possibles. Il faut une carte NVIDIA avec au moins 7 Go libres ; sinon, rien ne change.
 - **Vidéos en hindi transcrites plus vite.** Argoveil recommençait plusieurs fois la même transcription pour rien. Sur les 6 premières minutes d'une vidéo : 3 min 30 au lieu de 23 min 30, avec presque la même quantité de texte. Les autres langues n'ont pas été mesurées.
-- **Après une pause**, Windows ne relit plus tout l'écran depuis le début : il reprend environ une minute de travail avant l'arrêt.
+- **Après une pause**, Windows ne relit plus tout l'écran depuis le début : il ne refait qu'environ une minute du travail fait avant l'arrêt.
 - **Durée de lecture.** Un écran plein de texte reste très long à lire : 17 minutes pour cette seule minute de vidéo, contre 19 et demie avec la 0.9.52 et 11 avec la 0.9.51, qui lisait bien moins de texte. Une vidéo ordinaire peut aussi prendre plus de temps qu'avec la 0.9.52 : 92 secondes au lieu de 80, et 149 au lieu de 109, sur deux vidéos de moins d'une minute essayées une seule fois.
 - **Correction des notes de la 0.9.52 :** les 18 minutes au lieu de 23 ne valent que pour les 6 vidéos essayées. Sur une vidéo pleine de texte, les relectures peuvent prendre bien plus de temps que ce gain.
 - **Pas concernés :** les vidéos déjà analysées, et celles que ChatGPT regarde lui-même.
@@ -142,7 +142,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 ## 0.9.51 — 23/12/2026
 
 - **Des faits qui se comprennent seuls.** L'IA du PC écrit maintenant une phrase complète, avec le nom du logiciel ou du jeu devant quand la vidéo ou la page le donne : « Claude Code : La commande `/config` ouvre les réglages », au lieu de « /config ». Sur 12 vidéos relues, 71 faits avant et 73 après, pour la même durée de lecture.
-- **Moins de faits en anglais.** Un fait resté en anglais est traduit par l'IA du PC. Argoveil la compare à l'original : si un nombre, une commande, une unité courante ou une négation diffère, il la refuse et le fait reste en anglais. Ce contrôle ne voit pas toutes les erreurs de sens. Le texte d'origine est gardé dans ta base. Sur 981 faits essayés, 822 traductions ont été acceptées ; une phrase maladroite reste possible.
+- **Moins de faits en anglais.** Un fait resté en anglais est traduit par l'IA du PC. Argoveil compare la traduction à l'original : si un nombre, une commande, une unité courante ou une négation diffère, il la refuse et le fait reste en anglais. Ce contrôle ne voit pas toutes les erreurs de sens. Le texte d'origine est gardé dans ta base. Sur 981 faits essayés, 822 traductions ont été acceptées ; une phrase maladroite reste possible.
 - **Plus de numéro de fait en double.** Quand des faits avaient été retirés de la base, Argoveil pouvait redonner un numéro déjà pris et confondre deux faits. Les doubles déjà présents ne sont pas changés.
 - **Comptes suivis :** un compte TikTok dont le nom ressemble à une adresse YouTube est bien lu comme un compte TikTok.
 - **Pas concernés :** les faits déjà dans ta base, et les vidéos que ChatGPT regarde lui-même.
@@ -153,7 +153,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 - **Ce qui est contredit se voit.** Quand un fait faux ou contredit répond à ta question, l'Accueil le montre à part, sous « Attention, contredit ». Avant, il disait seulement n'avoir rien de bon.
 - **« Vérifié » est plus précis.** Tu lis maintenant « Lu sur une page de référence » quand la seule preuve est la page d'où vient le fait, et « Vérifié, recoupé ailleurs » quand une page d'un autre site le confirme. Aucun fait ne change de statut.
 - **Une vidéo ratée dit pourquoi**, avec son titre et quoi faire : vidéo privée, refusée par le site, plus de place sur le disque… Les vidéos ratées avant cette version affichent souvent « cause inconnue ».
-- **Premier lancement en 4 écrans** au lieu de 9. Les choix conseillés sont déjà cochés et le téléchargement vient en dernier : une fois lancé, le travail démarre tout seul à la fin.
+- **Premier lancement en 4 écrans** au lieu de 9. Les choix conseillés sont déjà cochés et le téléchargement vient en dernier : dès qu'il est fini, le travail démarre tout seul.
 - **L'Accueil montre l'avancement** de l'étape en cours et le dernier fait gardé.
 - **Des mots plus simples :** « l'IA du PC » et « ChatGPT » partout à l'écran, à la place des noms techniques. Le bord des champs se voit mieux.
 
@@ -176,7 +176,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 
 - **Des faits classés « avis » par erreur sont enfin vérifiés.** L'IA range parfois un fait dans une catégorie inventée, comme « commande » ou « réglage ». Argoveil le prenait alors pour un simple avis et ne le vérifiait jamais. Il est maintenant vérifié comme les autres. Les anciens faits touchés repartent aussi en vérification, sans rien effacer ; ceux d'un sujet sans but, ou en pause, attendent que tu le reprennes.
 - **Preuves plus sûres.** Si un fait cite un paquet (`@auteur/nom`), un identifiant à points (`com.auteur.jeu`) ou une commande (`/nom`), la page doit l'écrire aussi, sinon elle ne compte pas comme preuve. Sur 178 preuves déjà acceptées et relues ainsi, 4 étaient fausses ou incomplètes.
-- **Moteur d'IA arrêté en pleine vérification : plus de faits mis de côté.** Argoveil s'arrête et reprend au même fait. Avant, il classait les suivants « hors sujet ».
+- **Moteur d'IA arrêté en pleine vérification : les faits ne sont plus mis de côté.** Argoveil s'arrête et reprend au même fait. Avant, il classait les suivants « hors sujet ».
 - **17 documentations officielles de plus** sont reconnues, dont Playwright, Next.js, Supabase, Blockbench, Fabric et NeoForge.
 - **Cartes AMD : essai plus long.** Toujours sur une seule carte, une Radeon RX 5700 XT : 6 autres vidéos regardées sans erreur, 973 mots dits sur 974 comme avec une carte NVIDIA, mais 619 mots écrits à l'écran sur 791. Le texte à l'écran reste donc moins complet.
 
@@ -193,11 +193,11 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 
 ## 0.9.44 — 22/12/2026
 
-- **Certificat refusé : le nouvel essai marche vraiment.** En 0.9.43, Windows ajoutait bien la racine manquante, mais Argoveil gardait l'ancienne liste de racines jusqu'à son redémarrage, et l'erreur revenait. Chaque essai relit maintenant les racines de Windows.
+- **Certificat refusé : le nouvel essai marche vraiment.** En 0.9.43, Windows ajoutait bien le certificat racine manquant, mais Argoveil gardait l'ancienne liste de certificats racine jusqu'à son redémarrage, et l'erreur revenait. Chaque essai relit maintenant les certificats racine de Windows.
 
 ## 0.9.43 — 22/12/2026
 
-- **Téléchargement du moteur : un certificat refusé n'arrête plus tout.** GitHub sert maintenant ses fichiers avec un nouveau certificat. Sur certains PC, Windows n'avait pas encore la racine qui le valide, et le téléchargement s'arrêtait avec « Le certificat du serveur de ffmpeg.zip est refusé ». Argoveil demande alors à Windows de valider l'adresse, ce qui ajoute la racine manquante, puis réessaie. L'empreinte de chaque fichier est toujours contrôlée.
+- **Téléchargement du moteur : un certificat refusé n'arrête plus tout.** GitHub sert maintenant ses fichiers avec un nouveau certificat. Sur certains PC, Windows n'avait pas encore le certificat « racine » qui le valide, et le téléchargement s'arrêtait avec « Le certificat du serveur de ffmpeg.zip est refusé ». Argoveil demande alors à Windows de valider l'adresse, ce qui ajoute le certificat manquant, puis réessaie. L'empreinte de chaque fichier est toujours contrôlée.
 
 ## 0.9.42 — 21/12/2026
 
@@ -264,7 +264,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 - **L'état et la pause sont séparés.** En haut, un texte dit ce que fait Argoveil (« Vérifie des faits », « Analyse une vidéo »…) et un vrai bouton « Pause » est à côté. Avant, il fallait deviner que « Travail en cours » mettait en pause.
 - **Ajouter une vidéo se voit tout de suite** sur l'accueil, au-dessus de « En ce moment ».
 - **Les preuves sont en phrases simples** : « Confirmé par tel site », avec la citation. Un fait seulement probable dit « Appuyé par ». La note complète reste dans « Détail du contrôle ».
-- **Mon IA est moins technique** : un bouton « Copier le message », et le texte compliqué est replié.
+- **La page « Mon IA » est moins technique** : un bouton « Copier le message », et le texte compliqué est replié.
 - **« Demander » devient « Demander conseil »**, pour ne plus le confondre avec la recherche immédiate de l'accueil.
 - **La liste du Savoir montre le début de chaque fait**, pour distinguer ceux qui ont le même titre.
 
@@ -323,12 +323,12 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 ## 0.9.23 — 19/12/2026
 
 - **L'aide à la base commune perd beaucoup moins de temps.** Argoveil lisait souvent des pages dont la preuve n'a pas le droit de partir, et tout ce travail était perdu. Il regarde maintenant 20 résultats au lieu de 5 et écarte ces pages avant de les lire. La liste des sites acceptés ne change pas.
-- **« Ciel du savoir » ne peut plus recommencer sans fin.** Si deux faits portaient le même numéro, l'étape tournait en boucle et retenait le reste du travail.
+- **L'étape « Ciel du savoir » ne peut plus recommencer sans fin.** Si deux faits portaient le même numéro, l'étape tournait en boucle et retenait le reste du travail.
 - **Serveur : une clé de confiance envoie jusqu'à 500 faits d'un coup**, au lieu de 20. Pour les autres, la limite ne change pas.
 
 ## 0.9.22 — 19/12/2026
 
-- **Les faits partagés ne restent plus bloqués à l'envoi.** Quand le serveur ne peut pas vérifier une vidéo YouTube, le fait part quand même, avec sa page de preuve comme source et sans le lien de la vidéo. Une vidéo privée ou non répertoriée garde toujours le fait chez toi.
+- **Les faits partagés ne restent plus bloqués à l'envoi.** Quand le serveur ne peut pas vérifier une vidéo YouTube, le fait part quand même, avec sa page de preuve comme source et sans le lien de la vidéo. Avec une vidéo privée ou non répertoriée, le fait reste toujours chez toi.
 - **L'envoi est plus rapide** : 100 pages et 30 vidéos contrôlées par passage, au lieu de 30 et 10.
 - **Un fait gardé parce que sa page ne répondait pas est réessayé chaque jour**, et non plus chaque semaine.
 - **Serveur : la documentation officielle d'un outil est enfin reconnue** (Claude, NVIDIA, llama.cpp…) quand le fait est une phrase exacte de la page. Ces faits restaient en attente pour rien.
@@ -355,20 +355,20 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 ## 0.9.17 — 18/12/2026
 
 - **ChatGPT seul : tu choisis où il s'arrête** : deux nombres dans les Réglages et au premier lancement, pour le travail de fond (50 % de quota restant au départ) et pour tes vidéos et demandes (20 %). L'Accueil les rappelle.
-- **Cartes graphiques de moins de 6 Go** : certaines (4 Go par exemple) étaient mises en version complète, que le moteur refuse ensuite. Le PC restait bloqué sur « Il manque le moteur vidéo ». Il passe maintenant tout seul en version légère.
+- **Cartes graphiques de moins de 6 Go** : certaines (4 Go par exemple) étaient mises en version complète, que le moteur refusait ensuite. Le PC restait bloqué sur « Il manque le moteur vidéo ». Il passe maintenant tout seul en version légère.
 - **ChatGPT seul ne réclame plus rien** : l'installation devient facultative, et l'Accueil montre ce que fait Argoveil ou pourquoi il attend (Codex absent, quota…).
 - **Version légère** : l'écran d'installation n'annonce plus la taille de la version complète.
 
 ## 0.9.16 — 18/12/2026
 
 - **ChatGPT seul aide vraiment sans IA locale** : un PC sans grosse carte graphique (version légère) attendait quand même l'IA locale, et n'aidait jamais la base commune. ChatGPT vérifie maintenant les faits à sa place, et les 2,5 Go de l'IA locale ne sont plus téléchargés.
-- **ChatGPT seul aide dès la première ouverture** : vérifier un fait s'arrêtait sur une erreur tant que le moteur n'était pas installé.
+- **ChatGPT seul aide dès la première ouverture** : la vérification d'un fait s'arrêtait sur une erreur tant que le moteur n'était pas installé.
 - **Choix possible sur tous les PC** : au premier lancement, « ChatGPT seul » peut être choisi même si le PC ne peut pas analyser de vidéos.
 
 ## 0.9.15 — 18/12/2026
 
-- **Fermer la fenêtre ferme vraiment Argoveil** : le programme et son modèle s'arrêtent complètement en 30 secondes environ. Avant, il restait en pause en fond. Réduire la fenêtre ne l'arrête pas.
-- **Mises à jour vues plus vite** : Argoveil regarde maintenant s'il y a une nouvelle version chaque fois que sa fenêtre s'ouvre (10 minutes au moins entre deux demandes). Avant, il continuait en fond quand on fermait la fenêtre, et rouvrir l'icône ne cherchait rien avant 6 heures.
+- **Fermer la fenêtre ferme vraiment Argoveil** : le programme et son modèle s'arrêtent complètement en 30 secondes environ. Avant, il restait en pause en arrière-plan. Réduire la fenêtre ne l'arrête pas.
+- **Mises à jour vues plus vite** : Argoveil regarde maintenant s'il y a une nouvelle version chaque fois que sa fenêtre s'ouvre (10 minutes au moins entre deux demandes). Avant, il continuait en arrière-plan quand on fermait la fenêtre, et rouvrir l'icône ne cherchait rien avant 6 heures.
 - **Toujours la plus récente** : une version déjà téléchargée est remplacée si une plus récente sort avant son installation.
 
 ## 0.9.14 — 18/12/2026
@@ -377,15 +377,15 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 
 ## 0.9.13 — 18/12/2026
 
-- **Vidéos par Astra, moins de quota** : la réflexion passe en basse. Sur la vidéo d'essai, presque autant de faits (25 contre 26) pour moins de la moitié de la lecture.
+- **Vidéos par Astra, moins de quota** : la réflexion est réglée au niveau bas. Sur la vidéo d'essai, presque autant de faits (25 contre 26) pour moins de la moitié du texte lu par l'IA.
 - **Vidéos perdues** : la réponse d'Astra a maintenant une forme imposée. Une réponse mal écrite pouvait faire perdre l'analyse.
-- **Astra ne voit que la vidéo** : Codex ne peut plus lancer de commandes sur le PC ni chercher sur le web pendant une analyse. Il allait lire ses propres historiques pour connaître le quota.
+- **Astra ne voit que la vidéo** : Codex ne peut plus lancer de commandes sur le PC ni chercher sur le web pendant une analyse. Avant, il allait lire ses propres historiques pour connaître le quota.
 
 ## 0.9.12 — 18/12/2026
 
 - **Base commune tout de suite** : sur une nouvelle installation, la base commune est lue dès qu'elle est choisie, sans attendre le moteur vidéo ni l'essai de vitesse.
-- **Trois façons de travailler** : « Astra + Qwen », « Qwen seul » ou « ChatGPT seul (Astra) ». Avec la troisième, l'abonnement ChatGPT fait les vidéos, les vérifications et l'aide à la base commune, jamais Qwen.
-- **Quota ménagé** : chaque tâche a son modèle (Astra pour les vidéos, Sol pour juger les preuves, Luna pour les petites tâches), les demandes partent par paquets, et une part du quota reste toujours à la personne. Sans quota, le travail attend et repart tout seul.
+- **Trois façons de travailler** : « Astra + Qwen », « Qwen seul » ou « ChatGPT seul (Astra) ». Avec la troisième, l'abonnement ChatGPT fait les vidéos, les vérifications et l'aide à la base commune ; Qwen n'est jamais utilisé.
+- **Quota ménagé** : chaque tâche a son modèle (Astra pour les vidéos, Sol pour juger les preuves, Luna pour les petites tâches), les demandes partent par paquets, et une part du quota reste toujours pour toi. Sans quota, le travail attend et repart tout seul.
 
 ## 0.9.11 — 18/12/2026
 
@@ -417,7 +417,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 ## 0.9.6 — 18/12/2026
 
 - **Sujet facultatif** : au premier lancement, on peut démarrer sans écrire de sujet, par exemple pour seulement aider la base commune.
-- **Base commune** : l'envoi ne ralentit plus quand il avance.
+- **Base commune** : l'envoi ne ralentit plus à mesure qu'il avance.
 
 ## 0.9.5 — 18/12/2026
 
@@ -459,7 +459,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 - **Moins de pertes** : l'envoi à la base commune ne perd et ne double aucun fait ; si le serveur est restauré, ton PC repart proprement de zéro ; la synchronisation ne manque plus aucun fait validé.
 
 ### Sécurité et vie privée
-- **Rien de privé ne part.** Un fait n'est partagé que si sa source est une page ou une vidéo **publique**, relue sans connexion, avec la phrase exacte qui justifie le fait. Restent chez toi : vidéos non répertoriées ou privées, documents, liens de partage, liens locaux ou avec jeton, et tout fait qui contient e-mail, téléphone, adresse privée, chemin personnel, jeton ou nom de compte. Seuls des sites publics connus sont acceptés (sites officiels, YouTube, wikis, dépôts GitHub/GitLab sur une branche ou une étiquette). Les liens sont nettoyés.
+- **Rien de privé ne part.** Un fait n'est partagé que si sa source est une page ou une vidéo **publique**, relue sans se connecter à un compte, avec la phrase exacte qui justifie le fait. Restent chez toi : vidéos non répertoriées ou privées, documents, liens de partage, liens locaux ou avec jeton, et tout fait qui contient e-mail, téléphone, adresse privée, chemin personnel, jeton ou nom de compte. Seuls des sites publics connus sont acceptés (sites officiels, YouTube, wikis, dépôts GitHub/GitLab sur une branche ou une étiquette). Les liens sont nettoyés.
 - **Invitation modifiée refusée** : l'adresse doit être celle de `app\version.json`.
 - **Pas de PDF** pour les tâches de la base commune. Ta base personnelle ne change pas.
 - **Moteur d'IA local protégé** par une clé aléatoire, avec plafond de mémoire ; s'il ne peut pas être verrouillé, il ne démarre pas.
@@ -517,7 +517,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 
 ## 0.8.1 (17 décembre 2026)
 
-- **Le site de la base commune** montre ses étoiles : les faits validés, et à part ceux qui attendent encore la vérification d'une autre personne, marqués « En attente de validation ».
+- **Le site de la base commune** montre ses étoiles : les faits validés et, à part, ceux qui attendent encore la vérification d'une autre personne, marqués « En attente de validation ».
 - **Catégories** : un fait partagé garde la catégorie choisie chez toi. Les faits de la base commune se rangent dans les bonnes catégories du ciel, chez toi comme sur le site.
 
 ## 0.8.0 (17 décembre 2026)
@@ -538,12 +538,12 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 
 - **Plus rapide** : le choix de l'étape suivante prend 1,4 s au lieu de 5 s (les réglages ne sont plus relus 15 000 fois). Le moteur vidéo n'attend plus 60 s pour rien à la fin d'un lot.
 - **Moins d'appels au web** : une page déjà lue n'est pas retéléchargée pendant une revérification, une recherche identique faite il y a moins de 10 minutes est réutilisée, et quand le moteur de recherche dit « trop d'appels », tout le monde attend une seule fois.
-- **Plus clair** : le bouton « Aide » se ferme ; le premier lancement ne montre que tes sujets ; « Qwen » devient « ton IA locale » ; brancher une autre IA est dit facultatif ; les deux zones de l'Accueil sont expliquées.
-- **Messages** : un ajout de vidéo, un enregistrement ou un Argoveil arrêté disent maintenant clairement quoi faire ; les tailles de téléchargement sont les mêmes partout ; meilleures étiquettes pour les lecteurs d'écran.
+- **Plus clair** : la fenêtre « Aide » peut se fermer ; le premier lancement ne montre que tes sujets ; « Qwen » devient « ton IA locale » ; brancher une autre IA est dit facultatif ; les deux zones de l'Accueil sont expliquées.
+- **Messages** : à l'ajout d'une vidéo, à l'enregistrement ou quand Argoveil est arrêté, le message dit maintenant clairement quoi faire ; les tailles de téléchargement sont les mêmes partout ; meilleures étiquettes pour les lecteurs d'écran.
 
 ## 0.7.7 (17 décembre 2026)
 
-- **Corrigé** : certaines vidéos YouTube échouaient au téléchargement, car le solveur de défis de YouTube était trop vieux pour yt-dlp. Il passe en 0.9.0, et le contrôle du moteur vérifie maintenant ce point.
+- **Corrigé** : certaines vidéos YouTube échouaient au téléchargement, car le composant qui résout les défis de YouTube était trop vieux pour yt-dlp, l'outil de téléchargement. Il passe en 0.9.0, et le contrôle du moteur vérifie maintenant ce point.
 - **Corrigé** : une vidéo remise dans la file n'est plus renvoyée en échec à cause d'un ancien bilan.
 - **Plus rapide** : la recherche poussée ne lance sa 2e recherche que si la 1re n'a rien tranché. Moitié moins d'appels au web pour un fait vite prouvé.
 - **Amélioré** : les faits qui citent une version ou une année sont revus tous les 30 jours au lieu de 90.
@@ -583,7 +583,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 - **Nouveau** : sur une base vide, l'Accueil propose « Ajoute ta première vidéo ».
 - **Nouveau** : une [aide à l'installation](docs/AIDE_INSTALLATION.md) pour l'alerte de Windows, l'antivirus et le composant Visual C++.
 - **Corrigé** : si le moteur vidéo tombait en panne au chargement, Argoveil pouvait relancer la même vidéo sans fin. Il réessaie maintenant trois fois, puis attend.
-- **Corrigé** : la vidéo, son son et ses images restaient sur le disque après l'analyse. Ils sont effacés une fois l'analyse rangée, et le disque ne se remplit plus.
+- **Corrigé** : la vidéo, sa bande-son et ses images restaient sur le disque après l'analyse. Ils sont effacés une fois l'analyse rangée, et le disque ne se remplit plus.
 - **Corrigé** : quand la recherche web est saturée, Argoveil attend un peu puis réessaie, au lieu de laisser des informations sans vérification.
 
 ## 0.7.1 (17 décembre 2026)
@@ -592,7 +592,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 
 ## 0.7.0 (17 décembre 2026)
 
-- **Nouveau** : la page « Demander ». Pose une question sur n’importe quel sujet. Argoveil lit plusieurs pages, les compare, te pose jusqu’à trois questions si c’est utile, puis te donne la solution qu’il choisit pour toi, les autres, et les sources.
+- **Nouveau** : la page « Demander ». Pose une question sur n’importe quel sujet. Argoveil lit plusieurs pages, les compare, te pose jusqu’à trois questions si c’est utile, puis te donne la solution qu’il choisit pour toi, les autres solutions et les sources.
 - **Nouveau** : quand une page explique tout, la réponse contient une fiche à suivre (ce qu’il te faut, puis les étapes).
 - **Nouveau** : pour les sujets où une erreur peut faire mal ou coûter cher, il cherche d’abord des sites officiels et te prévient quand il n’en trouve pas.
 - **Nouveau** : ton IA branchée peut lancer une demande, te poser les questions et te lire la réponse.
@@ -614,7 +614,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 
 ## 0.5.0 (17 décembre 2026)
 
-- **Nouveau** : le ciel du savoir est refait. La liste des sujets est à gauche ; passer la souris sur un sujet éclaire sa partie du ciel, cliquer l'approche et montre ses sous-sujets.
+- **Nouveau** : le ciel du savoir est refait. La liste des sujets est à gauche ; passer la souris sur un sujet éclaire sa partie du ciel, un clic dessus le rapproche et montre ses sous-sujets.
 - **Nouveau** : les étoiles sont rangées par sens. Un trait relie deux informations vraiment proches, et une étoile choisie montre ses voisines.
 - **Nouveau** : l'IA du PC trouve et nomme les sous-sujets. Les nouvelles informations prennent leur place toutes seules, sans déplacer les autres.
 - **Ajouté** : un bouton « Voir la suite » dans les résultats. Avant, seuls les 30 premiers étaient visibles.

@@ -14,7 +14,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 
 - **Search for longer.** In Settings, “Engine and models”, you can paste a free Keenable, TinyFish or GitHub key. When a search engine reaches its limit, Argoveil moves on to the next one instead of stopping. Keys stay in the Windows vault. Without a key, nothing changes.
 - **Software tracking hardly waits anymore.** Argoveil asks for version names through “git”, which does not count towards GitHub's limit of 60 requests per hour. It only queries the limited service for software that has changed, and once a week for the rest.
-- **Read empty pages.** Some pages only show up in a real browser. Argoveil can now open them with Obscura, which you can download in Settings if you want (73 MB).
+- **Read pages that look empty.** Some pages only show up in a real browser. Argoveil can now open them with Obscura, which you can download in Settings if you want (73 MB).
 
 ## 0.9.73 — 2026-12-26
 
@@ -27,7 +27,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 ## 0.9.71 — 2026-12-26
 
 - **The “Your other machines” step works.** In 0.9.70 it stopped with an error and held up everything else for people who had ticked the box.
-- **Unticking “My other machines help verify” always takes your facts back.** If the server could not be reached, or if facts were being sent, some could stay on the server for up to 8 days. Argoveil now stops sending and retries until it has taken them back, also with “Keep it at home”.
+- **Unticking “My other machines help verify” always takes your facts back.** If the server could not be reached, or if facts were being sent, some could stay on the server for up to 8 days. Argoveil now stops sending and retries until it has taken them back, including when you choose “Keep it at home”.
 
 ## 0.9.70 — 2026-12-26
 
@@ -42,12 +42,12 @@ The most recent version is at the top. The installer is on the [releases](../../
 
 ## 0.9.68 — 2026-12-26
 
-- **English version: far less French.** The categories of the sky, the reason a fact is kept at home, and about 90 messages (backups, documents, shared base, machine test) were still shown in French. The update notification now follows your language too, and a test watches these messages.
+- **The app in English is better translated.** The sky categories, the reason a fact is kept at home, and about 90 messages (backups, documents, shared base, machine test) were still shown in French. The update notification now appears in your language, and a test checks that these messages stay translated.
 
 ## 0.9.67 — 2026-12-25
 
 - **The home page says what is waiting, and why.** It counts the facts whose topic has no goal, those whose topic you paused, and the verified facts kept only on your PC. The topics are named, and a button opens the right setting. “See what was shared” now counts the facts kept at home, reason by reason.
-- **Shared base: clearer facts.** A fact received without a title now has one, taken from the address of its page (“Boss bar · minecraft.wiki”). If your window is in French, your PC's AI translates the English facts once the videos are done. The original sentence stays shown below, and it is the one your connected AI reads. A translation that changes a number or a command is rejected. The light version and “ChatGPT only” keep the facts in English.
+- **Shared base: clearer facts.** A fact received without a title now has one, taken from the address of its page (“Boss bar · minecraft.wiki”). If your window is in French, your PC's AI translates the English facts once the videos are done. The original sentence is still shown below, and it is the one your connected AI reads. A translation that changes a number or a command is rejected. The light version and “ChatGPT only” keep the facts in English.
 - **Shared base: withdrawing published facts.** The server owner can withdraw old rewritten facts that are no longer well proven. Nothing is erased and the withdrawal can be undone.
 
 ## 0.9.66 — 2026-12-25
@@ -94,23 +94,23 @@ The most recent version is at the top. The installer is on the [releases](../../
 
 ## 0.9.58 — 24/12/2026
 
-- **Fewer good proofs refused.** When the small proofreader decides that a page does not prove the whole fact, the local AI now reads the excerpt again, looking for what is missing. If it finds nothing missing, the proof is kept. Measured on proofs checked one by one: out of 50 good proofs wrongly refused, 12 are recovered; out of 22 rightly refused, 1 gets through. This second look takes about 5 seconds per proof refused by the small proofreader. Measured with Qwen3.5-9B on an NVIDIA card. Nothing changes without the small proofreader, with ChatGPT, or when checking on the processor, which was not measured.
-- **The official Ray and Xinference documentation is recognised**, for facts about these tools and only with the "latest" pages. Most "Probable" facts already proven by these pages are raised automatically when Argoveil checks the GitHub projects in your base; those boasting about speed or gains stay "Probable". These two sites also join the known sites for sharing.
+- **Fewer good proofs refused.** When the small proof reviewer decides that a page does not prove the whole fact, the local AI now reads the excerpt again, looking for what is missing. If it finds nothing missing, the proof is kept. Measured on proofs checked one by one: out of 50 good proofs wrongly refused, 12 are recovered; out of 22 rightly refused, 1 gets through. This second look takes about 5 seconds per proof refused by the small proof reviewer. Measured with Qwen3.5-9B on an NVIDIA card. Nothing changes without the small proof reviewer, with ChatGPT, or when checking on the processor, which was not measured.
+- **The official Ray and Xinference documentation is recognised**, for facts about these tools and only with the "latest" pages. Most "Likely" facts already proven by these pages are raised automatically when Argoveil checks the GitHub projects in your base; those boasting about speed or gains stay "Likely". These two sites also join the known sites for sharing.
 
 ## 0.9.57 — 24/12/2026
 
-- **The official vLLM documentation is recognised.** A fact about vLLM proven by docs.vllm.ai stayed "Probable": this site was missing from the list of official documentation. It now counts as official, for facts about vLLM and only with the "latest" and "stable" pages: pages for older versions may be out of date. Facts already in your base are raised automatically at the next check of GitHub projects. This site also joins the known sites for sharing.
+- **The official vLLM documentation is recognised.** A fact about vLLM proven by docs.vllm.ai stayed "Likely": this site was missing from the list of official documentation. It now counts as official, for facts about vLLM and only with the "latest" and "stable" pages: pages for older versions may be out of date. Facts already in your base are raised automatically at the next check of GitHub projects. This site also joins the known sites for sharing.
 - **Trick addresses refused.** An address with a step back ("/../") or a backslash can no longer count as a tool's official documentation. Sharing already refused it.
 
 ## 0.9.56 — 24/12/2026
 
 - **The shared base is better sorted.** Shared facts arrive without a category, because nothing personal leaves your PC: 2,460 out of 3,620 ended up in "Other". They are now sorted by the address of their proof: a page from the Minecraft wiki goes to "Video games", for example. No AI is used and nothing changes in the base. On 6,112 facts already sorted by the AI, the address gives the same category 5,953 times. A site Argoveil does not know yet still goes to "Other".
-- **Older facts wrongly set aside are reread once.** Facts marked "not in the video" by earlier versions are reread with the right passage, then searched on the web. This runs after all waiting videos, at about 13 seconds per fact. The gain is modest: out of 60 facts tried, 9 become "Probable" and none "Verified", because many only exist in the video. Without a graphics card and without ChatGPT only, this rereading does not take place.
+- **Older facts wrongly set aside are reread once.** Facts marked "not in the video" by earlier versions are reread with the right passage, then searched on the web. This runs after all waiting videos, at about 13 seconds per fact. The gain is modest: out of 60 facts tried, 9 become "Likely" and none "Verified", because many only exist in the video. This rereading needs a graphics card or the “ChatGPT only” mode.
 
 ## 0.9.55 — 23/12/2026
 
-- **Fewer facts wrongly set aside.** Before checking a fact on the web, Argoveil rereads the part of the video it came from. On a long video with very busy screens, it often reread the wrong part and set the fact aside as "not in the video". It now looks near the fact's timestamp and gives more weight to rare words. Measured on one video of this kind: 221 of 240 facts set aside are found again. Without the AI, the right passage is given for 677 facts out of 762, up from 224, over 121 videos at most.
-- **Numbers are watched more closely.** The AI is poor at noticing a changed number. If a number in the fact is missing from the passage reread, the fact is never accepted on the video alone any more: it goes through the web search. A wrong number written elsewhere in the same passage can still escape this check.
+- **Fewer facts wrongly set aside.** Before checking a fact on the web, Argoveil rereads the part of the video it came from. On a long video with very busy screens, it often reread the wrong part and set the fact aside as "not in the video". It now looks near the fact's timestamp and gives more weight to rare words. Measured on one video of this kind: 221 of 240 facts set aside are found again. Without the AI, the right passage is given for 677 facts out of 762, up from 224 (measured on up to 121 videos).
+- **Numbers are watched more closely.** The AI is poor at noticing a changed number. If a number in the fact is missing from the passage reread, the fact is never accepted on the video alone any more: it goes through the web search. If the wrong number appears elsewhere in the same passage, this check can still miss it.
 - **Checking takes longer on some videos**, mostly those with busy screens: more facts go all the way to the web search. A fact found again in the video is not yet a verified fact.
 - **Not affected:** facts already checked or already set aside are not gone over again.
 
@@ -125,7 +125,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 
 - **Screens full of small text are read better.** When Windows sees a lot of text on screen, the AI on your PC now gets the large image straight away. Before, it got a reduced one and guessed some of the words. Measured on the busiest minute of one video: 95% of the words the AI wrote are also seen by Windows, up from 73%, and it finds 55% of the text Windows sees, up from 31%. In return, slightly fewer numbers and addresses are confirmed by Windows: 126 instead of 142, mostly technical log lines. Mistakes are still possible. This needs an NVIDIA card with at least 7 GB free; otherwise nothing changes.
 - **Videos in Hindi are transcribed faster.** Argoveil repeated the same transcription several times for nothing. On the first 6 minutes of one video: 3 min 30 instead of 23 min 30, with almost the same amount of text. Other languages were not measured.
-- **After a pause**, Windows no longer reads the whole screen again from the beginning: it goes back over about one minute of work before the stop.
+- **After a pause**, Windows no longer reads the whole screen again from the beginning: it only redoes about the last minute of work done before the stop.
 - **Reading time.** A screen full of text still takes very long to read: 17 minutes for that single minute of video, compared with 19 and a half with 0.9.52 and 11 with 0.9.51, which read far less text. An ordinary video can also take longer than with 0.9.52: 92 seconds instead of 80, and 149 instead of 109, on two videos under a minute long, each tried once.
 - **Correction to the 0.9.52 notes:** 18 minutes instead of 23 only holds for the 6 videos tried. On a video full of text, the re-reads can take much longer than that gain.
 - **Not covered:** videos already analysed, and those ChatGPT watches itself.
@@ -142,7 +142,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 ## 0.9.51 — 23/12/2026
 
 - **Facts that make sense on their own.** The AI on your PC now writes a full sentence, with the name of the software or game in front when the video or page gives it, instead of just "/config". Facts are still written in French. On 12 videos reviewed, 71 facts before and 73 after, in the same reading time.
-- **Fewer facts left in English.** A fact left in English is translated into French by the AI on your PC. Argoveil compares it with the original: if a number, a command, a common unit or a negation differs, it refuses it and the fact stays in English. This check does not catch every change of meaning. The original text is kept in your base. Out of 981 facts tried, 822 translations were accepted; a clumsy sentence is still possible.
+- **Fewer facts left in English.** A fact left in English is translated into French by the AI on your PC. Argoveil compares the translation with the original: if a number, a command, a common unit or a negation differs, it refuses the translation and the fact stays in English. This check does not catch every change of meaning. The original text is kept in your base. Out of 981 facts tried, 822 translations were accepted; a clumsy sentence is still possible.
 - **No more duplicate fact numbers.** When facts had been removed from the base, Argoveil could reuse a number already taken and mix up two facts. Duplicates already present are not changed.
 - **Followed accounts:** a TikTok account whose name looks like a YouTube address is now read as a TikTok account.
 - **Not covered:** facts already in your base, and videos that ChatGPT watches itself.
@@ -153,7 +153,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 - **Contradicted facts are visible.** When a false or contradicted fact answers your question, Home shows it separately, under "Careful, contradicted". Before, it only said it had nothing good.
 - **"Verified" is more precise.** You now read "Read on a reference page" when the only proof is the page the fact comes from, and "Verified, confirmed elsewhere" when a page on another site confirms it. No fact changes status.
 - **A failed video says why**, with its title and what to do: private video, refused by the site, disk full… Videos that failed before this version often show "cause not known".
-- **First start in 4 screens** instead of 9. Recommended choices are already ticked and the download comes last: once started, the work begins by itself when it ends.
+- **First start in 4 screens** instead of 9. Recommended choices are already ticked and the download comes last: as soon as it is finished, the work begins by itself.
 - **Home shows the progress** of the current step and the last fact kept.
 - **Simpler words:** "the AI on your PC" and "ChatGPT" everywhere on screen, instead of technical names. Field borders are easier to see.
 
@@ -182,7 +182,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 
 ## 0.9.46 — 2026-12-22
 
-- **AMD cards with at least 8 GB can now watch videos (new, still young).** Argoveil recognizes the card and offers the full version. Tested on a single card, a Radeon RX 5700 XT: across 3 videos, 563 of 566 spoken words and 397 of 428 on-screen words match an NVIDIA card. It is slower: about 9 minutes for a one-minute video full of text. The benchmark does not support these cards yet.
+- **AMD cards with at least 8 GB can now watch videos (new, still young).** Argoveil recognizes the card and offers the full version. Tested on a single card, a Radeon RX 5700 XT: across 3 videos, 563 of 566 spoken words and 397 of 428 on-screen words match those from an NVIDIA card. It is slower: about 9 minutes for a one-minute video full of text. The benchmark does not support these cards yet.
 - **Already on the light version with an AMD card? Nothing changes by itself.** Pick the full version in Settings if you want it. On a first install, a broken NVIDIA card next to an AMD card with at least 8 GB now gets the full version, using the AMD card.
 - **Fewer repeats.** A fact found twice in the same video or page, with the same subject and the same text, or the same command, is now kept only once, right at the sorting step. Out of 18,793 facts, this removes 891. Checking already discarded nearly all of them, but only after studying them for nothing.
 - **With an NVIDIA card, there is nothing to download again.**
@@ -193,11 +193,11 @@ The most recent version is at the top. The installer is on the [releases](../../
 
 ## 0.9.44 — 2026-12-22
 
-- **Refused certificate: the new attempt really works.** In 0.9.43, Windows did add the missing root, but Argoveil kept its old list of roots until it was restarted, so the error came back. Each attempt now reads Windows' roots again.
+- **Refused certificate: the new attempt really works.** In 0.9.43, Windows did add the missing root certificate, but Argoveil kept its old list of root certificates until it was restarted, so the error came back. Each attempt now reads Windows' root certificates again.
 
 ## 0.9.43 — 2026-12-22
 
-- **Engine download: a refused certificate no longer stops everything.** GitHub now serves its files with a new certificate. On some PCs, Windows did not yet have the root that validates it, and the download stopped with “The certificate of the ffmpeg.zip server is refused”. Argoveil now asks Windows to validate the address, which adds the missing root, then tries again. Every file's fingerprint is still checked.
+- **Engine download: a refused certificate no longer stops everything.** GitHub now serves its files with a new certificate. On some PCs, Windows did not yet have the root certificate that validates it, and the download stopped with “The certificate of the ffmpeg.zip server is refused”. Argoveil now asks Windows to validate the address, which adds the missing root certificate, then tries again. Every file's fingerprint is still checked.
 
 ## 0.9.42 — 2026-12-21
 
@@ -249,7 +249,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 - **Shorter, clearer facts when ChatGPT watches your videos.** One sentence = one idea, and the software it is about is always named.
 - **A fact seen on screen is no longer thrown away because nobody says it aloud.** It is now searched on the web, like the others.
 - **More official documentation recognized**: Docker, Git, GitLab, GitHub, Python, MDN, Vulkan, FFmpeg, DaVinci Resolve, Auto-Editor, OpenClaw, YouTube Help and BentoBox. Each one counts only for its own tool.
-- **Fewer topics outside your goals**, and less time lost searching again for long facts or facts with numbers that the web almost never confirms.
+- **Fewer notions outside your goals**, and less time lost searching again for long facts or facts with numbers that the web almost never confirms.
 - **TikTok photo posts are analyzed** with their cover image, sound and text. They used to fail. TikTok does not provide the other photos.
 - **New, optional: a small model rereads the evidence** (Settings, 0.41 GB, on the processor). With the AI for small PCs, out of 448 false facts in our exam, 40 are accepted instead of 162; in exchange, 363 correct facts out of 448 are kept instead of 399. With the largest model, the gain is not clear.
 - **A deleted video or a page cut short no longer stops the current step.**
@@ -264,7 +264,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 - **Status and pause are now separate.** At the top, a text says what Argoveil is doing (“Checking facts”, “Analyzing a video”…) with a real “Pause” button next to it. Before, you had to guess that clicking “Working” paused it.
 - **Adding a video is easy to find** on the home page, above “Right now”.
 - **Proofs are in plain sentences**: “Confirmed by this site”, with the quote. A fact that is only probable says “Supported by”. The full note stays under the check details.
-- **My AI is less technical**: one button to copy the message, and the complicated text is folded away.
+- **The “My AI” page is less technical**: one button to copy the message, and the complicated text is folded away.
 - **“Ask” becomes “Get advice”**, so it is no longer confused with the instant search on the home page.
 - **The Knowledge list shows the start of each fact**, so you can tell apart those with the same title.
 
@@ -295,7 +295,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 
 ## 0.9.28 — 2026-12-19
 
-- **Argoveil can update itself.** New box in Settings, unticked at first: “Install updates automatically”. Six hours after its release, a new version installs without a click. Argoveil first finishes the current step, installs nothing while a game is running or while paused, then closes and reopens on its own. Your base and settings stay in place. A version withdrawn in the meantime is not installed. If an installation fails, Argoveil does not insist and leaves it to your click.
+- **Argoveil can update itself.** New box in Settings, unticked at first: “Install updates automatically”. Six hours after its release, a new version installs without a click. Argoveil first finishes the current step, installs nothing while a game is running or while paused, then closes and reopens on its own. Your base and settings stay in place. A version withdrawn in the meantime is not installed. If an installation fails, Argoveil does not insist and lets you install it with a click.
 - **The old page closes before the installation**, instead of staying on screen until Argoveil comes back.
 - **A brand-new topic starts right away.** The full version now looks for one video a day for each of your topics; before, it waited until it already knew something about them.
 
@@ -308,7 +308,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 
 - **“ChatGPT only” now analyzes videos on a PC without a graphics card.** The light version always blocked them, even when ChatGPT did all the work. It now takes your videos and, if you ticked the box, those of the shared base. About 210 MB of small tools download on their own, once.
 - **In the light version, “ChatGPT only” also does what comes next**: sorting facts, checking them on the web and answering your AI, within the quota limit you chose. Argoveil does not look for videos on its own there.
-- **The search for what the shared base is missing is more precise**: better chosen notions, videos closer to the topic, topics served in turn.
+- **The search for what the shared base is missing is more precise**: better-chosen notions, videos closer to the topic, topics served in turn.
 
 ## 0.9.25 — 19/12/2026
 
@@ -323,12 +323,12 @@ The most recent version is at the top. The installer is on the [releases](../../
 ## 0.9.23 — 19/12/2026
 
 - **Helping the shared base wastes far less time.** Argoveil often read pages whose proof is not allowed to be sent, and all that work was lost. It now looks at 20 results instead of 5 and drops those pages before reading them. The list of accepted sites does not change.
-- **“Sky of knowledge” can no longer restart forever.** When two facts had the same number, the step kept looping and held back the rest of the work.
+- **The “Knowledge sky” step can no longer restart forever.** When two facts had the same number, the step kept looping and held back the rest of the work.
 - **Server: a trusted key can send up to 500 facts at once**, instead of 20. The limit does not change for others.
 
 ## 0.9.22 — 19/12/2026
 
-- **Shared facts no longer get stuck before being sent.** When the server cannot check a YouTube video, the fact is still sent, with its proof page as the source and without the video link. A private or unlisted video still keeps the fact on your PC.
+- **Shared facts no longer get stuck before being sent.** When the server cannot check a YouTube video, the fact is still sent, with its proof page as the source and without the video link. With a private or unlisted video, the fact always stays on your PC.
 - **Sending is faster**: 100 pages and 30 videos checked per run, instead of 30 and 10.
 - **A fact kept back because its page did not answer is now retried every day**, not every week.
 - **Server: a tool's official documentation is now recognised** (Claude, NVIDIA, llama.cpp…) when the fact is an exact sentence from the page. These facts were waiting for nothing.
@@ -355,14 +355,14 @@ The most recent version is at the top. The installer is on the [releases](../../
 ## 0.9.17 — 18/12/2026
 
 - **ChatGPT only: you choose where it stops**: two numbers in Settings and at first launch, for background work (50% of quota left by default) and for your videos and requests (20%). Home shows them.
-- **Graphics cards under 6 GB**: some (4 GB for example) were given the full version, which the engine then refuses. The PC stayed stuck on “The video engine is missing”. It now switches to the light version on its own.
-- **ChatGPT only no longer asks for anything**: installing becomes optional, and Home shows what Argoveil is doing or why it is waiting (Codex missing, quota…).
+- **Graphics cards under 6 GB**: some (4 GB for example) were given the full version, which the engine then refused. The PC stayed stuck on “The video engine is missing”. It now switches to the light version on its own.
+- **“ChatGPT only” no longer asks for anything**: installing becomes optional, and Home shows what Argoveil is doing or why it is waiting (Codex missing, quota…).
 - **Light version**: the install screen no longer shows the size of the full version.
 
 ## 0.9.16 — 18/12/2026
 
-- **ChatGPT only really helps without a local AI**: a PC without a large graphics card (light version) still waited for the local AI and never helped the shared base. ChatGPT now checks the facts instead, and the 2.5 GB local AI is no longer downloaded.
-- **ChatGPT only helps from the first launch**: checking a fact stopped with an error until the engine was installed.
+- **“ChatGPT only” really helps, without a local AI**: a PC without a large graphics card (light version) still waited for the local AI and never helped the shared base. ChatGPT now checks the facts instead, and the 2.5 GB local AI is no longer downloaded.
+- **“ChatGPT only” helps from the first launch**: checking a fact stopped with an error until the engine was installed.
 - **Available on every PC**: at first launch, “ChatGPT only” can be chosen even if the PC cannot analyze videos.
 
 ## 0.9.15 — 18/12/2026
@@ -377,15 +377,15 @@ The most recent version is at the top. The installer is on the [releases](../../
 
 ## 0.9.13 — 18/12/2026
 
-- **Videos by Astra, less quota**: reasoning is now set to low. On the test video, almost as many facts (25 against 26) for less than half the reading.
+- **Videos by Astra, less quota**: reasoning is now set to low. On the test video, almost as many facts (25 against 26) for less than half the text read by the AI.
 - **Lost videos**: Astra's answer now has an enforced format. A badly written answer could lose the analysis.
 - **Astra only sees the video**: Codex can no longer run commands on the PC or search the web during an analysis. It used to read its own history to find out the quota.
 
 ## 0.9.12 — 18/12/2026
 
 - **Shared base right away**: on a new installation, the shared base is read as soon as it is chosen, without waiting for the video engine or the speed test.
-- **Three ways to work**: “Astra + Qwen”, “Qwen only” or “ChatGPT only (Astra)”. With the third, the ChatGPT subscription does the videos, the checks and the help for the shared base, never Qwen.
-- **Careful with the quota**: each task has its own model (Astra for videos, Sol to judge evidence, Luna for small tasks), requests are sent in batches, and part of the quota is always left to the person. Without quota, the work waits and starts again on its own.
+- **Three ways to work**: “Astra + Qwen”, “Qwen only” or “ChatGPT only (Astra)”. With the third, the ChatGPT subscription does the videos, the checks and the help for the shared base; Qwen is never used.
+- **Careful with the quota**: each task has its own model (Astra for videos, Sol to judge evidence, Luna for small tasks), requests are sent in batches, and part of the quota is always left for you. Without quota, the work waits and starts again on its own.
 
 ## 0.9.11 — 18/12/2026
 
@@ -417,7 +417,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 ## 0.9.6 — 18/12/2026
 
 - **Topic is optional**: on first launch, you can start without writing a topic, for example to only help the shared base.
-- **Shared base**: sending no longer slows down while it is making progress.
+- **Shared base**: sending no longer slows down as it goes along.
 
 ## 0.9.5 — 18/12/2026
 
@@ -425,7 +425,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 
 ## 0.9.4 — 18/12/2026
 
-- **Installer in French or English**: the language is asked at the start of the installation. The uninstaller is translated too.
+- **Installer in French or English**: you are asked to choose the language at the start of the installation. The uninstaller is translated too.
 - **Only one window**: after an update or a restart, the old Argoveil window closes by itself.
 
 ## 0.9.3 — 18/12/2026
@@ -478,7 +478,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 
 - **Safer shared base** (security audit done with Codex and Gemini): the server limits connections, wrong keys and bursts of reads; a slow evidence page can no longer block validations; only public fields go out, without private data.
 - **Your PC is better protected**: Argoveil only sends your key to the official address of the shared base; it refuses a booby-trapped response (too big, malformed, dubious links); pages read on the web can no longer target your local network.
-- **Stricter validation**: it now takes 2 pieces of evidence read again by the server, one of them official. A “It's right” given on the website without evidence never validates a fact on its own anymore (the team reads it again); evidence that redirects to another site is refused.
+- **Stricter validation**: it now takes 2 pieces of evidence read again by the server, one of them official. An “It's right” given on the website without evidence never validates a fact on its own anymore (the team reads it again); evidence that redirects to another site is refused.
 - **Backups**: `chef/vps/sauvegarder.sh` and `argoveil-sauvegarde.timer` copy the base every night (14 archives kept).
 - **Nothing gets lost**: if the daily limit is reached, your facts to share stay on your PC and leave the next day.
 - **Automatic verifier for servers** (`chef/vps/verificateur`): a small model on the processor gives the 2nd opinion on facts in the shared base, with search by meaning, within processor and memory caps.
@@ -489,7 +489,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 
 ## 0.8.7 (17 December 2026)
 
-- **Base server better protected**: public reading is limited to 30 requests per minute per internet address. An invitation allows 300 facts sent per day, unless the person running the server grants more (`chef.py DOSSIER limite NOM N`).
+- **Base server better protected**: public read access is limited to 30 requests per minute per internet address. An invitation allows 300 facts sent per day, unless the person running the server grants more (`chef.py DOSSIER limite NOM N`).
 
 ## 0.8.6 (17 December 2026)
 
@@ -499,7 +499,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 
 - **Choice of base** in “My topics”: “My base + the shared base” or “Only my base”. Your search and your AI follow this choice.
 - **Shared base without an invitation**: Argoveil receives the validated facts of the shared base as soon as it is online, read only. Nothing of yours leaves, only the number of the last fact received. With “Only my base”, Argoveil does not contact it.
-- Base server: public reading at `/lecture`, without a key; a fact containing private data never goes out.
+- Base server: public read access at `/lecture`, without a key; a fact containing private data never goes out.
 
 ## 0.8.4 (17 December 2026)
 
@@ -538,12 +538,12 @@ The most recent version is at the top. The installer is on the [releases](../../
 
 - **Faster**: choosing the next step takes 1.4 s instead of 5 s (settings are no longer read 15,000 times). The video engine no longer waits 60 s for nothing at the end of a batch.
 - **Fewer web requests**: a page already read is not downloaded again during a re-verification, an identical search made less than 10 minutes ago is reused, and when the search engine says “too many requests”, everyone waits only once.
-- **Clearer**: the “Help” button can be closed; the first launch only shows your topics; “Qwen” becomes “your local AI”; connecting another AI is described as optional; the two areas of the Home page are explained.
-- **Messages**: adding a video, saving or a stopped Argoveil now clearly say what to do; download sizes are the same everywhere; better labels for screen readers.
+- **Clearer**: the “Help” window can be closed; the first launch only shows your topics; “Qwen” becomes “your local AI”; connecting another AI is described as optional; the two areas of the Home page are explained.
+- **Messages**: when you add a video or save, or when Argoveil is stopped, the message now clearly says what to do; download sizes are the same everywhere; better labels for screen readers.
 
 ## 0.7.7 (17 December 2026)
 
-- **Fixed**: some YouTube videos failed to download, because the YouTube challenge solver was too old for yt-dlp. It moves to 0.9.0, and the engine check now covers this point.
+- **Fixed**: some YouTube videos failed to download, because the component that solves YouTube's challenges was too old for yt-dlp, the download tool. It moves to 0.9.0, and the engine check now covers this point.
 - **Fixed**: a video put back in the queue is no longer marked as failed because of an old report.
 - **Faster**: deep research only runs its 2nd search if the 1st settled nothing. Half as many web requests for a fact that is quickly proven.
 - **Improved**: facts that mention a version or a year are reviewed every 30 days instead of 90.
@@ -554,7 +554,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 
 ## 0.7.5 (17 December 2026)
 
-- **New**: deep research also picks up “In conflict” facts, and “Not verified” ones for which no page had been found, after the “Probable” ones. More sources to settle a conflict, a second chance for a fact that was poorly searched. A fact still without a conclusion waits a month before a new try.
+- **New**: deep research also picks up “In conflict” facts, and “Not verified” ones for which no page had been found, after the “Likely” ones. More sources to settle a conflict, a second chance for a fact that was poorly searched. A fact still without a conclusion waits a month before a new try.
 - Opinions, adverts and errors in reading the video are not picked up: the web cannot verify them.
 
 ## 0.7.4 (17 December 2026)
@@ -573,7 +573,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 - **New**: if a video engine file disappears (often the antivirus), Argoveil notices it and offers a “Repair” button.
 - **New**: a “Need help?” card in Settings, and the “?” button is now called “Help”.
 - **Changed**: clearer words: “My topics” instead of “My goals”, “AI instructions” instead of “Skills”, “Request no. 11” instead of “D011”.
-- **Fixed**: an internet cut during the big download no longer needs a manual restart: Argoveil tries again up to 5 times and resumes where it was.
+- **Fixed**: an internet outage during the big download no longer needs a manual restart: Argoveil tries again up to 5 times and resumes where it was.
 - **Fixed**: the uninstaller correctly reads an engine folder whose name has accents, offers to delete a half-installed engine and says what could not be removed.
 - **Fixed**: a YouTube outage was taken for “no result” and a channel could be forgotten forever. Argoveil now tries again an hour later, and reviews unknown channels every 30 days.
 
@@ -592,7 +592,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 
 ## 0.7.0 (17 December 2026)
 
-- **New**: the “Ask” page. Ask a question on any topic. Argoveil reads several pages, compares them, asks you up to three questions if useful, then gives you the solution it chooses for you, the others, and the sources.
+- **New**: the “Ask” page. Ask a question on any topic. Argoveil reads several pages, compares them, asks you up to three questions if useful, then gives you the solution it chooses for you, the other solutions, and the sources.
 - **New**: when a page explains everything, the answer contains a sheet to follow (what you need, then the steps).
 - **New**: for topics where a mistake can hurt or cost a lot, it looks for official sites first and warns you when it finds none.
 - **New**: your connected AI can start a request, ask you the questions and read you the answer.
@@ -659,7 +659,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 
 ## 0.2.1 (16 December 2026)
 
-- **Fixed**: a question asked to the base no longer goes out in full on the internet, only keywords do.
+- **Fixed**: a question put to the base no longer goes out in full on the internet, only keywords do.
 - **Fixed**: “179%” and “$179” are no longer confused.
 - **Fixed**: when a page sends you to another site, the destination site is the one that counts.
 - **Fixed**: an old price is no longer confirmed again without checking whether the page still gives it as current.
