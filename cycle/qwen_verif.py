@@ -30,6 +30,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import commune  # noqa: E402
 import connaissances as C  # noqa: E402
 import depots  # noqa: E402
 import prives  # noqa: E402
@@ -840,7 +841,7 @@ def pages_poussees(f, q, deja):
     urls, reussies = [], 0
     for site in (*sites[:4], None):
         try:
-            urls += [r["url"] for r in C.recherche_web(q, site=site, maxi=3, exclure=qwen_doc.VIDEO_SITES)
+            urls += [r["url"] for r in commune.pages_docs(q, site)[:3] or C.recherche_web(q, site=site, maxi=3, exclure=qwen_doc.VIDEO_SITES)
                      if str(r.get("url", "")).startswith("http")]
             reussies += 1
         except (OSError, ValueError, KeyError, IndexError):

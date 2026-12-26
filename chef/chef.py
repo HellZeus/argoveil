@@ -61,8 +61,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "cycle"))
+sys.path.append(str(Path(__file__).resolve().parent))
 import categories as A  # noqa: E402
 import connaissances as C  # noqa: E402
+import index_docs  # noqa: E402
 import qwen_doc  # noqa: E402
 import qwen_verif  # noqa: E402
 
@@ -186,7 +188,7 @@ INACTIVITE_S = 30 * 86400
 PREAVIS_S = 7 * 86400
 REFUS_MAX, PIEGES_RATES_MAX = 3, 2  # au-delà, une clé inscrite est écartée (retirée) : ses avis ne comptent plus
 ROUTES_VERIF = ("/etat", "/tache", "/rendre", "/reponse", "/validee", "/source_publique")  # /source_publique : le vérificateur passe par l'empreinte avant toute citation
-TOUTES_ROUTES = (*ROUTES_VERIF, "/proposer", "/carte", "/rapport", "/video", "/video_finie", "/videos_manques", "/relire", "/prives")  # vidéos communes : jamais le vérificateur du serveur (pas de carte graphique)
+TOUTES_ROUTES = (*ROUTES_VERIF, "/proposer", "/carte", "/rapport", "/video", "/video_finie", "/videos_manques", "/relire", "/prives", "/docs")  # vidéos communes : jamais le vérificateur du serveur (pas de carte graphique)
 # Pourquoi un PC n'aide pas, dit par lui à la fin de son passage (/etat) : liste fermée, jamais un texte libre
 RAISONS = ("aide", "rien", "rendue", "pause", "heures", "carte", "quota", "quota_illisible", "codex_absent", "codex_deconnecte", "codex_erreur",
            "moteur_absent", "modele_absent", "memoire", "panne", "autre")
@@ -2860,6 +2862,11 @@ def serveur(chef, ip="127.0.0.1", port=PORT, secret_proxy=None):
                     if not chef.de_l_equipe(nom):
                         return self.repondre(403, {"erreur": "réservé aux machines de la maison"})
                     return self.repondre(200, chef.prives(nom, d))
+                if self.path == "/docs":  # les mots cherchés ne sont ni gardés ni journalisés
+                    site, requete = d["site"], d["requete"]
+                    if not isinstance(site, str) or not isinstance(requete, str) or not 0 < len(requete) <= 300:
+                        raise ValueError("recherche")
+                    return self.repondre(200, {"pages": index_docs.chercher(chef.dossier, site, requete)})
                 if self.path == "/rapport":
                     n = chef.rapport(nom, d["texte"])
                     return self.repondre(200, {"recu": n}) if n else self.repondre(429, {"erreur": "trop de rapports aujourd'hui, réessaie demain"})
@@ -2938,6 +2945,15 @@ def servir(chef, ip="127.0.0.1", port=PORT):
                 except Exception as e:  # noqa: BLE001 — une recherche ratée n'arrête pas les suivantes
                     print(f"recherche de vidéos impossible : {type(e).__name__} {e}", flush=True)
             time.sleep(5 if reste else 60)
+    def docs():
+        while True:
+            try:  # programme à part : sa mémoire est rendue, et les PC qui demandent n'attendent pas
+                r = subprocess.run([sys.executable, "-I", "-X", "utf8", index_docs.__file__, str(chef.dossier)], stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", timeout=3600)
+                print((r.stdout + r.stderr[-300:]).strip() or "index des documentations : rien à relire", flush=True)
+            except Exception as e:  # noqa: BLE001 — l'ancien index sert encore
+                print(f"index des documentations impossible : {type(e).__name__} {e}", flush=True)
+            time.sleep(6 * 3600)
+    threading.Thread(target=docs, daemon=True).start()
     threading.Thread(target=videos, daemon=True).start()
     threading.Thread(target=relire, args=("membres",), daemon=True).start()  # deux boucles : les clés de confiance ne passent jamais derrière un lot membre lent
     try:

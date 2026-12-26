@@ -4,6 +4,10 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## Coming next
+
+- **Fewer web searches to check facts.** With the "Shared base" choice, Argoveil first asks the shared server which pages of the Claude and Paper documentation cover the topic. It keeps the search engines for everything else. The server does not record these searches, and your questions never go there.
+
 ## 0.9.74 — 2026-12-26
 
 - **Search for longer.** In Settings, “Engine and models”, you can paste a free Keenable, TinyFish or GitHub key. When a search engine reaches its limit, Argoveil moves on to the next one instead of stopping. Keys stay in the Windows vault. Without a key, nothing changes.

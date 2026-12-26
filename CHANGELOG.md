@@ -4,6 +4,10 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## À venir
+
+- **Moins de recherches web pour vérifier.** Avec le choix « Base commune », Argoveil demande d'abord au serveur commun quelles pages des documentations de Claude et de Paper parlent du sujet. Il garde les moteurs de recherche pour le reste. Le serveur ne note pas ces recherches, et tes questions n'y vont jamais.
+
 ## 0.9.74 — 26/12/2026
 
 - **Chercher plus longtemps.** Dans Réglages, « Moteur et modèles », tu peux coller une clé gratuite Keenable, TinyFish ou GitHub. Quand un moteur de recherche arrive à sa limite, Argoveil passe au suivant au lieu de s'arrêter. Les clés restent dans le coffre de Windows. Sans clé, rien ne change.
