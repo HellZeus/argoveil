@@ -6,6 +6,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 
 ## À venir
 
+- **L'étape « Tes autres machines » fonctionne.** Dans la 0.9.70, elle s'arrêtait sur une erreur et bloquait le reste chez ceux qui avaient coché la case.
 - **Décocher « Mes autres machines aident à vérifier » reprend toujours tes faits.** Si le serveur était injoignable, ou si l'envoi était en cours, des faits pouvaient rester sur le serveur jusqu'à 8 jours. Argoveil arrête maintenant l'envoi et réessaie jusqu'à les avoir repris, aussi avec « Garder chez moi ».
 
 ## 0.9.70 — 26/12/2026

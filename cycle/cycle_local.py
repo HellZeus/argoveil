@@ -41,6 +41,7 @@ import idees  # noqa: E402
 import liens  # noqa: E402
 import lire_skill  # noqa: E402
 import questions  # noqa: E402
+import prives  # noqa: E402
 import qwen_doc  # noqa: E402
 import recherche  # noqa: E402
 import qwen_tri  # noqa: E402
@@ -173,7 +174,16 @@ def test_web():
     assert 10 <= C.attente_web(0) <= 15 and C.attente_web(2, "999") == 120.0
 
 
+def test_lancer():
+    """Toute étape que la fenêtre peut lancer a son module : une importation oubliée (0.9.70, « prives ») ne se voyait qu'en vrai."""
+    import builtins
+    import dis
+    manquent = {i.argval for i in dis.get_instructions(lancer) if i.opname.startswith("LOAD_GLOBAL") and i.argval not in globals() and not hasattr(builtins, i.argval)}
+    assert not manquent, manquent
+
+
 def test():
+    test_lancer()
     import io
     import os
     import tempfile
