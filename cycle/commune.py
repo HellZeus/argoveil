@@ -1182,12 +1182,6 @@ def passage(aider=None):
             suivi.fait("envoi : les faits restés en file attendent avant un nouvel essai")
         n = telecharger(client, d)
         suivi.fait(f"{n} fait(s) validé(s) reçu(s)")
-        if lire_etat(d).get("equipe") is True:
-            try:
-                suivi.en_cours("tes autres machines : {} réponse(s), {} fait(s) confié(s)".format(*prives.echanger(client, d)))
-            except urllib.error.HTTPError as e:  # serveur plus ancien ou machine retirée de l'équipe : le reste du passage continue
-                if e.code == 401:
-                    raise
         sens_potato(d, n)
         try:
             carte.telecharger(client, Path(d) / "base", propre)

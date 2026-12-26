@@ -4,6 +4,10 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## Coming next
+
+- **Your other machines answer without waiting.** Sending your old facts and getting the answers back waited up to 30 minutes, along with the “Shared base” step. This now happens between two tasks, and right after you tick the box.
+
 ## 0.9.69 — 2026-12-26
 
 - **ChatGPT: less time lost when Codex does not answer.** A request left unanswered for 15 minutes was sent again right away, losing up to 30 minutes. It no longer is. Argoveil also records how long each request takes, without its content, to choose a better time limit later.

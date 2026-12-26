@@ -969,6 +969,7 @@ const TEXTES = {fr: {
   "etape.approfondir": "Recherche poussée",
   "etape.ciel": "Ciel du savoir",
   "etape.commune": "Base commune",
+  "etape.prives": "Tes autres machines",
   "etape.traduire": "Traduction des faits communs",
   "etape.conseils": "Je cherche ta réponse",
   "etape.depots": "Suivi de logiciels",
@@ -1862,6 +1863,7 @@ en: {
   "etape.approfondir": "In-depth search",
   "etape.ciel": "Sky of knowledge",
   "etape.commune": "Shared base",
+  "etape.prives": "Your other machines",
   "etape.traduire": "Translation of shared facts",
   "etape.conseils": "Looking for your answer",
   "etape.depots": "Software tracking",
@@ -3599,7 +3601,7 @@ function dessinerIA() {
 
 const ligneClaire = l => l.replace(/\[([a-z_]+)\]/, (_, c) => `[${c === 'hors_but' ? t('et.horsSujets') : Object.hasOwn(STATUTS, c) ? STATUTS[c] : c.replaceAll('_', ' ')}]`);
 // noms d'étapes envoyés par le serveur (protocole, en français) ; l'affichage passe par t('etape.<cle>')
-const ETAPES = {conseils: 'Je cherche ta réponse', tri: 'Tri par Qwen', verif: 'Vérification par Qwen', pages: 'Pages web', documents: 'Lecture des documents', questions: 'Demandes de ton IA', veille: 'Actualité du jour', comptes: 'Comptes suivis', approfondir: 'Recherche poussée', recherche: 'Recherche de vidéos', depots: 'Suivi des projets GitHub', idees: 'Idées à essayer', revoir: 'Revérification des vieux faits', ciel: 'Ciel du savoir', commune: 'Base commune', traduire: 'Traduction des faits communs'};
+const ETAPES = {conseils: 'Je cherche ta réponse', tri: 'Tri par Qwen', verif: 'Vérification par Qwen', pages: 'Pages web', documents: 'Lecture des documents', questions: 'Demandes de ton IA', veille: 'Actualité du jour', comptes: 'Comptes suivis', approfondir: 'Recherche poussée', recherche: 'Recherche de vidéos', depots: 'Suivi des projets GitHub', idees: 'Idées à essayer', revoir: 'Revérification des vieux faits', ciel: 'Ciel du savoir', commune: 'Base commune', prives: 'Tes autres machines', traduire: 'Traduction des faits communs'};
 const NOMS = {tri: 'Tri par l’IA du PC', verif: 'Vérification par l’IA du PC', depots: 'Suivi de logiciels'};
 const toutAstra = () => E?.reglages?.analyse === 'astra_seul';
 const nomEtape = cle => toutAstra() ? t('etape.' + cle).replace(t('et.iaLocale'), 'ChatGPT') : t('etape.' + cle);

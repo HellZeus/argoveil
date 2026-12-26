@@ -335,6 +335,8 @@ class Travailleur:
         video_permise, fond_permis = not self.attente_astra(r), not self.attente_astra(r, "texte")  # « Astra seul » sans quota
         if reste and video_permise:
             return nom, [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), cle]
+        if commune.prives.a_passer(self.donnees, r):  # quelques secondes, sans carte graphique : jamais les 30 min de la base commune
+            return "Tes autres machines", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "prives"]
         leger = self.leger_chatgpt(r)
         if self.profil(r) == "potato" and not leger:  # sans carte graphique : ni moteur vidéo, ni Qwen, ni ciel ; seulement lire la base commune
             return ("Base commune", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "commune"]) if commune.a_faire(self.donnees, r) else None
@@ -704,6 +706,9 @@ def test():
         t.a_faire_cycle = lambda r: {"tri": 5}
         assert [t.prochaine_etape({"yt2md": d, "profil": "complet"})[0] for _ in range(2)] == ["Base commune", "Tri par Qwen"]  # chacun son tour
         assert [t.prochaine_etape({"yt2md": d, "profil": "complet", "commune_d_abord": True})[0] for _ in range(2)] == ["Base commune"] * 2  # PC réservé à la base commune
+        vrai_prives, commune.prives.a_passer = commune.prives.a_passer, lambda *a: True
+        assert t.prochaine_etape({"yt2md": d, "profil": "complet"})[1][-1] == "prives"  # sans attendre les 30 min
+        commune.prives.a_passer = vrai_prives
         t.commune_a -= COMMUNE_S
         assert t.prochaine_etape({"yt2md": d, "profil": "complet"})[0] == "Base commune"
         commune.a_faire, t.a_faire_cycle = vraie_commune, vrai_reste

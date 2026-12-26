@@ -22,6 +22,7 @@ ETAPES = {
     "Je cherche ta réponse": "Je cherche ta réponse",
     "Lecture des documents": "Lecture des documents",
     "Base commune": "Base commune",
+    "Tes autres machines": "Tes autres machines",
     "Traduction des faits communs": "Traduction des faits communs",
     "Comptes suivis": "Comptes suivis",
 }

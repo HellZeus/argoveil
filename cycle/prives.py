@@ -6,6 +6,8 @@ import json
 import re
 import sys
 import threading
+import time
+import urllib.error
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -122,6 +124,33 @@ def echanger(client, donnees):
     return ranges, confies
 
 
+def a_passer(donnees, reglages):
+    """Vrai s'il faut échanger entre deux tâches, sans attendre l'étape « Base commune » : quelques secondes, sans carte graphique."""
+    import commune
+    etat = commune.lire_etat(donnees)
+    prochain = etat.get("prives_prochain")  # 0 = la case vient de changer : un passage tout de suite, même décochée
+    return etat.get("equipe") is True and commune.lire_commune(donnees) and (reglages.get("prives_partir") is True or prochain == 0) and time.time() >= float(prochain or 0)
+
+
+def passage():
+    import commune
+    import volontaire
+    d = C.donnees()
+    suivi, attente = C.Suivi("prives", 1), 1800
+    try:
+        inv = commune.invitation(d)
+        if inv and commune.origine_ok(d, inv["adresse"]):
+            suivi.fait("tes autres machines : {} réponse(s), {} fait(s) confié(s)".format(*echanger(volontaire.Client(inv["adresse"], inv["cle"]), d)))
+            if any(f.get("parti") for f in C.lire(Path(d) / "base" / "faits.jsonl")):
+                attente = 60  # des réponses peuvent arriver : à regarder après chaque tâche
+    except urllib.error.HTTPError:  # serveur plus ancien ou machine retirée de l'équipe : « Base commune » dira pourquoi
+        pass
+    except (OSError, ValueError, KeyError):
+        attente = 600
+    commune.noter_etat(d, prives_prochain=time.time() + attente)
+    suivi.fin()
+
+
 _prise = threading.Lock()
 
 
@@ -162,7 +191,6 @@ def _chercher(client, serveur, t):
 def test():
     import os
     import tempfile
-    import urllib.error
     from concurrent.futures import ThreadPoolExecutor
 
     import chef as K
@@ -269,6 +297,30 @@ def test():
             with chef.ecrire() as db:
                 db.execute("UPDATE prives SET quand=1")
             assert chef.etat_membre("aide2", "complet")["prives"] == 0 and pc["aide2"].envoyer("/prives", action="prendre")["fait"] is None
+            # entre deux tâches : tout de suite après la case, puis après chaque tâche tant que des réponses sont attendues, sinon toutes les 30 min
+            vrais = commune.invitation, commune.origine_ok
+            commune.invitation, commune.origine_ok = lambda x: {"adresse": pc["maison"].adresse, "cle": cles["maison"]}, lambda *a: True
+            coche = {"prives_partir": True}
+            suite = lambda: round(commune.lire_etat(d)["prives_prochain"] - time.time(), -1)  # noqa: E731
+            try:
+                regler(prives_partir=True, commune_choix="commune")
+                assert not a_passer(d, coche), "pas encore dans l'équipe"
+                commune.noter_etat(d, equipe=True)
+                assert a_passer(d, coche) and not a_passer(d, {}), "case jamais cochée : aucun passage"
+                ecrire([fait(290)])
+                passage()
+                assert base()["f290"].get("parti") and suite() == 60 and not a_passer(d, coche)
+                regler(commune_choix="commune")
+                commune.noter_etat(d, prives_prochain=0)
+                assert a_passer(d, {}), "case décochée : un dernier passage"
+                passage()
+                assert not base()["f290"].get("parti") and suite() == 1800 and pc["maison"].envoyer("/prives", action="etat")["en_route"] == 0
+                commune.invitation = lambda x: {"adresse": "http://127.0.0.1:9", "cle": "x"}
+                passage()
+                assert suite() == 600, "serveur éteint : sans insister"
+            finally:
+                commune.invitation, commune.origine_ok = vrais
+                regler(prives_partir=True)
             # un champ trop long ne bloque pas les autres ; « Garder chez moi » vide le serveur ; une machine de la maison n'est jamais retirée pour inactivité
             assert {"id": 100, **CHAMPS} == K.PRIVES_CHAMPS
             assert chef.equipe("maison", True)

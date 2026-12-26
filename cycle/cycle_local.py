@@ -134,9 +134,11 @@ def lancer(etape):
         return recherche.passage_recherche() if reste["recherche"] else C.Suivi("recherche", 0).fin()
     if etape == "commune":
         return commune.passage()
+    if etape == "prives":
+        return prives.passage()
     if etape == "traduire":
         return avec_qwen(lambda u: commune.traduire(u, C.donnees(), PAQUET_TRADUIRE)) if reste["traduire"] else C.Suivi("traduire", 0).fin()
-    raise SystemExit(f"étape inconnue : {etape} (commune, tri, verif, veille, comptes, pages, questions, conseils, approfondir, anciens, recherche, depots, idees, revoir, ciel, traduire, a_faire, test)")
+    raise SystemExit(f"étape inconnue : {etape} (commune, prives, tri, verif, veille, comptes, pages, questions, conseils, approfondir, anciens, recherche, depots, idees, revoir, ciel, traduire, a_faire, test)")
 
 
 # ---------- test sans Qwen ----------

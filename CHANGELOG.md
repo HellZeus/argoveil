@@ -4,6 +4,10 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## À venir
+
+- **Tes autres machines répondent sans attendre.** L'envoi de tes anciens faits et le retour des réponses attendaient jusqu'à 30 minutes, avec l'étape « Base commune ». Ils passent maintenant entre deux tâches, et juste après avoir coché la case.
+
 ## 0.9.69 — 26/12/2026
 
 - **ChatGPT : moins de temps perdu quand Codex ne répond pas.** Une demande restée 15 minutes sans réponse était refaite aussitôt : jusqu'à 30 minutes perdues. Elle ne l'est plus. Argoveil note aussi la durée de chaque demande, sans son contenu, pour choisir plus tard un délai plus juste.

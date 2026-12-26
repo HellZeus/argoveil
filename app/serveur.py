@@ -1582,6 +1582,8 @@ def fabrique(t):
                 if any(r_avant[k] != t.reglages()[k] for k in ("analyse", "quota_fond", "quota_videos")):
                     t.astra = {}  # nouvel essai tout de suite avec la nouvelle limite
                     T.commune.noter_etat(t.donnees, prochain=0)
+                if corps.get("prives_partir", r_avant["prives_partir"]) != r_avant["prives_partir"]:
+                    T.commune.noter_etat(t.donnees, prives_prochain=0)
                 if corps.get("commune_choix", avant) != avant:
                     t.noter("base commune : " + ("choisie (partage et aide en échange de l'accès)" if corps["commune_choix"] == "commune" else "gardée chez moi"))
                     T.commune.noter_etat(t.donnees, prochain=0, erreur="")
