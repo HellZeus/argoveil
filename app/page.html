@@ -3646,7 +3646,7 @@ function dessiner() {
   dessinerMoteur('moteurBloc');
   const texteEtat = $('etat'), boutonPause = $('bPause');
   const pret = e.moteur.installe && !e.moteur.a_reparer || chatgptSeul();
-  const enPause = e.pause_main || e.etat === 'pause' || e.etat.startsWith('attente de ton accord') || e.etat.startsWith('en pause');
+  const enPause = !e.accord && (e.pause_main || e.etat === 'pause' || e.etat.startsWith('attente de ton accord') || e.etat.startsWith('en pause'));  // « Reprendre » déjà cliqué : le bouton redevient « Pause », pour changer d'avis
   const cle = Object.keys(ETAPES).find(k => ETAPES[k] === e.etape);
   const mots = !pret ? t('etat.pasPret') : enPause ? t('etat.enPause') : e.etat === 'travail' ? (e.etape.startsWith('Analyse') ? t('etat.analyse') : cle ? t('etat.fait.' + cle) : t('etat.travaille'))
     : e.etat === 'rien à faire' && !e.astra && !e.file.a_faire ? t('etat.aJour') : t('etat.attend');

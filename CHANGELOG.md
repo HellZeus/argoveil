@@ -4,6 +4,10 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## À venir
+
+- **« Reprendre » n'est plus oublié.** Si tu cliquais sur « Reprendre » alors qu'une autre raison de pause durait encore (carte graphique prise, jeu, heures choisies), ton clic était perdu : Argoveil demandait un second clic, ou attendait son délai. Il garde maintenant ton clic et repart dès que c'est possible, jamais pendant un jeu. En attendant, le bouton « Pause » permet de changer d'avis.
+
 ## 0.9.68 — 26/12/2026
 
 - **Version anglaise : beaucoup moins de français.** Les catégories du ciel, la raison d'un fait gardé chez toi et environ 90 messages (sauvegardes, documents, base commune, test de la machine) s'affichaient encore en français. La notification de mise à jour suit aussi ta langue, et un test surveille ces messages.

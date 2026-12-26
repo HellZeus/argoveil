@@ -505,7 +505,7 @@ class Travailleur:
 
     def pauser(self, minutes=0):
         """Pause demandée ; avec une durée, le travail repart tout seul."""
-        self.pause_main, self.pause_jusqua = True, time.time() + minutes * 60 if minutes else 0.0
+        self.pause_main, self.pause_jusqua, self.accord = True, time.time() + minutes * 60 if minutes else 0.0, False
         self.reveil.set()
 
     def reprendre(self):
@@ -552,9 +552,6 @@ class Travailleur:
                 "panne": "A step failed several times. Open Argoveil to see why." if en else "Une étape a échoué plusieurs fois. Ouvre Argoveil pour voir pourquoi."}[besoin])
 
     def tour(self):
-        if self.pause_main and self.pause_jusqua and time.time() >= self.pause_jusqua:
-            self.noter("fin de la pause choisie")
-            self.reprendre()
         r = self.reglages()
         if self.commune_d_abord(r):
             return
@@ -574,11 +571,17 @@ class Travailleur:
             self.etat = "installation du moteur" if self.installation else "banc d'essai en cours"
             self.raison = ""
             return
+        fin_choisie = self.pause_main and self.pause_jusqua and time.time() >= self.pause_jusqua
+        if fin_choisie:
+            self.noter("fin de la pause choisie")
+            self.reprendre()
         raison = garde.raison_pause(r, self.pause_main)
         if raison:
             if self.proc:
                 self.arreter(raison)
-            self.raison, self.libre_depuis, self.accord = raison, None, False
+            if fin_choisie or not self.raison:  # ni la fin d'une pause minutée, ni un clic d'avant cette pause ne valent accord ; un clic pendant la pause est gardé jusqu'à la reprise
+                self.accord = False
+            self.raison, self.libre_depuis = raison, None
             self.restes = {**(self.restes or {}), "conseils": int(self.conseils_a_faire())}
             self.panne_fin, self.astra = 0.0, {}  # après une pause, nouvel essai sans attendre
             self.etat = "pause"
@@ -655,7 +658,7 @@ class Travailleur:
             self.arreter("logiciel fermé")
 
     def etat_public(self):
-        return {"etat": self.etat, "etape": self.etape, "raison": self.raison, "pause_main": self.pause_main, "pause_jusqua": self.pause_jusqua if self.pause_main else 0, "restes": self.restes or {}, "astra": self.attente_astra(self.reglages(), "texte"),
+        return {"etat": self.etat, "etape": self.etape, "raison": self.raison, "pause_main": self.pause_main, "accord": self.accord, "pause_jusqua": self.pause_jusqua if self.pause_main else 0, "restes": self.restes or {}, "astra": self.attente_astra(self.reglages(), "texte"),
                 "file": {d: sum(1 for _ in (self.file / d).glob("*.txt")) for d in ("a_faire", "fini", "erreurs")},
                 "journal": self.journal[-15:]}
 
@@ -889,6 +892,59 @@ def test():
         t.accord = True  # « Reprendre » cliqué : plus d'attente
         t.tour()
         assert not t.etat.startswith("reprise dans") and not t.raison and not t.accord, t.etat
+        # « Reprendre » cliqué pendant que la carte est encore prise : on attend qu'elle soit libre, puis on repart sans second clic ; une nouvelle pause redemande
+        ecrire_json(t.chemin_reglages, {"premier_lancement_fait": True, "reprise": "demander"})
+        prise = [""]
+        with simule.object(garde, "raison_pause", lambda r, p=False: "pause demandée" if p else prise[0]):
+            t.reprendre()  # aucune pause en cours : ce clic ne vaut pas pour la suivante
+            prise[0] = "jeu lancé : x"
+            t.tour()
+            prise[0] = ""
+            t.tour()
+            assert t.etat.startswith("attente de ton accord"), t.etat
+            t.pauser()
+            t.tour()
+            t.reprendre()
+            prise[0] = "carte graphique prise par : x"
+            t.tour()
+            assert t.etat == "pause" and t.accord
+            prise[0] = ""
+            t.tour()
+            assert not t.raison and not t.accord, t.etat
+            t.pauser()
+            t.tour()
+            t.reprendre()
+            prise[0] = "carte graphique prise par : x"
+            t.tour()
+            assert t.etat_public()["accord"]  # la page montre alors « Pause », pour changer d'avis
+            t.pauser()  # il change d'avis : l'ancien clic ne compte plus
+            t.pause_main = False
+            prise[0] = ""
+            t.tour()
+            assert t.etat.startswith("attente de ton accord"), t.etat
+            # pause minutée finie fenêtre fermée, puis jeu : ce n'est pas un clic
+            t.pauser(120)
+            t.tour()
+            t.pause_jusqua, vie, t.vie = time.time() - 1, t.vie, None
+            t.tour()
+            t.vie, prise[0] = vie, "jeu lancé : x"
+            t.tour()
+            prise[0] = ""
+            t.tour()
+            assert t.etat.startswith("attente de ton accord"), t.etat
+            # clic pendant un jeu, puis banc d'essai qui efface la raison : le clic ne vaut pas pour le jeu suivant
+            prise[0] = "jeu lancé : x"
+            t.tour()
+            t.reprendre()
+            t.banc_en_cours = True
+            t.tour()
+            t.banc_en_cours = False
+            t.tour()
+            prise[0] = ""
+            t.tour()
+            assert t.etat.startswith("attente de ton accord"), t.etat
+            t.reprendre()
+            t.tour()
         from unittest.mock import Mock, patch
         message = t.donnees / "conseils_a_ajouter" / "1.json"
         ecrire_json(message, {"demande": "Quelle peinture choisir ?"})

@@ -4,6 +4,10 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## Coming next
+
+- **“Resume” is no longer forgotten.** If you clicked “Resume” while another reason to pause still applied (graphics card in use, game, chosen hours), your click was lost: Argoveil asked for a second click, or waited for its delay. It now keeps your click and starts again as soon as it can, never during a game. Meanwhile, the “Pause” button lets you change your mind.
+
 ## 0.9.68 — 2026-12-26
 
 - **English version: far less French.** The categories of the sky, the reason a fact is kept at home, and about 90 messages (backups, documents, shared base, machine test) were still shown in French. The update notification now follows your language too, and a test watches these messages.
