@@ -4,7 +4,7 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
-## À venir
+## 0.9.73 — 26/12/2026
 
 - **Le suivi de logiciels ne se bloque plus sur un projet.** Quand GitHub refusait une recherche annexe, le suivi s'arrêtait et reprenait toujours sur le même projet. Il continue maintenant avec les suivants et refait cette recherche un autre jour.
 

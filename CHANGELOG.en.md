@@ -4,7 +4,7 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
-## Coming next
+## 0.9.73 — 2026-12-26
 
 - **Software tracking no longer gets stuck on one project.** When GitHub refused a side search, tracking stopped and always resumed on the same project. It now goes on with the next ones and redoes that search another day.
 
