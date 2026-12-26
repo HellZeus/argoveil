@@ -15,7 +15,7 @@ RACINE = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(RACINE / "cycle"), str(RACINE / "app"), str(RACINE / "chef")]
 import connaissances as C  # noqa: E402
 
-EN_ROUTE = 200   # faits d'un PC en attente sur le serveur ; le reste est encore cherché ici
+EN_ROUTE = 10_000  # tous les anciens faits partent : simple garde-fou, le même qu'au serveur (PRIVES_MAX)
 ENVOI_MAX = 40_000  # octets par envoi : le serveur en refuse plus de 64 000 (un accent en compte 6)
 JOURS = 7        # sans réponse après ce délai, le fait est de nouveau cherché ici
 CHAMPS = {"texte": 2000, "sujet": 300, "theme": 100, "type": 40, "categorie": 60, "projet": 200, "version": 100}  # signes au plus, comme au serveur ; ce qui part, avec l'adresse de la source : ni note, ni pages essayées, ni nom de la vidéo
@@ -322,7 +322,7 @@ def test():
                 commune.invitation, commune.origine_ok = vrais
                 regler(prives_partir=True)
             # un champ trop long ne bloque pas les autres ; « Garder chez moi » vide le serveur ; une machine de la maison n'est jamais retirée pour inactivité
-            assert {"id": 100, **CHAMPS} == K.PRIVES_CHAMPS
+            assert {"id": 100, **CHAMPS} == K.PRIVES_CHAMPS and EN_ROUTE <= K.PRIVES_MAX
             assert chef.equipe("maison", True)
             ecrire([fait(300, sujet="x" * 301), fait(301, source={"url": "https://github.com/" + "a" * 2000}), fait(302)])
             assert echanger(pc["maison"], d) == (0, 1) and base()["f302"].get("parti") and not base()["f300"].get("parti")

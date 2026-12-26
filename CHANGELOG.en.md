@@ -6,7 +6,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 
 ## Coming next
 
-- **Your other machines answer without waiting.** Sending your old facts and getting the answers back waited up to 30 minutes, along with the “Shared base” step. This now happens between two tasks, and right after you tick the box.
+- **Your other machines answer without waiting.** Sending your old facts and getting the answers back waited up to 30 minutes, along with the “Shared base” step. This now happens between two tasks, and right after you tick the box. All your old facts waiting for a new check are sent at once, instead of 200 at a time.
 
 ## 0.9.69 — 2026-12-26
 
