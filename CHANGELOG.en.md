@@ -4,6 +4,10 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## Coming next
+
+- **The English version is really in English.** The categories of the sky, the reason a fact is kept at home, and about 75 error messages (backups, documents, shared base) were still shown in French. A test keeps this from coming back.
+
 ## 0.9.67 — 2026-12-25
 
 - **The home page says what is waiting, and why.** It counts the facts whose topic has no goal, those whose topic you paused, and the verified facts kept only on your PC. The topics are named, and a button opens the right setting. “See what was shared” now counts the facts kept at home, reason by reason.

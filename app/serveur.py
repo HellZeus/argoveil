@@ -221,10 +221,195 @@ TRADUCTIONS = {
         "full screen: {}",
     "carte graphique prise par : {}":
         "graphics card used by: {}",
+    # catégories, faits gardés, sauvegardes, documents et base commune
+    "Jeux vidéo":
+        "Video games",
+    "Intelligence artificielle":
+        "Artificial intelligence",
+    "Informatique et programmation":
+        "Computing and programming",
+    "Création 3D":
+        "3D creation",
+    "Vidéo et photo":
+        "Video and photo",
+    "Musique et son":
+        "Music and sound",
+    "Dessin et graphisme":
+        "Drawing and graphic design",
+    "Maison et bricolage":
+        "Home and DIY",
+    "Jardin, nature et animaux":
+        "Garden, nature and animals",
+    "Cuisine":
+        "Cooking",
+    "Santé et sport":
+        "Health and sport",
+    "Sciences et culture":
+        "Science and culture",
+    "Argent et travail":
+        "Money and work",
+    "Loisirs et voyages":
+        "Leisure and travel",
+    "Divers":
+        "Other",
+    "source pas publique":
+        "source not public",
+    "lien pas public":
+        "link not public",
+    "site non reconnu":
+        "site not recognized",
+    "trop gros pour l'envoi (plus de {} octets)":
+        "too large to send (more than {} bytes)",
+    "donnée privée":
+        "private data",
+    "pas de citation publique":
+        "no public quote",
+    "pas lisible depuis internet":
+        "not readable from the internet",
+    "coffre de Windows indisponible":
+        "Windows key storage unavailable",
+    "adresse refusée : il faut https:// (http n'est permis que pour cet ordinateur)":
+        "address refused: it must start with https:// (http is only allowed for this computer)",
+    "modèle choisi absent ou refusé":
+        "chosen model missing or refused",
+    "L’étape en cours ne s’arrête pas.":
+        "The current step isn't stopping.",
+    "Impossible de préparer l’arrêt de cette étape.":
+        "This step couldn't be prepared for stopping.",
+    "le fichier reçu n'est pas celui qui a été publié":
+        "the file received is not the one that was published",
+    "Le serveur a envoyé une mauvaise partie de {}.":
+        "The server sent a wrong part of {}.",
+    "Le certificat du serveur de {} est refusé.":
+        "The certificate of the server for {} was refused.",
+    "{} ne répond plus":
+        "{} is no longer responding",
+    "Un dossier ou un fichier pointe ailleurs.":
+        "A folder or a file points somewhere else.",
+    "Le verrou des données est inaccessible.":
+        "The data lock can't be accessed.",
+    "Le dossier Sauvegardes est inaccessible.":
+        "The backups folder can't be accessed.",
+    "Un fichier de données est trop gros.":
+        "A data file is too large.",
+    "Un fichier de données est illisible.":
+        "A data file can't be read.",
+    "Les réglages dans le ZIP sont illisibles.":
+        "The settings in the ZIP can't be read.",
+    "Les heures dans le ZIP sont illisibles.":
+        "The hours in the ZIP can't be read.",
+    "Le délai dans le ZIP est illisible.":
+        "The delay in the ZIP can't be read.",
+    "Un document dans la sauvegarde est illisible.":
+        "A document in the backup can't be read.",
+    "Ce ZIP est vide ou trop gros.":
+        "This ZIP is empty or too large.",
+    "Ce ZIP n’a pas le format d’une sauvegarde Argoveil.":
+        "This ZIP isn't in the format of an Argoveil backup.",
+    "Le sommaire du ZIP est abîmé.":
+        "The table of contents of the ZIP is damaged.",
+    "Ce ZIP ne contient pas une sauvegarde Argoveil.":
+        "This ZIP doesn't contain an Argoveil backup.",
+    "Les fichiers de reprise sont illisibles.":
+        "The recovery files can't be read.",
+    "Cette sauvegarde a changé ou n’est plus dans le dossier. Recharge la liste.":
+        "This backup has changed or is no longer in the folder. Reload the list.",
+    "Les réglages d’Argoveil sont illisibles.":
+        "Argoveil's settings can't be read.",
+    "Le ZIP contient un nom, un lien ou un type de fichier interdit.":
+        "The ZIP contains a forbidden name, link or file type.",
+    "Le ZIP contient deux fois le même nom.":
+        "The ZIP contains the same name twice.",
+    "Le ZIP contient trop de données.":
+        "The ZIP contains too much data.",
+    "Ce ZIP est abîmé ou ne contient pas une sauvegarde Argoveil.":
+        "This ZIP is damaged or doesn't contain an Argoveil backup.",
+    "Cette sauvegarde a changé. Recharge la liste.":
+        "This backup has changed. Reload the list.",
+    "Les données sont déjà utilisées. Réessaie dans un instant.":
+        "The data is already in use. Try again in a moment.",
+    "Un compte suivi dans le ZIP est illisible.":
+        "A followed account in the ZIP can't be read.",
+    "La copie du fichier de recherche prend trop de temps.":
+        "Copying the search file is taking too long.",
+    "Le fichier de recherche est abîmé.":
+        "The search file is damaged.",
+    "Le fichier de recherche est illisible.":
+        "The search file can't be read.",
+    "Les données sont trop volumineuses pour une seule sauvegarde.":
+        "There is too much data for a single backup.",
+    "Cette version de sauvegarde Argoveil n’est pas reconnue.":
+        "This version of Argoveil backup is not recognized.",
+    "Un dossier de données est inaccessible.":
+        "A data folder can't be accessed.",
+    "Le classement par catégorie est illisible.":
+        "The category sorting can't be read.",
+    "Le ZIP contient un fichier incomplet.":
+        "The ZIP contains an incomplete file.",
+    "La liste des vidéos prioritaires est illisible.":
+        "The list of priority videos can't be read.",
+    "Une adresse de la file des vidéos est illisible.":
+        "An address in the video queue can't be read.",
+    "La liste des skills est trop grosse pour une sauvegarde.":
+        "The list of skills is too large for a backup.",
+    "Le lot en cours est illisible.":
+        "The current batch can't be read.",
+    "Le lot en cours contient un nom de fichier interdit.":
+        "The current batch contains a forbidden file name.",
+    "Un nom d’analyse est interdit.":
+        "An analysis name is forbidden.",
+    "Une ligne de la base est trop longue.":
+        "A line in the base is too long.",
+    "Une ligne de la base est illisible.":
+        "A line in the base can't be read.",
+    "Un nom ou une adresse dans la base est illisible.":
+        "A name or an address in the base can't be read.",
+    "Une restauration attend d’être terminée.":
+        "A restore is waiting to be finished.",
+    "Les données d’Argoveil sont momentanément indisponibles.":
+        "Argoveil's data is temporarily unavailable.",
+    "Ta clé de la base commune n'était plus valable : une nouvelle est demandée au prochain passage.":
+        "Your shared base key was no longer valid: a new one will be requested on the next round.",
+    "L'adresse de l'invitation n'est pas celle de la base commune officielle : rien n'est envoyé, la clé reste ici.":
+        "The address in the invitation is not the official shared base: nothing is sent, the key stays here.",
+    "Le serveur de la base commune ne répond pas ({}).":
+        "The shared base server is not responding ({}).",
+    "Inscription à la base commune impossible pour l'instant ({}). Nouvel essai dans une heure.":
+        "Signing up to the shared base isn't possible for now ({}). Trying again in an hour.",
+    "Ce document contient une déclaration XML interdite.":
+        "This document contains a forbidden XML declaration.",
+    "Une partie de ce document est illisible.":
+        "Part of this document can't be read.",
+    "Ce document contient trop de texte.":
+        "This document contains too much text.",
+    "Ce PDF est abîmé, protégé ou impossible à lire.":
+        "This PDF is damaged, protected or impossible to read.",
+    "Aucun texte lisible. Pour un PDF, le texte doit pouvoir être sélectionné.":
+        "No readable text. In a PDF, the text must be selectable.",
+    "Choisis un sujet dans « Mes buts ».":
+        "Choose a topic in “My topics”.",
+    "Ce nom de fichier est illisible.":
+        "This file name can't be read.",
+    "Choisis un fichier Word, Excel, PowerPoint, PDF ou texte.":
+        "Choose a Word, Excel, PowerPoint, PDF or text file.",
+    "Ce document prend trop de place une fois ouvert.":
+        "This document takes too much space once opened.",
+    "Ce document est abîmé.":
+        "This document is damaged.",
+    "Une cellule de ce fichier Excel est illisible.":
+        "A cell in this Excel file can't be read.",
+    "Ce fichier PDF est illisible.":
+        "This PDF file can't be read.",
+    "Ce document est abîmé ou impossible à lire.":
+        "This document is damaged or impossible to read.",
+    "Ce PDF prend trop de temps à lire.":
+        "This PDF is taking too long to read.",
+    "Ce document est protégé ou son format est inhabituel.":
+        "This document is protected or its format is unusual.",
 }
 _MODELES = [(re.compile("".join("(.+?)" if p == "{}" else re.escape(p) for p in re.split(r"(\{\})", fr)) + r"\Z", re.S), en)
             for fr, en in TRADUCTIONS.items() if "{}" in fr]
-_CLES_TEXTE = ("erreur", "message", "message_gpu", "raison", "texte")
+_CLES_TEXTE = ("erreur", "message", "message_gpu", "raison", "raisons", "texte", "libelle", "categorie_nom")
 _SANS_TRADUIRE = ("faits", "idees", "questions", "conseils", "videos", "resultats", "documents", "fichiers", "rapport")  # données, jamais des messages
 
 
@@ -243,7 +428,8 @@ def tr(texte, langue="en"):
 def traduire(valeur, langue, cle=""):
     """Traduit les messages d'une réponse JSON ; les protocoles (etat, etape, phase…) et les données ne sont jamais touchés."""
     if isinstance(valeur, dict):
-        return {k: valeur[k] if k in _SANS_TRADUIRE else traduire(valeur[k], langue, k) for k in valeur}
+        return {k: [{**f, "categorie_nom": tr(f["categorie_nom"], langue)} if isinstance(f, dict) and "categorie_nom" in f else f for f in v] if k in _SANS_TRADUIRE and isinstance(v, list)
+                else v if k in _SANS_TRADUIRE else traduire(v, langue, "libelle" if cle == "categories" else k) for k, v in valeur.items()}
     if isinstance(valeur, list):
         return [traduire(v, langue, cle) for v in valeur]
     return tr(valeur, langue) if cle in _CLES_TEXTE else valeur
@@ -1948,6 +2134,15 @@ def test():
                         pass
         assert envoi({"commune_videos": "oui"})["erreur"] and envoi({"commune_videos": True})["reglages"]["commune_videos"] is True and envoi({"commune_videos": False})["reglages"]["commune_videos"] is False
         assert envoi({"analyse": "gpt"})["erreur"] and envoi({"reprise": "jamais"})["erreur"]
+        # un message ajouté sans son anglais s'affichait en français (26/12/2026) : tout « raise X("…") » des sauvegardes et des documents, et chaque catégorie, a sa traduction
+        import ast
+        for fichier in (B.__file__, sys.modules["documents"].__file__ if "documents" in sys.modules else ICI.parent / "cycle" / "documents.py"):
+            for n in ast.walk(ast.parse(Path(fichier).read_text(encoding="utf-8"))):
+                if isinstance(n, ast.Raise) and isinstance(n.exc, ast.Call) and n.exc.args and isinstance(n.exc.args[0], ast.Constant) and str(n.exc.args[0].value).endswith("."):
+                    assert tr(n.exc.args[0].value) != n.exc.args[0].value, n.exc.args[0].value
+        assert all(tr(v) != v for v in R.A.NOMS.values())
+        assert traduire({"categories": {"cuisine": "Cuisine"}, "faits": [{"texte": "Divers", "categorie_nom": "Cuisine"}], "raisons": [["lien pas public", 2]]}, "en") == {
+            "categories": {"cuisine": "Cooking"}, "faits": [{"texte": "Divers", "categorie_nom": "Cooking"}], "raisons": [["link not public", 2]]}
         # langue (0.9.2) : « en » enregistrée et relue, « de » refusée, une erreur connue sort en anglais, le français reste le défaut
         assert lire("/etat")["reglages"]["langue"] == "fr" and envoi({"langue": "de"})["erreur"] and lire("/etat")["reglages"]["langue"] == "fr"
         assert envoi({"langue": "en"})["reglages"]["langue"] == "en" and lire("/etat")["reglages"]["langue"] == "en"

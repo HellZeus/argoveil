@@ -4,6 +4,10 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## À venir
+
+- **La version anglaise est vraiment en anglais.** Les catégories du ciel, la raison d'un fait gardé chez toi et environ 75 messages d'erreur (sauvegardes, documents, base commune) s'affichaient encore en français. Un test empêche que cela revienne.
+
 ## 0.9.67 — 25/12/2026
 
 - **L'accueil dit ce qui attend, et pourquoi.** Il compte les faits dont le sujet n'a pas de but, ceux dont tu as mis le sujet en pause, et les faits vérifiés gardés seulement chez toi. Les sujets sont nommés, et un bouton mène au bon réglage. « Voir ce qui a été partagé » compte maintenant les faits gardés, raison par raison.
