@@ -4,6 +4,10 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## Coming next
+
+- **Unticking “My other machines help verify” always takes your facts back.** If the server could not be reached, or if facts were being sent, some could stay on the server for up to 8 days. Argoveil now stops sending and retries until it has taken them back, also with “Keep at home”.
+
 ## 0.9.70 — 2026-12-26
 
 - **Your other machines answer without waiting.** Sending your old facts and getting the answers back waited up to 30 minutes, along with the “Shared base” step. This now happens between two tasks, and right after you tick the box. All your old facts waiting for a new check are sent at once, instead of 200 at a time.

@@ -2,6 +2,7 @@
 Deux accords : la case « Mes autres machines aident » (réglage prives_partir, sur le PC qui envoie) et l'équipe désignée sur le serveur (chef.py … equipe NOM oui).
 
   python prives.py test   contrôle complet avec un vrai chef local, sans IA ni recherche web"""
+import http.client
 import json
 import re
 import sys
@@ -96,10 +97,10 @@ def echanger(client, donnees):
     if ranges:
         C.generer()
     confies = 0
-    if C.reglages().get("prives_partir") is not True:
+    if not voulu(donnees):  # case décochée ou « Garder chez moi » : le serveur efface tout, puis ce PC reprend ses faits
+        client.envoyer("/prives", action="reprendre")
         faits = C.lire(fichier)
-        if partis := [f for f in faits if f.get("parti")]:  # case décochée : le serveur efface tout, puis ce PC reprend ses faits
-            client.envoyer("/prives", action="reprendre")
+        if partis := [f for f in faits if f.get("parti")]:
             for f in partis:
                 del f["parti"]
             C.ecrire_jsonl(fichier, faits)
@@ -111,7 +112,7 @@ def echanger(client, donnees):
                 lot.append((f, envoi))
                 if len(lot) >= place:
                     break
-            while lot:
+            while lot and voulu(donnees):  # relu à chaque paquet : décocher arrête l'envoi
                 n, taille = 0, 0
                 while n < min(len(lot), 100) and (taille := taille + len(json.dumps(lot[n][1])) + 2) <= ENVOI_MAX or not n:
                     n += 1
@@ -124,30 +125,41 @@ def echanger(client, donnees):
     return ranges, confies
 
 
+def voulu(donnees):
+    """La personne veut-elle, à cet instant, que ses autres machines aident ?"""
+    import commune
+    return commune.lire_commune(donnees) and C.reglages().get("prives_partir") is True
+
+
 def a_passer(donnees, reglages):
-    """Vrai s'il faut échanger entre deux tâches, sans attendre l'étape « Base commune » : quelques secondes, sans carte graphique."""
+    """Vrai s'il faut échanger entre deux tâches, sans attendre l'étape « Base commune » : quelques secondes, sans carte graphique.
+    Case décochée ou « Garder chez moi » : vrai aussi tant que les faits confiés n'ont pas été repris au serveur (prives_dehors)."""
     import commune
     etat = commune.lire_etat(donnees)
-    prochain = etat.get("prives_prochain")  # 0 = la case vient de changer : un passage tout de suite, même décochée
-    return etat.get("equipe") is True and commune.lire_commune(donnees) and (reglages.get("prives_partir") is True or prochain == 0) and time.time() >= float(prochain or 0)
+    prochain = etat.get("prives_prochain")  # 0 = la case vient de changer ; absent = jamais servi
+    veut = reglages.get("prives_partir") is True and commune.lire_commune(donnees)
+    return etat.get("equipe") is True and bool(veut or etat.get("prives_dehors", prochain is not None)) and time.time() >= float(prochain or 0)
 
 
 def passage():
     import commune
     import volontaire
     d = C.donnees()
-    suivi, attente = C.Suivi("prives", 1), 1800
+    suivi, attente, veut = C.Suivi("prives", 1), 600, voulu(d)  # 600 : serveur éteint, ou qui refuse
     try:
         inv = commune.invitation(d)
         if inv and commune.origine_ok(d, inv["adresse"]):
+            if veut:
+                commune.noter_etat(d, prives_dehors=True)  # avant l'envoi : une coupure n'oublie jamais qu'il y a des faits à reprendre
             suivi.fait("tes autres machines : {} réponse(s), {} fait(s) confié(s)".format(*echanger(volontaire.Client(inv["adresse"], inv["cle"]), d)))
-            if any(f.get("parti") for f in C.lire(Path(d) / "base" / "faits.jsonl")):
-                attente = 60  # des réponses peuvent arriver : à regarder après chaque tâche
-    except urllib.error.HTTPError:  # serveur plus ancien ou machine retirée de l'équipe : « Base commune » dira pourquoi
+            if not veut and not voulu(d):
+                commune.noter_etat(d, prives_dehors=False)
+            # des réponses peuvent arriver : à regarder après chaque tâche
+            attente = 60 if any(ailleurs(f) for f in C.lire(Path(d) / "base" / "faits.jsonl")) else 1800
+    except (OSError, ValueError, KeyError, http.client.HTTPException):  # refus compris : « Base commune » dira pourquoi
         pass
-    except (OSError, ValueError, KeyError):
-        attente = 600
-    commune.noter_etat(d, prives_prochain=time.time() + attente)
+    finally:  # même après une erreur imprévue : jamais une étape qui repasse sans arrêt avant les autres
+        commune.noter_etat(d, prives_prochain=time.time() + (attente if voulu(d) == veut else 0))  # case changée pendant l'échange : un autre tout de suite
     suivi.fin()
 
 
@@ -201,7 +213,7 @@ def test():
         d = Path(dossier) / "pc"
         (d / "base").mkdir(parents=True)
         os.environ.update(CYCLE_DONNEES=str(d), CYCLE_REGLAGES=str(d / "reglages.json"), CYCLE_ANALYSES=str(d / "analyses"))
-        regler = lambda **k: (d / "reglages.json").write_text(json.dumps({"buts": {"ia": "outils"}, **k}), encoding="utf-8")  # noqa: E731
+        regler = lambda **k: (d / "reglages.json").write_text(json.dumps({"buts": {"ia": "outils"}, "commune_choix": "commune", **k}), encoding="utf-8")  # noqa: E731
         regler(prives_partir=True)
         src = {"url": "https://github.com/a/b/blob/main/README.md", "video": "doc_x"}
         fait = lambda i, **k: {"id": f"f{i}", "theme": "ia", "sujet": "Port", "texte": f"Le port numéro {i} est ouvert.", "type": "astuce", "statut": "non_verifie", "preuve": "", "note": "SECRET note locale", "reessayer": True, "source": src, "date": "2026-12-01", **k}  # noqa: E731
@@ -318,6 +330,55 @@ def test():
                 commune.invitation = lambda x: {"adresse": "http://127.0.0.1:9", "cle": "x"}
                 passage()
                 assert suite() == 600, "serveur éteint : sans insister"
+                # case décochée serveur éteint : repris dès que le serveur revient ; pareil avec « Garder chez moi »
+                en_route = lambda: pc["maison"].envoyer("/prives", action="etat")["en_route"]  # noqa: E731
+                bonne_inv = lambda x: {"adresse": pc["maison"].adresse, "cle": cles["maison"]}  # noqa: E731
+                for refus in ({}, {"prives_partir": True, "commune_choix": "chez_moi"}):
+                    commune.invitation = bonne_inv
+                    regler(prives_partir=True)
+                    ecrire([fait(291)])
+                    passage()
+                    assert en_route() == 1
+                    commune.invitation = lambda x: {"adresse": "http://127.0.0.1:9", "cle": "x"}
+                    regler(**refus)
+                    passage()
+                    commune.noter_etat(d, prives_prochain=time.time() - 1)
+                    assert en_route() == 1 and a_passer(d, refus), "la reprise n'est pas oubliée"
+                    commune.invitation = bonne_inv
+                    passage()
+                    commune.noter_etat(d, prives_prochain=0)
+                    assert en_route() == 0 and not base()["f291"].get("parti") and not a_passer(d, refus)
+                # case décochée pendant l'envoi : il s'arrête au paquet suivant, puis tout est repris
+                regler(prives_partir=True)
+                ecrire([fait(1000 + i) for i in range(250)])
+                vrai_envoi = V.Client.envoyer
+
+                def decoche(self, chemin, **k):
+                    r = vrai_envoi(self, chemin, **k)
+                    if k.get("action") == "deposer":
+                        regler()
+                    return r
+                V.Client.envoyer = decoche
+                try:
+                    passage()
+                finally:
+                    V.Client.envoyer = vrai_envoi
+                assert 0 < en_route() <= 100 and a_passer(d, {})
+                passage()
+                assert en_route() == 0 and not any(f.get("parti") for f in base().values())
+                # vieille marque sans réponse : pas un échange par minute ; erreur imprévue : l'heure suivante est notée quand même
+                regler(prives_partir=True)
+                ecrire([fait(292, parti="2020-01-01", reessayer=False)])
+                passage()
+                assert suite() == 1800
+                V.Client.envoyer = lambda *a, **k: 1 / 0
+                try:
+                    passage()
+                except ZeroDivisionError:
+                    pass
+                finally:
+                    V.Client.envoyer = vrai_envoi
+                assert suite() == 600
             finally:
                 commune.invitation, commune.origine_ok = vrais
                 regler(prives_partir=True)

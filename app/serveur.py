@@ -1588,6 +1588,7 @@ def fabrique(t):
                     t.noter("base commune : " + ("choisie (partage et aide en échange de l'accès)" if corps["commune_choix"] == "commune" else "gardée chez moi"))
                     T.commune.noter_etat(t.donnees, prochain=0, erreur="")
                     if corps["commune_choix"] == "chez_moi":
+                        T.commune.noter_etat(t.donnees, prives_prochain=0)  # et après l'étape en cours, si elle confiait encore des faits
                         threading.Thread(target=T.commune.prives.retirer_du_serveur, args=(t.donnees,), daemon=True).start()
                 telecharger_verif_cpu(t)
                 if (voulu := corps.get("avec_windows")) is not None and not (voulu and avec_windows()):  # décochée : retire aussi une entrée désactivée dans le Gestionnaire des tâches
