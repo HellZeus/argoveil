@@ -4,7 +4,7 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
-## À venir
+## 0.9.70 — 26/12/2026
 
 - **Tes autres machines répondent sans attendre.** L'envoi de tes anciens faits et le retour des réponses attendaient jusqu'à 30 minutes, avec l'étape « Base commune ». Ils passent maintenant entre deux tâches, et juste après avoir coché la case. Tous tes anciens faits à revoir partent d'un coup, au lieu de 200 à la fois.
 
