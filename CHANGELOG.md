@@ -4,7 +4,7 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
-## À venir
+## 0.9.72 — 26/12/2026
 
 - **Une étape en panne ne bloque plus le reste.** Avant, une seule étape qui s'arrêtait plusieurs fois retenait tout pendant 30 minutes. Elle est maintenant mise de côté seule, tes vidéos et vérifications continuent, et l'accueil te dit laquelle attend, avec « Réessayer maintenant ». Si les mises à jour automatiques sont activées, une réparation est installée sans attendre la fin de ce délai.
 
