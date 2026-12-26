@@ -4,7 +4,7 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
-## Coming next
+## 0.9.71 — 2026-12-26
 
 - **The “Your other machines” step works.** In 0.9.70 it stopped with an error and held up everything else for people who had ticked the box.
 - **Unticking “My other machines help verify” always takes your facts back.** If the server could not be reached, or if facts were being sent, some could stay on the server for up to 8 days. Argoveil now stops sending and retries until it has taken them back, also with “Keep it at home”.
