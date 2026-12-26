@@ -31,7 +31,7 @@ def coffre(octets, proteger):
 def fichier(nom, donnees=None):
     if nom not in NOMS:
         raise ValueError("clé inconnue")
-    return Path(donnees or C.donnees()) / f"cle_{nom}.dpapi"
+    return Path(donnees or C.donnees()) / f"cle_{NOMS[NOMS.index(nom)]}.dpapi"  # le nom vient de la liste, jamais de la demande
 
 
 def _marque(nom, donnees=None):
