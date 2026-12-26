@@ -4,10 +4,10 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
-## Coming next
+## 0.9.69 — 2026-12-26
 
 - **ChatGPT: less time lost when Codex does not answer.** A request left unanswered for 15 minutes was sent again right away, losing up to 30 minutes. It no longer is. Argoveil also records how long each request takes, without its content, to choose a better time limit later.
-- **Your other machines verify your facts.** If you have several linked PCs, a checkbox (off by default) hands your old facts waiting for a new check to your other machines through the server. Nobody else sees them, and they are erased from the server as soon as your answer is stored. Facts with private data, or whose source is not public, are not sent.
+- **Your other machines verify your facts.** If you have several linked PCs and the server owner has grouped them, a checkbox (off by default) hands your old facts waiting for a new check to your other machines through the server. Nobody else sees them, and they are erased from the server as soon as your answer is stored. Facts with private data, or whose source is not public, are not sent.
 - **“Resume” is no longer forgotten.** If you clicked “Resume” while another reason to pause still applied (graphics card in use, game, chosen hours), your click was lost: Argoveil asked for a second click, or waited for its delay. It now keeps your click and starts again as soon as it can, never during a game. Meanwhile, the “Pause” button lets you change your mind.
 - **Old facts waiting to be checked finally move forward.** They waited for every video and every new fact to be done: on a busy PC, their turn never came. When new facts need an in-depth search, every other search now goes to the old ones. A video you asked for always comes before them.
 
