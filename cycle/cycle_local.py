@@ -113,8 +113,8 @@ def lancer(etape):
         return questions.passage()
     if etape == "conseils":
         return conseil.passage()
-    if etape == "approfondir":
-        return avec_qwen(lambda u: qwen_verif.approfondir_paquet(u, PAQUET_POUSSE)) if reste["approfondir"] or reste["relire"] else C.Suivi("approfondir", 0).fin()
+    if etape in ("approfondir", "anciens"):
+        return avec_qwen(lambda u: qwen_verif.approfondir_paquet(u, PAQUET_POUSSE, etape == "anciens")) if reste["approfondir"] or reste["relire"] else C.Suivi("approfondir", 0).fin()
     if etape == "revoir":
         return avec_qwen(lambda u: qwen_verif.revoir_paquet(u, PAQUET_REVOIR)) if reste["revoir"] else C.Suivi("revoir", 0).fin()
     if etape == "veille":
@@ -136,7 +136,7 @@ def lancer(etape):
         return commune.passage()
     if etape == "traduire":
         return avec_qwen(lambda u: commune.traduire(u, C.donnees(), PAQUET_TRADUIRE)) if reste["traduire"] else C.Suivi("traduire", 0).fin()
-    raise SystemExit(f"étape inconnue : {etape} (commune, tri, verif, veille, comptes, pages, questions, conseils, approfondir, recherche, depots, idees, revoir, ciel, traduire, a_faire, test)")
+    raise SystemExit(f"étape inconnue : {etape} (commune, tri, verif, veille, comptes, pages, questions, conseils, approfondir, anciens, recherche, depots, idees, revoir, ciel, traduire, a_faire, test)")
 
 
 # ---------- test sans Qwen ----------
@@ -948,6 +948,9 @@ def test_conflit_et_video():
             C.but_du_theme, C.en_pause, C.en_attente = *garde, attend
             assert len(deux) == 2 and sans == (2, 0) and noms == [(deux[0]["theme"], 2)] and pause == (0, 3), (sans, noms, pause)
             assert pousser() == {"approfondir": 1, "relire": 1} and [f["id"] for f in qwen_verif.a_approfondir()] == ["F2", "F1"]
+            fige = C.lire(C.base() / "faits.jsonl")
+            assert qwen_verif.approfondir_paquet("srv", anciens=True) == 1 and pousser() == {"approfondir": 1, "relire": 0}  # le tour des anciens laisse le fait neuf
+            C.ecrire_jsonl(C.base() / "faits.jsonl", fige)
             assert qwen_verif.approfondir_paquet("srv") == 1 and pousser() == {"approfondir": 0, "relire": 1}
             vraies, qwen_verif.pages_poussees = qwen_verif.pages_poussees, lambda *a: (_ for _ in ()).throw(OSError())
             assert qwen_verif.approfondir_paquet("srv") == 1 and C.lire(C.base() / "faits.jsonl")[0]["reessayer"] and not qwen_verif.a_approfondir()

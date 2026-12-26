@@ -7,6 +7,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 ## Coming next
 
 - **“Resume” is no longer forgotten.** If you clicked “Resume” while another reason to pause still applied (graphics card in use, game, chosen hours), your click was lost: Argoveil asked for a second click, or waited for its delay. It now keeps your click and starts again as soon as it can, never during a game. Meanwhile, the “Pause” button lets you change your mind.
+- **Old facts waiting to be checked finally move forward.** They waited for every video and every new fact to be done: on a busy PC, their turn never came. One in-depth search out of two is now kept for them.
 
 ## 0.9.68 — 2026-12-26
 

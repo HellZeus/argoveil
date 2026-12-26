@@ -147,6 +147,7 @@ class Travailleur:
         self.banc_en_cours = False   # le banc ou le téléchargement du modèle prend la carte graphique et le disque
         self.maj_avant = lambda: False  # posé par le serveur : vrai si une mise à jour sans clic s'installe avant la tâche
         self.installation = False    # le moteur vidéo s'installe : rien d'autre ne tourne
+        self.tour_anciens = False    # vrai : la dernière recherche poussée était pour des faits neufs, la suivante est pour les anciens
         self.accord = False          # la personne a cliqué « Reprendre » (mode « demander »)
         self.raison, self.libre_depuis, self.etat = "", None, "démarrage"
         self.choix_lance = None      # choix de l'IA au lancement de l'étape en cours
@@ -360,7 +361,11 @@ class Travailleur:
             if cle == "video_question":  # la question de la personne passe avant le reste de la file
                 if video_permise and (ids := self.premiers() or ([restes[cle]] if restes.get(cle) else [])) and self.preparer_lot(ids):
                     return analyse
+            elif cle == "approfondir" and self.tour_anciens and restes.get("relire") and fond_permis:  # une recherche sur deux : après les vidéos seulement, les anciens ne passaient jamais
+                self.tour_anciens = False
+                return nom, [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "anciens"]
             elif restes.get(cle) and (cle in ("depots", "comptes") or (video_permise if cle in ("documents", "questions") else fond_permis)):
+                self.tour_anciens = self.tour_anciens or cle == "approfondir"
                 return nom, [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "revoir" if cle in ("bouge", "revoir") else cle]
         if video_permise and any((self.file / "a_faire").glob("*.txt")) and self.preparer_lot():
             return analyse
@@ -709,6 +714,13 @@ def test():
         assert t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos"  # la traduction et les anciens faits : après les vidéos
         t.a_faire_cycle = lambda r: {"approfondir": 9}
         assert t.prochaine_etape({"yt2md": d})[0] == "Recherche poussée"  # le savoir déjà là d'abord, même avant une vidéo demandée
+        t.a_faire_cycle, t.tour_anciens = lambda r: {"approfondir": 9, "relire": 7000}, False
+        assert [t.prochaine_etape({"yt2md": d})[1][-1] for _ in range(4)] == ["approfondir", "anciens"] * 2  # une recherche sur deux pour les anciens
+        t.a_faire_cycle = lambda r: {"approfondir": 9, "relire": 7000, "tri": 1}
+        assert t.prochaine_etape({"yt2md": d})[0] == "Tri par Qwen"
+        t.a_faire_cycle, t.tour_anciens = lambda r: {"approfondir": 0, "relire": 7000}, True
+        assert t.prochaine_etape({"yt2md": d})[1][-1] == "anciens"
+        assert t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos"  # puis les vidéos : les anciens ne les bloquent pas
         t.a_faire_cycle = lambda r: {"recherche": 3}
         assert t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos"  # demandées en premier : avant la recherche de vidéos
         assert (t.dossier_travail(t.reglages()) / "ids_actifs.txt").read_text(encoding="utf-8").split() == ["ccccccccccc", "abcdefghijk"]

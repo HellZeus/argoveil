@@ -851,12 +851,12 @@ def pages_poussees(f, q, deja):
     return propres
 
 
-def approfondir_paquet(serveur, maxi=20):
+def approfondir_paquet(serveur, maxi=20, anciens=False):
     """Relit au plus maxi faits « Probable » (2 recherches reformulées, 6 pages). La preuve actuelle compte comme 1re source.
     Le fait passe « Vérifié », « En conflit », ou reste « Probable ». faits.jsonl est remplacé d'un coup après chaque fait."""
     faits = C.lire(C.base() / "faits.jsonl")
     choix = a_approfondir(faits)
-    choix = ([f for f in choix if not apres(f)] or choix)[:maxi]  # jamais mélangés : les anciens à relire attendent la fin des vidéos
+    choix = ([f for f in choix if apres(f) == anciens] or choix)[:maxi]  # jamais mélangés : une recherche sur deux est pour les anciens (travailleur.prochaine_etape)
     suivi = C.Suivi("approfondir", len(choix))
 
     def un(f):
