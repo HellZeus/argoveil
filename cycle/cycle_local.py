@@ -928,7 +928,7 @@ def test_conflit_et_video():
             C.ecrire_jsonl(C.base() / "faits.jsonl", [{**fait, "id": "F00002", "source": {"video": "v"}, "statut": "probable", "preuve": "https://blog.fr/a", "note": "n", "date": "x"}])
             vraies, qwen_verif.requetes_poussees = qwen_verif.requetes_poussees, lambda s, f: ["q1", "q2"]
             appels.clear()
-            assert qwen_verif.approfondir_paquet("srv") == 1 and set(appels) == {"q1"}, appels
+            assert qwen_verif.approfondir_paquet("srv") == 1 and {q.split()[0] for q in appels} == {"q1"}, appels
             qwen_verif.requetes_poussees = vraies
             # « Non vérifié » faute de page et « En conflit » : repris ; un avis ou une erreur de lecture de la vidéo : jamais
             auj, vieux = ((qwen_verif.date.today() - qwen_verif.timedelta(days=n)).isoformat() for n in (0, 31))

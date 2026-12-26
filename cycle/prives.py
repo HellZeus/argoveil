@@ -18,6 +18,7 @@ import connaissances as C  # noqa: E402
 
 EN_ROUTE = 10_000  # tous les anciens faits partent : simple garde-fou, le même qu'au serveur (PRIVES_MAX)
 ENVOI_MAX = 40_000  # octets par envoi : le serveur en refuse plus de 64 000 (un accent en compte 6)
+VIDEOS_PAR_PASSAGE = 5  # demandes à YouTube par échange : les anciennes vidéos sont contrôlées petit à petit
 JOURS = 7        # sans réponse après ce délai, le fait est de nouveau cherché ici
 CHAMPS = {"texte": 2000, "sujet": 300, "theme": 100, "type": 40, "categorie": 60, "projet": 200, "version": 100}  # signes au plus, comme au serveur ; ce qui part, avec l'adresse de la source : ni note, ni pages essayées, ni nom de la vidéo
 STATUTS = ("verifie", "conflit", "probable")
@@ -38,6 +39,24 @@ def a_confier(faits, mots):
             tient = len(str(f["id"])) <= 100 and len(envoi["source"]["url"]) <= 2000 and all(len(envoi.get(k, "")) <= n for k, n in CHAMPS.items())  # un seul trop long ferait refuser tout l'envoi
             if tient and not commune.raison_privee({**f, "note": "", "preuve": ""}, mots, en_plus=[envoi.get(k, "") for k in CHAMPS]):
                 yield f, envoi
+
+
+def noter_visibilites(fichier):
+    """Anciens faits dont la vidéo YouTube n'a pas de visibilité notée : demandée une fois par vidéo. Sans « public », le fait reste ici."""
+    url = lambda f: f["source"].get("url") if isinstance(f.get("source"), dict) else None  # noqa: E731
+    jour = date.today().isoformat()
+    a_voir = [url(f) for f in C.lire(fichier) if f.get("reessayer") and C.actif(f.get("theme", "")) and C.lien_youtube(url(f)) and not f["source"].get("availability") and f.get("visibilite_essai") != jour]
+    vues = {u: C.visibilite_video(u) for u in list(dict.fromkeys(a_voir))[:VIDEOS_PAR_PASSAGE]}
+    if vues:
+        faits = C.lire(fichier)  # relue : l'attente a pu durer
+        for f in faits:
+            if url(f) in vues and not f["source"].get("availability"):
+                if vues[url(f)] in ("", "na"):  # pas de réponse : redemandé un autre jour
+                    f["visibilite_essai"] = jour
+                else:
+                    f["source"]["availability"] = vues[url(f)]
+                    f.pop("visibilite_essai", None)
+        C.ecrire_jsonl(fichier, faits)
 
 
 def changement(r, statut="non_verifie", lire=None):
@@ -120,6 +139,7 @@ def echanger(client, donnees):
             demarquer(donnees)
         place = EN_ROUTE - en_route
         if place > 0:
+            noter_visibilites(fichier)
             faits, lot = C.lire(fichier), []
             for f, envoi in a_confier([f for f in faits if not f.get("prives_non")], commune.mots_prives(donnees)):
                 lot.append((f, envoi))
@@ -265,6 +285,16 @@ def test():
             brut = "".join(p.read_bytes().decode("latin-1") for p in (Path(dossier) / "chef").glob("chef.sqlite*"))
             assert "SECRET" not in brut and "exemple.org" not in brut
             assert echanger(pc["maison"], d) == (0, 0), "déjà partis"
+            # vidéos sans visibilité notée : demandée une fois par vidéo ; seule « public » laisse partir, sans réponse = un autre jour
+            avant_videos, demandes = C.lire(d / "base" / "faits.jsonl"), []
+            vid = lambda i, v, **k: fait(i, source={"url": f"https://www.youtube.com/watch?v={v}", "video": v}, **k)  # noqa: E731
+            ecrire([vid(11, "publique001"), vid(12, "publique001"), vid(13, "cachee00001"), vid(14, "muette00001"), vid(15, "neuve000001", reessayer=False)])
+            with patch.object(C, "visibilite_video", lambda u: demandes.append(u[-11:]) or {"publique001": "public", "cachee00001": "unlisted"}.get(u[-11:], "")), patch.dict(globals(), VIDEOS_PAR_PASSAGE=2):
+                assert [echanger(pc["maison"], d)[1] for _ in range(3)] == [2, 0, 0] and demandes == ["publique001", "cachee00001", "muette00001"], demandes
+            assert [f["id"] for f in base().values() if f.get("parti")] == ["f11", "f12"] and base()["f13"]["source"]["availability"] == "unlisted"
+            with chef.ecrire() as db:
+                db.execute("DELETE FROM prives WHERE id IN ('f11', 'f12')")
+            ecrire(avant_videos)
             assert chef.etat_membre("aide", "complet")["prives"] == 3 and chef.etat_membre("maison", "complet")["prives"] == 0 and chef.etat_membre("autre", "complet")["prives"] == 0
             assert pc["maison"].envoyer("/prives", action="prendre")["fait"] is None, "jamais ses propres faits"
             vrai = qwen_verif.pousser_un

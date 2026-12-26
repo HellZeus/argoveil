@@ -838,9 +838,11 @@ def pages_poussees(f, q, deja):
     """URL candidates d'une recherche : sites officiels/reconnus du thème puis tout le web écrit."""
     sites = next((v for k, v in SITES_POUSSES.items() if f.get("theme", "").startswith(k)), ())
     urls, reussies = [], 0
-    for site in (*sites[:4], None):
+    # tous les sites du thème en UNE recherche (essai du 26/12/2026 sur 40 faits : 79 recherches au lieu de 196, bonne page 24 fois contre 25)
+    groupe = [(f"{q} {' OR '.join(f'site:{x}' for x in sites[:4])}", 12)] if sites else []
+    for requete, maxi in (*groupe, (q, 3)):
         try:
-            urls += [r["url"] for r in C.recherche_web(q, site=site, maxi=3, exclure=qwen_doc.VIDEO_SITES)
+            urls += [r["url"] for r in C.recherche_web(requete, maxi=maxi, exclure=qwen_doc.VIDEO_SITES)
                      if str(r.get("url", "")).startswith("http")]
             reussies += 1
         except (OSError, ValueError, KeyError, IndexError):
@@ -1365,6 +1367,29 @@ def test():
         with patch.object(sys.modules[__name__], "requetes_poussees", lambda *a: ["q"]), patch.object(sys.modules[__name__], "pages_poussees", lambda *a: []), \
                 patch.object(sys.modules[__name__], "chercher_preuves", lambda *a, **k: dict(rate)):
             assert approfondir_paquet("srv") == 1
+        recherches, panne = [], []
+        def web(q, maxi, exclure):
+            recherches.append((q, maxi))
+            if len(recherches) in panne:
+                raise OSError("panne")
+            return [{"url": "https://docs.papermc.io/a"}, {"url": "https://docs.papermc.io/b"}, {"url": f"https://s{maxi}.test/"}]
+        with patch.object(C, "recherche_web", web):
+            assert pages_poussees({"theme": "minecraft-x"}, "tps", set()) == ["https://docs.papermc.io/a", "https://s12.test/", "https://s3.test/"]
+            assert recherches == [("tps site:docs.papermc.io OR site:minecraft.wiki OR site:spigotmc.org OR site:hangar.papermc.io", 12), ("tps", 3)], recherches
+            recherches.clear()
+            panne[:] = [1]
+            assert len(pages_poussees({"theme": "minecraft-x"}, "tps", set())) == 2 and len(recherches) == 2  # une seule en panne : l'autre suffit
+            recherches.clear()
+            panne.clear()
+            assert pages_poussees({"theme": "srv"}, "tps", set())
+            assert recherches == [("tps", 3)]  # thème sans sites connus
+            recherches.clear()
+            panne[:] = [1, 2]
+            try:
+                pages_poussees({"theme": "minecraft-x"}, "tps", set())
+                raise AssertionError("tout en panne : rien n'est conclu")
+            except OSError:
+                pass
         lues, prepare = [], {**f("F9", "Paper demande Java 21."), "pages_chef": ["https://docs.papermc.io/a", 3]}  # pages préparées par le serveur
         with patch.object(sys.modules[__name__], "requetes_poussees", lambda *a: lues.append("web") or ["q"]), patch.object(sys.modules[__name__], "pages_poussees", lambda *a: []):
             for statut, attendu in (("verifie", [["https://docs.papermc.io/a"]]), ("non_verifie", [["https://docs.papermc.io/a"], "web", []])):
