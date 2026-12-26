@@ -6,6 +6,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 
 ## À venir
 
+- **Tes autres machines vérifient tes faits.** Si tu as plusieurs PC reliés, une case (décochée au départ) confie tes faits pas encore prouvés à tes autres machines en passant par le serveur. Personne d'autre ne les voit, et ils sont effacés du serveur dès que ta réponse est rangée. Les faits avec une donnée privée, ou dont la source n'est pas publique, ne partent pas.
 - **« Reprendre » n'est plus oublié.** Si tu cliquais sur « Reprendre » alors qu'une autre raison de pause durait encore (carte graphique prise, jeu, heures choisies), ton clic était perdu : Argoveil demandait un second clic, ou attendait son délai. Il garde maintenant ton clic et repart dès que c'est possible, jamais pendant un jeu. En attendant, le bouton « Pause » permet de changer d'avis.
 - **Les anciens faits à vérifier avancent enfin.** Ils attendaient la fin de toutes les vidéos et de tous les faits neufs : sur un PC bien rempli, leur tour n'arrivait jamais. Quand des faits neufs sont à chercher plus loin, une recherche sur deux est maintenant pour les anciens. Une vidéo que tu as demandée passe toujours avant eux.
 

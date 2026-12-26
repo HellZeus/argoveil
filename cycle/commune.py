@@ -26,6 +26,7 @@ import astra_texte  # noqa: E402
 import carte  # noqa: E402
 import categories as A  # noqa: E402
 import connaissances as C  # noqa: E402
+import prives  # noqa: E402
 import recherche  # noqa: E402
 
 MODE_CPU = "Version légère : vérification sur le processeur (lent)"
@@ -416,6 +417,8 @@ def noter_version(donnees, reponse):
     v = reponse.get("version_publiee")
     if isinstance(v, str) and re.fullmatch(r"[0-9]{1,4}(?:\.[0-9]{1,4}){2}", v) and v != lire_etat(donnees).get("version_publiee"):
         noter_etat(donnees, version_publiee=v)
+    if type(reponse.get("equipe")) is bool and reponse["equipe"] != lire_etat(donnees).get("equipe", False):
+        noter_etat(donnees, equipe=reponse["equipe"])
     a = reponse.get("apports")  # un serveur d'avant la 0.9.30 n'en dit rien : l'Accueil ne montre alors rien
     if isinstance(a, dict) and all(type(a.get(k)) is int and a[k] >= 0 for k in APPORTS):
         a = {k: a[k] for k in APPORTS}
@@ -1179,6 +1182,12 @@ def passage(aider=None):
             suivi.fait("envoi : les faits restés en file attendent avant un nouvel essai")
         n = telecharger(client, d)
         suivi.fait(f"{n} fait(s) validé(s) reçu(s)")
+        if lire_etat(d).get("equipe") is True:
+            try:
+                suivi.en_cours("tes autres machines : {} réponse(s), {} fait(s) confié(s)".format(*prives.echanger(client, d)))
+            except urllib.error.HTTPError as e:  # serveur plus ancien ou machine retirée de l'équipe : le reste du passage continue
+                if e.code == 401:
+                    raise
         sens_potato(d, n)
         try:
             carte.telecharger(client, Path(d) / "base", propre)

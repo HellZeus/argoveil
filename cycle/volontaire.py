@@ -18,6 +18,7 @@ RACINE = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(RACINE / "cycle"), str(RACINE / "app"), str(RACINE / "chef")]
 import connaissances as C  # noqa: E402
 import machine  # noqa: E402
+import prives  # noqa: E402
 import qwen_tri  # noqa: E402
 import qwen_verif  # noqa: E402
 import sens  # noqa: E402
@@ -165,7 +166,7 @@ def relire(client, serveur):
 
 def du_travail(etat, reglages):
     """Le chef a-t-il quelque chose pour ce PC : un fait à vérifier, ou des preuves à relire (jamais avec « ChatGPT seul ») ?"""
-    return bool(etat["pour_toi"]) or etat.get("a_relire") is True and (reglages or {}).get("analyse") != "astra_seul"
+    return bool(etat["pour_toi"]) or bool(etat.get("prives")) or etat.get("a_relire") is True and (reglages or {}).get("analyse") != "astra_seul"
 
 
 def faire(nombre, suivre=lambda regardes, resultat="": None):
@@ -192,7 +193,9 @@ def faire(nombre, suivre=lambda regardes, resultat="": None):
         raison["code"] = raison_attente(pause)
         print(f"pause : {pause}")
         return "pause"
-    if not du_travail(client.envoyer("/etat"), r):
+    etat = client.envoyer("/etat")
+    prives_ici = not leger and bool(etat.get("prives"))
+    if not du_travail(etat, r):
         raison["code"] = "rien"
         print("rien à faire")  # l'IA n'est pas chargée pour rien
         return "rien"
@@ -215,6 +218,8 @@ def faire(nombre, suivre=lambda regardes, resultat="": None):
                 print(f"pause : {pause}")
                 return "pause"
             r = faire_une(client, serveur, "petit" if leger else "fort")
+            if r == "rien" and prives_ici:  # la base commune d'abord, puis les faits des autres machines de la personne
+                r = prives.faire_un(client, serveur)
             print(r, flush=True)
             suivre(i + 1, r)
             if r == "rien" and not client.envoyer("/etat")["pour_toi"]:  # vraiment plus rien (et pas la limite du jour) : commune.a_faire regarde chaque minute

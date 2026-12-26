@@ -23,6 +23,7 @@ Pas d'IA ici, seulement SQLite et la bibliothèque standard.
   python chef.py <dossier> limite <nom> <n>                    accorde n envois par jour à ce volontaire (300 sinon)
   python chef.py <dossier> role <nom> verifier|membre|tout     rôle de la clé, gardé dans la base : « verifier » ne sert qu'à vérifier ; « membre » et « tout » : vérifier + proposer
   python chef.py <dossier> confiance <m-…> oui|non            une clé inscrite toute seule devient une clé de confiance (un PC du propriétaire) ; « non » la remet comme avant
+  python chef.py <dossier> equipe <nom> oui|non               machine de la maison : partage ses faits pas prouvés avec les autres machines de l'équipe, et avec elles seulement (/prives)
   python chef.py <dossier> proprietaire <nom> oui|non         la preuve de cette personne, relue par le chef, compte pour ses propres faits : seule si la source est officielle, sinon pour une voix
   python chef.py <dossier> rejuger                            juge de nouveau, avec les avis déjà là, les faits en attente ; publie ceux qui passent
   python chef.py <dossier> regler inscription oui|non          ouvre ou coupe l'inscription automatique (/inscrire)
@@ -169,6 +170,8 @@ CREATE TABLE IF NOT EXISTS videos_manques(theme TEXT, notion TEXT, etat TEXT NOT
 CREATE TABLE IF NOT EXISTS videos_prises(video TEXT, volontaire TEXT, groupe TEXT, quand REAL, echec INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(video, volontaire));
 CREATE TABLE IF NOT EXISTS meta(cle TEXT PRIMARY KEY, valeur TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS situations(nom TEXT PRIMARY KEY, code TEXT NOT NULL, version TEXT NOT NULL, quand REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS prives(auteur TEXT NOT NULL, id TEXT NOT NULL, fait TEXT NOT NULL, etat TEXT NOT NULL DEFAULT 'a_faire', volontaire TEXT, jeton TEXT, echeance REAL,
+  essais INTEGER NOT NULL DEFAULT 0, reponse TEXT, quand REAL NOT NULL, PRIMARY KEY(auteur, id));  -- /prives : faits pas prouvés d'une machine de l'équipe, pour ses autres machines seulement ; jamais publiés, effacés dès que l'auteur a la réponse
 CREATE TABLE IF NOT EXISTS rapports(id INTEGER PRIMARY KEY AUTOINCREMENT, nom TEXT NOT NULL, quand REAL NOT NULL, texte TEXT NOT NULL);
 """
 # Inscription automatique (/inscrire, sans clé) : un nom tiré au hasard, rôle « membre » (vérifier + proposer)
@@ -183,11 +186,13 @@ INACTIVITE_S = 30 * 86400
 PREAVIS_S = 7 * 86400
 REFUS_MAX, PIEGES_RATES_MAX = 3, 2  # au-delà, une clé inscrite est écartée (retirée) : ses avis ne comptent plus
 ROUTES_VERIF = ("/etat", "/tache", "/rendre", "/reponse", "/validee", "/source_publique")  # /source_publique : le vérificateur passe par l'empreinte avant toute citation
-TOUTES_ROUTES = (*ROUTES_VERIF, "/proposer", "/carte", "/rapport", "/video", "/video_finie", "/videos_manques", "/relire")  # vidéos communes : jamais le vérificateur du serveur (pas de carte graphique)
+TOUTES_ROUTES = (*ROUTES_VERIF, "/proposer", "/carte", "/rapport", "/video", "/video_finie", "/videos_manques", "/relire", "/prives")  # vidéos communes : jamais le vérificateur du serveur (pas de carte graphique)
 # Pourquoi un PC n'aide pas, dit par lui à la fin de son passage (/etat) : liste fermée, jamais un texte libre
 RAISONS = ("aide", "rien", "rendue", "pause", "heures", "carte", "quota", "quota_illisible", "codex_absent", "codex_deconnecte", "codex_erreur",
            "moteur_absent", "modele_absent", "memoire", "panne", "autre")
 # /rapport : texte envoyé par une personne qui demande de l'aide (bouton d'Argoveil), lu seulement par le propriétaire
+PRIVES_MAX, PRIVES_PAR_ENVOI, PRIVES_ESSAIS, PRIVES_VIE_S = 1000, 100, 3, 8 * 86400  # /prives : faits en route par machine, par envoi, essais avant de revenir à leur auteur, et durée de garde (l'auteur les reprend au bout de 7 jours)
+PRIVES_CHAMPS = {"id": 100, "texte": 2000, "sujet": 300, "theme": 100, "type": 40, "categorie": 60, "projet": 200, "version": 100}
 RAPPORT_MAX, RAPPORTS_PAR_JOUR, RAPPORTS_GARDES, RAPPORTS_TOTAL, RAPPORT_VIE_JOURS = 20_000, 10, 5, 500, 30
 # Le rôle est dans la base, avec la clé : une clé sans rôle connu n'ouvre aucune route (403). « tout » = invitation du propriétaire.
 CHEMINS = {"verifier": ROUTES_VERIF, "membre": TOUTES_ROUTES, "tout": TOUTES_ROUTES}
@@ -957,6 +962,7 @@ class Chef:
             # -1 retire l'accès pour inactivité et conserve les avis déjà donnés.
             n = db.execute("UPDATE volontaires SET actif=? WHERE nom=?", (-1 if inactivite else 0, nom)).rowcount
             db.execute("UPDATE taches SET etat='a_faire', volontaire=NULL, jeton=NULL WHERE etat='en_cours' AND volontaire=?", (nom,))
+            self.sortir_equipe(db, nom)  # sinon une nouvelle invitation sous le même nom verrait les faits de la maison
         return n
 
     def remettre(self, nom):
@@ -2278,6 +2284,90 @@ class Chef:
                     n += 1
         return n
 
+    def equipe(self, nom, oui):
+        """Machine de la maison : elle seule peut déposer et prendre dans /prives. Une clé retirée ou inconnue n'y entre pas."""
+        with self.ecrire() as db:
+            if not oui:
+                return self.sortir_equipe(db, nom)
+            if not db.execute("SELECT 1 FROM volontaires WHERE nom=? AND actif=1", (nom,)).fetchone():
+                return False
+            db.execute("INSERT OR REPLACE INTO meta VALUES(?, '1')", (f"equipe:{nom}",))
+            return True
+
+    def sortir_equipe(self, db, nom):
+        db.execute("DELETE FROM prives WHERE auteur=?", (nom,))
+        db.execute("UPDATE prives SET etat='a_faire', volontaire=NULL, jeton=NULL WHERE etat='en_cours' AND volontaire=?", (nom,))
+        return db.execute("DELETE FROM meta WHERE cle=?", (f"equipe:{nom}",)).rowcount == 1
+
+    def de_l_equipe(self, nom):
+        with self.verrou:
+            return self.db.execute("SELECT 1 FROM meta WHERE cle=?", (f"equipe:{nom}",)).fetchone() is not None
+
+    def prives_pour(self, nom):
+        """Faits de l'équipe que cette machine peut prendre maintenant."""
+        with self.verrou:
+            return self.db.execute("SELECT COUNT(*) FROM prives WHERE auteur<>:n AND quand>:vie AND (etat='a_faire' OR etat='en_cours' AND (echeance<:t OR volontaire=:n))",
+                                   {"n": nom, "t": time.time(), "vie": time.time() - PRIVES_VIE_S}).fetchone()[0] if self.de_l_equipe(nom) else 0
+
+    def prives(self, nom, d):
+        """Une action de /prives ; l'appelant a vérifié que « nom » est de l'équipe. ValueError = demande mal faite."""
+        action, t0 = d.get("action"), time.time()
+        if action == "deposer":
+            faits, propres, refuses = d.get("faits"), [], []
+            if not isinstance(faits, list) or len(faits) > PRIVES_PAR_ENVOI:
+                raise ValueError("liste de faits")
+            for f in faits:
+                source = f.get("source", {}) if isinstance(f, dict) else None
+                if source is None or set(f) - {*PRIVES_CHAMPS, "source"} or not f.get("id") or not f.get("texte") or not isinstance(source, dict) or set(source) - {"url"} \
+                        or any(not isinstance(f.get(k, ""), str) or len(f.get(k, "")) > n for k, n in PRIVES_CHAMPS.items()) or not isinstance(source.get("url", ""), str) or len(source.get("url", "")) > 2000:
+                    raise ValueError("fait")
+                texte = json.dumps(f, ensure_ascii=False)
+                if PRIVE.search(texte) or C.prive(f):
+                    refuses.append(f["id"])  # ce fait seulement : il ne bloque pas les autres
+                    continue
+                propres.append((nom, f["id"], texte, t0))
+            with self.ecrire() as db:
+                if db.execute("SELECT COUNT(*) FROM prives WHERE auteur=?", (nom,)).fetchone()[0] + len(propres) > PRIVES_MAX:
+                    raise ValueError("trop de faits en route")
+                db.executemany("INSERT OR IGNORE INTO prives(auteur, id, fait, quand) VALUES(?,?,?,?)", propres)
+            return {"refuses": refuses}
+        with self.ecrire() as db:
+            db.execute("DELETE FROM prives WHERE quand<?", (t0 - PRIVES_VIE_S,))
+            if action == "reprendre":  # case décochée : plus rien de cette machine ne reste ici
+                return {"effaces": db.execute("DELETE FROM prives WHERE auteur=?", (nom,)).rowcount}
+            if action == "etat":
+                return {"en_route": db.execute("SELECT COUNT(*) FROM prives WHERE auteur=?", (nom,)).fetchone()[0]}
+            if action == "resultats":
+                return {"faits": [{"id": r["id"], "reponse": json.loads(r["reponse"]) if r["reponse"] else None}
+                                  for r in db.execute("SELECT id, reponse FROM prives WHERE auteur=? AND etat='fini' ORDER BY quand LIMIT ?", (nom, PRIVES_PAR_ENVOI))]}
+            if action == "recus":
+                ids = d.get("ids")
+                if not isinstance(ids, list) or len(ids) > PRIVES_PAR_ENVOI or not all(isinstance(i, str) for i in ids):
+                    raise ValueError("ids")
+                db.executemany("DELETE FROM prives WHERE auteur=? AND id=? AND etat='fini'", [(nom, i) for i in ids])
+                return {"ok": True}
+            if action == "prendre":
+                db.execute("UPDATE prives SET etat=CASE WHEN essais>=? THEN 'fini' ELSE 'a_faire' END, volontaire=NULL, jeton=NULL WHERE etat='en_cours' AND echeance<?", (PRIVES_ESSAIS, t0))
+                t = db.execute("SELECT rowid AS r, * FROM prives WHERE auteur<>:n AND (etat='a_faire' OR etat='en_cours' AND volontaire=:n) ORDER BY etat='a_faire', essais, quand LIMIT 1", {"n": nom}).fetchone()
+                if not t:
+                    return {"fait": None}
+                jeton = t["jeton"] or secrets.token_urlsafe(16)
+                if t["etat"] == "a_faire":
+                    db.execute("UPDATE prives SET etat='en_cours', volontaire=?, jeton=?, echeance=?, essais=essais+1 WHERE rowid=?", (nom, jeton, t0 + DUREE_PRET_S, t["r"]))
+                return {"fait": {"id": t["r"], "jeton": jeton, "fait": json.loads(t["fait"])}}
+            if action in ("repondre", "rendre"):
+                t = db.execute("SELECT rowid AS r, essais FROM prives WHERE rowid=? AND volontaire=? AND jeton=? AND etat='en_cours'", (d.get("id"), nom, d.get("jeton"))).fetchone() \
+                    if type(d.get("id")) is int and isinstance(d.get("jeton"), str) else None
+                if not t:
+                    return {"resultat": "trop_tard"}
+                rep = d.get("reponse") if action == "repondre" else None
+                if rep is not None and (not isinstance(rep, dict) or set(rep) - {"approfondi", "statut", "preuve", "note"} or any(not isinstance(v, str) or len(v) > 8000 for v in rep.values())):
+                    raise ValueError("réponse")
+                fini = bool(rep) or t["essais"] >= PRIVES_ESSAIS
+                db.execute("UPDATE prives SET etat=?, reponse=?, volontaire=NULL, jeton=NULL WHERE rowid=?", ("fini" if fini else "a_faire", json.dumps(rep, ensure_ascii=False) if rep else None, t["r"]))
+                return {"resultat": "recu" if rep else "rendue"}
+        raise ValueError("action")
+
     def proprietaire(self, nom, oui):
         """Vrai si le réglage est fait ; faux si la clé est inconnue ou inscrite toute seule (jamais propriétaire)."""
         with self.ecrire() as db:
@@ -2478,6 +2568,8 @@ class Chef:
         # hors verrou (0,1 s), et à part de « pour_toi » : un ancien PC chargerait son IA chaque minute pour rien
         etat["a_relire"] = (profil == "complet" and not i and not nombre and "/relire" in self.chemins(nom)
                             and t0 - self.lots_relire.get(nom, 0) >= RELECTURE_ATTENTE_S and bool(self.a_relire(nom)))
+        etat["prives"] = self.prives_pour(nom) if profil == "complet" else 0
+        etat["equipe"] = self.de_l_equipe(nom)  # la case « mes autres machines » ne s'affiche que là
         return etat
 
     def etat(self):
@@ -2758,6 +2850,10 @@ def serveur(chef, ip="127.0.0.1", port=PORT, secret_proxy=None):
                     if version == c["version"] or i >= len(c["morceaux"]):
                         return self.repondre(200, {"version": c["version"]})
                     return self.repondre(200, {"version": c["version"], "nombre": len(c["morceaux"]), "texte": c["morceaux"][i]})
+                if self.path == "/prives":
+                    if not chef.de_l_equipe(nom):
+                        return self.repondre(403, {"erreur": "réservé aux machines de la maison"})
+                    return self.repondre(200, chef.prives(nom, d))
                 if self.path == "/rapport":
                     n = chef.rapport(nom, d["texte"])
                     return self.repondre(200, {"recu": n}) if n else self.repondre(429, {"erreur": "trop de rapports aujourd'hui, réessaie demain"})
@@ -6133,7 +6229,7 @@ def main(args):
         print(f"{reste[0]} : {reste[1]}" if chef.role(reste[0], reste[1]) else "volontaire inconnu")
     elif ordre == "generation" and len(reste) <= 1 and reste in ([], ["nouvelle"]):
         print(chef.nouvelle_generation() if reste else chef.generation())
-    elif ordre in ("confiance", "proprietaire") and len(reste) == 2 and reste[1] in ("oui", "non"):
+    elif ordre in ("confiance", "proprietaire", "equipe") and len(reste) == 2 and reste[1] in ("oui", "non"):
         print(f"{reste[0]} : {ordre} {reste[1]}" if getattr(chef, ordre)(reste[0], reste[1] == "oui") else "rien changé : clé inconnue, ou déjà comme ça")
     elif ordre == "rejuger":
         print(f"{chef.rejuger()} fait(s) validé(s)")

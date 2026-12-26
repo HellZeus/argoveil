@@ -6,6 +6,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 
 ## Coming next
 
+- **Your other machines verify your facts.** If you have several linked PCs, a checkbox (off by default) hands your facts that are not proven yet to your other machines through the server. Nobody else sees them, and they are erased from the server as soon as your answer is stored. Facts with private data, or whose source is not public, are not sent.
 - **“Resume” is no longer forgotten.** If you clicked “Resume” while another reason to pause still applied (graphics card in use, game, chosen hours), your click was lost: Argoveil asked for a second click, or waited for its delay. It now keeps your click and starts again as soon as it can, never during a game. Meanwhile, the “Pause” button lets you change your mind.
 - **Old facts waiting to be checked finally move forward.** They waited for every video and every new fact to be done: on a busy PC, their turn never came. When new facts need an in-depth search, every other search now goes to the old ones. A video you asked for always comes before them.
 

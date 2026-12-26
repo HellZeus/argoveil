@@ -1235,7 +1235,7 @@ def etat(t, avec_videos=False):
             "video": {**{k: video.get(k) for k in ("titre", "url", "phase", "fait", "total", "passe", "ecoule_s", "estime_s")},
                       "transcription": (video.get("transcription") or [])[-3:], "images": (video.get("images") or [])[-3:],
                       "vivante": video_vivante, "id": video_id},
-            "commune_ouverte": bool(T.commune.invitation(d)), "apports": T.commune.lire_etat(d).get("apports"), "gardes": nombre_gardes(d), "pc": pc_public(), "banc": etat_banc(t), "ia": ia_publique(t, t.reglages()), "connexion": C.etat(d),
+            "commune_ouverte": bool(T.commune.invitation(d)), "apports": T.commune.lire_etat(d).get("apports"), "equipe": T.commune.lire_etat(d).get("equipe") is True, "gardes": nombre_gardes(d), "pc": pc_public(), "banc": etat_banc(t), "ia": ia_publique(t, t.reglages()), "connexion": C.etat(d),
             "propositions": C.propositions(d), "questions": questions_publiques(d), "conseils": conseils_publics(d), "sens": etat_sens(t.reglages()), "relecteur": etat_sens(t.reglages(), "relecteur"),
             "maj": M.public(), "moteur": etat_moteur(t.reglages()), "avec_windows": avec_windows()}
 
@@ -1571,7 +1571,7 @@ def fabrique(t):
                 if corps.get("commune_choix", "commune") not in ("commune", "chez_moi") or corps.get("profil", "potato") not in ("potato", "complet") \
                         or corps.get("analyse", "qwen") not in ("qwen", "astra", "astra_seul") or corps.get("reprise", "auto") not in ("auto", "demander") \
                         or corps.get("langue", "fr") not in ("fr", "en") \
-                        or any(type(corps.get(k, False)) is not bool for k in ("commune_videos", "chercher_videos", "maj_auto", "notifications", "avec_windows")):
+                        or any(type(corps.get(k, False)) is not bool for k in ("commune_videos", "prives_partir", "chercher_videos", "maj_auto", "notifications", "avec_windows")):
                     return self.envoyer(json.dumps({**etat(t), "erreur": "Choix inconnu."}, ensure_ascii=False).encode("utf-8"))
                 if any(type(corps.get(k, 50)) is not int or not 0 <= corps.get(k, 50) <= 95 for k in ("quota_fond", "quota_videos")):
                     return self.envoyer(json.dumps({**etat(t), "erreur": QUOTA_FAUX}, ensure_ascii=False).encode("utf-8"))
@@ -2171,6 +2171,7 @@ def test():
                     except FileNotFoundError:
                         pass
         assert envoi({"commune_videos": "oui"})["erreur"] and envoi({"commune_videos": True})["reglages"]["commune_videos"] is True and envoi({"commune_videos": False})["reglages"]["commune_videos"] is False
+        assert envoi({"prives_partir": 1})["erreur"] and envoi({"prives_partir": True})["reglages"]["prives_partir"] is True and envoi({"prives_partir": False})["reglages"]["prives_partir"] is False
         assert envoi({"analyse": "gpt"})["erreur"] and envoi({"reprise": "jamais"})["erreur"]
         # un message ajouté sans son anglais s'affichait en français (26/12/2026) : tout « raise X("…") » des sauvegardes et des documents, et chaque catégorie, a sa traduction
         import ast

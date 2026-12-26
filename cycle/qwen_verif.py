@@ -32,6 +32,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import connaissances as C  # noqa: E402
 import depots  # noqa: E402
+import prives  # noqa: E402
 import qwen_doc  # noqa: E402
 import qwen_tri  # noqa: E402
 import relecteur  # noqa: E402
@@ -799,6 +800,8 @@ def apres(f):
 
 
 def a_pousser(f):
+    if prives.ailleurs(f):  # une autre machine de la personne s'en occupe
+        return False
     return f["statut"] == "probable" and not f.get("approfondi") or a_repousser(f)
 
 
@@ -852,6 +855,30 @@ def pages_poussees(f, q, deja):
     return propres
 
 
+def pousser_un(serveur, f):
+    """Recherche poussée d'un fait : 2 recherches reformulées, 6 pages. Rend les champs à changer ; sans « approfondi » = recherche web en panne."""
+    # un fait sans preuve (« Non vérifié ») n'a pas de première source à compter
+    confs = [(f["preuve"], C.niveau(f["preuve"], f), f.get("note", "")[:300])] if f.get("preuve") else []
+    requetes, deja, nouveau, lues = requetes_poussees(serveur, f), {C.source(f["preuve"], f)} if f.get("preuve") else set(), None, 0
+    for n, q in enumerate(requetes):
+        # 2e recherche seulement si la 1re n'a rien tranché : moitié moins d'appels au web pour un fait vite prouvé
+        try:
+            pages = pages_poussees(f, q, deja)
+        except OSError:  # recherche web en panne : le fait est repris demain
+            if nouveau is None:
+                return {"approfondi_essai": date.today().isoformat()}
+            break
+        nouveau = chercher_preuves(serveur, {**f}, f, confs, pages=pages, maxi_pages=3, sauf=frozenset(deja))
+        lues += len([u for u in pages if not confs or C.niveau(u, f) != "autre"][:3])
+        deja |= {C.source(u, f) for u in sorted(pages, key=lambda u: RANG[C.niveau(u, f)])[:3]}
+        if nouveau["statut"] in ("verifie", "conflit"):
+            break
+    marque = {"approfondi": f"{date.today().isoformat()} : {lues} pages, recherches {requetes[:n + 1]}"[:300]}
+    return {**marque, **({**{k: nouveau[k] for k in ("statut", "preuve", "note")}, "verifie_le": date.today().isoformat()}
+                        if nouveau["statut"] in ("verifie", "conflit") or f["statut"] == "non_verifie" and nouveau["statut"] == "probable" or f.get("note") == JAMAIS_CHERCHE
+                        else {})}  # sans conclusion, la date d'avant reste
+
+
 def approfondir_paquet(serveur, maxi=20, anciens=False):
     """Relit au plus maxi faits « Probable » (2 recherches reformulées, 6 pages). La preuve actuelle compte comme 1re source.
     Le fait passe « Vérifié », « En conflit », ou reste « Probable ». faits.jsonl est remplacé d'un coup après chaque fait."""
@@ -861,28 +888,7 @@ def approfondir_paquet(serveur, maxi=20, anciens=False):
     suivi = C.Suivi("approfondir", len(choix))
 
     def un(f):
-        if f.get("note") == A_RELIRE:
-            return relire_absent(serveur, f)
-        # un fait sans preuve (« Non vérifié ») n'a pas de première source à compter
-        confs = [(f["preuve"], C.niveau(f["preuve"], f), f.get("note", "")[:300])] if f.get("preuve") else []
-        requetes, deja, nouveau, lues = requetes_poussees(serveur, f), {C.source(f["preuve"], f)} if f.get("preuve") else set(), None, 0
-        for n, q in enumerate(requetes):
-            # 2e recherche seulement si la 1re n'a rien tranché : moitié moins d'appels au web pour un fait vite prouvé
-            try:
-                pages = pages_poussees(f, q, deja)
-            except OSError:  # recherche web en panne : le fait est repris demain
-                if nouveau is None:
-                    return {"approfondi_essai": date.today().isoformat()}
-                break
-            nouveau = chercher_preuves(serveur, {**f}, f, confs, pages=pages, maxi_pages=3, sauf=frozenset(deja))
-            lues += len([u for u in pages if not confs or C.niveau(u, f) != "autre"][:3])
-            deja |= {C.source(u, f) for u in sorted(pages, key=lambda u: RANG[C.niveau(u, f)])[:3]}
-            if nouveau["statut"] in ("verifie", "conflit"):
-                break
-        marque = {"approfondi": f"{date.today().isoformat()} : {lues} pages, recherches {requetes[:n + 1]}"[:300]}
-        return {**marque, **({**{k: nouveau[k] for k in ("statut", "preuve", "note")}, "verifie_le": date.today().isoformat()}
-                            if nouveau["statut"] in ("verifie", "conflit") or f["statut"] == "non_verifie" and nouveau["statut"] == "probable" or f.get("note") == JAMAIS_CHERCHE
-                            else {})}  # sans conclusion, la date d'avant reste
+        return relire_absent(serveur, f) if f.get("note") == A_RELIRE else pousser_un(serveur, f)
 
     for f, change in qwen_tri.en_parallele(un, choix):
         if "approfondi" in change or "approfondi_essai" not in change:

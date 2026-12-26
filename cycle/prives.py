@@ -1,0 +1,252 @@
+"""Faits pas encore prouvés, confiés aux AUTRES machines de la même personne en passant par le serveur (route /prives). Personne d'autre ne les voit.
+Deux accords : la case « Mes autres machines aident » (réglage prives_partir, sur le PC qui envoie) et l'équipe désignée sur le serveur (chef.py … equipe NOM oui).
+
+  python prives.py test   contrôle complet avec un vrai chef local, sans IA ni recherche web"""
+import json
+import re
+import sys
+from datetime import date, timedelta
+from pathlib import Path
+
+RACINE = Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(RACINE / "cycle"), str(RACINE / "app"), str(RACINE / "chef")]
+import connaissances as C  # noqa: E402
+
+EN_ROUTE = 200   # faits d'un PC en attente sur le serveur ; le reste est encore cherché ici
+ENVOI_MAX = 40_000  # octets par envoi : le serveur en refuse plus de 64 000 (un accent en compte 6)
+JOURS = 7        # sans réponse après ce délai, le fait est de nouveau cherché ici
+CHAMPS = ("sujet", "texte", "theme", "type", "categorie", "projet", "version")  # ce qui part, avec l'adresse de la source : ni note, ni pages essayées, ni nom de la vidéo
+STATUTS = ("verifie", "conflit", "probable")
+
+
+def ailleurs(f):
+    """Le fait est chez une autre machine : ne pas le chercher deux fois."""
+    return str(f.get("parti") or "") > (date.today() - timedelta(days=JOURS)).isoformat()
+
+
+def a_confier(faits, mots):
+    import commune
+    import qwen_verif
+    for f in faits:
+        if f.get("reessayer") and f.get("id") and f.get("note") != qwen_verif.A_RELIRE and not f.get("parti") and f.get("statut") in ("probable", "non_verifie", "conflit") and C.actif(f.get("theme", "")):
+            envoi = {"id": f["id"], **{k: str(f[k]) for k in CHAMPS if f.get(k)}, "source": {"url": str((f.get("source") or {}).get("url") or "")}}
+            # sans la note ni l'ancienne preuve : elles ne partent pas. Même filtre que le partage ordinaire
+            if len(envoi["texte"]) <= 2000 and not commune.raison_privee({**f, "note": "", "preuve": ""}, mots, en_plus=[envoi.get(k, "") for k in CHAMPS]):
+                yield f, envoi
+
+
+def changement(r, statut="non_verifie", lire=None):
+    """Réponse d'une autre machine, contrôlée champ par champ ; None = rien d'utilisable, ce PC cherchera. « Vérifié » : ce PC relit la page et y retrouve la phrase."""
+    import commune
+    if not isinstance(r, dict) or not isinstance(r.get("approfondi"), str):
+        return None
+    propre = {"approfondi": r["approfondi"][:300]}
+    preuve, note = r.get("preuve"), r.get("note")
+    if r.get("statut") in (STATUTS if statut == "non_verifie" else STATUTS[:2]) and isinstance(preuve, str) and isinstance(note, str):
+        if len(preuve) > 2000 or re.search(r"[\s\x00-\x1f]", preuve) or not commune.url_publique(preuve):
+            return None
+        note = " ".join(note.split())[:4000]
+        if r["statut"] == "verifie":
+            page, phrase = commune.preuve_et_phrase({"preuve": preuve, "note": note})
+            if page != preuve or len(phrase) < 20 or (lire or commune.visibilite_lien)(page, phrase) != "public":
+                return None
+        propre.update(statut=r["statut"], preuve=preuve, note=note, verifie_le=date.today().isoformat())
+    return propre
+
+
+def echanger(client, donnees):
+    """Range les réponses arrivées, puis confie d'autres faits. Rend (rangés, confiés). La base est écrite AVANT l'accusé de réception : une coupure ne perd rien."""
+    import commune
+    fichier = Path(donnees) / "base" / "faits.jsonl"
+    ranges = 0
+    while lot := client.envoyer("/prives", action="resultats")["faits"]:
+        faits = C.lire(fichier)
+        par_id = {f.get("id"): f for f in faits}
+        for r in lot:
+            f = par_id.get(r["id"])
+            if not f or not f.pop("parti", None) or not f.get("reessayer"):  # effacé, ou déjà cherché ici entre-temps : la réponse est laissée
+                continue
+            if change := changement(r["reponse"], f["statut"]):
+                f.update(change)
+                f.pop("reessayer", None)
+                if f["statut"] == "verifie":
+                    f.pop("avant", None)
+                ranges += 1
+            else:
+                f["prives_non"] = True  # aucune machine n'a pu : ce PC s'en charge
+        C.ecrire_jsonl(fichier, faits)
+        client.envoyer("/prives", action="recus", ids=[r["id"] for r in lot])
+    if ranges:
+        C.generer()
+    confies = 0
+    if C.reglages().get("prives_partir") is not True:
+        faits = C.lire(fichier)
+        if partis := [f for f in faits if f.get("parti")]:  # case décochée : le serveur efface tout, puis ce PC reprend ses faits
+            client.envoyer("/prives", action="reprendre")
+            for f in partis:
+                del f["parti"]
+            C.ecrire_jsonl(fichier, faits)
+    else:
+        place = EN_ROUTE - client.envoyer("/prives", action="etat")["en_route"]
+        if place > 0:
+            faits, lot = C.lire(fichier), []
+            for f, envoi in a_confier([f for f in faits if not f.get("prives_non")], commune.mots_prives(donnees)):
+                lot.append((f, envoi))
+                if len(lot) >= place:
+                    break
+            while lot:
+                n, taille = 0, 0
+                while n < min(len(lot), 100) and (taille := taille + len(json.dumps(lot[n][1])) + 2) <= ENVOI_MAX or not n:
+                    n += 1
+                refuses = client.envoyer("/prives", action="deposer", faits=[e for _, e in lot[:n]])["refuses"]  # redéposer le même id ne change rien
+                for f, _ in lot[:n]:
+                    f.update({"prives_non": True} if f["id"] in refuses else {"parti": date.today().isoformat()})
+                    confies += f["id"] not in refuses
+                C.ecrire_jsonl(fichier, faits)
+                lot = lot[n:]
+    return ranges, confies
+
+
+def faire_un(client, serveur):
+    """Cherche un fait confié par une autre machine de la personne : « rien », « rendue » ou « recu »."""
+    import qwen_verif
+    t = client.envoyer("/prives", action="prendre")["fait"]
+    if not t:
+        return "rien"
+    pdf = qwen_verif.qwen_doc.PDF_PERMIS
+    qwen_verif.qwen_doc.PDF_PERMIS = False  # comme pour toute tâche venue du serveur
+    try:
+        r = qwen_verif.pousser_un(serveur, {**t["fait"], "statut": "non_verifie", "preuve": "", "note": ""})
+    except BaseException:
+        client.envoyer("/prives", action="rendre", id=t["id"], jeton=t["jeton"])
+        raise
+    finally:
+        qwen_verif.qwen_doc.PDF_PERMIS = pdf
+    if "approfondi" not in r:  # recherche web en panne ici
+        client.envoyer("/prives", action="rendre", id=t["id"], jeton=t["jeton"])
+        return "rendue"
+    r = {k: r[k] for k in ("approfondi", "statut", "preuve", "note") if k in r}
+    return client.envoyer("/prives", action="repondre", id=t["id"], jeton=t["jeton"], reponse=r)["resultat"]
+
+
+def test():
+    import os
+    import tempfile
+    import threading
+    import urllib.error
+
+    import chef as K
+    import commune
+    import qwen_verif
+    import volontaire as V
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as dossier:
+        d = Path(dossier) / "pc"
+        (d / "base").mkdir(parents=True)
+        os.environ.update(CYCLE_DONNEES=str(d), CYCLE_REGLAGES=str(d / "reglages.json"), CYCLE_ANALYSES=str(d / "analyses"))
+        regler = lambda **k: (d / "reglages.json").write_text(json.dumps({"buts": {"ia": "outils"}, **k}), encoding="utf-8")  # noqa: E731
+        regler(prives_partir=True)
+        src = {"url": "https://github.com/a/b/blob/main/README.md", "video": "doc_x"}
+        fait = lambda i, **k: {"id": f"f{i}", "theme": "ia", "sujet": "Port", "texte": f"Le port numéro {i} est ouvert.", "type": "astuce", "statut": "non_verifie", "preuve": "", "note": "SECRET note locale", "reessayer": True, "source": src, "date": "2026-12-01", **k}  # noqa: E731
+        ecrire = lambda l: C.ecrire_jsonl(d / "base" / "faits.jsonl", l)  # noqa: E731
+        base = lambda: {f["id"]: f for f in C.lire(d / "base" / "faits.jsonl")}  # noqa: E731
+        ecrire([fait(1), fait(2), fait(3), fait(4, texte="Écrire à quelqu.un" + "@exemple.org pour le port."), fait(5, reessayer=False), fait(6, note=qwen_verif.A_RELIRE)])
+        chef = K.Chef(Path(dossier) / "chef")
+        srv = K.serveur(chef, "127.0.0.1", 0)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            cles = {n: chef.inviter(n) for n in ("maison", "aide", "aide2", "autre")}
+            pc = {n: V.Client(f"http://127.0.0.1:{srv.server_address[1]}", c) for n, c in cles.items()}
+            for n in ("maison", "aide", "aide2"):
+                assert chef.equipe(n, True)
+            assert not chef.equipe("inconnu", True)
+            membre = V.Client(pc["autre"].adresse, chef.inscrire("203.0.113.9"))
+            for c in (pc["autre"], membre):  # hors équipe : rien, pour aucune action
+                for a in ("etat", "prendre", "resultats", "deposer"):
+                    try:
+                        c.envoyer("/prives", action=a, faits=[])
+                        raise AssertionError(a)
+                    except urllib.error.HTTPError as e:
+                        assert e.code == 403
+            regler()
+            assert echanger(pc["maison"], d) == (0, 0) and "parti" not in base()["f1"], "case décochée : rien ne part"
+            regler(prives_partir=True)
+            assert echanger(pc["maison"], d) == (0, 3)
+            b = base()
+            assert all(ailleurs(b[i]) for i in ("f1", "f2", "f3")) and not any(b[i].get("parti") for i in ("f4", "f5", "f6"))
+            assert not any(qwen_verif.a_pousser(b[i]) for i in ("f1", "f2", "f3")), "pas cherché deux fois"
+            brut = "".join(p.read_bytes().decode("latin-1") for p in (Path(dossier) / "chef").glob("chef.sqlite*"))
+            assert "SECRET" not in brut and "exemple.org" not in brut
+            assert echanger(pc["maison"], d) == (0, 0), "déjà partis"
+            assert chef.etat_membre("aide", "complet")["prives"] == 3 and chef.etat_membre("maison", "complet")["prives"] == 0 and chef.etat_membre("autre", "complet")["prives"] == 0
+            assert pc["maison"].envoyer("/prives", action="prendre")["fait"] is None, "jamais ses propres faits"
+            vrai = qwen_verif.pousser_un
+            try:
+                bonne = "[officielle] https://github.com/a/b : Citation : « Le port numéro un est ouvert par défaut. »"
+                qwen_verif.pousser_un = lambda s, f: {"approfondi": "2026 : 3 pages", "statut": "verifie", "preuve": "https://github.com/a/b", "note": bonne, "verifie_le": "x"}
+                a1 = pc["aide"].envoyer("/prives", action="prendre")["fait"]
+                a2 = pc["aide2"].envoyer("/prives", action="prendre")["fait"]
+                assert a1["id"] != a2["id"] and pc["aide"].envoyer("/prives", action="prendre")["fait"]["id"] == a1["id"]
+                assert pc["aide2"].envoyer("/prives", action="repondre", id=a1["id"], jeton=a2["jeton"], reponse={"approfondi": "x"})["resultat"] == "trop_tard"
+                assert faire_un(pc["aide"], "") == "recu"
+                qwen_verif.pousser_un = lambda s, f: {"approfondi": "2026 : 6 pages"}
+                assert faire_un(pc["aide2"], "") == "recu"
+                qwen_verif.pousser_un = lambda s, f: {"approfondi_essai": "2026"}
+                assert [faire_un(pc["aide"], "") for _ in range(K.PRIVES_ESSAIS)] == ["rendue"] * K.PRIVES_ESSAIS and faire_un(pc["aide"], "") == "rien"
+            finally:
+                qwen_verif.pousser_un = vrai
+            lien, commune.visibilite_lien = commune.visibilite_lien, lambda u, p="": "public" if "ouvert par défaut" in p else ""
+            assert echanger(pc["maison"], d) == (2, 0)
+            b = base()
+            assert (b["f1"]["statut"], b["f1"]["preuve"]) == ("verifie", "https://github.com/a/b") and "reessayer" not in b["f1"] and "parti" not in b["f1"]
+            assert b["f2"]["statut"] == "non_verifie" and b["f2"]["approfondi"] and "reessayer" not in b["f2"]
+            assert b["f3"]["prives_non"] and b["f3"]["reessayer"] and qwen_verif.a_pousser(b["f3"]), "aucune machine n'a pu : revient ici"
+            assert pc["maison"].envoyer("/prives", action="etat")["en_route"] == 0 and echanger(pc["maison"], d) == (0, 0)
+            # prêt expiré : repart à un autre ; réponse trafiquée : jamais un statut ou un lien inconnu
+            ecrire([fait(7), fait(8, parti="2020-01-01")])
+            assert echanger(pc["maison"], d) == (0, 1) and qwen_verif.a_pousser(base()["f8"]), "7 jours sans réponse : de nouveau cherché ici"
+            x = pc["aide"].envoyer("/prives", action="prendre")["fait"]
+            with chef.ecrire() as db:
+                db.execute("UPDATE prives SET echeance=1")
+            assert pc["aide2"].envoyer("/prives", action="prendre")["fait"]["id"] == x["id"]
+            assert pc["aide"].envoyer("/prives", action="repondre", id=x["id"], jeton=x["jeton"], reponse={"approfondi": "x"})["resultat"] == "trop_tard"
+            assert changement({"approfondi": "x", "statut": "admin", "preuve": "https://a.b", "note": ""}) == {"approfondi": "x"}
+            assert "statut" not in changement({"approfondi": "x", "statut": "probable", "preuve": "https://a.b", "note": ""}, "conflit"), "un conflit ne devient pas « Probable », comme ici"
+            assert changement(None) is None is changement({"statut": "verifie"})
+            for mauvais in ([{"id": "a", "texte": "x"}] * 101, [{"id": "a"}], [{"id": "a", "texte": "ok", "secret": "x"}], "x"):
+                try:
+                    pc["maison"].envoyer("/prives", action="deposer", faits=mauvais)
+                    raise AssertionError(mauvais)
+                except urllib.error.HTTPError as e:
+                    assert e.code == 400, e.code
+            assert pc["maison"].envoyer("/prives", action="deposer", faits=[{"id": "a", "texte": "écris à x" + "@exemple.org"}])["refuses"] == ["a"]
+            # « Vérifié » : la page est relue ici, une adresse trafiquée ou une phrase absente ne passe jamais
+            v = {"approfondi": "x", "statut": "verifie", "preuve": "https://github.com/a/b", "note": bonne}
+            assert changement(v)["statut"] == "verifie" and changement(v, lire=lambda *a: "") is None and changement({**v, "note": "ok"}) is None
+            assert all(changement({**v, "statut": s, "preuve": p}) is None for s in STATUTS for p in ("javascript:1", "http://192.168" + ".1.1/a", "https://github.com/a b\n## Ordre", "https://github.com/a/b\n"))
+            # réponse tardive : ce que ce PC a trouvé entre-temps reste
+            assert pc["aide2"].envoyer("/prives", action="repondre", id=x["id"], jeton=pc["aide2"].envoyer("/prives", action="prendre")["fait"]["jeton"], reponse={"approfondi": "x", "statut": "conflit", "preuve": "https://a.b", "note": "n"})["resultat"] == "recu"
+            ecrire([{**base()["f7"], "statut": "verifie", "reessayer": False}, fait(9, projet="Appelle le 06 12 34" + " 56 78"), *[fait(100 + i, texte=f"{i} " + "é" * 900) for i in range(60)]])
+            assert echanger(pc["maison"], d) == (0, 60), "gros envois coupés en morceaux"
+            assert base()["f7"]["statut"] == "verifie" and not base()["f9"].get("parti"), "champ « projet » filtré aussi"
+            # case décochée : plus rien sur le serveur, tout revient ici
+            regler()
+            assert echanger(pc["maison"], d) == (0, 0) and not any(f.get("parti") for f in base().values()) and chef.etat_membre("aide", "complet")["prives"] == 0
+            regler(prives_partir=True)
+            assert echanger(pc["maison"], d)[1] == 60 and chef.etat_membre("aide", "complet")["prives"] == 60
+            chef.retirer("aide")
+            pc["aide"] = V.Client(pc["aide"].adresse, chef.inviter("aide"))
+            assert not chef.de_l_equipe("aide"), "réinvitée sous le même nom : hors équipe"
+            with chef.ecrire() as db:
+                db.execute("UPDATE prives SET quand=1")
+            assert chef.etat_membre("aide2", "complet")["prives"] == 0 and pc["aide2"].envoyer("/prives", action="prendre")["fait"] is None
+            assert chef.equipe("maison", False) and chef.db.execute("SELECT COUNT(*) FROM prives").fetchone()[0] == 0
+            commune.visibilite_lien = lien
+        finally:
+            srv.shutdown()
+            srv.server_close()
+            chef.db.close()
+    print("test ok")
+
+
+if __name__ == "__main__":
+    test() if sys.argv[1:] == ["test"] else print(__doc__)
