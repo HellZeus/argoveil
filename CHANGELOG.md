@@ -7,7 +7,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 ## À venir
 
 - **« Reprendre » n'est plus oublié.** Si tu cliquais sur « Reprendre » alors qu'une autre raison de pause durait encore (carte graphique prise, jeu, heures choisies), ton clic était perdu : Argoveil demandait un second clic, ou attendait son délai. Il garde maintenant ton clic et repart dès que c'est possible, jamais pendant un jeu. En attendant, le bouton « Pause » permet de changer d'avis.
-- **Les anciens faits à vérifier avancent enfin.** Ils attendaient la fin de toutes les vidéos et de tous les faits neufs : sur un PC bien rempli, leur tour n'arrivait jamais. Une recherche poussée sur deux leur est maintenant réservée.
+- **Les anciens faits à vérifier avancent enfin.** Ils attendaient la fin de toutes les vidéos et de tous les faits neufs : sur un PC bien rempli, leur tour n'arrivait jamais. Quand des faits neufs sont à chercher plus loin, une recherche sur deux est maintenant pour les anciens. Une vidéo que tu as demandée passe toujours avant eux.
 
 ## 0.9.68 — 26/12/2026
 

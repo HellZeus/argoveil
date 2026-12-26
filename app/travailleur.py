@@ -361,7 +361,7 @@ class Travailleur:
             if cle == "video_question":  # la question de la personne passe avant le reste de la file
                 if video_permise and (ids := self.premiers() or ([restes[cle]] if restes.get(cle) else [])) and self.preparer_lot(ids):
                     return analyse
-            elif cle == "approfondir" and self.tour_anciens and restes.get("relire") and fond_permis:  # une recherche sur deux : après les vidéos seulement, les anciens ne passaient jamais
+            elif cle == "approfondir" and self.tour_anciens and restes.get("relire") and fond_permis and not (self.premiers() or restes.get("video_question")):  # une recherche sur deux, jamais avant une vidéo demandée : après toutes les vidéos, les anciens ne passaient jamais
                 self.tour_anciens = False
                 return nom, [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "anciens"]
             elif restes.get(cle) and (cle in ("depots", "comptes") or (video_permise if cle in ("documents", "questions") else fond_permis)):
@@ -714,6 +714,7 @@ def test():
         assert t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos"  # la traduction et les anciens faits : après les vidéos
         t.a_faire_cycle = lambda r: {"approfondir": 9}
         assert t.prochaine_etape({"yt2md": d})[0] == "Recherche poussée"  # le savoir déjà là d'abord, même avant une vidéo demandée
+        demandees, t.premiers = t.premiers, lambda: []
         t.a_faire_cycle, t.tour_anciens = lambda r: {"approfondir": 9, "relire": 7000}, False
         assert [t.prochaine_etape({"yt2md": d})[1][-1] for _ in range(4)] == ["approfondir", "anciens"] * 2  # une recherche sur deux pour les anciens
         t.a_faire_cycle = lambda r: {"approfondir": 9, "relire": 7000, "tri": 1}
@@ -721,6 +722,9 @@ def test():
         t.a_faire_cycle, t.tour_anciens = lambda r: {"approfondir": 0, "relire": 7000}, True
         assert t.prochaine_etape({"yt2md": d})[1][-1] == "anciens"
         assert t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos"  # puis les vidéos : les anciens ne les bloquent pas
+        t.premiers, t.tour_anciens = demandees, True
+        assert t.premiers() and t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos" and t.tour_anciens  # vidéo demandée : d'abord, et le tour est gardé
+        t.tour_anciens = False
         t.a_faire_cycle = lambda r: {"recherche": 3}
         assert t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos"  # demandées en premier : avant la recherche de vidéos
         assert (t.dossier_travail(t.reglages()) / "ids_actifs.txt").read_text(encoding="utf-8").split() == ["ccccccccccc", "abcdefghijk"]

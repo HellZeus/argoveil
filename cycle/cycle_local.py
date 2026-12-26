@@ -59,7 +59,7 @@ def revoir():
 
 
 def pousser():
-    """« relire » = anciens faits dits absents de la vidéo, ou à chercher encore une fois : après les vidéos de la personne, ils sont parfois plus de mille."""
+    """« relire » = anciens faits dits absents de la vidéo, ou à chercher encore une fois : parfois plus de mille, donc une recherche sur deux, ou après les vidéos."""
     faits = qwen_verif.a_approfondir()
     relire = sum(map(qwen_verif.apres, faits))
     return {"approfondir": len(faits) - relire, "relire": relire}

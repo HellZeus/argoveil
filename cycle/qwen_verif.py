@@ -772,7 +772,8 @@ def relire_absent(serveur, f):
         return {"approfondi_essai": date.today().isoformat()}
     jour = date.today().isoformat()
     return {**{k: neuf[k] for k in ("statut", "preuve", "note")}, "verifie_le": jour,
-            **({"approfondi": f"{jour} : relu"} if neuf["statut"] == "non_verifie" else {})}  # déjà cherché aujourd'hui ; un « Probable » suit son chemin
+            **({"approfondi": f"{jour} : relu"} if neuf["statut"] == "non_verifie" else {}),  # déjà cherché aujourd'hui
+            **({"reessayer": True} if neuf["statut"] == "probable" else {})}  # suit son chemin parmi les anciens : compté comme neuf, il redonnerait leur tour sans fin et les vidéos attendraient
 
 
 def a_repousser(f):
@@ -793,7 +794,7 @@ def a_repousser(f):
 
 
 def apres(f):
-    """Long travail de fond : après les vidéos de la personne et les faits neufs."""
+    """Long travail de fond : une recherche poussée sur deux, sinon après les vidéos (travailleur.prochaine_etape)."""
     return f.get("note") == A_RELIRE or bool(f.get("reessayer"))
 
 
@@ -884,9 +885,9 @@ def approfondir_paquet(serveur, maxi=20, anciens=False):
                             else {})}  # sans conclusion, la date d'avant reste
 
     for f, change in qwen_tri.en_parallele(un, choix):
-        f.update(change)
         if "approfondi" in change or "approfondi_essai" not in change:
             f.pop("reessayer", None)
+        f.update(change)
         if f["statut"] == "verifie":
             f.pop("avant", None)  # un fait « plus confirmé » est retrouvé
         C.ecrire_jsonl(C.base() / "faits.jsonl", faits)
@@ -1374,9 +1375,11 @@ def test():
         preuves = lambda s, sortie, f, confs, **k: {**sortie, "note": "Recherche web impossible : x"} if f["texte"] == "Panne" else {**sortie, "statut": "probable", "preuve": "https://p", "note": "vu"}  # noqa: E731
         with patch.object(qwen_tri, "brut", ia), patch.object(sys.modules[__name__], "chercher_preuves", preuves):
             assert approfondir_paquet("srv") == 3
-            C.ecrire_jsonl(base, [*C.lire(base), {**f("F6", "z", A_RELIRE)}])
-            assert approfondir_paquet("srv") == 1 and [x["note"] for x in C.lire(base) if x["id"] == "F6"] == [A_RELIRE]  # F1 « Probable » seul d'abord
-            C.ecrire_jsonl(base, [{k: v for k, v in x.items() if x["id"] != "F1" or k not in ("approfondi", "approfondi_essai")} for x in C.lire(base) if x["id"] != "F6"])
+            assert [(x["id"], apres(x)) for x in a_approfondir()] == [("F1", True)]  # relu « Probable » : reste un ancien, sinon les vidéos attendraient tous les autres
+            C.ecrire_jsonl(base, [*C.lire(base), {**f("F6", "z", A_RELIRE)}, {**f("F7", "z", "vu"), "statut": "probable"}])
+            assert approfondir_paquet("srv") == 1 and [x["note"] for x in C.lire(base) if x["id"] == "F6"] == [A_RELIRE]  # le fait neuf seul d'abord
+            assert approfondir_paquet("srv", anciens=True) == 2 and [x["id"] for x in C.lire(base) if x.get("reessayer")] == ["F6"]  # puis les anciens : F1 a fini, F6 relu attend sa recherche
+            C.ecrire_jsonl(base, [{k: v for k, v in x.items() if x["id"] != "F1" or k not in ("approfondi", "approfondi_essai")} for x in C.lire(base) if x["id"] not in ("F6", "F7")])
         lus = {x["id"]: x for x in C.lire(base)}
         assert (lus["F1"]["statut"], lus["F1"]["preuve"], lus["F1"]["date"], lus["F1"]["source"]["minutage"]) == ("probable", "https://p", "2026-12-01", "00:04"), lus
         assert lus["F2"]["approfondi"] and "approfondi" not in lus["F1"], lus  # pas cherché deux fois le même jour
