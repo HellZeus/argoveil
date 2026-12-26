@@ -112,6 +112,8 @@
 - Aucune donnée de l'auteur dans le paquet. Fouille avant chaque version : le script de fouille ne doit trouver aucun chemin, adresse ou nom de l’auteur.
 - Une IA en ligne branchée à la base reçoit la question et les faits vérifiés trouvés. Le connecteur lit `base/faits.jsonl`. Réglages, « Relier mon IA », explique ce partage.
 - La recherche web (Keenable, public) reçoit le texte des faits publics à vérifier. Les mots de la veille viennent des réglages.
+- Clés gratuites facultatives (Keenable, TinyFish, GitHub) : `cle_*.dpapi`, dans le coffre de Windows, jamais dans les réglages, les journaux, les sauvegardes ni la page (`cycle/cles.py`). Ordre des recherches : Keenable sans clé, TinyFish, Keenable avec la clé. Une clé refusée par le site ne sert plus, et la page le dit.
+- Obscura (facultatif, `obscura/`) ouvre les pages de moins de 400 signes, sans mode furtif, avec le nom d’Argoveil et en respectant robots.txt. Jamais pour une tâche venue de la base commune.
 - Les documents privés, le texte extrait et les informations tirées sont gardés dans `documents_prives/`. Seuls les écrans locaux de « Savoir » lisent ces informations. Les citations sont cherchées dans le texte extrait avant que la fiche soit gardée.
 - `python -I cycle/test_documents.py test` vérifie les lecteurs et suit un document jusqu’à sa fiche. Le faux Qwen écoute sur cet ordinateur. Le test bloque les connexions vers toute autre adresse et vérifie aussi le refus d’une redirection.
 
@@ -135,8 +137,9 @@ Tout : Supprimer le dossier `Logiciel_Cycle` (et `Logiciel_Cycle_essai` s'il exi
 - **Avis** : `POST /idee_avis` `{fait, avis: 1 | -1 | 0}` écrit `base/idees_avis.json`. « Pas utile » : l'idée n'est plus montrée ; les deux listes sont données à l'IA au choix suivant.
 
 ## Suivi des projets GitHub (`cycle/depots.py`)
-- Une fois par jour, chaque projet GitHub qui sert de preuve est regardé (25 par heure au plus, sans compte ni IA). Résultat : `base/depots.jsonl`.
+- Une fois par jour, chaque projet GitHub qui sert de preuve est regardé, sans IA. Ses noms de versions sont demandés par « git » (`etiquettes`) ; s'ils n'ont pas changé, l'API n'est pas appelée. Elle l'est pour un projet nouveau, qui a bougé, disparu ou mal lu, et une fois par semaine pour les autres : 25 par heure au plus, 200 avec la clé. Résultat : `base/depots.jsonl`.
 - Nouvelle version publiée, projet disparu, ou autre projet à la même adresse : ses faits « Vérifié » repassent en premier dans la revérification. Archivé ou renommé : c'est seulement affiché.
+- Limite : un projet archivé, renommé ou remplacé sans nouvelle version, ou une version publiée plus d'un jour après son étiquette, peut n'être vu qu'au bout de 7 jours.
 - Limite : un projet qui ne publie pas de version garde la règle des 90 jours.
 
 ## Installateur

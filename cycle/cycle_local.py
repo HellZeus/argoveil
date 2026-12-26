@@ -11,7 +11,7 @@
   python -I cycle_local.py veille     une fois par jour, pages récentes sur les mots suivis (réglage « veille ») ; sans Qwen
   python -I cycle_local.py recherche  met de nouvelles vidéos courtes dans file\a_faire (chaînes fiables, puis manques sans page) ; sans Qwen
   python -I cycle_local.py revoir     revérifie jusqu'à 10 faits « Vérifié » (90 jours passés, ou nouveau fait très proche) ; remplace ceux dont la valeur a changé
-  python -I cycle_local.py depots     regarde jusqu'à 25 projets GitHub qui servent de preuve (nouvelle version, archivé, disparu) ; sans Qwen
+  python -I cycle_local.py depots     regarde les projets GitHub qui servent de preuve (nouvelle version, archivé, disparu) ; sans Qwen
   python -I cycle_local.py idees      une fois par jour et par sujet, quelques idées à essayer tirées des faits nouveaux
   python -I cycle_local.py ciel       place les nouveaux faits dans le ciel du savoir et nomme ses sous-sujets
   python -I cycle_local.py a_faire  affiche {"tri": n, "verif": n, "pages": n, "questions": n, "conseils": n, "video_question": id, "veille": n, "approfondir": n, "relire": n, "recherche": n, "depots": n, "idees": n, "revoir": n, "bouge": n, "ciel": n} sans démarrer Qwen

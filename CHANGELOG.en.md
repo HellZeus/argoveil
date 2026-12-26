@@ -4,6 +4,12 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.74 — 2026-12-26
+
+- **Search for longer.** In Settings, “Engine and models”, you can paste a free Keenable, TinyFish or GitHub key. When a search engine reaches its limit, Argoveil moves on to the next one instead of stopping. Keys stay in the Windows vault. Without a key, nothing changes.
+- **Software tracking hardly waits anymore.** Argoveil asks for version names through “git”, which does not count towards GitHub's limit of 60 requests per hour. It only queries the limited service for software that has changed, and once a week for the rest.
+- **Read empty pages.** Some pages only show up in a real browser. Argoveil can now open them with Obscura, which you can download in Settings if you want (73 MB).
+
 ## 0.9.73 — 2026-12-26
 
 - **Software tracking no longer gets stuck on one project.** When GitHub refused a side search, tracking stopped and always resumed on the same project. It now goes on with the next ones and redoes that search another day.

@@ -1,15 +1,18 @@
 """Suivi des projets GitHub qui servent de preuve : nouvelle version, projet archivé, renommé, disparu ou remplacé. Aucune IA ici.
 Un fait dont le projet a bougé depuis son dernier contrôle repasse en premier dans la revérification (qwen_verif.a_revoir).
 Fichier : base\\depots.jsonl, une ligne par projet. Test : python -I depots.py"""
-import re, sys, time, urllib.error
-from datetime import date
+import hashlib, http.client, re, sys, time, urllib.error, urllib.request
+from datetime import date, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cles  # noqa: E402
 import connaissances as C  # noqa: E402
-from liens import PAS_DEPOT, RESTE, api  # noqa: E402 — {} si introuvable, une panne remonte
+from liens import PAS_DEPOT, RESTE, api, limite_github  # noqa: E402 — {} si introuvable, une panne remonte
 
 PAQUET, ATTENTE_H = 25, 1  # sans compte, GitHub accepte 60 demandes par heure ; un projet en prend 2 au plus
+PAQUET_CLE = 200  # avec la clé des Réglages (5 000 demandes par heure) ; plus long, la vidéo demandée par la personne attendrait trop
+API_JOURS = 7  # projet sans nouvelle étiquette : l'API seulement une fois par semaine (archivé, renommé, disparu)
 RESERVE = 10  # demandes laissées chaque heure à la mise à jour d'Argoveil et aux projets cités dans les vidéos
 ETOILES, ENTRE_RECHERCHES = 200, 7  # GitHub accepte 10 recherches par minute, comptées à part
 PREUVE = re.compile(r"https?://(?:www\.)?(?:github\.com|raw\.githubusercontent\.com)/([\w-]+)/([\w.-]+)", re.I)
@@ -17,7 +20,7 @@ PREUVE = re.compile(r"https?://(?:www\.)?(?:github\.com|raw\.githubusercontent\.
 
 def depot(f):
     m = PREUVE.match(f.get("preuve") or "")
-    return f"{m[1]}/{re.sub(r'[.]git$', '', m[2])}".lower() if m and m[1].lower() not in PAS_DEPOT else ""
+    return f"{m[1]}/{re.sub(r'[.]git$', '', m[2])}".lower() if m and m[0].isascii() and m[1].lower() not in PAS_DEPOT else ""  # GitHub n'a pas de nom accentué
 
 
 def fichier():
@@ -98,36 +101,93 @@ def confirmer_officiel():
     return n
 
 
-def suivre_paquet(maxi=PAQUET, api=api):
-    """Regarde au plus maxi projets. Limite presque atteinte ou panne : on garde ce qui est fait, et on attend une heure."""
-    choix, suivis, recherche = a_suivre()[:maxi], connus(), True
-    suivi = C.Suivi("depots", len(choix))
+def etiquettes(nom):
+    """Empreinte des noms de versions du projet, demandés par « git » (comme git ls-remote) : ce chemin ne compte pas dans la limite de l'API. "" si illisible."""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(f"https://github.com/{nom}.git/info/refs?service=git-upload-pack",
+                                                           headers={"User-Agent": "git/2.0 (argoveil)"}), timeout=20) as r:
+            brut = r.read(20_000_001)
+    except (OSError, ValueError, http.client.HTTPException):
+        return ""
+    if len(brut) > 20_000_000 or b"service=git-upload-pack" not in brut[:100] or not brut.endswith(b"0000"):
+        return ""  # réponse coupée ou autre page : l'API tranchera
+    return hashlib.sha256(b"\n".join(sorted(set(re.findall(rb" refs/tags/([^\s^\0]+)", brut))))).hexdigest()[:16]
+
+
+def suivre_paquet(maxi=None, api=api, etiquettes=etiquettes):
+    """Regarde les projets du jour. Aucune nouvelle version selon git : l'API n'est pas appelée. Sinon, au plus maxi projets par l'API.
+    Limite presque atteinte ou panne : on garde ce qui est fait, et le reste attend une heure."""
+    maxi = maxi or (PAQUET_CLE if cles.lire("github") else PAQUET)
+    choix, suivis, recherche, par_api = a_suivre(), connus(), True, 0
+    jour, semaine = date.today().isoformat(), (date.today() - timedelta(days=API_JOURS)).isoformat()
+    suivi, attente, faits = C.Suivi("depots", len(choix)), False, 0
     for nom in choix:
-        if RESTE.get("core", RESERVE) < RESERVE:
-            C.ecrire_atomique(C.base() / "depots_pause.txt", "attente\n")
-            break
+        avant = suivis.get(nom, {})
+        par_git = bool(avant.get("etiquettes")) and avant.get("api_le", "") > semaine and avant.get("etat") in ("suivi", "renomme", "archive") and "original" in avant
+        attente = attente or par_api >= maxi or RESTE.get("core", RESERVE) < RESERVE
+        if attente and not par_git:
+            continue
+        vues = etiquettes(nom)
+        if par_git and vues == avant["etiquettes"]:
+            suivis[nom] = {**avant, "vu_le": jour}
+            C.ecrire_jsonl(fichier(), suivis.values())
+            faits += 1
+            suivi.fait(f"[{avant['etat']}]  {nom} {avant.get('version') or 'sans version'}")
+            continue
+        if attente:  # les projets suivants passent encore par git
+            continue
+        par_api += 1
         try:
-            d = regarder(nom, suivis.get(nom, {}), api, recherche)
-        except (OSError, ValueError, KeyError):
-            C.ecrire_atomique(C.base() / "depots_pause.txt", "attente\n")
+            vieux = avant.get("api_le", "") <= semaine  # une fois par semaine, la version publiée est relue même si le code n'a pas bougé
+            d = {**regarder(nom, {**avant, "pousse": None} if vieux and avant else avant, api, recherche), "etiquettes": vues, "api_le": jour}
+            if avant.get("etiquettes") and vues not in ("", avant["etiquettes"]) and d.get("version") == avant.get("version"):
+                d.update(etiquettes="", pousse=None)  # étiquette posée, version pas encore publiée : redemandée demain, une fois
+        except urllib.error.HTTPError as e:
+            if limite_github(e) or e.code >= 500:
+                attente = True
+                continue
+            d = {"etat": "illisible", **avant, "depot": nom, "vu_le": jour}  # refus propre à ce projet : demain, sans bloquer les autres
+        except (OSError, ValueError, KeyError):  # plus d'internet : inutile d'essayer les autres
+            attente = True
             break
         if d["etat"] in ("suivi", "renomme", "archive") and "original" not in d:
             recherche = False  # recherche refusée : ne pas insister pendant ce paquet, les projets suivants passent quand même
         neuf = d.get("repere") != suivis.get(nom, {}).get("repere")
         suivis[nom] = d
+        faits += 1
         C.ecrire_jsonl(fichier(), suivis.values())
         suivi.fait(f"[{d['etat']}]  {nom} {d.get('version') or 'sans version'}{' · nouveau' if neuf else ''}")
-    else:
-        if len(choix) == maxi:  # le reste dans une heure : jamais plus de 60 demandes par heure
-            C.ecrire_atomique(C.base() / "depots_pause.txt", "attente\n")
+    if attente:  # le reste dans une heure : jamais plus de 60 demandes par heure
+        C.ecrire_atomique(C.base() / "depots_pause.txt", "attente\n")
     confirmer_officiel()
     suivi.fin()
-    return len(choix)
+    return faits
+
+
+def test_etiquettes():
+    import io
+    from unittest.mock import patch
+    ligne = lambda x: b"003f" + b"a" * 40 + b" " + x + b"\n"  # noqa: E731
+    page = lambda *t: b"001e# service=git-upload-pack\n0000" + ligne(b"HEAD\0multi_ack") + b"".join(ligne(b"refs/tags/" + x) for x in t) + b"0000"  # noqa: E731
+    with patch.object(urllib.request, "urlopen", lambda req, timeout: io.BytesIO(rep)):
+        rep = page(b"v1", b"v1^{}")
+        un = etiquettes("a/b")
+        rep = page(b"v1")
+        assert un and etiquettes("a/b") == un
+        rep = page(b"v1", b"v2")
+        assert etiquettes("a/b") not in ("", un)
+        for rep in (page(b"v1")[:-30], b"<html>limite</html>"):
+            assert etiquettes("a/b") == ""
+    with patch.object(urllib.request, "urlopen", lambda req, timeout: "é".encode("ascii")):  # adresse accentuée, comme http.client
+        assert etiquettes("a/projeté") == ""
 
 
 def test():
     import os
     import tempfile
+    from functools import partial
+    test_etiquettes()
+    suivre_paquet = partial(globals()["suivre_paquet"], etiquettes=lambda nom: "")  # sans internet : l'API, comme avant
     with tempfile.TemporaryDirectory() as tmp:
         os.environ["CYCLE_DONNEES"], os.environ["CYCLE_REGLAGES"] = tmp, str(Path(tmp) / "reglages.json")
         Path(tmp, "reglages.json").write_text('{"buts": {"outils": "x"}}', encoding="utf-8")
@@ -202,12 +262,55 @@ def test():
         assert regarder("bon/outil0", connus()["bon/outil0"], lambda c: {"items": [{"full_name": "bon/outil0"}]} if c.startswith("search/") else sans_recherche(c))["original"] is True
         C.ecrire_jsonl(C.base() / "faits.jsonl", faits)
 
+        # git ne montre aucune nouvelle version : l'API n'est plus appelée avant une semaine ; une nouvelle version, et elle l'est
+        fichier().unlink()
+        C.ecrire_jsonl(C.base() / "faits.jsonl", faits)
+        vues, hier = ["e1"], (date.today() - timedelta(days=1)).isoformat()
+        projet.update(id=7, stargazers_count=1)
+        par_git = partial(suivre_paquet, api=faux, etiquettes=lambda nom: vues[0])
+        veille = lambda **x: C.ecrire_jsonl(fichier(), [{**connus()["bon/outil"], "vu_le": hier, **x}])  # noqa: E731
+        assert par_git() == 1 and connus()["bon/outil"]["etiquettes"] == "e1"
+        for change, demandes in (({}, 0), ({"api_le": "2026-01-01"}, 2), ({"etiquettes": "e0"}, 1)):
+            veille(**change)
+            appels.clear()
+            assert par_git() == 1 and len(appels) == demandes and a_suivre() == [], (change, appels)
+        # l'étiquette arrive un jour, la version est publiée le lendemain : elle est vue le lendemain
+        veille(version="v0", etiquettes="e0")
+        projet_v = lambda v: lambda c: {"tag_name": v} if "releases" in c else faux(c)  # noqa: E731
+        assert partial(par_git, api=projet_v("v0"))() == 1 and connus()["bon/outil"]["version"] == "v0"
+        veille()
+        assert partial(par_git, api=projet_v("v9"))() == 1 and (connus()["bon/outil"]["version"], connus()["bon/outil"]["etiquettes"]) == ("v9", "e1")
+        assert depot({"preuve": "https://github.com/a/projeté"}) == ""
+        veille()
+        vues[0] = ""  # git muet : l'API
+        appels.clear()
+        assert par_git() == 1 and appels
+        (C.base() / "depots_pause.txt").unlink(missing_ok=True)
+
         # limite de GitHub atteinte : rien n'est perdu ni conclu, et on attend
         def refuse(c):
-            raise urllib.error.HTTPError("u", 403, "limite", {}, None)
+            raise urllib.error.HTTPError("u", 403, "limite", {"X-RateLimit-Remaining": "0"}, None)
         C.ecrire_jsonl(fichier(), [d])
         suivre_paquet(api=refuse)
         assert connus()["bon/outil"] == d and a_suivre() == []
+
+        # un seul projet refusé : les suivants passent quand même, et il sera redemandé demain
+        def un_refus(c):
+            if c == "repos/a/bloque":
+                raise urllib.error.HTTPError("u", 403, "bloqué", {}, None)
+            return sans_recherche(c)
+        (C.base() / "depots_pause.txt").unlink()
+        fichier().unlink()
+        C.ecrire_jsonl(C.base() / "faits.jsonl", [f("F1", "https://github.com/a/bloque"), f("F2", "https://github.com/bon/outil2")])
+        assert suivre_paquet(api=un_refus) == 2 and a_suivre() == [] and not (C.base() / "depots_pause.txt").exists()
+        assert connus()["a/bloque"]["etat"] == "illisible" and connus()["bon/outil2"]["version"] == "v1"
+
+        # maximum atteint : git n'est demandé que là où sa réponse peut servir
+        C.ecrire_jsonl(C.base() / "faits.jsonl", [f(f"F{i}", f"https://github.com/bon/outil{i}") for i in range(5)])
+        fichier().unlink()
+        par_git = []
+        assert globals()["suivre_paquet"](2, sans_recherche, lambda nom: par_git.append(nom) or "e") == 2 and len(par_git) == 2
+        C.ecrire_jsonl(fichier(), [d])
 
         # il reste peu de demandes : le suivi s'arrête avant de tout prendre, et reprend dans une heure
         (C.base() / "depots_pause.txt").unlink()

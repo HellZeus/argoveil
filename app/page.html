@@ -555,6 +555,10 @@
         <div id="blocSens"></div>
         <div class="cache" id="carteRelecteur"><h3 data-t="r.relecteur">Relecteur des preuves</h3><p class="detail" data-t="r.relecteurP">Un petit modèle relit la phrase de la page avant chaque « Vérifié » ou « Probable » donné par l'IA de ton PC. Si la phrase ne prouve pas tout le fait, il est refusé. Il marche au processeur, sur tous les PC, et ne sert pas quand ChatGPT fait la vérification. Il est surtout utile avec un petit modèle ; avec le plus gros, il refuse aussi quelques faits justes.</p>
         <div id="blocRelecteur"></div></div></details>
+        <details><summary data-t="cl.titre">Chercher plus vite avec des clés gratuites</summary><p class="detail" data-t="cl.aide">Sans clé, tout marche, mais les sites limitent les recherches de ta connexion internet. Une clé gratuite repousse cette limite. Crée-la sur le site, puis colle-la ici : elle reste dans le coffre de Windows, sur ce PC.</p>
+        <div id="blocCles"></div></details>
+        <details><summary data-t="ob.titre">Lire les pages qui restent vides</summary><p class="detail" data-t="ob.aide">Quelques pages ne s’affichent que dans un vrai navigateur. Obscura, un petit navigateur gratuit sans fenêtre, les ouvre pour Argoveil. Il ne sert que pour ces pages.</p>
+        <div id="blocObscura"></div></details>
         <details><summary data-t="rl.dossier">Dossier du moteur</summary><div id="rDossier" class="auto"></div>
         <p class="detail" data-t="r.machineP">Laisse vide pour garder le dossier choisi à l’installation.</p>
         <div class="actions"><button onclick="enregistrerReglages('yt2md')" data-t="rl.garderDossier">Enregistrer ce dossier</button></div></details>
@@ -1421,6 +1425,21 @@ const TEXTES = {fr: {
   "savoir.verifiee.un": "{n} vérifiée",
   "savoir.voisines.autres": "{n} faits proches",
   "savoir.voisines.un": "Un fait proche",
+  "cl.titre": "Chercher plus vite avec des clés gratuites",
+  "cl.aide": "Sans clé, tout marche, mais les sites limitent les recherches de ta connexion internet. Une clé gratuite repousse cette limite. Crée-la sur le site, puis colle-la ici : elle reste dans le coffre de Windows, sur ce PC.",
+  "cl.keenable": "Recherche web. Argoveil prend d’abord les appels gratuits sans clé, puis ta clé : 100 000 appels gratuits par mois.",
+  "cl.tinyfish": "Recherche web de secours, quand Keenable est à sa limite : 500 recherches gratuites par heure.",
+  "cl.github": "Suivi des logiciels : 5 000 demandes par heure au lieu de 60. Ne coche aucune permission en créant la clé.",
+  "cl.creer": "Créer ma clé",
+  "cl.coller": "Ta clé {nom}",
+  "cl.enregistrer": "Garder cette clé",
+  "cl.effacer": "Effacer cette clé",
+  "cl.gardee": "Clé gardée sur ce PC.",
+  "cl.refusee": "Cette clé ne marche pas. Colles-en une autre.",
+  "ob.titre": "Lire les pages qui restent vides",
+  "ob.aide": "Quelques pages ne s’affichent que dans un vrai navigateur. Obscura, un petit navigateur gratuit sans fenêtre, les ouvre pour Argoveil. Il ne sert que pour ces pages.",
+  "ob.telecharger": "Télécharger ({n} Mo)",
+  "ob.retirer": "Retirer",
   "sens.installe": "Installé.",
   "sens.telecharger": "Télécharger ({n} Go)",
   "skills.aQuoiSert": "À quoi ça sert",
@@ -2317,6 +2336,21 @@ en: {
   "savoir.verifiee.un": "{n} verified",
   "savoir.voisines.autres": "{n} nearby facts",
   "savoir.voisines.un": "One nearby fact",
+  "cl.titre": "Search faster with free keys",
+  "cl.aide": "Everything works without a key, but sites limit searches from your internet connection. A free key raises that limit. Create it on the site, then paste it here: it stays in the Windows vault, on this PC.",
+  "cl.keenable": "Web search. Argoveil first uses the free calls without a key, then your key: 100,000 free calls per month.",
+  "cl.tinyfish": "Backup web search, when Keenable is at its limit: 500 free searches per hour.",
+  "cl.github": "Software tracking: 5,000 requests per hour instead of 60. Do not tick any permission when creating the key.",
+  "cl.creer": "Create my key",
+  "cl.coller": "Your {nom} key",
+  "cl.enregistrer": "Keep this key",
+  "cl.effacer": "Delete this key",
+  "cl.gardee": "Key kept on this PC.",
+  "cl.refusee": "This key does not work. Paste another one.",
+  "ob.titre": "Read pages that stay empty",
+  "ob.aide": "Some pages only show up in a real browser. Obscura, a small free browser with no window, opens them for Argoveil. It is only used for those pages.",
+  "ob.telecharger": "Download ({n} MB)",
+  "ob.retirer": "Remove",
   "sens.installe": "Installed.",
   "sens.telecharger": "Download ({n} GB)",
   "skills.aQuoiSert": "What it is for",
@@ -3636,7 +3670,27 @@ function dessinerQuestions() {
       : `${s.texte ? `<p class="erreur">${esc(s.texte)}</p>` : ''}<button onclick="api('/${cle}/telecharger', {}).then(() => { if (E.erreur) alert(E.erreur); dessiner(); })">${t('sens.telecharger', {n: s.taille_go})}</button>`);
   }
   $('carteRelecteur').classList.toggle('cache', !E.relecteur.disponible);
+  for (const [nom, titre, lien] of CLES) {
+    const etat = E.cles[nom];
+    if (!$('cle-' + nom)) $('blocCles').insertAdjacentHTML('beforeend', `<section id="cle-${nom}"></section>`);
+    poser('cle-' + nom, `<h3>${titre}</h3><p class="detail">${t('cl.' + nom)} <a href="${lien}" target="_blank" rel="noopener noreferrer">${t('cl.creer')}</a></p>
+      ${etat === 'gardee' ? `<p class="ok">${t('cl.gardee')}</p>` : etat === 'refusee' ? `<p class="erreur">${t('cl.refusee')}</p>` : ''}
+      ${etat === 'gardee' ? '' : `<label for="saisie-${nom}">${t('cl.coller', {nom: titre})}</label><input id="saisie-${nom}" type="password" autocomplete="off" spellcheck="false" maxlength="300">`}
+      <div class="actions">${etat === 'gardee' ? '' : `<button data-cle="${nom}">${t('cl.enregistrer')}</button>`}${etat === 'absente' ? '' : `<button class="second" data-cle="${nom}" data-effacer="1">${t('cl.effacer')}</button>`}</div>`);
+  }
+  const o = E.obscura;
+  poser('blocObscura', o.pourcent !== null ? `<p role="status">${esc(o.texte)} ${o.pourcent} %</p>`
+    : o.installe ? `<p class="ok">${t('sens.installe')}</p><button class="second" onclick="reglerObscura({retirer: true})">${t('ob.retirer')}</button>`
+    : `${o.texte ? `<p class="erreur">${esc(o.texte)}</p>` : ''}<button onclick="reglerObscura({})">${t('ob.telecharger', {n: o.mo})}</button>`);
 }
+const CLES = [['keenable', 'Keenable', 'https://app.keenable.ai/console/api-keys'], ['tinyfish', 'TinyFish', 'https://agent.tinyfish.ai/api-keys'], ['github', 'GitHub', 'https://github.com/settings/personal-access-tokens/new']];
+const apresAction = () => { if (E.erreur) alert(E.erreur); dessiner(); };
+const reglerObscura = corps => api('/obscura', corps).then(apresAction);
+$('blocCles').onclick = e => {
+  const b = e.target.closest('[data-cle]'); if (!b) return;
+  const nom = b.dataset.cle, saisie = $('saisie-' + nom);
+  api('/cles', b.dataset.effacer ? {nom, effacer: true} : {nom, cle: saisie.value}).then(() => { if (saisie && !E.erreur) saisie.value = ''; apresAction(); });
+};
 $('mesQuestions').onclick = e => { const b = e.target.closest('[data-arreter]'); if (b) api('/question', {arreter: b.dataset.arreter}).then(dessiner); };
 function dessinerMaj() {
   const m = E.maj, n = m.nouvelle; $('majBloc').classList.toggle('cache', !n);

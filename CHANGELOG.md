@@ -4,6 +4,12 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.74 — 26/12/2026
+
+- **Chercher plus longtemps.** Dans Réglages, « Moteur et modèles », tu peux coller une clé gratuite Keenable, TinyFish ou GitHub. Quand un moteur de recherche arrive à sa limite, Argoveil passe au suivant au lieu de s'arrêter. Les clés restent dans le coffre de Windows. Sans clé, rien ne change.
+- **Le suivi des logiciels n'attend presque plus.** Argoveil demande les noms de versions par « git », qui ne compte pas dans la limite de 60 demandes par heure de GitHub. Il n'interroge le service limité que pour les logiciels qui ont bougé, et une fois par semaine pour les autres.
+- **Lire les pages vides.** Quelques pages ne s'affichent que dans un vrai navigateur. Argoveil peut maintenant les ouvrir avec Obscura, à télécharger dans Réglages si tu le veux (73 Mo).
+
 ## 0.9.73 — 26/12/2026
 
 - **Le suivi de logiciels ne se bloque plus sur un projet.** Quand GitHub refusait une recherche annexe, le suivi s'arrêtait et reprenait toujours sur le même projet. Il continue maintenant avec les suivants et refait cette recherche un autre jour.

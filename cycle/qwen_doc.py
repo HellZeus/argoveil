@@ -320,7 +320,35 @@ def telecharger(url):
             journal(f"Page de plus de {PAGE_MAX // 1_000_000} Mo, fin pas lue : {url[:200]}")
         charset = r.headers.get_content_charset()
     texte = html_en_texte(decoder(brut, charset))
-    return texte if lisible(texte) else ""
+    texte = texte if lisible(texte) else ""
+    if PDF_PERMIS and len(texte) < PAGE_VIDE and b"<html" in brut[:3000].lower():
+        return page_affichee(_ARRIVEE.url) or texte
+    return texte
+
+
+PAGE_VIDE = 400  # signes : en dessous, la page attend un vrai navigateur pour s'afficher
+
+
+def page_affichee(url):
+    """Texte d'une page ouverte par Obscura (Réglages, facultatif) : pour les pages vides sans vrai navigateur. "" s'il n'est pas là ou n'aide pas.
+    Il se présente comme Argoveil, sans mode furtif, et respecte robots.txt : un site qui refuse les robots reste fermé."""
+    import subprocess
+    import tempfile
+    programme = C.donnees() / "obscura" / "obscura.exe"
+    if not programme.is_file() or not re.match(r"https?://", url, re.I):
+        return ""
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        try:
+            r = subprocess.run([str(programme), "fetch", "-q", "--obey-robots", "--timeout", "20", "--user-agent", UA["User-Agent"], "--storage-dir", d,
+                                "--eval", "JSON.stringify([location.href, document.documentElement.outerHTML])", "--", url],
+                               stdin=subprocess.DEVNULL, capture_output=True, timeout=40, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            arrivee, page = json.loads(r.stdout[:4 * PAGE_MAX].decode("utf-8", "replace"))
+        except (OSError, ValueError, TypeError, subprocess.SubprocessError):
+            return ""
+    if not re.match(r"https?://", str(arrivee), re.I) or C.site(arrivee) != C.site(url):
+        return ""  # le code de la page a mené ailleurs : la preuve serait mise au nom du mauvais site
+    texte = html_en_texte(str(page))
+    return texte if lisible(texte) and len(texte) >= PAGE_VIDE else ""
 
 
 def lire_page(url, lectures=None):
@@ -643,7 +671,52 @@ def lire_paquet(demarrer, maxi=15):
     return n
 
 
+def test_page_affichee():
+    """Obscura : seulement pour une page vide, jamais pour la base commune, et seulement si la page reste sur le même site."""
+    import io
+    import os
+    import subprocess
+    import tempfile
+    from email.message import Message
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    global PDF_PERMIS
+    phrase, u, appels = "Le serveur garde les réglages du monde. " * 20, "https://a.invalid/page", []
+
+    def lancer(commande, **k):
+        appels.append(commande)
+        return SimpleNamespace(stdout=json.dumps([arrivee, f"<html><body><p>{phrase}</p></body></html>"]).encode())
+
+    def page(html):
+        def ouvre(req, timeout=30):
+            r = io.BytesIO(html.encode())
+            r.url, r.headers = u, Message()
+            r.headers["Content-Type"] = "text/html; charset=utf-8"
+            return r
+        return patch.object(urllib.request, "urlopen", ouvre)
+    vide = "<html><body><div id=app></div></body></html>"
+    with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {"CYCLE_DONNEES": d}), patch.object(subprocess, "run", lancer):
+        arrivee = u
+        with page(vide):
+            assert len(telecharger(u)) < PAGE_VIDE and not appels  # pas installé : comme avant
+            (Path(d) / "obscura").mkdir()
+            (Path(d) / "obscura" / "obscura.exe").touch()
+            assert "réglages du monde" in telecharger(u) and appels[-1][-2:] == ["--", u] and "--obey-robots" in appels[-1] and "--stealth" not in appels[-1]
+            for arrivee in ("https://b.invalid/page", "file:///C:/x"):
+                assert "réglages du monde" not in telecharger(u)
+            arrivee, nb = u, len(appels)
+            PDF_PERMIS = False
+            try:
+                telecharger(u)
+            finally:
+                PDF_PERMIS = True
+            assert len(appels) == nb
+        with page(f"<html><body><p>{phrase}</p></body></html>"):
+            assert "réglages du monde" in telecharger(u) and len(appels) == nb
+
+
 def test():
+    test_page_affichee()
     for hote in ("127.0.0.1", "10.0." + "0.1", "172.16." + "0.5", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "::ffff:127.0.0.1", "fe80::1", "fd00::1", "localhost"):
         try:
             connexion_sure((hote, 80))

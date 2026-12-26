@@ -15,6 +15,7 @@ import sys
 import threading
 import time
 import urllib.error
+import zipfile
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from contextlib import contextmanager
@@ -33,6 +34,7 @@ import moteur_video as V  # noqa: E402
 import rapport as Rapport  # noqa: E402
 import sauvegardes as B  # noqa: E402
 import travailleur as T  # noqa: E402
+import cles  # noqa: E402
 import comptes as suivis  # noqa: E402
 
 PORT = 8771
@@ -73,6 +75,9 @@ TRADUCTIONS = {
     "Je n'ai pas pu mettre la clé dans le coffre de Windows ({}). Elle n'est pas gardée.":
         "I could not put the key in the Windows vault ({}). It is not kept.",
     "Il faut saisir la clé.": "You need to enter the key.",
+    "Cette clé n'a pas la bonne forme. Recopie-la en entier.": "This key does not have the right format. Copy it in full.",
+    "Je n'ai pas pu ranger la clé dans le coffre de Windows. Elle n'est pas gardée.": "I could not put the key in the Windows vault. It is not kept.",
+    "Obscura lit une page en ce moment. Réessaie dans une minute.": "Obscura is reading a page right now. Try again in a minute.",
     "Rien à télécharger : fais d'abord le banc d'essai.": "Nothing to download: run the benchmark first.",
     "Ce modèle est refusé ou inconnu.": "This model is refused or unknown.",
     "Le moteur d'analyse n'est pas encore installé.": "The analysis engine is not installed yet.",
@@ -613,21 +618,7 @@ def disques_publics():
 
 
 # --- clé d'IA : jamais dans reglages.json, jamais dans les journaux, jamais renvoyée à la page ---
-class _Blob(ctypes.Structure):
-    _fields_ = [("cbData", ctypes.c_uint32), ("pbData", ctypes.POINTER(ctypes.c_char))]
-
-
-def _dpapi(octets, proteger):
-    """Coffre de Windows (DPAPI) : lisible seulement par cette session Windows."""
-    tampon = ctypes.create_string_buffer(octets, len(octets))
-    entree, sortie = _Blob(len(octets), ctypes.cast(tampon, ctypes.POINTER(ctypes.c_char))), _Blob()
-    f = ctypes.windll.crypt32.CryptProtectData if proteger else ctypes.windll.crypt32.CryptUnprotectData
-    if not f(ctypes.byref(entree), None, None, None, None, 0, ctypes.byref(sortie)):
-        raise OSError("coffre de Windows indisponible")
-    try:
-        return ctypes.string_at(sortie.pbData, sortie.cbData)
-    finally:
-        ctypes.windll.kernel32.LocalFree(sortie.pbData)
+_dpapi = cles.coffre
 
 
 def fichier_cle(donnees):
@@ -1125,6 +1116,62 @@ def fil_sens(t, cle="sens"):
         dire(str(err) or type(err).__name__)
 
 
+OBSCURA = {"id": "obscura", "fichiers": [{"url": "https://github.com/h4ckf0r0day/obscura/releases/download/v0.2.9/obscura-x86_64-windows.zip", "nom": "obscura.zip",
+                                        "taille": 72908826, "sha256": "3f0b770e5eee4aa2f3de8c0fff871cab47f5ec3c315312f7659b420acc9554e9"}]}
+
+
+def etat_obscura(t):
+    return {"installe": (t.donnees / "obscura" / "obscura.exe").is_file(), "mo": round(OBSCURA["fichiers"][0]["taille"] / 1e6), **S.get("obscura", {"texte": "", "pourcent": None})}
+
+
+def action_obscura(t, corps):
+    """Navigateur sans fenêtre, facultatif, pour les pages vides (cycle\\qwen_doc.page_affichee). Installé ou retiré par la personne."""
+    dossier = t.donnees / "obscura"
+    if corps.get("retirer"):
+        try:
+            (dossier / "obscura.exe").unlink(missing_ok=True)
+        except OSError:
+            return "Obscura lit une page en ce moment. Réessaie dans une minute."
+        shutil.rmtree(dossier, ignore_errors=True)
+        return None
+    if "telechargement" not in MODS or etat_obscura(t)["installe"] or etat_obscura(t)["pourcent"] is not None:
+        return None
+    dire = lambda texte, pc=None: S.update(obscura={"texte": texte, "pourcent": pc})  # noqa: E731
+    dire("Téléchargement…", 0)
+
+    def fil():
+        tel = t.donnees / "obscura_telechargement"
+        try:
+            a = Path(MODS["telechargement"].telecharger(OBSCURA, str(tel), avance=lambda f, tot: dire("Téléchargement…", int(100 * f / (tot or 1)))))
+            dossier.mkdir(parents=True, exist_ok=True)
+            with zipfile.ZipFile(a / "obscura.zip") as z:
+                for nom in ("vcruntime140.dll", "vcruntime140_1.dll", "obscura.exe"):  # le programme en dernier : là = complet
+                    (dossier / (nom + ".part")).write_bytes(z.read(nom))
+                    os.replace(dossier / (nom + ".part"), dossier / nom)
+            dire("")
+            t.noter("Obscura installé (pages vides)")
+        except Exception as err:  # noqa: BLE001 — montré dans la page
+            dire(str(err) or type(err).__name__)
+        finally:
+            shutil.rmtree(tel, ignore_errors=True)
+    threading.Thread(target=fil, daemon=True).start()
+    return None
+
+
+def action_cles(t, corps):
+    """Une clé gratuite à la fois. Jamais renvoyée à la page ni écrite dans un journal."""
+    try:
+        if corps.get("effacer"):
+            cles.effacer(corps.get("nom"), t.donnees)
+        else:
+            cles.enregistrer(corps.get("nom"), corps.get("cle", ""), t.donnees)
+    except ValueError:
+        return "Cette clé n'a pas la bonne forme. Recopie-la en entier."
+    except OSError:
+        return "Je n'ai pas pu ranger la clé dans le coffre de Windows. Elle n'est pas gardée."
+    return None
+
+
 def telecharger_sens(t, cle="sens"):
     r = t.reglages()
     if "telechargement" not in MODS or not r["yt2md"]:
@@ -1236,7 +1283,7 @@ def etat(t, avec_videos=False):
                       "transcription": (video.get("transcription") or [])[-3:], "images": (video.get("images") or [])[-3:],
                       "vivante": video_vivante, "id": video_id},
             "commune_ouverte": bool(T.commune.invitation(d)), "apports": T.commune.lire_etat(d).get("apports"), "equipe": T.commune.lire_etat(d).get("equipe") is True, "gardes": nombre_gardes(d), "pc": pc_public(), "banc": etat_banc(t), "ia": ia_publique(t, t.reglages()), "connexion": C.etat(d),
-            "propositions": C.propositions(d), "questions": questions_publiques(d), "conseils": conseils_publics(d), "sens": etat_sens(t.reglages()), "relecteur": etat_sens(t.reglages(), "relecteur"),
+            "propositions": C.propositions(d), "questions": questions_publiques(d), "conseils": conseils_publics(d), "cles": cles.etat(d), "obscura": etat_obscura(t), "sens": etat_sens(t.reglages()), "relecteur": etat_sens(t.reglages(), "relecteur"),
             "maj": M.public(), "moteur": etat_moteur(t.reglages()), "avec_windows": avec_windows()}
 
 
@@ -1601,6 +1648,9 @@ def fabrique(t):
             elif self.path in ("/mesurer", "/vitesse", "/disque", "/ia", "/banc/lancer", "/banc/telecharger", "/banc/changer"):
                 erreur = action_banc(t, self.path, corps)
                 if erreur:
+                    return self.envoyer(json.dumps({**etat(t), "erreur": erreur}, ensure_ascii=False).encode("utf-8"))
+            elif self.path in ("/cles", "/obscura"):
+                if erreur := (action_cles if self.path == "/cles" else action_obscura)(t, corps):
                     return self.envoyer(json.dumps({**etat(t), "erreur": erreur}, ensure_ascii=False).encode("utf-8"))
             elif self.path in ("/question", "/sens/telecharger", "/relecteur/telecharger", "/moteur"):
                 erreur = arreter_question(t, corps) if self.path == "/question" else action_moteur(t, corps) if self.path == "/moteur" else telecharger_sens(t, self.path.split("/")[1])
@@ -2308,6 +2358,33 @@ def test():
         assert "erreur" not in e and e["questions"][0]["etat"] == "reçue"
         assert "pas encore installé" in poster("/sens/telecharger", {})["erreur"] and not e["sens"]["installe"]
         assert "pas encore installé" in poster("/relecteur/telecharger", {})["erreur"]
+        # clés gratuites : rangées, montrées seulement par leur état, effacées ; Obscura : installé en entier, puis retiré
+        cle_essai = "essai-" + "c" * 30
+        rep_ = poster("/cles", {"nom": "github", "cle": cle_essai})
+        assert rep_["cles"] == {"keenable": "absente", "tinyfish": "absente", "github": "gardee"} and cle_essai not in json.dumps(rep_), rep_["cles"]
+        assert not any(cle_essai.encode() in f.read_bytes() for f in Path(d).rglob("*") if f.is_file() and f.suffix in (".dpapi", ".json", ".log"))
+        for faux_ in ({"nom": "github", "cle": "court"}, {"nom": "../x", "cle": cle_essai}, {"nom": "github", "cle": None}):
+            assert "bonne forme" in poster("/cles", faux_)["erreur"]
+        assert poster("/cles", {"nom": "github", "effacer": True})["cles"]["github"] == "absente"
+
+        def faux_obscura(e, ou, avance):
+            (Path(ou) / e["id"]).mkdir(parents=True)
+            with zipfile.ZipFile(Path(ou) / e["id"] / "obscura.zip", "w") as z:
+                for nom_ in ("obscura.exe", "vcruntime140.dll", "vcruntime140_1.dll"):
+                    z.writestr(nom_, b"x")
+            return str(Path(ou) / e["id"])
+        garde_ = MODS.get("telechargement")
+        MODS["telechargement"] = type("Faux", (), {"telecharger": staticmethod(faux_obscura)})
+        try:
+            poster("/obscura", {})
+            for _ in range(100):
+                if poster("/cles", {"nom": "github", "effacer": True})["obscura"]["installe"] and not (Path(d) / "obscura_telechargement").exists():
+                    break
+                time.sleep(.05)
+            assert sorted(f.name for f in (Path(d) / "obscura").iterdir()) == ["obscura.exe", "vcruntime140.dll", "vcruntime140_1.dll"]
+            assert poster("/obscura", {"retirer": True})["obscura"]["installe"] is False and not (Path(d) / "obscura").exists()
+        finally:
+            MODS.pop("telechargement") if garde_ is None else MODS.update(telechargement=garde_)
         # relecteur : téléchargement réel depuis une adresse locale, puis « Installé » ; l'adresse « depot: » ne contient jamais le nom du dépôt
         import hashlib
         import http.server

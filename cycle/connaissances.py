@@ -890,7 +890,7 @@ def attente_web(essai, demande=None):
 
 
 def recherche_web(requete, site=None, maxi=10, exclure=(), objectif="", apres=""):
-    """Recherche web Keenable (gratuite, sans clé) : [{title, url, snippet, …}]. Lève OSError/ValueError si ça échoue.
+    """Recherche web (Keenable sans clé, puis les moteurs dont la personne a collé une clé) : [{title, url, snippet, …}]. Lève OSError/ValueError si ça échoue.
     objectif : le but de l'utilisateur, que le moteur utilise pour classer les pages. apres : « 7d » = pages des 7 derniers jours."""
     if apres:
         return _recherche_web(requete, site, maxi, exclure, objectif, apres)[1]
@@ -916,23 +916,123 @@ def recherche_web(requete, site=None, maxi=10, exclure=(), objectif="", apres=""
             _CONDITION_WEB.notify_all()
 
 
+TINYFISH = "https://api.search.tinyfish.ai"
+_REPOS_WEB = {}  # (moteur, avec clé ou non) -> heure à laquelle il peut resservir
+
+
+class LimiteWeb(OSError):
+    """Ce moteur ne répond pas. « attente » : secondes avant d'y revenir s'il est à sa limite, 0 pour une panne."""
+    def __init__(self, texte, attente=0):
+        super().__init__(texte)
+        self.attente = attente
+
+
 def _recherche_web(requete, site, maxi, exclure, objectif, apres):
+    """(texte JSON, résultats). Sans clé dans les Réglages : Keenable seul. Avec : Keenable sans clé, puis TinyFish,
+    puis Keenable avec la clé, dont les appels sont comptés par mois. Chaque moteur est essayé une fois ; si tous sont à leur limite, une courte attente."""
+    import cles
+    if not (cles.lire("keenable") or cles.lire("tinyfish")):
+        return _keenable_seul(requete, site, maxi, exclure, objectif, apres)
+    erreur = OSError("recherche web : tous les moteurs sont à leur limite")
+    for tour in range(2):
+        voies = [("keenable", "")] + [(n, c) for n in ("tinyfish", "keenable") if (c := cles.lire(n))]
+        if site == "tiktok.com":  # la durée des vidéos est lue dans les extraits de Keenable (recherche.choisir_tiktok)
+            voies = [v for v in voies if v[0] != "tinyfish"]
+        for nom, cle in voies:
+            if _REPOS_WEB.get((nom, bool(cle)), 0) > time.monotonic():
+                continue
+            try:
+                resultats = (_tinyfish if nom == "tinyfish" else _keenable)(cle, requete, site, maxi, exclure, objectif, apres)
+                return json.dumps({"results": resultats}, ensure_ascii=False), resultats
+            except LimiteWeb as e:
+                erreur = e
+                _REPOS_WEB[nom, bool(cle)] = time.monotonic() + e.attente
+        attente = min(_REPOS_WEB[n, bool(c)] for n, c in voies) - time.monotonic()
+        if tour or not 0 < attente <= 120:  # une panne ne s'attend pas : le fait sera repris plus tard
+            break
+        time.sleep(attente)
+    raise erreur
+
+
+def _appel_moteur(nom, cle, req):
+    """Réponse JSON d'un moteur de recherche. Tout refus devient LimiteWeb : le moteur suivant prend le relais. La clé n'est jamais citée."""
+    import http.client
+    import urllib.error
+    import urllib.request
+    import cles
+    if cle:
+        req.add_unredirected_header("X-API-Key", cle)
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        if cle and e.code == 401:
+            cles.refusee(nom)
+        corps = e.read(2000).decode("utf-8", "replace") if e.fp else ""
+        demande = str((e.headers or {}).get("Retry-After") or "")
+        epuise = e.code in (402, 403) or "exhausted" in corps  # quota du jour ou du mois fini : retour dans une heure
+        attente = 3600 if epuise else 0 if e.code != 429 else min(3600, int(demande)) if demande.isdigit() else 60
+        raise LimiteWeb(f"{nom} : refus {e.code}", attente) from None
+    except (OSError, ValueError, http.client.HTTPException) as e:
+        raise LimiteWeb(f"{nom} : {type(e).__name__}") from None
+
+
+def _arguments_keenable(requete, site, maxi, exclure, objectif, apres):
+    args = {"query": requete, "max_results": maxi, "output_format": "json", "exclude_domains": [*exclure, *ECARTES],
+            **({"objective": objectif} if objectif else {}), **({"published_after": apres} if apres else {}), **({"site": site} if site else {})}
+    return json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "search_web_pages", "arguments": args}}).encode()
+
+
+def _keenable(cle, *demande):
+    import urllib.request
+    import cles
+    rep = _appel_moteur("keenable", cle, urllib.request.Request(KEENABLE, _arguments_keenable(*demande), {
+        "Content-Type": "application/json", "Accept": "application/json, text/event-stream"}))
+    texte = ""
+    try:
+        resultat = rep.get("result") or {}
+        texte = str((resultat.get("content") or [{}])[0].get("text", ""))
+        resultats = json.loads(texte).get("results")
+        if not rep.get("error") and not resultat.get("isError") and isinstance(resultats, list):
+            return resultats
+    except (ValueError, AttributeError, TypeError, IndexError, KeyError):
+        pass  # texte d'erreur (limite d'appels) au lieu des résultats
+    if cle and "invalid_api_key" in texte + json.dumps(rep):
+        cles.refusee("keenable")
+    attente = re.search(r"Retry after: (\d+)s", texte)
+    raise LimiteWeb(f"recherche web sans résultats : {texte[:150]!r}", min(3600, int(attente[1])) if attente else 0)
+
+
+def _tinyfish(cle, requete, site, maxi, exclure, objectif, apres):
+    import urllib.request
+    from urllib.parse import urlencode
+    ecartes = [*exclure, *ECARTES]
+    q = {"query": requete[:2000], **({"purpose": objectif[:2000]} if objectif else {}), **({"include_domains": site} if site else {})}
+    if re.search(r"[àâçéèêëîïôùûœ]|\b(?:le|la|les|des|du|une?|pour|avec|dans|sur)\b", requete, re.I):
+        q |= {"language": "fr", "location": "FR"}  # sinon : anglais, États-Unis
+    if apres:
+        q["recency_minutes"] = int(apres.removesuffix("d")) * 1440
+    if not site:
+        while len(",".join(ecartes)) > 1000:  # limite de TinyFish ; le tri ci-dessous retire le reste
+            ecartes.pop(0)
+        q["exclude_domains"] = ",".join(ecartes)
+    rep = _appel_moteur("tinyfish", cle, urllib.request.Request(f"{TINYFISH}?{urlencode(q)}", headers={"User-Agent": "argoveil", "Accept": "application/json"}))
+    resultats = rep.get("results") if isinstance(rep, dict) else None
+    if not isinstance(resultats, list):
+        raise LimiteWeb("tinyfish : réponse illisible")
+    refuses = {*exclure, *ECARTES}
+    return [r for r in resultats if isinstance(r, dict) and str(r.get("url", "")).startswith("http")
+            and not any(globals()["site"](r["url"]) == d or globals()["site"](r["url"]).endswith("." + d) for d in refuses)][:maxi]
+
+
+def _keenable_seul(requete, site, maxi, exclure, objectif, apres):
     import urllib.error
     import urllib.request
     from datetime import timezone
     from email.utils import parsedate_to_datetime
 
     global _REPRISE_WEB
-    args = {"query": requete, "max_results": maxi, "output_format": "json"}
-    if objectif:
-        args["objective"] = objectif
-    if apres:
-        args["published_after"] = apres
-    if site:
-        args["site"] = site
-    args["exclude_domains"] = [*exclure, *ECARTES]
-    appel = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "search_web_pages", "arguments": args}}
-    req = urllib.request.Request(KEENABLE, json.dumps(appel).encode(), {
+    req = urllib.request.Request(KEENABLE, _arguments_keenable(requete, site, maxi, exclure, objectif, apres), {
         "Content-Type": "application/json", "Accept": "application/json, text/event-stream"})
     texte = ""
     for essai in range(4):  # saturé (trop d'appels, panne passagère) : on attend un peu plus à chaque fois

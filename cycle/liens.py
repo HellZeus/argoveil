@@ -2,6 +2,7 @@
 Un nom ressemblant est seulement une piste : des copies piégées de vrais projets existent."""
 import json, re, sys, urllib.error, urllib.request
 from pathlib import Path
+from urllib.parse import urlparse
 
 NOM = r"([A-Za-z0-9][\w-]{0,38})/([A-Za-z0-9_][\w.-]{0,80})"
 FORMES = [re.compile(r"github\.com\s*/\s*" + NOM, re.I), re.compile(r"(?:npx\s+skills\s+add|plugin\s+marketplace\s+add|gh\s+repo\s+clone)\s+(?:https?://github\.com/)?" + NOM, re.I)]
@@ -38,6 +39,36 @@ class ProjetTropGros(ValueError):
     pass
 
 
+class CleGithubSeulement(urllib.request.HTTPRedirectHandler):
+    """Un projet renommé renvoie vers une autre adresse : la clé ne suit que si c'est encore l'API de GitHub."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        neuve = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if neuve is not None and req.has_header("Authorization") and (urlparse(newurl).scheme, urlparse(newurl).netloc) == ("https", "api.github.com"):
+            neuve.add_unredirected_header("Authorization", req.get_header("Authorization"))
+        return neuve
+
+
+def limite_github(e):
+    """Vrai si ce refus est une limite de demandes, pas un refus propre au projet."""
+    h = e.headers or {}
+    return e.code == 429 or e.code == 403 and (h.get("X-RateLimit-Remaining") == "0" or bool(h.get("Retry-After")))
+
+
+def ouvrir_github(req):
+    """Avec la clé GitHub des Réglages (5 000 demandes par heure), sans clé (60) sinon, ou si elle est refusée."""
+    import cles
+    if cle := cles.lire("github"):
+        req.add_unredirected_header("Authorization", "Bearer " + cle)
+        try:
+            return urllib.request.build_opener(CleGithubSeulement()).open(req, timeout=30)
+        except urllib.error.HTTPError as e:
+            if e.code != 401:
+                raise
+            cles.refusee("github")
+            req.remove_header("Authorization")
+    return urllib.request.urlopen(req, timeout=30)
+
+
 def api_stricte(chemin):
     return api(chemin, stricte=True)
 
@@ -47,7 +78,7 @@ def api(chemin, *, stricte=False):
     try:
         if stricte:
             return json.loads(octets_github("api.github.com", chemin, 8_000_000))
-        with urllib.request.urlopen(urllib.request.Request("https://api.github.com/" + chemin, headers={"User-Agent": "lecteur", "Accept": "application/vnd.github+json"}), timeout=30) as r:
+        with ouvrir_github(urllib.request.Request("https://api.github.com/" + chemin, headers={"User-Agent": "lecteur", "Accept": "application/vnd.github+json"})) as r:
             noter_reste(r.headers)
             return json.load(r)
     except urllib.error.HTTPError as e:
@@ -107,6 +138,33 @@ def confirmer(texte, date_video="", api=api):
     return sortie
 
 
+def test_cle():
+    """La clé part vers api.github.com seulement ; refusée, elle est mise de côté et la demande repart sans elle."""
+    import io, os, tempfile
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    import cles
+    demande = lambda: urllib.request.Request("https://api.github.com/repos/a/b")  # noqa: E731
+    with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {"CYCLE_DONNEES": d}):
+        cles.enregistrer("github", "g" * 20)
+        vues = []
+        ouvreur = SimpleNamespace(open=lambda req, timeout: vues.append(req.get_header("Authorization")) or io.BytesIO(b"{}"))
+        with patch.object(urllib.request, "build_opener", lambda *a: ouvreur):
+            ouvrir_github(demande())
+        assert vues == ["Bearer " + "g" * 20]
+        req = demande()
+        req.add_unredirected_header("Authorization", "Bearer x")
+        suivre = lambda u: CleGithubSeulement().redirect_request(req, None, 301, "x", {}, u).get_header("Authorization")  # noqa: E731
+        assert suivre("https://api.github.com/repositories/1") == "Bearer x"
+        assert not any(map(suivre, ("https://exemple.invalid/x", "http://api.github.com/x", "https://api.github.com.exemple.invalid/x")))
+        def non(req, timeout):
+            raise urllib.error.HTTPError(req.full_url, 401, "non", {}, None)
+        with (patch.object(urllib.request, "build_opener", lambda *a: SimpleNamespace(open=non)),
+              patch.object(urllib.request, "urlopen", lambda req, timeout: vues.append(req.get_header("Authorization")) or io.BytesIO(b"{}"))):
+            ouvrir_github(demande())
+        assert vues[-1] is None and cles.etat()["github"] == "refusee"
+
+
 def test():
     from unittest.mock import MagicMock, patch
 
@@ -142,4 +200,5 @@ def test():
     assert r["bon/outil-net"]["etat"] == "confirme" and r["bno/outil-net"]["etat"] == "introuvable", r
     r = {x["vu"]: x for x in confirmer(t + "- github.com/bom/outil-net\n", api=faux)}; assert r["bon/outil-net"]["etat"] == r["bom/outil-net"]["etat"] == "a_relire"  # deux vrais presque pareils : on ne choisit pas
     assert confirmer(t, "2025-01-01", faux)[0]["etat"] == "a_relire" and not relever("github.com/features/actions")
+    test_cle()
     print("liens : ok")
