@@ -1848,9 +1848,12 @@ def suivre_fenetre(t, instance, reduit=False):
                     t.regler(croix=choix)
                 if demarrage:
                     try:
-                        t.noter("Argoveil s'ouvrira réduit avec Windows" if avec_windows(True, True) else WINDOWS_REFUSE)
+                        refus = "" if avec_windows(True, True) else WINDOWS_REFUSE
                     except OSError:
-                        t.noter(WINDOWS_ECHEC)
+                        refus = WINDOWS_ECHEC
+                    if refus:  # la case vient d'être cochée : ne pas laisser croire que c'est fait
+                        M.toast("Argoveil", tr(refus, r["langue"]))
+                    t.noter(refus or "Argoveil s'ouvrira réduit avec Windows")
                 if fenetres(titre):  # rouverte pendant la question
                     continue
             if choix != "reduire":
@@ -2185,21 +2188,23 @@ def test():
         assert tours([1] * 50, lambda n: None) is None and not signes_windows  # jamais de travail avant le premier signal de la page
         assert tours([0] * 300) == 121  # onglet de navigateur : deux minutes
 
-    demandes = []
+    demandes, avis = [], []
 
-    def fermee(choix, reponse="", fins=("quitter",), reduit=False, eteint=False, visibles=(), windows=False):
+    def fermee(choix, reponse="", fins=("quitter",), reduit=False, eteint=False, visibles=(), windows=False, refuse=False):
         """Ce qui se passe quand la fenêtre est fermée : (fois réduit, questions, choix gardé, arguments pendant qu'il est réduit)."""
         demandes.clear()
         r, questions, args, fins, visibles = {"croix": choix, "langue": "fr"}, [], [], list(fins), list(visibles)
         faux = SimpleNamespace(arret=threading.Event(), reglages=lambda: dict(r), regler=lambda **k: r.update(k), noter=lambda x: None, signe_de_vie=lambda: None)
-        with remplace.dict(globals(), attendre_fermeture=lambda t, titre, tours=0: None, fenetres=lambda titre: visibles.pop(0) if visibles else [], windows_reduit=lambda: False, avec_windows=lambda *a: demandes.append(a) or True), \
+        with remplace.dict(globals(), attendre_fermeture=lambda t, titre, tours=0: None, fenetres=lambda titre: visibles.pop(0) if visibles else [], windows_reduit=lambda: False, avec_windows=lambda *a: demandes.append(a) or not refuse), \
+                remplace.object(M, "toast", side_effect=lambda *a: avis.append(a)), \
                 remplace.object(Z, "demander", side_effect=lambda langue, demarrage: questions.append(1) or (reponse, windows)), remplace.object(Z, "session_finit", return_value=eteint), \
                 remplace.object(Z, "rester", side_effect=lambda ouvrir, tour, langue: args.append(sys.argv[-1]) or fins.pop(0)):
             suivre_fenetre(faux, (1, b""), reduit)
         assert "--reduit" not in sys.argv
         return len(args), len(questions), r["croix"], set(args)
     assert fermee("", "reduire") == (1, 1, "reduire", {"--reduit"}) and fermee("", "fermer") == (0, 1, "fermer", set())
-    assert (True, True) not in demandes and fermee("", "reduire", windows=True)[0] == 1 and (True, True) in demandes  # case « quand Windows démarre »
+    assert (True, True) not in demandes and fermee("", "reduire", windows=True)[0] == 1 and (True, True) in demandes and not avis  # case « quand Windows démarre »
+    assert fermee("", "reduire", windows=True, refuse=True)[0] == 1 and avis == [("Argoveil", WINDOWS_REFUSE)]  # refusé par Windows : dit, pas seulement noté
     assert fermee("", "") == (0, 1, "", set())  # question fermée sans choisir : Argoveil se ferme, et la reposera
     assert fermee("reduire")[:2] == (1, 0) and fermee("fermer")[:2] == (0, 0)
     assert fermee("reduire", fins=("rouverte", "rouverte", "arret"))[:2] == (3, 0)  # rouverte par l'icône puis refermée : réduit de nouveau
