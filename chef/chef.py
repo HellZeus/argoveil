@@ -23,7 +23,7 @@ Pas d'IA ici, seulement SQLite et la bibliothèque standard.
   python chef.py <dossier> limite <nom> <n>                    accorde n envois par jour à ce volontaire (300 sinon)
   python chef.py <dossier> role <nom> verifier|membre|tout     rôle de la clé, gardé dans la base : « verifier » ne sert qu'à vérifier ; « membre » et « tout » : vérifier + proposer
   python chef.py <dossier> confiance <m-…> oui|non            une clé inscrite toute seule devient une clé de confiance (un PC du propriétaire) ; « non » la remet comme avant
-  python chef.py <dossier> equipe <nom> oui|non               machine de la maison : partage ses faits pas prouvés avec les autres machines de l'équipe, et avec elles seulement (/prives) ; elle envoie aussi ses faits prouvés sans les limites de son réseau
+  python chef.py <dossier> equipe <nom> oui|non               machine de la maison : partage ses faits pas prouvés avec les autres machines de l'équipe, et avec elles seulement (/prives) ; elle envoie aussi ses faits prouvés sans les limites des clés inscrites (reste : 300 par jour)
   python chef.py <dossier> proprietaire <nom> oui|non         la preuve de cette personne, relue par le chef, compte pour ses propres faits : seule si la source est officielle, sinon pour une voix
   python chef.py <dossier> rejuger                            juge de nouveau, avec les avis déjà là, les faits en attente ; publie ceux qui passent
   python chef.py <dossier> regler inscription oui|non          ouvre ou coupe l'inscription automatique (/inscrire)
@@ -114,6 +114,8 @@ PURGE_JOURS = 60                    # une proposition expirée depuis plus de 60
 # propositions de membres encore là : tout ce qui n'est ni publié (valide), ni refusé par l'équipe, ni déjà expiré
 ATTENTE_MEMBRE = "('a_relire_source','a_faire','en_cours','recu','equipe','sans_preuve','abandon')"
 HORS_EQUIPE = "NOT EXISTS (SELECT 1 FROM meta m WHERE m.cle='equipe:' || i.nom)"  # les machines du propriétaire ne prennent jamais la place des membres
+FILE_MEMBRES = ("SELECT COUNT(*) FROM taches t JOIN proposes p ON p.tache=t.id JOIN inscrits i ON i.nom=p.auteur "
+                f"WHERE t.etat IN {ATTENTE_MEMBRE} AND {HORS_EQUIPE}")  # une seule requête pour le blocage de /proposer et pour l'expiration rapide
 CORPS_LECTURE_S = 2         # échéance GLOBALE de lecture du corps d'une requête (pas un délai entre deux octets) : un client qui goutte-à-goutte est lâché
 RECUS_ATTENTE_MAX = 3    # réponses de membres en attente de relecture : au plus 3 par clé et 3 par groupe réseau ; au-delà, la tâche est rendue
 PAUSE_OCTETS_S = 8       # pause entre deux octets reçus : au-delà, la connexion est coupée (en-têtes au compte-gouttes)
@@ -1101,10 +1103,8 @@ class Chef:
             if libre < DISQUE_LIBRE_MIN or (membre and libre < DISQUE_LIBRE_MEMBRES_MIN):
                 place = 0  # disque presque plein : rien n'entre (les membres dès 2 Go, la confiance dès 500 Mo), le PC renverra plus tard
             elif membre and not maison:  # la file des membres a un plafond ; celle de confiance, non (capacité réservée)
-                attente = db.execute("SELECT COUNT(*) FROM taches t JOIN proposes p ON p.tache=t.id JOIN inscrits i ON i.nom=p.auteur "
-                                     f"WHERE t.etat IN {ATTENTE_MEMBRE} AND {HORS_EQUIPE}").fetchone()[0]
-                chez_groupe = db.execute("SELECT COUNT(*) FROM taches t JOIN proposes p ON p.tache=t.id JOIN inscrits i ON i.nom=p.auteur "
-                                         f"WHERE t.etat IN {ATTENTE_MEMBRE} AND {HORS_EQUIPE} AND i.groupe=?", (self.groupe(db, nom),)).fetchone()[0]
+                attente = db.execute(FILE_MEMBRES).fetchone()[0]
+                chez_groupe = db.execute(f"{FILE_MEMBRES} AND i.groupe=?", (self.groupe(db, nom),)).fetchone()[0]
                 # file pleine (5 000) : un groupe absent de la file entre encore (5 places au plus), dans la réserve (6 000 au plus) ; un groupe n'occupe jamais plus de 250 places
                 absent = PROPOSITIONS_PETIT_GROUPE if chez_groupe == 0 else 0  # la réserve est pour les groupes absents de la file
                 libres = max(PROPOSITIONS_EN_ATTENTE_MAX - attente, min(PROPOSITIONS_EN_ATTENTE_MAX + PROPOSITIONS_RESERVE - attente, absent))
@@ -1196,7 +1196,7 @@ class Chef:
                        (jour(PROPOSITION_VIE_JOURS),)).rowcount
         # échéance maximale : plus aucun avis ne protège, même de confiance (sinon des avis « sans » gardent les places des membres pour toujours) ;
         # file à 5 000 ou plus (saturation, le seuil où /proposer bloque) : 7 jours au lieu de 60, pour que les places reviennent vite
-        pleine = db.execute(f"SELECT COUNT(*) FROM taches t JOIN proposes p ON p.tache=t.id JOIN inscrits i ON i.nom=p.auteur WHERE t.etat IN {ATTENTE_MEMBRE}").fetchone()[0] >= PROPOSITIONS_EN_ATTENTE_MAX  # même seuil que le blocage de /proposer
+        pleine = db.execute(FILE_MEMBRES).fetchone()[0] >= PROPOSITIONS_EN_ATTENTE_MAX  # même seuil que le blocage de /proposer
         n += db.execute(f"UPDATE taches SET etat='expire', volontaire=NULL, jeton=NULL, reponse=NULL WHERE etat IN {ATTENTE_MEMBRE} AND COALESCE(reponse, '') NOT LIKE '%\"republier\": true%' AND id IN "
                         "(SELECT p.tache FROM proposes p JOIN inscrits i ON i.nom=p.auteur WHERE p.jour<?)",
                         (jour(PROPOSITION_VIE_SATUREE_JOURS if pleine else PROPOSITION_VIE_MAX_JOURS),)).rowcount
@@ -5247,7 +5247,7 @@ def test_preuves_en_attente():
     """Une clé de confiance envoie plus de 20 faits d'un coup ; une clé inscrite toute seule reste à 20, et la confiance a aussi un plafond."""
     import tempfile
     fait = lambda i: (lambda t, u: {"id": f"p{i}", "texte": t, "type": "astuce", "source": {"url": u}, "preuves": [{"url": u, "citation": t}]})(f"La commande /essai{i} règle la limite du serveur à {i} joueurs.", f"https://minecraft.wiki/w/Page_{i}")  # noqa: E731
-    avant, groupe = globals()["PREUVES_ATTENTE_CONFIANCE"], globals()["PROPOSITIONS_GROUPE_MAX"]
+    avant, groupe, places = globals()["PREUVES_ATTENTE_CONFIANCE"], globals()["PROPOSITIONS_GROUPE_MAX"], globals()["PROPOSITIONS_EN_ATTENTE_MAX"]
     with tempfile.TemporaryDirectory() as d:
         c = Chef(d)
         try:
@@ -5264,15 +5264,19 @@ def test_preuves_en_attente():
             assert envoi(maison, 300, 5) == (0, 5) and c.equipe(maison, True)
             assert envoi(maison, 300, 100) == (100, 0) and envoi(maison, 400, 30) == (30, 0) and envoi(intrus, 500, 5) == (0, 5)
             voisin = c.qui(c.inscrire("198.51.100.9"))  # les 130 faits de la maison ne prennent la place de personne : seuls les 20 de l'intrus comptent
-            globals()["PROPOSITIONS_GROUPE_MAX"] = 22
+            globals()["PROPOSITIONS_GROUPE_MAX"], globals()["PROPOSITIONS_EN_ATTENTE_MAX"] = 22, 100  # 130 faits de la maison : la file des membres n'est pas pleine pour autant
             assert envoi(voisin, 550, 5) == (2, 3)
+            c.db.execute("UPDATE proposes SET jour=? WHERE auteur=?", (time.strftime("%Y-%m-%d", time.gmtime(time.time() - 10 * 86400)), voisin))
+            assert c.expirer() == 0  # ni « pleine » : leurs faits ne s'effacent pas au bout de 7 jours à cause d'elle
+            globals()["PROPOSITIONS_EN_ATTENTE_MAX"] = 22
+            assert c.expirer() == 2  # vraiment pleine de faits de membres : l'expiration rapide joue toujours
             assert envoi(maison, 600, PROPOSES_PAR_JOUR) == (PROPOSES_PAR_JOUR - 130, 130)
             c.db.executemany("INSERT INTO refus(tache, volontaire, raison, quand) VALUES(?, ?, 'essai', 1)", [(i, maison) for i in range(REFUS_MAX)])
             assert c.de_l_equipe(maison)
             c.ecarter_si_tricheur(c.db, maison)
             assert not c.de_l_equipe(maison) and envoi(maison, 1000, 5) == (0, 5)
         finally:
-            globals()["PREUVES_ATTENTE_CONFIANCE"], globals()["PROPOSITIONS_GROUPE_MAX"] = avant, groupe
+            globals()["PREUVES_ATTENTE_CONFIANCE"], globals()["PROPOSITIONS_GROUPE_MAX"], globals()["PROPOSITIONS_EN_ATTENTE_MAX"] = avant, groupe, places
             c.db.close()
 
 
