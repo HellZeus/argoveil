@@ -1209,13 +1209,13 @@ def passage(aider=None):
 
         reussi, rendues = [], []
 
-        def suivre(regardes, resultat=""):
+        def suivre(regardes, resultat="", total=TACHES):
             if resultat == "rendue":
                 rendues.append(V.raison["panne"])
             elif resultat not in ("", "rien"):
                 reussi.append(resultat)
             try:
-                suivi.aide({"fait": regardes, "total": TACHES, "jour": verifies_du_jour(d, resultat == "recu")})
+                suivi.aide({"fait": regardes, "total": total, "jour": verifies_du_jour(d, resultat == "recu")})
             except OSError:  # un raté d'affichage (fichier bloqué un instant) n'arrête pas la vérification
                 pass
         try:

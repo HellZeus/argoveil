@@ -4,6 +4,10 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## Coming next
+- **“ChatGPT only” without a graphics card checks facts much faster.** Before, the processor itself chose which passages of each page to show ChatGPT, which could take 40 seconds per page. ChatGPT now gets more passages, chosen in an instant. On 277 real pages, the right sentence is kept 267 times instead of 242. In exchange, each page uses a little more of your ChatGPT quota.
+- **With “ChatGPT only”, machines on the same team check several facts at once.** Their requests go to ChatGPT together. Other PCs still check one fact at a time.
+
 ## 0.9.77 — 2026-12-27
 
 - **Without any topic, your PC helps the shared base grow with the facts it has already found.** If you chose the shared base, Argoveil keeps looking for proof of its facts even when their topic is no longer in your list. Before, those facts were stuck, with a message asking you to give them a goal. The ones it manages to prove go to the shared base, unless they come from a private source. A topic you pause stays paused.

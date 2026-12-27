@@ -8,6 +8,7 @@ Pour chaque manque « ouvert » ou « doc_a_lire » dont le thème a un but dans
   5. le manque passe en « doc_lue » ou « doc_introuvable ».
 Arrêt à tout moment : chaque manque fini est écrit tout de suite (manques.jsonl remplacé en une fois), et sauté ensuite.
 """
+import contextlib
 import hashlib
 import http.client
 import ipaddress
@@ -278,7 +279,22 @@ def lue_sans_session(url, delai=15, passage=""):
 EXACTS = {}  # (page, phrase) -> la phrase telle qu'écrite dans la page, à la dernière lecture réussie
 
 
-PDF_PERMIS = True  # faux pendant une tâche venue de la base commune (volontaire.verifier) : un PDF trouvé sur le web n'est jamais ouvert par le lecteur natif
+PDF_PERMIS = True  # faux pour tout un programme (la carte Google) ; pour une seule tâche venue du serveur : tache_commune()
+_TACHE = threading.local()
+
+
+@contextlib.contextmanager
+def tache_commune():
+    """Tâche venue de la base commune : un PDF trouvé sur le web n'est jamais ouvert par le lecteur natif. Par fil : une tâche finie ne lève pas l'interdiction des autres."""
+    avant, _TACHE.commune = getattr(_TACHE, "commune", False), True
+    try:
+        yield
+    finally:
+        _TACHE.commune = avant
+
+
+def pdf_permis():
+    return PDF_PERMIS and not getattr(_TACHE, "commune", False)
 
 
 def ignorer_pdf(url):
@@ -295,9 +311,9 @@ def telecharger(url):
         ARRIVEES.pop(url, None)
         return fiche_modrinth(m[1])
     requete = urllib.request.Request(url, headers=UA)
-    requete.stricte = not PDF_PERMIS  # tâche venue de la base commune : destinations contrôlées avant d'être suivies
+    requete.stricte = not pdf_permis()  # tâche venue de la base commune : destinations contrôlées avant d'être suivies
     with ouvrir(requete) as r:
-        if not PDF_PERMIS and not C.destination_ok(url, r.url):  # tâche venue de la base commune (sa preuve repart) : un site connu qui renvoie vers une fiche non publiée ou un autre site, rien n'est lu
+        if not pdf_permis() and not C.destination_ok(url, r.url):  # tâche venue de la base commune (sa preuve repart) : un site connu qui renvoie vers une fiche non publiée ou un autre site, rien n'est lu
             journal(f"Lecture refusée : la page renvoie vers une destination non confirmée publique ({url[:100]})")
             ARRIVEES.pop(url, None)
             return ""
@@ -305,14 +321,14 @@ def telecharger(url):
             _ARRIVEE.url = ARRIVEES[url] = r.url
         else:
             ARRIVEES.pop(url, None)
-        if not PDF_PERMIS and (r.headers.get_content_type() == "application/pdf" or urllib.parse.urlparse(r.url).path.lower().endswith(".pdf")):
+        if not pdf_permis() and (r.headers.get_content_type() == "application/pdf" or urllib.parse.urlparse(r.url).path.lower().endswith(".pdf")):
             return ignorer_pdf(url)  # rien n'est lu de plus
         try:
             brut = r.read(PAGE_MAX)
         except http.client.IncompleteRead as e:  # connexion coupée avant la fin : la page reçue suffit (sinon toute l'étape tombait)
             brut = e.partial
         if brut[:1024].lstrip().startswith(b"%PDF-"):  # un PDF n'est pas une page web
-            if not PDF_PERMIS:
+            if not pdf_permis():
                 return ignorer_pdf(url)
             brut += r.read(PDF_MAX)
             return pdf_en_texte(brut) if len(brut) < PDF_MAX else ""
@@ -321,7 +337,7 @@ def telecharger(url):
         charset = r.headers.get_content_charset()
     texte = html_en_texte(decoder(brut, charset))
     texte = texte if lisible(texte) else ""
-    if PDF_PERMIS and len(texte) < PAGE_VIDE and b"<html" in brut[:3000].lower():
+    if pdf_permis() and len(texte) < PAGE_VIDE and b"<html" in brut[:3000].lower():
         return page_affichee(_ARRIVEE.url) or texte
     return texte
 
@@ -757,6 +773,25 @@ def test():
         def __exit__(self, *a):
             return None
     global PDF_PERMIS
+    # par fil : une tâche de la base commune qui finit ne rend pas le lecteur de PDF à une autre encore en cours, et n'en prive pas la personne
+    from concurrent.futures import ThreadPoolExecutor
+    dedans, fini = threading.Event(), threading.Event()
+
+    def longue():
+        with tache_commune():
+            dedans.set()
+            assert fini.wait(10)
+            return pdf_permis()
+
+    def courte():
+        assert dedans.wait(10)
+        with tache_commune():
+            assert not pdf_permis()
+        fini.set()
+        return pdf_permis()
+    with ThreadPoolExecutor(2) as ex:
+        a, b = ex.submit(longue), ex.submit(courte)
+        assert a.result() is False and b.result() is True and pdf_permis()
     # lecture sans session : pas de cookie dans l'ouvreur, seul le User-Agent part ; « public » seulement pour une page ouverte, du même site, sans connexion
     import email.message
     assert not any(isinstance(h, urllib.request.HTTPCookieProcessor) for h in ouvreur_sur().handlers)

@@ -221,15 +221,12 @@ def faire_un(client, serveur, tenus=None):
 
 def _chercher(client, serveur, t):
     import qwen_verif
-    pdf = qwen_verif.qwen_doc.PDF_PERMIS
-    qwen_verif.qwen_doc.PDF_PERMIS = False  # comme pour toute tâche venue du serveur
     try:
-        r = qwen_verif.pousser_un(serveur, {**t["fait"], "statut": "non_verifie", "preuve": "", "note": "", "pages_chef": t.get("pages") or []})
+        with qwen_verif.qwen_doc.tache_commune():
+            r = qwen_verif.pousser_un(serveur, {**t["fait"], "statut": "non_verifie", "preuve": "", "note": "", "pages_chef": t.get("pages") or []})
     except BaseException:
         client.envoyer("/prives", action="rendre", id=t["id"], jeton=t["jeton"])
         raise
-    finally:
-        qwen_verif.qwen_doc.PDF_PERMIS = pdf
     if "approfondi" not in r:  # recherche web en panne ici
         client.envoyer("/prives", action="rendre", id=t["id"], jeton=t["jeton"])
         import volontaire
@@ -504,6 +501,27 @@ def test():
                     assert list(ex.map(lambda _: faire_un(pc["aide"], "", tenus), range(12))) == ["recu"] * 12
             finally:
                 qwen_verif.pousser_un = vrai
+            # même chose pour la base commune : une machine du propriétaire en tient plusieurs, toute autre clé un seul même si elle ment sur « tenus »
+            chef.importer([{"theme": "ia", "sujet": "Port", "texte": f"Le port commun numéro {i} est ouvert.", "type": "astuce", "source": src} for i in range(12)])
+            assert pc["aide"].envoyer("/etat")["ensemble"] is True and pc["autre"].envoyer("/etat")["ensemble"] is False
+            pris, ici, plus, tenus2 = [], [0], [0], set()
+
+            def cherche(serveur, f, *a):
+                with verrou2:
+                    pris.append(f["texte"])
+                    ici[0] += 1
+                    plus[0] = max(plus[0], ici[0])
+                time.sleep(.1)
+                with verrou2:
+                    ici[0] -= 1
+                return {"code": "introuvable", "preuves": [], "preuves_contre": [], "conflit": False}
+            verrou2 = threading.Lock()
+            un, deux = (pc["autre"].envoyer("/tache", tenus=t)["tache"] for t in ([], [1, 2]))
+            assert un["id"] == deux["id"]
+            assert pc["autre"].envoyer("/tache", tenus=[un["id"]])["tache"]["id"] == un["id"] and pc["autre"].envoyer("/rendre", id=un["id"], jeton=un["jeton"], panne="")
+            with patch.object(V, "verifier", cherche), ThreadPoolExecutor(4) as ex:
+                finis = list(ex.map(lambda _: V.faire_une(pc["aide"], "", "fort", tenus2), range(12)))
+            assert finis == ["recu"] * 12 and len(set(pris)) == 12 and plus[0] == 4 and not tenus2, (finis, len(set(pris)), plus)
             assert len(set(cherches)) == len(cherches) == 12 and max(ensemble) == 4 and not tenus and faire_un(pc["aide"], "", tenus) == "rien"
             for mauvais in ("x", ["1"], [True], [-1], [2**70], list(range(1, 17))):
                 try:

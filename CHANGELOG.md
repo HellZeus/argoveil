@@ -4,6 +4,10 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## À venir
+- **« ChatGPT seul » sans carte graphique vérifie beaucoup plus vite.** Avant, le processeur choisissait lui-même les passages de chaque page à montrer à ChatGPT, et cela pouvait prendre 40 secondes par page. ChatGPT reçoit maintenant plus de passages, choisis en un instant. Sur 277 vraies pages, la bonne phrase est gardée 267 fois, au lieu de 242. En échange, chaque page utilise un peu plus de ton quota ChatGPT.
+- **Avec « ChatGPT seul », les machines d’une même équipe vérifient plusieurs faits à la fois.** Leurs demandes partent ensemble à ChatGPT. Les autres PC gardent un fait à la fois.
+
 ## 0.9.77 — 27/12/2026
 
 - **Sans sujet, ton PC fait grandir la base commune avec les faits qu’il a déjà trouvés.** Si tu as choisi la base commune, Argoveil continue de chercher la preuve de ses faits même quand leur sujet n’est plus dans ta liste. Avant, ces faits restaient bloqués, avec un message qui demandait de leur donner un but. Ceux qu’il arrive à prouver partent dans la base commune, sauf s’ils viennent d’une source privée. Un sujet que tu mets en pause reste en pause.

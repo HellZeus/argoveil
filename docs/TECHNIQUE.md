@@ -527,3 +527,10 @@ Depuis, Argoveil peut aussi travailler réduit : voir « Réduit près de l'horl
 
 ## Version anglaise (version 0.9.68)
 - Tout message du programme montré à l'écran a son anglais dans `TRADUCTIONS` (`app/serveur.py`) ; `{}` remplace une partie variable, et le premier modèle qui correspond gagne. `_CLES_TEXTE` dit quelles clés d'une réponse sont traduites. Un « texte » posé à côté d'un « sujet » est un fait : jamais traduit.
+
+## Plusieurs faits à la fois avec « ChatGPT seul »
+- `/etat` rend `ensemble: true` aux clés `equipe:` seulement. `volontaire.faire` lance alors `2 × qwen_tri.paralleles()` faits par `en_parallele` ; ailleurs, un par un.
+- `/tache` accepte `tenus` (faits déjà en cours sur cette machine, 15 au plus) ; ignoré pour toute autre clé, qui retrouve son unique fait.
+- Un arrêt (pause, plus rien, panne) empêche les faits suivants ; ceux déjà commencés vont au bout et sont comptés.
+- Par fil : `volontaire.raison` et `qwen_doc.tache_commune()` (jamais de lecteur de PDF). `/source_publique` : un appel à la fois.
+- Sans modèle de sens, ChatGPT reçoit les 24 morceaux triés par les mots (`qwen_verif.passages_mots`) ; `sens_cpu` ne sert plus qu'au petit modèle.

@@ -631,6 +631,7 @@ def test_attention(tmp):
 
 def test_sens():
     """Passage et doublon par le sens avec de fausses empreintes ; sans le modèle : les mots, comme avant."""
+    from unittest.mock import patch
     assert sens.serveur() is None and sens.Index.ouvrir() is None
     f = {"sujet": "outil", "texte": "La commande /voir montre le coût"}
     longue = "a" * 3000 + " montre le coût " + "b" * 6000
@@ -651,6 +652,12 @@ def test_sens():
             qwen_verif._empreintes_page.cache_clear()
             sens._etat["processeur"] = cpu
             assert "montre le coût" in qwen_verif.passage_sens(enorme, f)
+            # « ChatGPT seul » sans modèle de sens : des passages de toute la page, dans l'ordre, sans moteur ; sans ChatGPT, une seule fenêtre comme avant
+            with patch.object(sens, "serveur", lambda: None), patch.object(sens, "empreintes", side_effect=AssertionError):
+                assert "montre le coût" in (large := qwen_verif.passages_mots(enorme, f)) and len(large) <= 24 * 1250 and all(x in enorme for x in large.split("\n[…]\n"))
+                for seul in (True, False):
+                    with patch.object(qwen_verif.qwen_tri.astra_texte, "choisi", lambda: seul):
+                        assert qwen_verif.passage_sens(enorme, f) == (large if seul else qwen_verif.passage(enorme, f)) and qwen_verif.passage_sens("court", f) == "court"
             assert len(calcules) == qwen_verif.MORCEAUX_CPU + 1 if cpu else len(calcules) > 100
         for n in (6001, 6800, 7399, 7400, 7401, 9999):  # les derniers signes de la page sont lus aussi (il en manquait jusqu'à 200)
             calcules.clear()

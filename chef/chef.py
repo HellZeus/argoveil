@@ -199,7 +199,7 @@ RAISONS = ("aide", "rien", "rendue", "pause", "heures", "carte", "quota", "quota
 PANNES = ("web", "serveur", "limite", "page")  # pourquoi une tâche est rendue : recherche web en panne sur ce PC, /source_publique sans réponse, ou qui refuse (plafond du jour, occupé), page de preuve illisible d'ici ; comptées par jour et par PC, sans texte ni adresse
 PANNES_JOURS = 30
 # /rapport : texte envoyé par une personne qui demande de l'aide (bouton d'Argoveil), lu seulement par le propriétaire
-PRIVES_A_LA_FOIS = 16  # faits de /prives cherchés en même temps par une même clé
+PRIVES_A_LA_FOIS = 16  # faits cherchés en même temps par une même machine du propriétaire (/prives et /tache, comptés à part)
 PRIVES_MAX, PRIVES_PAR_ENVOI, PRIVES_ESSAIS, PRIVES_VIE_S = 10_000, 100, 3, 8 * 86400  # /prives : faits en route par machine, par envoi, essais avant de revenir à leur auteur, et durée de garde (l'auteur les reprend au bout de 7 jours)
 PRIVES_CHAMPS = {  # mêmes limites que cycle/prives.py (contrôlé par son test)
     "id": 100, "texte": 2000, "sujet": 300, "theme": 100, "type": 40, "categorie": 60, "projet": 200, "version": 100}
@@ -808,6 +808,14 @@ def preuve_propre(fait, conf, adresses, phrases):
 
 def empreinte(cle):
     return hashlib.sha256(cle.encode()).hexdigest()
+
+
+def liste_tenus(d):
+    """« tenus » : les faits que cette machine cherche déjà, elle en demande un de plus. Absent : un seul à la fois."""
+    tenus = d.get("tenus", [])
+    if not isinstance(tenus, list) or len(tenus) >= PRIVES_A_LA_FOIS or not all(type(i) is int and 0 < i < 2**63 for i in tenus):
+        raise ValueError("tenus")
+    return tenus
 
 
 class Chef:
@@ -1578,8 +1586,9 @@ class Chef:
                         db.execute("INSERT INTO proposes VALUES(?,?,'import')", (ajout.lastrowid, auteur))
         return n
 
-    def donner(self, nom, maintenant=None, hasard=random.random, profil="complet"):
-        """Une tâche pour ce volontaire, ou None. S'il en avait déjà une (logiciel coupé par un jeu), il retrouve la même."""
+    def donner(self, nom, maintenant=None, hasard=random.random, profil="complet", tenus=()):
+        """Une tâche pour ce volontaire, ou None. S'il en avait déjà une (logiciel coupé par un jeu), il retrouve la même.
+        tenus : tâches qu'une machine du propriétaire vérifie déjà, elle en prend une de plus. Toute autre clé : une seule à la fois, « tenus » est ignoré."""
         t0 = maintenant or time.time()
         with self.ecrire() as db:
             if not self.peut_verifier(db, nom, t0):
@@ -1594,7 +1603,8 @@ class Chef:
             db.execute("UPDATE taches SET etat='equipe' WHERE etat='a_faire' AND essais>=? "
                        f"AND (SELECT COUNT(DISTINCT groupe) FROM prises WHERE tache=taches.id AND rendu=1 AND volontaire NOT IN (SELECT nom FROM inscrits) AND {self.complet('volontaire')})>=?", (ESSAIS_MAX, GROUPES_ABANDON))
             conf = 0 if db.execute("SELECT 1 FROM inscrits WHERE nom=?", (nom,)).fetchone() else 1
-            t = db.execute("SELECT * FROM taches WHERE etat='en_cours' AND volontaire=?", (nom,)).fetchone()
+            tenus = tenus if db.execute("SELECT 1 FROM meta WHERE cle=?", (f"equipe:{nom}",)).fetchone() else ()
+            t = db.execute("SELECT * FROM taches WHERE etat='en_cours' AND volontaire=? AND id NOT IN (SELECT value FROM json_each(?)) ORDER BY id", (nom, json.dumps(list(tenus)))).fetchone()
             jeton = t["jeton"] if t else secrets.token_urlsafe(16)
             deja = t is not None  # redemandée par le même volontaire : ni essai de plus, ni échéance repoussée
             if not t:  # d'abord ce qu'il n'a jamais pris, puis les faits déjà commencés ; le piège est donné à la place d'un vrai, jamais quand il n'y a rien à faire
@@ -2365,9 +2375,7 @@ class Chef:
                 db.executemany("DELETE FROM prives WHERE auteur=? AND id=? AND etat='fini'", [(nom, i) for i in ids])
                 return {"ok": True}
             if action == "prendre":
-                tenus = d.get("tenus", [])  # faits que cette machine cherche déjà : elle en prend un de plus ; sans « tenus », un seul à la fois
-                if not isinstance(tenus, list) or len(tenus) >= PRIVES_A_LA_FOIS or not all(type(i) is int and 0 < i < 2**63 for i in tenus):
-                    raise ValueError("tenus")
+                tenus = liste_tenus(d)
                 db.execute("UPDATE prives SET etat=CASE WHEN essais>=? THEN 'fini' ELSE 'a_faire' END, volontaire=NULL, jeton=NULL WHERE etat='en_cours' AND echeance<?", (PRIVES_ESSAIS, t0))
                 t = db.execute("SELECT rowid AS r, * FROM prives WHERE auteur<>:n AND (etat='a_faire' OR etat='en_cours' AND volontaire=:n AND rowid NOT IN (SELECT value FROM json_each(:tenus))) "
                                "ORDER BY etat='a_faire', essais, quand LIMIT 1", {"n": nom, "tenus": json.dumps(tenus)}).fetchone()
@@ -2594,7 +2602,7 @@ class Chef:
         etat["a_relire"] = (profil == "complet" and not i and not nombre and "/relire" in self.chemins(nom)
                             and t0 - self.lots_relire.get(nom, 0) >= RELECTURE_ATTENTE_S and bool(self.a_relire(nom)))
         etat["prives"] = self.prives_pour(nom) if profil == "complet" else 0
-        etat["equipe"] = self.de_l_equipe(nom)  # la case « mes autres machines » ne s'affiche que là
+        etat["ensemble"] = etat["equipe"] = self.de_l_equipe(nom)  # ensemble : plusieurs faits à la fois ; equipe : la case « mes autres machines » ne s'affiche que là
         return etat
 
     def etat(self):
@@ -2798,7 +2806,7 @@ def serveur(chef, ip="127.0.0.1", port=PORT, secret_proxy=None):
                         raise ValueError("profil")
                     chef.noter_profil(nom, profil)
                     if self.path == "/tache":
-                        return self.repondre(200, {"tache": chef.donner(nom, profil=profil)})
+                        return self.repondre(200, {"tache": chef.donner(nom, profil=profil, tenus=liste_tenus(d))})
                     if isinstance(d.get("raison"), str):
                         chef.situation(nom, d["raison"], d.get("version"), d.get("panne"))
                     return self.repondre(200, {**chef.etat(), **chef.etat_membre(nom, profil), "version_publiee": chef.version_publiee()})

@@ -267,11 +267,29 @@ def tri_mots(morceaux, fait, n):
     return sorted(sorted(range(len(notes)), key=lambda i: -notes[i])[:n])
 
 
+def recoller(texte, debuts):
+    """Les morceaux dans l'ordre de la page, voisins recollés."""
+    extrait, fin = "", None
+    for d in sorted(debuts):
+        extrait += texte[fin:d + MORCEAU_SENS] if fin and d <= fin else "\n[…]\n" * bool(extrait) + texte[d:d + MORCEAU_SENS]
+        fin = d + MORCEAU_SENS
+    return extrait
+
+
+def passages_mots(texte, fait):
+    """« ChatGPT seul » sans carte graphique : les 24 morceaux triés par les mots, tous donnés à ChatGPT. Le modèle de sens au processeur n'en gardait que 4 parmi ceux-là
+    et mettait 41 s par page (4 cœurs, 27/12/2026). Bonne phrase gardée sur 277 vraies pages : 267, contre 242 avec 4 passages choisis par le sens."""
+    debuts = range(0, max(1, len(texte) - (MORCEAU_SENS - PAS_SENS)), PAS_SENS)
+    return recoller(texte, (debuts[i] for i in tri_mots([texte[d:d + MORCEAU_SENS] for d in debuts], fait, MORCEAUX_CPU)))
+
+
 def passage_sens(texte, fait):
     """Les 8 morceaux de 1200 caractères (4 au processeur) les plus proches du fait par le sens, dans l'ordre de la page, voisins recollés ; sans le modèle de sens, par les mots."""
-    url = sens.serveur() if len(texte) > FENETRE else None
+    if len(texte) <= FENETRE:
+        return texte
+    url = sens.serveur()
     if not url:
-        return passage(texte, fait)
+        return passages_mots(texte, fait) if qwen_tri.astra_texte.choisi() else passage(texte, fait)
     try:
         debuts = range(0, max(1, len(texte) - (MORCEAU_SENS - PAS_SENS)), PAS_SENS)
         morceaux = [texte[i:i + MORCEAU_SENS] for i in debuts]
@@ -279,11 +297,7 @@ def passage_sens(texte, fait):
             debuts = [debuts[i] for i in tri_mots(morceaux, fait, MORCEAUX_CPU)]
             morceaux = [texte[i:i + MORCEAU_SENS] for i in debuts]
         q, v = sens.empreintes(url, [CONSIGNE_PASSAGE + fait.get("sujet", "") + " : " + fait.get("texte", "")])[0], empreintes_page(url, tuple(morceaux))
-        extrait, fin = "", None
-        for d in sorted(debuts[i] for i in sorted(range(len(v)), key=lambda i: -sens.proche(q, v[i]))[:GARDES_CPU if sens._etat["processeur"] else GARDES_SENS]):
-            extrait += texte[fin:d + MORCEAU_SENS] if fin and d <= fin else "\n[…]\n" * bool(extrait) + texte[d:d + MORCEAU_SENS]
-            fin = d + MORCEAU_SENS
-        return extrait
+        return recoller(texte, (debuts[i] for i in sorted(range(len(v)), key=lambda i: -sens.proche(q, v[i]))[:GARDES_CPU if sens._etat["processeur"] else GARDES_SENS]))
     except (OSError, ValueError, KeyError):
         return passage(texte, fait)
 

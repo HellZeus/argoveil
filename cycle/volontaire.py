@@ -8,6 +8,7 @@ import ctypes
 import json
 import re
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -29,7 +30,18 @@ CODES_REPONSE = ("confirme", "contredit", "introuvable", "preuve_non_publique") 
 ECHEANCE_S = 120         # durée totale d'un échange, pas seulement d'une lecture
 
 
-raison = {"code": "", "panne": ""}  # pourquoi le dernier « faire » n'a rien pris : un code de chef.RAISONS, jamais un nom de jeu, de fichier ou de compte
+class Raison(threading.local):
+    """Une par fil : plusieurs faits peuvent être vérifiés à la fois."""
+    code = panne = ""
+
+    def __getitem__(self, nom):
+        return getattr(self, nom)
+
+    def __setitem__(self, nom, valeur):
+        setattr(self, nom, valeur)
+
+
+raison = Raison()  # pourquoi le dernier « faire » n'a rien pris : un code de chef.RAISONS, jamais un nom de jeu, de fichier ou de compte
 
 
 def raison_attente(texte):
@@ -80,13 +92,10 @@ def verifier(serveur, fait, sites=(), pages=()):
     lire = lambda **k: qwen_verif.chercher_preuves(serveur, {**fait, "statut": "non_verifie", "preuve": "", "note": ""}, fait, confs, contre_out=contre, garder=garder, contres=contres, **k)  # noqa: E731
     contres = []  # contradictions lues : gardées de la page préparée à la recherche web
     confs, contre = [], []  # rempli par chercher_preuves : (lien, niveau, « … Citation : « phrase » »), et la page qui contredit vraiment (lien, niveau, note, extrait)
-    qwen_verif.qwen_doc.PDF_PERMIS = False  # tâche venue d'ailleurs : jamais de lecteur de PDF sur un document trouvé sur le web
-    try:
+    with qwen_verif.qwen_doc.tache_commune():  # jamais de lecteur de PDF sur un document trouvé sur le web
         s = lire(pages=pages) if (pages := [u for u in pages if isinstance(u, str) and garder(u)][:2]) else None  # préparées par le chef : si elles tranchent, aucune recherche web
         if not s or s["statut"] not in ("verifie", "conflit"):
             s = lire()
-    finally:
-        qwen_verif.qwen_doc.PDF_PERMIS = True
     if s["note"].startswith("Recherche web impossible"):
         raison["panne"] = "web"
         return None
@@ -107,6 +116,9 @@ def deja_prouve(url, sites):
     return any(isinstance(s, str) and f".{C.site(url)}".endswith("." + s) for s in sites)
 
 
+_source = threading.Lock()  # le chef n'accepte qu'un appel /source_publique à la fois par clé
+
+
 def sources_publiques(client, reponse):
     """Même flux que les propositions : chaque citation (confirme ou contre) passe par /source_publique (adresse + empreinte + longueur, jamais le texte) ; le chef relit la page lui-même.
     Rend la réponse réduite aux pages « publiques », ou None si l'une doit être retentée (« a_retenter ») ou si le chef ne répond pas : la tâche est alors rendue et attend. Une page « refus » ne part pas."""
@@ -114,7 +126,8 @@ def sources_publiques(client, reponse):
     pages = [{"url": p["url"], "empreinte": C.empreinte_passage(p["citation"]), "longueur": len(C.passage_normal(p["citation"]))}
              for p in (*reponse["preuves"], *reponse["preuves_contre"]) if 20 <= len(C.passage_normal(p["citation"])) <= 2000]
     try:
-        etats = commune.pages_publiques(client, pages) if pages else {}
+        with _source:
+            etats = commune.pages_publiques(client, pages) if pages else {}
     except OSError as e:
         raison["panne"] = "limite" if getattr(e, "code", 0) == 429 else "serveur"
         return None
@@ -129,13 +142,30 @@ def sources_publiques(client, reponse):
     return {**reponse, "preuves": pour, "code": "confirme" if pour else "preuve_non_publique" if reponse["preuves"] else reponse["code"]}
 
 
-def faire_une(client, serveur, modele="petit"):
+_prise = threading.Lock()
+
+
+def faire_une(client, serveur, modele="petit", tenus=None):
     """« rien », « rendue », ou la réponse du chef : « recu », « deja_recu », « trop_tard ».
-    « modele » : « petit » (Qwen3-4B au processeur) ou « fort » (carte graphique, ChatGPT), annoncé au chef : un avis « petit » prépare, il ne valide jamais seul. Par défaut « petit » : dans le doute, le plus prudent."""
+    « modele » : « petit » (Qwen3-4B au processeur) ou « fort » (carte graphique, ChatGPT), annoncé au chef : un avis « petit » prépare, il ne valide jamais seul. Par défaut « petit » : dans le doute, le plus prudent.
+    tenus : ensemble partagé par plusieurs fils, comme prives.faire_un."""
     raison["panne"] = ""  # cause d'une tâche rendue, un code de chef.PANNES
-    t = client.envoyer("/tache")["tache"]
-    if not t:
-        return "rien"
+    if tenus is None:
+        t = client.envoyer("/tache")["tache"]
+        return _faire(client, serveur, modele, t) if t else "rien"
+    with _prise:
+        t = client.envoyer("/tache", tenus=sorted(tenus))["tache"]
+        if not t or t["id"] in tenus:
+            return "rien"
+        tenus.add(t["id"])
+    try:
+        return _faire(client, serveur, modele, t)
+    finally:
+        with _prise:
+            tenus.discard(t["id"])
+
+
+def _faire(client, serveur, modele, t):
     reponse = verifier(serveur, t["fait"], t.get("sites") or (), t.get("pages") or ()) if t.get("genre") == "verifier_fait" else None
     if reponse is not None:
         reponse = sources_publiques(client, reponse)
@@ -184,8 +214,12 @@ def du_travail(etat, reglages):
     return bool(etat["pour_toi"]) or bool(etat.get("prives")) or etat.get("a_relire") is True and (reglages or {}).get("analyse") != "astra_seul"
 
 
-def faire(nombre, suivre=lambda regardes, resultat="": None):
-    """« suivre » est appelé avant le premier fait, puis après chacun : l'écran avance fait par fait."""
+TOURS = 2  # plusieurs faits à la fois : chaque fil en fait à peu près deux par passage
+
+
+def faire(nombre, suivre=lambda regardes, resultat="", total=0: None):
+    """« suivre » est appelé avant le premier fait, puis après chacun : l'écran avance fait par fait.
+    « ChatGPT seul », sur une machine du propriétaire (« ensemble » dans la réponse du chef) : plusieurs faits à la fois, leurs demandes à ChatGPT partent dans le même envoi."""
     import garde
     invitation = json.loads((C.donnees() / "chef.json").read_text(encoding="utf-8"))
     import commune
@@ -214,34 +248,56 @@ def faire(nombre, suivre=lambda regardes, resultat="": None):
         raison["code"] = "rien"
         print("rien à faire")  # l'IA n'est pas chargée pour rien
         return "rien"
-    suivre(0)
+    ensemble = seul and etat.get("ensemble") is True
+    if ensemble:
+        nombre = TOURS * qwen_tri.paralleles()
+    suivre(0, "", nombre)
     try:
         proc, serveur = qwen_tri.demarrer(processeur=leger)
     except RuntimeError as e:  # modèle absent, ou arrêté au chargement (mémoire plafonnée)
         raison["code"] = "modele_absent"
         print(e)
         return "rien"
-    if petit:
+    if leger:  # pas avec ChatGPT : il lit plus de passages (qwen_verif.passages_mots)
         sens_cpu()
-    r = "rien"
+    r, fin = "rien", threading.Event()
+    tenus, tenus_prives = (set(), set()) if ensemble else (None, None)
+
+    def un(_):
+        """(résultat, panne, pause) d'un fait, ou None si le passage s'arrête : les faits déjà commencés vont au bout."""
+        if fin.is_set():
+            return None
+        if pause := garde.raison_pause(C.reglages()):
+            fin.set()
+            return "pause", "", pause
+        r = faire_une(client, serveur, "petit" if leger else "fort", *([tenus] if ensemble else []))
+        if r == "rien" and prives_ici:  # la base commune d'abord, puis les faits des autres machines de la personne
+            r = prives.faire_un(client, serveur, tenus_prives)
+        if r == "rien" or r == "rendue" and raison["panne"] != "page":
+            fin.set()
+        return r, raison["panne"], ""
+
     try:
         if not petit:
             relire(client, serveur)
-        for i in range(nombre):
-            if pause := garde.raison_pause(C.reglages()):
+        arret, faits = "", 0
+        for x in (x for _, x in qwen_tri.en_parallele(un, range(nombre))) if ensemble else map(un, range(nombre)):
+            if x is None:
+                continue
+            r, raison["panne"], pause = x
+            if pause:
                 raison["code"] = raison_attente(pause)
                 print(f"pause : {pause}")
-                return "pause"
-            r = faire_une(client, serveur, "petit" if leger else "fort")
-            if r == "rien" and prives_ici:  # la base commune d'abord, puis les faits des autres machines de la personne
-                r = prives.faire_un(client, serveur)
+                arret = "pause"
+                continue
+            faits += 1
             print(r, flush=True)
-            suivre(i + 1, r)
-            if r == "rien" and not client.envoyer("/etat")["pour_toi"]:  # vraiment plus rien (et pas la limite du jour) : commune.a_faire regarde chaque minute
+            suivre(faits, r, nombre)
+            if r == "rien" and not arret and not client.envoyer("/etat")["pour_toi"]:  # vraiment plus rien (et pas la limite du jour) : commune.a_faire regarde chaque minute
                 raison["code"] = "rien"
-            if r == "rien" or r == "rendue" and raison["panne"] != "page":
-                return r
-        return r
+            if not arret and (r == "rien" or r == "rendue" and raison["panne"] != "page"):
+                arret = r
+        return arret or r
     finally:
         proc.kill()
         proc.wait()
@@ -452,7 +508,7 @@ def test():
             with patch.object(commune, "origine_ok", lambda *a: True), patch.object(C, "carte_amd", lambda *a: True), patch.object(garde, "raison_pause", lambda *a: ""), \
                     patch.object(C, "reglages", lambda: {"yt2md": "x", "profil": "complet"}), patch(f"{__name__}.Client"), patch.object(qwen_tri, "demarrer", lambda **k: (MagicMock(), "u")), \
                     patch(f"{__name__}.faire_une", side_effect=["recu", "trop_tard", "rendue"]):
-                assert faire(5, lambda n, r="": vu.append((n, r))) == "rendue" and vu == [(0, ""), (1, "recu"), (2, "trop_tard"), (3, "rendue")], vu
+                assert faire(5, lambda n, r="", total=0: vu.append((n, r))) == "rendue" and vu == [(0, ""), (1, "recu"), (2, "trop_tard"), (3, "rendue")], vu
             # page illisible : fait suivant tout de suite ; web en panne : le passage s'arrête
             def rendue(cause):
                 raison["panne"] = cause
@@ -462,6 +518,38 @@ def test():
                     patch.object(C, "reglages", lambda: {"yt2md": "x", "profil": "complet"}), patch(f"{__name__}.Client"), patch.object(qwen_tri, "demarrer", lambda **k: (MagicMock(), "u")), \
                     patch(f"{__name__}.faire_une", lambda *a: x if (x := next(suite)) == "recu" else rendue(x)):
                 assert faire(5) == "rendue" and list(suite) == ["recu"]
+            # « ChatGPT seul » sur une machine du propriétaire : plusieurs faits à la fois ; chacun va au bout même si un autre arrête le passage ; ailleurs, un par un
+            def passe(ensemble, resultats, pauses=lambda: ""):
+                ici, maxi, verrou, vus, suite = [0], [0], threading.Lock(), [], iter(resultats)
+
+                def une(client, serveur, modele, tenus=None):
+                    assert (tenus is not None) == ensemble and modele == "fort"
+                    with verrou:
+                        x = next(suite, "rien")
+                        ici[0] += 1
+                        maxi[0] = max(maxi)
+                        maxi[0] = max(maxi[0], ici[0])
+                    time.sleep(.05)
+                    with verrou:
+                        ici[0] -= 1
+                    return x if x in ("recu", "rien") else rendue(x)
+                with patch.object(commune, "origine_ok", lambda *a: True), patch.object(garde, "raison_pause", lambda *a: pauses()), patch.object(C, "reglages", lambda: {"profil": "potato", "analyse": "astra_seul"}), \
+                        patch(f"{__name__}.Client") as cl, patch(f"{__name__}.sens_cpu", side_effect=AssertionError("lent et inutile avec ChatGPT")), patch.object(qwen_tri, "demarrer", lambda **k: (MagicMock(), "astra")), patch(f"{__name__}.faire_une", une):
+                    cl.return_value.envoyer.return_value = {"pour_toi": 9, "prives": 0, "ensemble": ensemble}
+                    return faire(5, lambda n, r="", total=0: vus.append((n, r, total, raison["panne"]))), vus, maxi[0]
+            vrai_paralleles, qwen_tri.paralleles = qwen_tri.paralleles, lambda: 4
+            try:
+                assert passe(False, ["recu"] * 9)[2] == 1 and len(passe(False, ["recu"] * 9)[1]) == 6
+                fini, vus, maxi = passe(True, ["recu"] * 99)
+                assert fini == "recu" and maxi == 4 and [v[:3] for v in vus[1:]] == [(i, "recu", 8) for i in range(1, 9)], (fini, maxi, vus)
+                fini, vus, _ = passe(True, ["recu", "web", "recu", "recu"] + ["recu"] * 9)
+                assert fini == "rendue" and [v[3] for v in vus if v[1] == "rendue"] == ["web"] and 4 <= len(vus) - 1 < 8 and vus[-1][1] == "recu", vus
+                assert passe(True, ["page"] * 99)[0] == "rendue" and len(passe(True, ["page"] * 99)[1]) == 9  # pages illisibles : les suivants
+                essais = iter([""] * 5)
+                fini, vus, _ = passe(True, ["recu"] * 99, lambda: next(essais, "jeu lancé"))
+                assert fini == "pause" and [v[1] for v in vus[1:]] == ["recu"] * 4 and raison["code"] == "pause", (fini, vus)
+            finally:
+                qwen_tri.paralleles = vrai_paralleles
             # la cause d'une tâche rendue
             preuve_lue = {"code": "confirme", "preuves": [{"url": "https://docs.papermc.io/x", "citation": "Paper demande Java 21 ou plus."}], "preuves_contre": []}
             refus = urllib.error.HTTPError("https://x", 429, "x", {}, None)
@@ -640,8 +728,8 @@ def test():
             finally:
                 qwen_verif.qwen_doc.lire_page, qwen_tri.brut = vrai_lire, vrai_brut
             C.recherche_web = lambda *a, **k: [{"url": "https://minecraft.wiki/w/Server"}]
-            pdf_vus = []  # PDF_PERMIS pendant la lecture d'une page : faux pour une tâche de la base commune, vrai ensuite
-            qwen_verif.qwen_doc.telecharger = lambda url: pdf_vus.append(qwen_verif.qwen_doc.PDF_PERMIS) or page
+            pdf_vus = []  # pdf_permis() pendant la lecture d'une page : faux pour une tâche de la base commune, vrai ensuite
+            qwen_verif.qwen_doc.telecharger = lambda url: pdf_vus.append(qwen_verif.qwen_doc.pdf_permis()) or page
             qwen_tri.brut = lambda *a, **k: json.dumps({"verdict": "confirme", "citation": phrase, "raison": "écrit", "elements": [], "fait_dit": "", "page_dit": "", "oppose": False})
             class ClientRefus(Client):
                 def envoyer(self, chemin, **d):
@@ -651,7 +739,7 @@ def test():
             assert faire_une(ClientRefus(adresse, moi.cle), "") == "rendue"  # chef qui ne répond pas à /source_publique (403, ancien chef) : aucune citation ne part, la tâche est rendue
             assert faire_une(moi, "") == "recu" and faire_une(moi, "") == "rien"
             assert envois_sp and all(set(p) == {"url", "empreinte", "longueur"} for d in envois_sp for p in d["pages"])
-            assert pdf_vus and not any(pdf_vus) and qwen_verif.qwen_doc.PDF_PERMIS
+            assert pdf_vus and not any(pdf_vus) and qwen_verif.qwen_doc.pdf_permis()
             assert c.controler_une(lambda url: page)
             assert moi.envoyer("/etat")["pour_toi"] == 0 and faire_une(moi, "") == "rien" and not c.validee()  # jamais ses propres faits
             autre = ClientSP(adresse, c.inviter("bob"))
