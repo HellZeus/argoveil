@@ -423,7 +423,7 @@ Depuis, Argoveil peut aussi travailler réduit : voir « Réduit près de l'horl
 - **0.9.15** : `maj.fenetre_ouverte` réveille `maj.veiller` à chaque ouverture (10 minutes au moins entre deux demandes) ; une version plus récente remplace celle déjà téléchargée.
 - **Limite** : un navigateur peut ralentir les minuteries d'une fenêtre réduite ; le seuil de 90 s laisse de la marge, non vérifié sur toutes les versions d'Edge.
 
-## Réduit près de l'horloge (à venir)
+## Réduit près de l'horloge (0.9.76)
 
 - **Quoi** : fenêtre fermée, Argoveil s'arrête ou continue avec une icône près de l'horloge. Réglage `croix` : `reduire`, `fermer`, ou vide (la question est posée). La fenêtre appartient à Edge : la croix ne peut pas être interceptée, sa disparition est vue après 3 secondes (25 avec `fermer`).
 - **Comment** : `serveur.suivre_fenetre` et `app\zone.py` (`Shell_NotifyIcon` pour l'icône, `TaskDialogIndirect` pour la question, par `ctypes` : rien à installer). Réduit, `signe_de_vie` est appelé chaque seconde : le travail continue. L'icône est reposée si l'Explorateur redémarre, et toujours retirée à l'arrêt. Windows qui s'éteint ne pose jamais la question.
