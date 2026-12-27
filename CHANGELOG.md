@@ -7,6 +7,8 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 ## 0.9.81 — 27/12/2026
 
 - **« Attend son tour » compte aussi la suite de la tâche en cours.** Argoveil traduit les faits par paquets de 100. Pendant un paquet, la ligne « Faits à traduire » disparaissait, même s’il en restait des milliers. Elle reste maintenant affichée avec le nombre de faits qui attendent après ce paquet. C’est pareil pour les vérifications, les pages, les documents, le tri et la recherche poussée.
+- **Une page déjà lue n’est plus recalculée.** Pour trouver les bons passages d’une page web, Argoveil refaisait tout le calcul à chaque fait. Il garde maintenant ce calcul sur ton PC (environ 210 Mo au plus) et ne refait que ce qui a changé dans la page. Les passages choisis restent les mêmes.
+- **Les petites tâches démarrent plus vite.** L’échange avec tes autres machines, la traduction ou le suivi des logiciels relisaient d’abord toute la base, pendant plusieurs secondes, sans en avoir besoin.
 
 ## 0.9.80 — 27/12/2026
 

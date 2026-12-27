@@ -101,6 +101,26 @@ def lancer(etape):
     if etape == "documents":
         choix = documents.a_lire(C.donnees())
         return avec_qwen(lambda u: qwen_doc.lire_document(u, *choix[0])) if choix else C.Suivi("documents", 0).fin()
+    if etape == "questions":
+        return questions.passage()
+    if etape == "conseils":
+        return conseil.passage()
+    if etape == "veille":
+        return veille.passage()
+    if etape == "comptes":
+        outils_video()
+        return comptes.passage()
+    if etape == "ciel":
+        return ciel.passage()
+    if etape == "depots":
+        return depots.suivre_paquet()
+    if etape == "commune":
+        return commune.passage()
+    if etape == "prives":
+        return prives.passage()
+    if etape == "traduire":
+        return avec_qwen(lambda u: commune.traduire(u, C.donnees(), PAQUET_TRADUIRE)) if commune.a_traduire(C.donnees()) else C.Suivi("traduire", 0).fin()
+    # à partir d'ici seulement : relire toute la base prend plusieurs secondes, inutile avant chaque petit échange
     reste = a_faire()
     if etape == "tri":
         if reste["tri"] and qwen_tri.sans_qwen(PAQUET_TRI):  # paquet tout Astra : ses faits sont déjà relevés
@@ -110,35 +130,16 @@ def lancer(etape):
         return avec_qwen(qwen_verif.verifier_paquet) if reste["verif"] else C.Suivi("verif", 0).fin()
     if etape == "pages":  # Qwen ne démarre que si une page est trouvée
         return qwen_doc.lire_paquet(qwen_tri.demarrer, PAQUET_PAGES) if reste["pages"] else C.Suivi("pages", 0).fin()
-    if etape == "questions":
-        return questions.passage()
-    if etape == "conseils":
-        return conseil.passage()
     if etape in ("approfondir", "anciens"):
         return avec_qwen(lambda u: qwen_verif.approfondir_paquet(u, PAQUET_POUSSE, etape == "anciens")) if reste["approfondir"] or reste["relire"] else C.Suivi("approfondir", 0).fin()
     if etape == "revoir":
         return avec_qwen(lambda u: qwen_verif.revoir_paquet(u, PAQUET_REVOIR)) if reste["revoir"] else C.Suivi("revoir", 0).fin()
-    if etape == "veille":
-        return veille.passage()
-    if etape == "comptes":
-        outils_video()
-        return comptes.passage()
-    if etape == "ciel":
-        return ciel.passage()
     if etape == "idees":
         return idees.lancer(avec_qwen) if reste["idees"] else C.Suivi("idees", 0).fin()
-    if etape == "depots":
-        return depots.suivre_paquet()
     if etape == "recherche":
         if reste["recherche"]:
             outils_video()
         return recherche.passage_recherche() if reste["recherche"] else C.Suivi("recherche", 0).fin()
-    if etape == "commune":
-        return commune.passage()
-    if etape == "prives":
-        return prives.passage()
-    if etape == "traduire":
-        return avec_qwen(lambda u: commune.traduire(u, C.donnees(), PAQUET_TRADUIRE)) if reste["traduire"] else C.Suivi("traduire", 0).fin()
     raise SystemExit(f"étape inconnue : {etape} (commune, prives, tri, verif, veille, comptes, pages, questions, conseils, approfondir, anciens, recherche, depots, idees, revoir, ciel, traduire, a_faire, test)")
 
 
@@ -646,10 +647,14 @@ def test_sens():
     qwen_tri.brut = lambda *a: '{"verdict": "doublon"}'
     try:
         assert "montre le coût" in qwen_verif.passage_sens(longue, f) and len(qwen_verif.passage_sens(longue, f)) < len(longue)
-        enorme = "a " * 30000 + " montre le coût " + "b " * 30000
+        enorme = " ".join(map(str, range(10000))) + " montre le coût " + " ".join(map(str, range(10000, 20000)))
+
+        def oublier():
+            qwen_verif._empreintes_page.cache_clear()
+            (C.donnees() / "pages_sens.sqlite").unlink(missing_ok=True)
         for cpu in (False, True):  # au processeur, les mots trient d'abord : 24 morceaux (et le fait) ; sur la carte, toute la page est lue
             calcules.clear()
-            qwen_verif._empreintes_page.cache_clear()
+            oublier()
             sens._etat["processeur"] = cpu
             assert "montre le coût" in qwen_verif.passage_sens(enorme, f)
             # « ChatGPT seul » sans modèle de sens : des passages de toute la page, dans l'ordre, sans moteur ; sans ChatGPT, une seule fenêtre comme avant
@@ -661,7 +666,7 @@ def test_sens():
             assert len(calcules) == qwen_verif.MORCEAUX_CPU + 1 if cpu else len(calcules) > 100
         for n in (6001, 6800, 7399, 7400, 7401, 9999):  # les derniers signes de la page sont lus aussi (il en manquait jusqu'à 200)
             calcules.clear()
-            qwen_verif._empreintes_page.cache_clear()
+            oublier()
             page = "".join(chr(0x4E00 + i) for i in range(n))
             sens._etat["processeur"] = False
             qwen_verif.passage_sens(page, f)
@@ -669,6 +674,9 @@ def test_sens():
             lus = len(calcules)
             qwen_verif.passage_sens(page, {"sujet": "autre", "texte": "fait"})
             assert len(calcules) == lus + 1, "page relue"
+            qwen_verif._empreintes_page.cache_clear()  # programme relancé : la page est retrouvée dans le fichier
+            qwen_verif.passage_sens(page, f)
+            assert len(calcules) == lus + 2, "page recalculée après un redémarrage"
             garde_txt = qwen_verif.passage_sens(page, f).replace("\n[…]\n", "")
             assert garde_txt and len(garde_txt) == len(set(garde_txt)) and garde_txt == "".join(sorted(garde_txt)), "passages en double ou en désordre"
         # un texte trop dense refusé par le modèle : lu en deux moitiés, les autres du paquet gardent leur empreinte

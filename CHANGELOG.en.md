@@ -7,6 +7,8 @@ The most recent version is at the top. The installer is on the [releases](../../
 ## 0.9.81 — 2026-12-27
 
 - **“Waiting for their turn” also counts what is left of the current task.** Argoveil translates facts in batches of 100. During a batch, the “Facts to translate” line disappeared, even with thousands left. It now stays on screen with the number of facts waiting after this batch. The same goes for checks, pages, documents, sorting and deep research.
+- **A page that was already read is no longer computed again.** To find the right passages of a web page, Argoveil redid the whole computation for every fact. It now keeps it on your PC (about 210 MB at most) and only redoes what changed on the page. The chosen passages stay the same.
+- **Small tasks start faster.** The exchange with your other machines, translation and software tracking used to read the whole base first, for several seconds, without needing it.
 
 ## 0.9.80 — 2026-12-27
 

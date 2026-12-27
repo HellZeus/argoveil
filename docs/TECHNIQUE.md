@@ -537,6 +537,7 @@ Depuis, Argoveil peut aussi travailler réduit : voir « Réduit près de l'horl
 - Sans modèle de sens, ChatGPT reçoit les 12 meilleurs morceaux, triés par les mots (`qwen_verif.passages_mots`) ; `sens_cpu` ne sert plus qu'au petit modèle.
 
 ## Mesures (machines du propriétaire)
+- `pages_sens.sqlite` (dossier de données, effaçable, hors sauvegardes) : empreintes de sens des morceaux de pages, clé = SHA-256 du modèle et du texte (`sens.empreintes_gardees`), 50 000 morceaux au plus, les moins relus partent.
 - `cycle/mesures.py` : `chrono(opération)` et `ajouter()` écrivent un total par jour dans `mesures.sqlite` (nombre, secondes, échecs), 30 jours. Rien si la clé n'est pas `equipe:` ou si la base commune n'est pas choisie.
 - Noms d'une liste fermée (`CLES`), contrôlée aussi par le chef (`/mesures`, 403 hors `equipe:`). Les totaux des 3 derniers jours repartent à chaque passage « Base commune » et remplacent les précédents.
 - Voir : `python -X utf8 cycle/mesures.py DOSSIER_DES_DONNEES` sur le PC, `chef.py DOSSIER mesures` sur le serveur, onglet « Performances » de la page de gestion.

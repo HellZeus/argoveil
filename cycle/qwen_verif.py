@@ -244,7 +244,7 @@ def passage_video(texte, fait):
     return sortie
 
 
-_empreintes_page = functools.lru_cache(maxsize=64)(lambda url, morceaux: sens.empreintes(url, list(morceaux)))
+_empreintes_page = functools.lru_cache(maxsize=64)(lambda url, morceaux: sens.empreintes_gardees(url, list(morceaux)))
 _verrous_pages = defaultdict(threading.Lock)
 
 
