@@ -4,6 +4,10 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## À venir
+
+- **Les machines du propriétaire du serveur envoient tous leurs faits.** Quand plusieurs PC partagent la même connexion internet, le serveur commun ne bloque plus ceux que son propriétaire a déclarés comme ses machines. Les limites restent les mêmes pour tous les autres, et chaque fait est contrôlé comme avant.
+
 ## 0.9.75 — 26/12/2026
 
 - **Le serveur commun prépare le travail.** Quand il donne un fait à vérifier, il y joint les pages des documentations de Claude Code ou de Paper qui semblent en parler. Argoveil les lit d'abord et ne cherche sur le web que si elles ne suffisent pas. Dans le doute, le serveur n'en joint aucune.

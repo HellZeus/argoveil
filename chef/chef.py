@@ -1092,7 +1092,8 @@ class Chef:
             self.expirer(db)
             deja = db.execute("SELECT COUNT(*) FROM proposes WHERE auteur=? AND jour=?", (nom, jour)).fetchone()[0]
             maintenant = time.time()
-            neuve = db.execute("SELECT 1 FROM inscrits WHERE nom=? AND quand>?", (nom, maintenant - AGE_NEUVE_S)).fetchone() is not None and nom not in self.limites()
+            maison = db.execute("SELECT 1 FROM meta WHERE cle=?", (f"equipe:{nom}",)).fetchone() is not None  # machine du propriétaire (commande « equipe ») : ni essai de 7 jours, ni plafond de son réseau, qu'elle partage avec ses autres machines
+            neuve = not maison and db.execute("SELECT 1 FROM inscrits WHERE nom=? AND quand>?", (nom, maintenant - AGE_NEUVE_S)).fetchone() is not None and nom not in self.limites()
             place = max(0, self.limites().get(nom, PROPOSES_NEUVE_PAR_JOUR if neuve else PROPOSES_PAR_JOUR) - deja)  # clé neuve : moins d'envois les 7 premiers jours
             libre = shutil.disk_usage(self.dossier).free
             membre = db.execute("SELECT 1 FROM inscrits WHERE nom=?", (nom,)).fetchone() is not None
@@ -1106,9 +1107,9 @@ class Chef:
                 # file pleine (5 000) : un groupe absent de la file entre encore (5 places au plus), dans la réserve (6 000 au plus) ; un groupe n'occupe jamais plus de 250 places
                 absent = PROPOSITIONS_PETIT_GROUPE if chez_groupe == 0 else 0  # la réserve est pour les groupes absents de la file
                 libres = max(PROPOSITIONS_EN_ATTENTE_MAX - attente, min(PROPOSITIONS_EN_ATTENTE_MAX + PROPOSITIONS_RESERVE - attente, absent))
-                place = min(place, max(0, libres), max(0, PROPOSITIONS_GROUPE_MAX - chez_groupe))
+                place = min(place, max(0, libres), place if maison else max(0, PROPOSITIONS_GROUPE_MAX - chez_groupe))
             attente_cle, attente_groupe = self.preuves_en_attente(db, nom)
-            cle_max, groupe_max = (PREUVES_ATTENTE_MEMBRE, PREUVES_ATTENTE_GROUPE) if membre else (PREUVES_ATTENTE_CONFIANCE, PREUVES_ATTENTE_CONFIANCE)
+            cle_max, groupe_max = (PREUVES_ATTENTE_MEMBRE, PREUVES_ATTENTE_GROUPE) if membre and not maison else (PREUVES_ATTENTE_CONFIANCE, PREUVES_ATTENTE_CONFIANCE)
             for i, f in enumerate(faits):
                 if i >= place:
                     res.append("quota")
@@ -5244,7 +5245,7 @@ def test_preuves_en_attente():
     """Une clé de confiance envoie plus de 20 faits d'un coup ; une clé inscrite toute seule reste à 20, et la confiance a aussi un plafond."""
     import tempfile
     fait = lambda i: (lambda t, u: {"id": f"p{i}", "texte": t, "type": "astuce", "source": {"url": u}, "preuves": [{"url": u, "citation": t}]})(f"La commande /essai{i} règle la limite du serveur à {i} joueurs.", f"https://minecraft.wiki/w/Page_{i}")  # noqa: E731
-    avant = globals()["PREUVES_ATTENTE_CONFIANCE"]
+    avant, groupe = globals()["PREUVES_ATTENTE_CONFIANCE"], globals()["PROPOSITIONS_GROUPE_MAX"]
     with tempfile.TemporaryDirectory() as d:
         c = Chef(d)
         try:
@@ -5255,8 +5256,15 @@ def test_preuves_en_attente():
             assert envoi(intrus, 100, 30) == (PREUVES_ATTENTE_MEMBRE, 30 - PREUVES_ATTENTE_MEMBRE)
             globals()["PREUVES_ATTENTE_CONFIANCE"] = 70
             assert envoi("patron", 200, 30) == (10, 20)
+            # machine du propriétaire, réseau déjà plein : elle envoie encore, une autre clé du même réseau non ; retirée de l'équipe, elle retrouve les limites
+            globals()["PREUVES_ATTENTE_CONFIANCE"], globals()["PROPOSITIONS_GROUPE_MAX"] = avant, 20
+            maison = c.qui(c.inscrire("198.51.100.8"))
+            assert envoi(maison, 300, 5) == (0, 5) and c.equipe(maison, True)
+            assert envoi(maison, 300, 100) == (100, 0) and envoi(maison, 400, 30) == (30, 0) and envoi(intrus, 500, 5) == (0, 5)
+            assert envoi(maison, 600, PROPOSES_PAR_JOUR) == (PROPOSES_PAR_JOUR - 130, 130)
+            assert c.equipe(maison, False) and envoi(maison, 1000, 5) == (0, 5)
         finally:
-            globals()["PREUVES_ATTENTE_CONFIANCE"] = avant
+            globals()["PREUVES_ATTENTE_CONFIANCE"], globals()["PROPOSITIONS_GROUPE_MAX"] = avant, groupe
             c.db.close()
 
 

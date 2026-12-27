@@ -4,6 +4,10 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## Coming next
+
+- **The server owner's machines send all their facts.** When several PCs share the same internet connection, the shared server no longer blocks the ones its owner has declared as their own machines. The limits stay the same for everyone else, and every fact is checked as before.
+
 ## 0.9.75 — 2026-12-26
 
 - **The shared server prepares the work.** When it hands out a fact to check, it adds the pages of the Claude Code or Paper documentation that seem to cover it. Argoveil reads them first and searches the web only if they are not enough. When in doubt, the server adds none.
