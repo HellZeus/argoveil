@@ -50,7 +50,7 @@ raison = Raison()  # pourquoi le dernier « faire » n'a rien pris : un code de 
 def raison_attente(texte):
     """Code de la raison à partir du message montré à la personne (garde.raison_pause, moteur\\astra.py)."""
     for debut, code in (("en dehors des heures", "heures"), ("carte graphique prise", "carte"), ("Codex introuvable", "codex_absent"), ("quota ChatGPT illisible", "quota_illisible"),
-                        ("Codex n'est pas connecté", "codex_deconnecte"), ("il reste", "quota"), ("plus de quota", "quota"), ("erreur de Codex", "codex_erreur")):
+                        ("Codex n'est pas connecté", "codex_deconnecte"), ("il reste", "quota"), ("plus de quota", "quota"), ("erreur de Codex", "codex_erreur"), ("ChatGPT n'a pas répondu", "codex_erreur")):
         if texte.startswith(debut):
             return code
     return "pause" if texte.startswith(("pause demandée", "jeu lancé", "programme choisi", "plein écran")) else "autre"
@@ -514,6 +514,7 @@ def test():
     with patch.object(astra, "trouver_codex", lambda: None):
         assert message() == "codex_absent"
     assert message(codex="x", lire=lambda c: []) == "quota_illisible" and message(codex="x", lire=lambda c: [(12, 0)], part=50) == "quota"
+    assert raison_attente(str(astra.erreur_codex(astra.subprocess.TimeoutExpired("codex", 9)))) == "codex_erreur"
     with patch.object(garde, "dans_les_heures", lambda h: False):
         assert raison_attente(garde.raison_pause({})) == "heures"
     assert raison_attente(garde.raison_pause({}, True)) == raison_attente("jeu lancé : Secret") == "pause" and raison_attente("inattendu") == "autre"

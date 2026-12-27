@@ -4,7 +4,11 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## Coming next
+- **A clear message when ChatGPT doesn’t answer.** Argoveil says “ChatGPT didn’t answer in time” instead of a long technical text with folder names.
+
 ## 0.9.78 — 2026-12-27
+
 - **ChatGPT not answering no longer blocks Argoveil.** A request left without an answer blocked everything for 15 minutes. It is now stopped much sooner, after about 2 minutes if ChatGPT usually answers you in under a minute, then sent once more with twice the time. If it fails again, another PC will check that fact and yours moves on to the next one. After three failures, Argoveil stops for a moment and tries again after 1, 2, 5, then 10 minutes.
 - **Detailed progress, whatever the task.** Under “Work details”, you see the current task and its latest lines, with each checked fact and its result. A “Shared base” box counts the facts checked today, and a list shows the last finished tasks and how long they took.
 - **Shorter waits after a problem.** A task that stopped several times in a row is tried again after 10 minutes instead of 30. When your PC can no longer check other people’s facts, for example if web search is down, it tries again after 10 minutes at most, instead of an hour.

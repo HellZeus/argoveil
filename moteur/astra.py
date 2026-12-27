@@ -153,6 +153,9 @@ def commande(codex, dossier, reponse, forme, modele=None):
 
 
 def erreur_codex(texte):
+    if isinstance(texte, subprocess.TimeoutExpired):  # son texte est la commande entière, avec les dossiers du PC
+        return Erreur("ChatGPT n'a pas répondu à temps", "codex")
+    texte = str(texte)
     t = texte.lower()
     if re.search(r"usage limit|rate limit|quota|too many requests|\b429\b", t):
         return Erreur("plus de quota ChatGPT pour le moment", "attendre")
@@ -200,7 +203,7 @@ def analyser(video, travail, buts, lancer=subprocess.run, codex=None):
             r = lancer(commande(codex, dossier / "video", reponse, forme), input=consigne(buts), capture_output=True, text=True,
                        encoding="utf-8", errors="replace", timeout=3600, creationflags=SANS_FENETRE)
         except (OSError, subprocess.SubprocessError) as e:
-            raise erreur_codex(str(e)) from None
+            raise erreur_codex(e) from None
         if r.returncode or not reponse.is_file():
             raise erreur_codex((r.stderr or "") + "\n" + (r.stdout or "")[-2000:])
         return lire_reponse(reponse.read_text(encoding="utf-8", errors="replace"))
@@ -241,6 +244,8 @@ def test():
                 raise AssertionError("erreur attendue")
             except Erreur as e:
                 assert attendu in str(e) and e.cause == cause, (e, e.cause)
+        muet = erreur_codex(subprocess.TimeoutExpired(["codex.exe", "-C", "C:/dossier401"], 900))
+        assert (str(muet), muet.cause) == ("ChatGPT n'a pas répondu à temps", "codex") and "refus" in str(erreur_codex(OSError("refus")))
         # « astra_seul » : la part gardée, un quota illisible font attendre, avec l'heure du retour de la limite la plus longue
         verifier_pret("codex.exe", lambda c: [(GARDE + 1, 5), (90, 9)])
         assert [part_gardee({"quota_fond": v}, "quota_fond", 50) for v in (30, 0, 95, -1, 96, "30", True, None)] == [30, 0, 95, 50, 50, 50, 50, 50]

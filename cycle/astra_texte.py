@@ -133,7 +133,7 @@ def appeler(texte, modele, delai=DELAI_S, lancer=subprocess.run, codex=None):
         try:
             r = lancer(cmd, input=texte, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=delai, creationflags=astra.SANS_FENETRE)
         except (OSError, subprocess.SubprocessError) as e:
-            raise astra.erreur_codex(str(e)) from None
+            raise astra.erreur_codex(e) from None
         if r.returncode and modele in SECOURS and MODELE_ABSENT.search((r.stderr or "") + (r.stdout or "")):
             raise ModeleAbsent(modele)
         if r.returncode or not reponse.is_file():

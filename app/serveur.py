@@ -211,6 +211,8 @@ TRADUCTIONS = {
         "Codex isn't signed in to your ChatGPT account (open Codex and sign in)",
     "erreur de Codex ({})":
         "Codex error ({})",
+    "ChatGPT n'a pas répondu à temps":
+        "ChatGPT didn't answer in time",
     "Windows n'ouvrira pas Argoveil : c'est désactivé dans le Gestionnaire des tâches, page « Applications de démarrage ».":
         "Windows won't open Argoveil: it is disabled in Task Manager, on the “Startup apps” page.",
     "Windows a refusé de changer l'ouverture d'Argoveil au démarrage.":

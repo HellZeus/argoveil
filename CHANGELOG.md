@@ -4,7 +4,11 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## À venir
+- **Un message clair quand ChatGPT ne répond pas.** Argoveil écrit « ChatGPT n’a pas répondu à temps », au lieu d’un long texte technique avec des noms de dossiers.
+
 ## 0.9.78 — 27/12/2026
+
 - **ChatGPT muet ne bloque plus Argoveil.** Une demande restée sans réponse bloquait tout pendant 15 minutes. Elle est maintenant coupée bien plus tôt, au bout de 2 minutes environ si ChatGPT te répond d’habitude en moins d’une minute, puis refaite une fois avec deux fois plus de temps. Si elle échoue encore, un autre PC vérifiera ce fait et le tien passe au suivant. Après trois échecs, Argoveil s’arrête un moment et réessaie au bout de 1, 2, 5, puis 10 minutes.
 - **Un suivi détaillé, quelle que soit la tâche.** Dans « Détails du travail », tu vois la tâche en cours et ses dernières lignes, avec chaque fait vérifié et son résultat. Une case « Base commune » compte les faits vérifiés aujourd’hui, et une liste montre les dernières tâches finies, avec leur durée.
 - **Moins d’attente après une panne.** Une tâche arrêtée plusieurs fois de suite est réessayée au bout de 10 minutes au lieu de 30. Quand ton PC n’arrive plus à vérifier les faits des autres, par exemple si la recherche web est en panne, il réessaie au bout de 10 minutes au plus, au lieu d’une heure.
