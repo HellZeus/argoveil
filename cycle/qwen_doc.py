@@ -241,9 +241,12 @@ def ouvreur_sur():
 
 
 def ouvrir(req, timeout=30):
-    if urllib.request.urlopen is not _URLOPEN:
-        return urllib.request.urlopen(req, timeout=timeout)
-    return ouvreur_sur().open(req, timeout=timeout)
+    try:
+        if urllib.request.urlopen is not _URLOPEN:
+            return urllib.request.urlopen(req, timeout=timeout)
+        return ouvreur_sur().open(req, timeout=timeout)
+    except http.client.HTTPException as e:  # réponse mal formée du site : traitée comme un site en panne (sinon toute la tâche tombait)
+        raise OSError(f"réponse illisible du site ({type(e).__name__})") from e
 
 
 CONNEXION = re.compile(r"/(?:log-?in|sign-?in|sign_in|auth|oauth2?|sso|session|accounts?|connexion|identification)(?:[/.?]|$)", re.I)
@@ -734,7 +737,18 @@ def test_page_affichee():
 
 
 def test():
+    from unittest.mock import patch
     test_page_affichee()
+    for panne in (http.client.HTTPException("got more than 100 headers"), http.client.BadStatusLine("x"), http.client.LineTooLong("header line")):
+        with patch.object(urllib.request, "urlopen", side_effect=panne):
+            for lire in (telecharger, lire_page):
+                try:
+                    lire("https://a.invalid/page")
+                except OSError as e:
+                    assert "réponse illisible du site" in str(e)
+                else:
+                    raise AssertionError(panne)
+            assert lue_sans_session("https://a.invalid/page") == ""
     for hote in ("127.0.0.1", "10.0." + "0.1", "172.16." + "0.5", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "::ffff:127.0.0.1", "fe80::1", "fd00::1", "localhost"):
         try:
             connexion_sure((hote, 80))

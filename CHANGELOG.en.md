@@ -4,6 +4,10 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.83 — 2026-12-27
+
+- **A site that answers badly no longer stops the task.** When a site sent a malformed response, the current task stopped. Argoveil now treats it like a site that is down and carries on with the rest.
+
 ## 0.9.82 — 2026-12-27
 
 - **A long video is no longer reported as stuck.** Argoveil tells the shared base when a task has not moved for 45 minutes. It wrongly counted a video whose analysis takes longer, even though it was moving forward frame by frame.

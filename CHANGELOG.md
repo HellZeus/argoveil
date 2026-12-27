@@ -4,6 +4,10 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.83 — 27/12/2026
+
+- **Un site qui répond mal n’arrête plus la tâche.** Quand un site envoyait une réponse mal formée, la tâche en cours s’arrêtait. Argoveil le traite maintenant comme un site en panne et continue avec le reste.
+
 ## 0.9.82 — 27/12/2026
 
 - **Une longue vidéo n’est plus signalée comme bloquée.** Argoveil prévient la base commune quand une tâche n’avance plus depuis 45 minutes. Il comptait à tort une vidéo dont l’analyse dure plus longtemps, alors qu’elle avançait image par image.
