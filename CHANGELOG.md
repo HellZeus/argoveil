@@ -5,6 +5,8 @@ Français | [English](CHANGELOG.en.md)
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
 ## À venir
+- **Un vrai compteur pour la base commune.** Argoveil affiche « 1 sur 20 vérifiés », puis « 2 sur 20 », dès qu’un fait est terminé. Le total est le nombre de faits prévus pour ce passage : 5 au plus sur la plupart des PC. Les faits qui n’ont pas pu être vérifiés sont comptés à part. Ce compteur remplace celui des faits vérifiés dans la journée.
+- **L’étape de chaque fait est écrite.** Tu vois si Argoveil cherche sur le web, lit une page, choisit les passages utiles, attend la réponse de l’IA ou fait contrôler la preuve par le serveur. Dans « Détails du travail », chaque fait en cours a sa ligne.
 - **Un message clair quand ChatGPT ne répond pas.** Argoveil écrit « ChatGPT n’a pas répondu à temps », au lieu d’un long texte technique avec des noms de dossiers.
 
 ## 0.9.78 — 27/12/2026

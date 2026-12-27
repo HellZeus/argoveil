@@ -690,7 +690,21 @@ const TEXTES = {fr: {
   "v.raison.inconnue": "La cause n’est pas connue. Réessaie une fois ; si ça recommence, laisse-la de côté.",
   "an.iaPC": "l’IA du PC",
   "et.lot": "{f} sur {n} pour cette étape",
-  "et.aide": "Vérifie le fait {f} sur {n} · vérifiés aujourd’hui : {j}",
+  "et.aide": "{f} sur {n} vérifiés",
+  "et.rendus": "pas pu être vérifiés : {n}",
+  "co.envoi": "partage tes faits prouvés",
+  "co.reception": "reçoit les faits validés",
+  "co.carte": "met la carte à jour",
+  "co.aide": "prépare la vérification",
+  "co.video": "regarde une vidéo pour les autres",
+  "ef.charge": "prépare l’IA",
+  "ef.relire": "relit des preuves",
+  "ef.debut": "commence",
+  "ef.recherche": "cherche sur le web",
+  "ef.page": "lit une page",
+  "ef.passages": "choisit les passages utiles",
+  "ef.ia": "attend la réponse de l’IA",
+  "ef.controle": "fait contrôler la preuve par le serveur",
   "et.partie": "Partie {f} sur {n}",
   "et.trouves": "faits trouvés : {n}",
   "et.encore": "encore {d} environ",
@@ -839,8 +853,7 @@ const TEXTES = {fr: {
   "sv.arretee": "arrêtée sur une erreur",
   "sv.coupee": "interrompue, elle reprendra",
   "sv.duree": "durée {d}",
-  "cy.verifiesJour": "faits vérifiés aujourd’hui",
-  "cy.faitsAttendent": "{n} attendent ton PC",
+  "cy.faitsAttendent": "faits attendent ton PC",
   "cy.aTraduire": "faits à traduire",
   "cy.comptes": "comptes à regarder",
   "cy.aRanger": "faits à ranger",
@@ -1627,7 +1640,21 @@ en: {
   "v.raison.inconnue": "The cause isn’t known. Try once more; if it fails again, leave it aside.",
   "an.iaPC": "the AI on your PC",
   "et.lot": "{f} of {n} for this step",
-  "et.aide": "Checking fact {f} of {n} · checked today: {j}",
+  "et.aide": "{f} of {n} checked",
+  "et.rendus": "could not be checked: {n}",
+  "co.envoi": "sharing your proven facts",
+  "co.reception": "receiving the approved facts",
+  "co.carte": "updating the map",
+  "co.aide": "getting ready to check",
+  "co.video": "watching a video for others",
+  "ef.charge": "getting the AI ready",
+  "ef.relire": "rereading proofs",
+  "ef.debut": "starting",
+  "ef.recherche": "searching the web",
+  "ef.page": "reading a page",
+  "ef.passages": "choosing the useful passages",
+  "ef.ia": "waiting for the AI’s answer",
+  "ef.controle": "having the server check the proof",
   "et.partie": "Part {f} of {n}",
   "et.trouves": "facts found: {n}",
   "et.encore": "about {d} left",
@@ -1776,8 +1803,7 @@ en: {
   "sv.arretee": "stopped on an error",
   "sv.coupee": "interrupted, it will resume",
   "sv.duree": "took {d}",
-  "cy.verifiesJour": "facts checked today",
-  "cy.faitsAttendent": "{n} waiting for your PC",
+  "cy.faitsAttendent": "facts waiting for your PC",
   "cy.aTraduire": "facts to translate",
   "cy.comptes": "accounts to look at",
   "cy.aRanger": "facts to sort",
@@ -3701,6 +3727,12 @@ function dessinerIA() {
   poser('lectures', l);
 }
 
+/* « Base commune » : où en est chaque fait du passage (volontaire.Avance), sinon ce que fait l'étape. */
+const compteAide = a => [a.total ? t('et.aide', {f: a.fait, n: a.total}) : '', a.rendus ? t('et.rendus', {n: a.rendus}) : ''].filter(Boolean).join(' · ');
+const etapesAide = a => { const n = {}; for (const [k] of a.cours || []) n[k] = (n[k] || 0) + 1;
+  return Object.entries(n).map(([k, v]) => t('ef.' + k) + (v > 1 ? ` (${v})` : '')).join(', '); };
+const partAide = a => a?.total ? 100 * (a.fait + (a.rendus || 0)) / a.total : null;
+const texteCommune = x => x.aide ? [compteAide(x.aide), etapesAide(x.aide)].filter(Boolean).join(' · ') : x.quoi ? t('co.' + x.quoi) : '';
 const CODES_FAIT = ['confirme', 'contredit', 'introuvable', 'preuve_non_publique', 'rendue'];
 const ligneClaire = l => l.replace(/\[([a-z_]+)\]/, (_, c) => `[${c === 'hors_but' ? t('et.horsSujets') : Object.hasOwn(STATUTS, c) ? STATUTS[c] : CODES_FAIT.includes(c) ? t('lg.' + c) : c.replaceAll('_', ' ')}]`);
 // noms d'étapes envoyés par le serveur (protocole, en français) ; l'affichage passe par t('etape.<cle>')
@@ -3811,21 +3843,20 @@ function dessiner() {
     html = `<div class="detail">${t('et.video', {titre: esc(v.titre)})} · ${esc(etatAffiche(v.phase || ''))} ${v.fait ?? 0}/${v.total ?? '?'} · ${t('et.ecouleEstime', {e: duree(v.ecoule_s), s: duree(v.estime_s)})}</div>
       <div class="barre"><i style="width:${pc}%"></i></div><div class="lignes">${[...v.images, ...v.transcription].slice(-3).reverse().map(l => `<div>${esc(l)}</div>`).join('')}</div>`;
   } else {
-    const x = cle ? {...a[cle], ...a[cle]?.parties, ...a[cle]?.aide} : {};
-    if (cle && e.etat === 'travail') html = `<h3>${esc(nomEtape(cle))}</h3><div class="detail">${x.fait ?? 0} / ${x.total ?? '?'} · ${t('et.ecoule', {e: duree(x.ecoule_s)})}${x.en_cours ? ' · ' + esc(nomIALocale(x.en_cours)) : ''}</div>
-      <div class="barre"><i style="width:${x.total ? 100 * x.fait / x.total : 0}%"></i></div>
-      <div class="lignes">${(x.derniers || []).slice(-8).reverse().map(l => `<div>${esc(nomIALocale(ligneClaire(l)))}</div>`).join('')}</div>`;
+    const x = cle ? {...a[cle], ...a[cle]?.parties} : {}, com = cle === 'commune' && texteCommune(x), pc = com ? partAide(x.aide) ?? 0 : x.total ? 100 * x.fait / x.total : 0;
+    if (cle && e.etat === 'travail') html = `<h3>${esc(nomEtape(cle))}</h3><div class="detail">${com ? esc((x.aide?.cours || []).some(([, f]) => f) && compteAide(x.aide) || com) : `${x.fait ?? 0} / ${x.total ?? '?'}`} · ${t('et.ecoule', {e: duree(x.ecoule_s)})}${x.en_cours ? ' · ' + esc(nomIALocale(x.en_cours)) : ''}</div>
+      <div class="barre"><i style="width:${pc}%"></i></div>
+      <div class="lignes">${(x.aide?.cours || []).filter(([, f]) => f).map(([k, f]) => `<div><b>${t('ef.' + k)}</b> · ${esc(f)}</div>`).join('')}${(x.derniers || []).slice(-8).reverse().map(l => `<div>${esc(nomIALocale(ligneClaire(l)))}</div>`).join('')}</div>`;
   }
   $('enCours').innerHTML = html;
-  const ici = e.etat === 'travail' && (analyse ? v.vivante && v : a[cle] && {...a[cle], ...a[cle].parties, ...a[cle].aide}), part = ici && ici.total ? 100 * ici.fait / ici.total : null;
+  const ici = e.etat === 'travail' && (analyse ? v.vivante && v : a[cle] && {...a[cle], ...a[cle].parties}), com = cle === 'commune' && ici && texteCommune(ici), part = com ? partAide(ici.aide) : ici && ici.total ? 100 * ici.fait / ici.total : null;
   $('barreMaintenant').classList.toggle('cache', part === null);
   $('barreMaintenant').firstChild.style.width = `${part || 0}%`;
   // le dernier fait contrôlé : « 22:04  [probable]  Le texte. » → le texte seul ; les autres étapes ont des lignes techniques
   const dernier = ['verif', 'approfondir', 'revoir'].includes(cle) && ici && (/\[(?:verifie|probable|montre)\]\s+(.+)$/.exec((ici.derniers || []).at(-1) || '') || [])[1];
   const resteS = ici?.parties && (ici.fait > 4 || ici.fait * 3 >= ici.total) && ici.fait < ici.total && ici.ecoule_s > 60 ? ici.ecoule_s * (ici.total - ici.fait) / ici.fait : 0;  // trop tôt, l'estimation serait fausse
-  const avance = part === null ? '' : ici.parties ? [ici.titre && `« ${ici.titre} »`, t('et.partie', {f: ici.fait, n: ici.total}), t('et.trouves', {n: fr(ici.trouves)}),
+  const avance = com ? com : part === null ? '' : ici.parties ? [ici.titre && `« ${ici.titre} »`, t('et.partie', {f: ici.fait, n: ici.total}), t('et.trouves', {n: fr(ici.trouves)}),
     resteS && t('et.encore', {d: resteS < 3600 ? `${Math.ceil(resteS / 60)} min` : duree(resteS)})].filter(Boolean).join(' · ')
-    : ici.aide ? t('et.aide', {f: Math.min(ici.fait + 1, ici.total), n: ici.total, j: fr(ici.jour)})
     : ici.passe ? t('et.passe', {p: ici.passe, f: ici.fait, n: ici.total}) : t('et.lot', {f: ici.fait ?? 0, n: ici.total}) + (dernier ? ' · ' + t('et.dernierFait', {x: dernier}) : '');
   $('avanceMaintenant').classList.toggle('cache', !avance);
   if ($('avanceMaintenant').textContent !== avance) $('avanceMaintenant').textContent = avance;
@@ -3845,8 +3876,8 @@ function dessiner() {
     + etape(t('cy.tri'), 'tri', t('cy.aTrier')) + etape(t('cy.verif'), 'verif', t('cy.aVerifier')) + etape(t('cy.pages'), 'pages', t('cy.pagesALire'))
     + etape(t('cy.recherche'), 'recherche', t('cy.recherches'), f.a_faire ? t('cy.apresVideos') : aJour)
     + (e.reglages.commune_choix === 'commune' ? (() => { const x = a.commune?.aide, actif = e.etat === 'travail' && cle === 'commune';
-      return tuile(t('etape.commune'), actif, fr(e.aide.jour), t('cy.verifiesJour') + (e.aide.attente ? '<br>' + t('cy.faitsAttendent', {n: fr(e.aide.attente)}) : '')
-        + (actif && x ? '<br>' + t('cy.passage', {f: x.fait, n: x.total}) : ''), actif && x?.total ? 100 * x.fait / x.total : null); })() : ''));
+      return tuile(t('etape.commune'), actif, actif && x?.total ? `${x.fait} / ${x.total}` : e.aide.attente ? fr(e.aide.attente) : '✓', actif && a.commune ? x?.total && etapesAide(x) || texteCommune(a.commune) : e.aide.attente ? t('cy.faitsAttendent') : aJour,
+        actif ? partAide(x) : null); })() : ''));
   poser('passees', e.passees.slice(0, 6).map(p => { const k = Object.keys(ETAPES).find(k => ETAPES[k] === p.etape);
     return `<p><b>${esc(k ? nomEtape(k) : p.etape.startsWith('Analyse') ? t('cy.analyse').replace(/^\d+\. /, '') : p.etape)}</b> · ${heure(p.debut)} · ${t('sv.duree', {d: duree(p.duree_s)})}${p.code ? ` · ${t(p.code === -1 ? 'sv.coupee' : 'sv.arretee')}` : ''}</p>
       <div class="lignes">${p.lignes.slice(-6).reverse().map(l => `<div>${esc(nomIALocale(ligneClaire(l)))}</div>`).join('')}</div>`; }).join('') || `<p class="detail">${t('sv.rienFini')}</p>`);

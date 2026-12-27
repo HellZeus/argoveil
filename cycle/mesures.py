@@ -6,6 +6,7 @@ import contextlib
 import json
 import sqlite3
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -48,9 +49,24 @@ def ajouter(cle, secondes, echec=False, reglages=None):
         pass
 
 
+_regard = threading.local()  # .dire(opération) : ce fil montre à l'écran ce qu'il fait
+
+
+@contextlib.contextmanager
+def regarder(dire):
+    """Pendant ce bloc, dans ce fil, chaque opération chronométrée est d'abord annoncée : « dire("recherche web") »."""
+    avant, _regard.dire = getattr(_regard, "dire", None), dire
+    try:
+        yield
+    finally:
+        _regard.dire = avant
+
+
 @contextlib.contextmanager
 def chrono(cle):
     """« with chrono(…) as m » ou « @chrono(…) » ; une erreur compte comme un échec et continue son chemin. m["cle"] : l'opération, si elle dépend de la fin."""
+    if dire := getattr(_regard, "dire", None):
+        dire(cle)
     debut, echec, m = time.monotonic(), True, {"cle": cle}
     try:
         yield m

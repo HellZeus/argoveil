@@ -236,8 +236,36 @@ MUETTES_MAX = 3  # demandes à ChatGPT ratées dans un même passage avant de s'
 TOURS = 2  # plusieurs faits à la fois : chaque fil en fait à peu près deux par passage
 
 
-def faire(nombre, suivre=lambda regardes, resultat="", total=0: None):
-    """« suivre » est appelé avant le premier fait, puis après chacun : l'écran avance fait par fait.
+ETAPES_FAIT = {"fait rendu": "debut", "recherche web": "recherche", "lecture de page": "page", "choix des passages": "passages", "réponse de l'IA": "ia", "contrôle par le serveur": "controle"}
+
+
+class Avance:
+    """Ce que l'écran montre d'un passage : {fait, rendus, total, cours: [[étape, texte du fait], …]}. Chaque fil dit où il en est ; le compte avance dès qu'un fait est fini, dans n'importe quel ordre."""
+
+    def __init__(self, montrer, total):
+        self.montrer, self.total, self.fait, self.rendus, self.cours, self.verrou = montrer, total, 0, 0, {}, threading.Lock()
+
+    def dire(self, i, etape, texte="", ligne=""):
+        """« etape » vide : ce fil n'a plus rien en cours."""
+        with self.verrou:
+            self.cours.pop(i, None)
+            if etape:
+                self.cours[i] = [etape, texte[:200]]
+            finis = self.fait + self.rendus
+            self.montrer({"fait": self.fait, "rendus": self.rendus, "total": max(self.total, finis + sum(bool(t) for _, t in self.cours.values())), "cours": list(self.cours.values())}, ligne)
+
+    def operation(self, i):
+        return lambda cle: cle in ETAPES_FAIT and self.dire(i, ETAPES_FAIT[cle], raison["note"].partition("] ")[2])
+
+    def fini(self, i, resultat, note):
+        with self.verrou:
+            self.rendus += resultat == "rendue"
+            self.fait += resultat not in ("rendue", "rien")
+        self.dire(i, "", ligne=note if resultat != "rien" else "")
+
+
+def faire(nombre, suivre=lambda regardes, resultat="", total=0: None, montrer=lambda etat, ligne="": None):
+    """« suivre » est appelé avant le premier fait, puis après chacun, dans l'ordre. « montrer » : voir Avance.
     « ChatGPT seul », sur une machine du propriétaire (« ensemble » dans la réponse du chef) : plusieurs faits à la fois, leurs demandes à ChatGPT partent dans le même envoi."""
     import garde
     invitation = json.loads((C.donnees() / "chef.json").read_text(encoding="utf-8"))
@@ -272,6 +300,8 @@ def faire(nombre, suivre=lambda regardes, resultat="", total=0: None):
     if ensemble:
         nombre = TOURS * qwen_tri.paralleles()
     suivre(0, "", nombre)
+    avance = Avance(montrer, min(nombre, int(etat["pour_toi"]) + (int(etat["prives"]) if prives_ici else 0)))  # jamais « sur 20 » quand 7 faits attendent
+    avance.dire(-1, "charge")
     try:
         proc, serveur = qwen_tri.demarrer(processeur=leger)
     except RuntimeError as e:  # modèle absent, ou arrêté au chargement (mémoire plafonnée)
@@ -292,10 +322,20 @@ def faire(nombre, suivre=lambda regardes, resultat="", total=0: None):
             fin.set()
             raise
 
-    def un_fait(_):
+    def un_fait(i):
         """(résultat, panne, pause, ligne du suivi) d'un fait, ou None si le passage s'arrête : les faits déjà commencés vont au bout."""
         if fin.is_set():
             return None
+        with mesures.regarder(avance.operation(i)):
+            try:
+                x = suite_fait()
+            except BaseException:
+                avance.fini(i, "rendue" if raison["note"] else "rien", raison["note"])
+                raise
+        avance.fini(i, x[0] if not x[2] else "rien", x[3])
+        return x
+
+    def suite_fait():
         if pause := garde.raison_pause(C.reglages()):
             fin.set()
             return "pause", "", pause, ""
@@ -318,7 +358,9 @@ def faire(nombre, suivre=lambda regardes, resultat="", total=0: None):
 
     try:
         if not petit:
+            avance.dire(-1, "relire")
             relire(client, serveur)
+        avance.dire(-1, "")
         arret, faits = "", 0
         for x in (x for _, x in qwen_tri.en_parallele(un, range(nombre))) if ensemble else map(un, range(nombre)):
             if x is None:
@@ -558,6 +600,27 @@ def test():
                     patch.object(C, "reglages", lambda: {"yt2md": "x", "profil": "complet"}), patch(f"{__name__}.Client"), patch.object(qwen_tri, "demarrer", lambda **k: (MagicMock(), "u")), \
                     patch(f"{__name__}.faire_une", lambda *a: x if (x := next(suite)) == "recu" else rendue(x)):
                 assert faire(5) == "rendue" and list(suite) == ["recu"]
+            # l'écran : le compte avance dès qu'un fait est fini, même si le premier de la liste traîne ; chaque fait dit son étape ; « sur 3 » quand 3 faits attendent
+            pris, ecrans, verrou = iter(range(1, 4)), [], threading.Lock()
+
+            def servir(chemin, **k):
+                with verrou:
+                    if chemin == "/tache":
+                        n = next(pris, 0)
+                        return {"tache": n and {"id": n, "jeton": "j", "genre": "verifier_fait", "fait": {"texte": f"fait {n}"}}}
+                return {"resultat": "recu", "pour_toi": 3, "prives": 0, "ensemble": True}
+
+            def lent(serveur, f, *a):
+                with mesures.chrono("lecture de page"):
+                    time.sleep(.4 if f["texte"] == "fait 1" else .05)
+                return None if f["texte"] == "fait 3" else {"code": "introuvable", "preuves": [], "preuves_contre": []}
+            with patch.object(commune, "origine_ok", lambda *a: True), patch.object(garde, "raison_pause", lambda *a: ""), patch.object(C, "reglages", lambda: {"profil": "potato", "analyse": "astra_seul"}), \
+                    patch(f"{__name__}.Client") as cl, patch.object(qwen_tri, "demarrer", lambda **k: (MagicMock(), "astra")), patch(f"{__name__}.verifier", lent), patch.object(qwen_tri, "paralleles", lambda: 4):
+                cl.return_value.envoyer = servir
+                faire(5, montrer=lambda e, ligne="": ecrans.append((e["fait"], e["rendus"], e["total"], [tuple(c) for c in e["cours"]], ligne)))
+            assert ecrans[0] == (0, 0, 3, [("charge", "")], "") and ecrans[-1][:4] == (2, 1, 3, []), ecrans
+            assert any(e[0] == 1 and ("page", "fait 1") in e[3] for e in ecrans) and all(e[2] == 3 for e in ecrans), ecrans
+            assert sorted(e[4] for e in ecrans if e[4]) == ["[introuvable] fait 1", "[introuvable] fait 2", "[rendue] fait 3"], ecrans
             # « ChatGPT seul » sur une machine du propriétaire : plusieurs faits à la fois ; chacun va au bout même si un autre arrête le passage ; ailleurs, un par un
             def passe(ensemble, resultats, pauses=lambda: ""):
                 ici, maxi, verrou, vus, suite = [0], [0], threading.Lock(), [], iter(resultats)

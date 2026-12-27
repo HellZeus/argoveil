@@ -5,6 +5,8 @@
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
 ## Coming next
+- **A real counter for the shared base.** Argoveil shows “1 of 20 checked”, then “2 of 20”, as soon as a fact is done. The total is the number of facts planned for this run: 5 at most on most PCs. Facts that could not be checked are counted separately. This counter replaces the one for facts checked during the day.
+- **The step of each fact is shown.** You see whether Argoveil is searching the web, reading a page, choosing the useful passages, waiting for the AI’s answer or having the server check the proof. In “Work details”, each fact in progress has its own line.
 - **A clear message when ChatGPT doesn’t answer.** Argoveil says “ChatGPT didn’t answer in time” instead of a long technical text with folder names.
 
 ## 0.9.78 — 2026-12-27

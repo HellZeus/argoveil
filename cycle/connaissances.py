@@ -660,8 +660,13 @@ class Suivi:
         self.etat["derniers"] = (self.etat["derniers"] + [f"{datetime.now():%H:%M}  {ligne}"])[-15:]
         self._ecrire()
 
+    def quoi(self, code):
+        """Ce que fait l'étape en ce moment, un code que la page traduit (« co.… »)."""
+        self.etat["quoi"] = code
+        self._ecrire()
+
     def aide(self, etat):
-        """Vérification pour la base commune, fait par fait : {fait, total, jour}, ou None quand elle est finie."""
+        """Vérification pour la base commune, fait par fait (volontaire.Avance), ou None quand elle est finie."""
         self.etat["aide"] = etat
         self._ecrire()
 
@@ -674,7 +679,7 @@ class Suivi:
         self._ecrire()
 
     def fin(self):
-        self.etat.update(fini=True, en_cours="", aide=None)  # arrêt au milieu de l'aide : son compteur ne reste pas à l'écran
+        self.etat.update(fini=True, en_cours="", quoi="", aide=None)  # arrêt au milieu de l'aide : son compteur ne reste pas à l'écran
         self._ecrire()
 
 

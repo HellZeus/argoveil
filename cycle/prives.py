@@ -221,6 +221,8 @@ def faire_un(client, serveur, tenus=None):
 
 
 def _chercher(client, serveur, t):
+    import volontaire
+    volontaire.raison["note"] = f"[rendue] {t['fait'].get('texte', '')}"
     with mesures.chrono("fait rendu") as m:
         return _repondre(client, serveur, t, m)
 
@@ -237,7 +239,6 @@ def _repondre(client, serveur, t, m):
     if "approfondi" not in r:  # recherche web en panne ici
         client.envoyer("/prives", action="rendre", id=t["id"], jeton=t["jeton"])
         volontaire.raison["panne"] = "web"
-        volontaire.raison["note"] = f"[rendue] {t['fait'].get('texte', '')}"
         return "rendue"
     r = {k: r[k] for k in ("approfondi", "statut", "preuve", "note") if k in r}
     m["cle"] = "fait vérifié"
