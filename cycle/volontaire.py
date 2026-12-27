@@ -34,7 +34,8 @@ ECHEANCE_S = 120         # durée totale d'un échange, pas seulement d'une lect
 
 class Raison(threading.local):
     """Une par fil : plusieurs faits peuvent être vérifiés à la fois."""
-    code = panne = ""
+    code = panne = note = ""  # note : « [code] texte du fait », pour le suivi à l'écran de ce PC
+    attente = 0  # faits que le chef peut confier à ce PC
 
     def __getitem__(self, nom):
         return getattr(self, nom)
@@ -160,26 +161,25 @@ def faire_une(client, serveur, modele="petit", tenus=None):
     « modele » : « petit » (Qwen3-4B au processeur) ou « fort » (carte graphique, ChatGPT), annoncé au chef : un avis « petit » prépare, il ne valide jamais seul. Par défaut « petit » : dans le doute, le plus prudent.
     tenus : ensemble partagé par plusieurs fils, comme prives.faire_un."""
     raison["panne"] = ""  # cause d'une tâche rendue, un code de chef.PANNES
-    if tenus is None:
-        t = client.envoyer("/tache")["tache"]
-        return _faire(client, serveur, modele, t) if t else "rien"
     with _prise:
-        t = client.envoyer("/tache", tenus=sorted(tenus))["tache"]
-        if not t or t["id"] in tenus:
+        t = client.envoyer("/tache", **({} if tenus is None else {"tenus": sorted(tenus)}))["tache"]
+        if not t or t["id"] in (tenus or ()):
             return "rien"
-        tenus.add(t["id"])
+        if tenus is not None:
+            tenus.add(t["id"])
     try:
         return _faire(client, serveur, modele, t)
-    except BaseException:  # quota ChatGPT fini, IA en panne : le fait repart tout de suite à un autre PC
+    except BaseException as e:  # quota ChatGPT fini, IA en panne : le fait repart tout de suite à un autre PC
         with contextlib.suppress(OSError, ValueError):
-            client.envoyer("/rendre", id=t["id"], jeton=t["jeton"], panne="")
+            client.envoyer("/rendre", id=t["id"], jeton=t["jeton"], panne="ia" if getattr(e, "cause", "") == "codex" else "")
         raise
     finally:
         with _prise:
-            tenus.discard(t["id"])
+            (tenus or set()).discard(t["id"])
 
 
 def _faire(client, serveur, modele, t):
+    raison["note"] = f"[rendue] {t['fait'].get('texte', '')}"
     with mesures.chrono("fait rendu") as m:
         reponse = verifier(serveur, t["fait"], t.get("sites") or (), t.get("pages") or ()) if t.get("genre") == "verifier_fait" else None
         if reponse is not None:
@@ -188,6 +188,7 @@ def _faire(client, serveur, modele, t):
             client.envoyer("/rendre", id=t["id"], jeton=t["jeton"], panne=raison["panne"])
             return "rendue"
         m["cle"] = "fait vérifié"
+        raison["note"] = f"[{reponse['code']}] {t['fait'].get('texte', '')}"
         return client.envoyer("/reponse", id=t["id"], jeton=t["jeton"], modele=modele, **reponse)["resultat"]
 
 
@@ -230,6 +231,8 @@ def du_travail(etat, reglages):
     return bool(etat["pour_toi"]) or bool(etat.get("prives")) or etat.get("a_relire") is True and (reglages or {}).get("analyse") != "astra_seul"
 
 
+CE_FAIT_SEUL = ("page", "ia")  # pannes d’un seul fait : le passage continue
+MUETTES_MAX = 3  # demandes à ChatGPT ratées dans un même passage avant de s'arrêter
 TOURS = 2  # plusieurs faits à la fois : chaque fil en fait à peu près deux par passage
 
 
@@ -267,6 +270,7 @@ def faire(nombre, suivre=lambda regardes, resultat="", total=0: None):
     ensemble = seul and etat.get("ensemble") is True and nombre > 1
     if ensemble:
         nombre = TOURS * qwen_tri.paralleles()
+    raison["attente"] = etat["pour_toi"]
     suivre(0, "", nombre)
     try:
         proc, serveur = qwen_tri.demarrer(processeur=leger)
@@ -277,6 +281,7 @@ def faire(nombre, suivre=lambda regardes, resultat="", total=0: None):
     if leger:  # pas avec ChatGPT : il lit plus de passages (qwen_verif.passages_mots)
         sens_cpu()
     r, fin = "rien", threading.Event()
+    muettes = []  # erreurs de ChatGPT, une par demande (tous les faits du paquet reçoivent la même)
     tenus, tenus_prives = (set(), set()) if ensemble else (None, None)
 
     def un(i):
@@ -287,18 +292,28 @@ def faire(nombre, suivre=lambda regardes, resultat="", total=0: None):
             raise
 
     def un_fait(_):
-        """(résultat, panne, pause) d'un fait, ou None si le passage s'arrête : les faits déjà commencés vont au bout."""
+        """(résultat, panne, pause, ligne du suivi) d'un fait, ou None si le passage s'arrête : les faits déjà commencés vont au bout."""
         if fin.is_set():
             return None
         if pause := garde.raison_pause(C.reglages()):
             fin.set()
-            return "pause", "", pause
-        r = faire_une(client, serveur, "petit" if leger else "fort", *([tenus] if ensemble else []))
-        if r == "rien" and prives_ici:  # la base commune d'abord, puis les faits des autres machines de la personne
-            r = prives.faire_un(client, serveur, tenus_prives)
-        if r == "rien" or r == "rendue" and raison["panne"] != "page":
+            return "pause", "", pause, ""
+        raison["note"] = ""
+        try:
+            r = faire_une(client, serveur, "petit" if leger else "fort", *([tenus] if ensemble else []))
+            if r == "rien" and prives_ici:  # la base commune d'abord, puis les faits des autres machines de la personne
+                r = prives.faire_un(client, serveur, tenus_prives)
+        except qwen_tri.astra_texte.Erreur as e:  # une demande muette : ses faits sont rendus, les autres vérifications continuent
+            with _prise:
+                if not any(x is e for x in muettes):
+                    muettes.append(e)
+                trop = len(muettes) >= MUETTES_MAX
+            if e.cause != "codex" or trop:
+                raise
+            r, raison["panne"] = "rendue", "ia"
+        if r == "rien" or r == "rendue" and raison["panne"] not in CE_FAIT_SEUL:
             fin.set()
-        return r, raison["panne"], ""
+        return r, raison["panne"], "", raison["note"]
 
     try:
         if not petit:
@@ -307,7 +322,7 @@ def faire(nombre, suivre=lambda regardes, resultat="", total=0: None):
         for x in (x for _, x in qwen_tri.en_parallele(un, range(nombre))) if ensemble else map(un, range(nombre)):
             if x is None:
                 continue
-            r, raison["panne"], pause = x
+            r, raison["panne"], pause, raison["note"] = x
             if pause:
                 raison["code"] = raison_attente(pause)
                 print(f"pause : {pause}")
@@ -318,7 +333,7 @@ def faire(nombre, suivre=lambda regardes, resultat="", total=0: None):
             suivre(faits, r, nombre)
             if r == "rien" and not arret and not client.envoyer("/etat")["pour_toi"]:  # vraiment plus rien (et pas la limite du jour) : commune.a_faire regarde chaque minute
                 raison["code"] = "rien"
-            if not arret and (r == "rien" or r == "rendue" and raison["panne"] != "page"):
+            if not arret and (r == "rien" or r == "rendue" and raison["panne"] not in CE_FAIT_SEUL):
                 arret = r
         return arret or r
     finally:
@@ -595,6 +610,27 @@ def test():
                         raise AssertionError("quota ignoré")
                     except qwen_tri.astra_texte.Erreur:
                         pass
+                # une demande muette : son fait est rendu, le passage continue ; à la troisième, il s'arrête
+                import collections
+                for rates, attendu in ((2, 5), (9, 3)):
+                    n, faits_vus = collections.Counter(), []
+
+                    def une(chemin, **k):
+                        n[chemin] += 1
+                        return {"tache": {"id": n["/tache"], "jeton": "j", "genre": "verifier_fait", "fait": {"texte": "x"}}} if chemin == "/tache" else {"resultat": "recu", "pour_toi": 9, "prives": 0}
+
+                    def muette(serveur, f, *a):
+                        if n["/tache"] <= rates:
+                            raise qwen_tri.astra_texte.Erreur("erreur de Codex (timed out)", "codex")
+                        return {"code": "introuvable", "preuves": [], "preuves_contre": []}
+                    with patch.object(commune, "origine_ok", lambda *a: True), patch.object(garde, "raison_pause", lambda *a: ""), patch.object(C, "reglages", lambda: {"profil": "potato", "analyse": "astra_seul"}), \
+                            patch(f"{__name__}.Client") as cl, patch.object(qwen_tri, "demarrer", lambda **k: (MagicMock(), "astra")), patch(f"{__name__}.verifier", muette):
+                        cl.return_value.envoyer = une
+                        try:
+                            assert faire(5, lambda x, r="", total=0: faits_vus.append(r)) == "recu" and rates == 2
+                        except qwen_tri.astra_texte.Erreur:
+                            assert rates == 9
+                    assert n["/tache"] == attendu and n["/rendre"] == min(rates, 3) and n["/reponse"] == attendu - min(rates, 3), (rates, n)
                 assert 4 <= len(pris) <= 7 and sorted(i for _, i in sortis) == pris and [c for c, _ in sortis].count("/reponse") == 1, (pris, sortis)
                 essais = iter([""] * 5)
                 fini, vus, _ = passe(True, ["recu"] * 99, lambda: next(essais, "jeu lancé"))

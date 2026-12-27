@@ -226,6 +226,7 @@ def _chercher(client, serveur, t):
 
 
 def _repondre(client, serveur, t, m):
+    import volontaire
     import qwen_verif
     try:
         with qwen_verif.qwen_doc.tache_commune():
@@ -235,11 +236,12 @@ def _repondre(client, serveur, t, m):
         raise
     if "approfondi" not in r:  # recherche web en panne ici
         client.envoyer("/prives", action="rendre", id=t["id"], jeton=t["jeton"])
-        import volontaire
         volontaire.raison["panne"] = "web"
+        volontaire.raison["note"] = f"[rendue] {t['fait'].get('texte', '')}"
         return "rendue"
     r = {k: r[k] for k in ("approfondi", "statut", "preuve", "note") if k in r}
     m["cle"] = "fait vérifié"
+    volontaire.raison["note"] = f"[{r.get('statut', 'non_verifie')}] {t['fait'].get('texte', '')}"
     return client.envoyer("/prives", action="repondre", id=t["id"], jeton=t["jeton"], reponse=r)["resultat"]
 
 

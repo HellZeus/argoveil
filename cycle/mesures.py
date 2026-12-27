@@ -133,4 +133,6 @@ if __name__ == "__main__":
     if len(sys.argv) == 2 and sys.argv[1] != "test":
         import os
         os.environ["CYCLE_DONNEES"] = sys.argv[1]
+        if not (Path(sys.argv[1]) / "mesures.sqlite").is_file():
+            sys.exit("Aucune mesure dans ce dossier.")
     test() if sys.argv[1:] == ["test"] else print(__doc__) if len(sys.argv) != 2 else print("\n".join(f"{j}  {c} : {n} fois, {s} s, {e} échec(s)" for j, c, n, s, e in lignes()) or "rien de compté")

@@ -30,7 +30,9 @@ ETAPE_CONSEILS = ("conseils", "Je cherche ta réponse")
 AVEC_IA = {ETAPE_CONSEILS[1], "Tri par Qwen", "Vérification par Qwen", "Recherche poussée", "Traduction des faits communs"}  # en panne en même temps que l'analyse : le moteur est en cause, pas la vidéo
 LOT_MAX = 10            # vidéos analysées d'affilée avant de trier et vérifier
 ESSAIS_MAX = 3          # arrêts anormaux de suite d'une même étape avant de ne plus la relancer tout de suite
-ATTENTE_PANNE_S = 1800  # puis un nouvel essai toutes les 30 min
+ATTENTE_PANNE_S = 600  # puis un nouvel essai toutes les 10 min
+ATTENTES_CHATGPT_S = (60, 120, 300, 600)  # ChatGPT ne répond pas, sans date de retour connue : attente après chaque échec de suite
+ECHEC_VIDEO_S = 1800  # deux échecs de ChatGPT sur une vidéo comptent pour un s'ils sont plus proches : une panne courte ne jette pas de vidéo
 COMMUNE_S = 1800  # « Base commune » passe au moins toutes les 30 min quand il reste du travail
 SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 FENETRE_S = 90  # sans signe de vie d'une fenêtre depuis ce temps : pause (une fenêtre réduite ne donne signe qu'une fois par minute)
@@ -157,6 +159,7 @@ class Travailleur:
         self.raison, self.libre_depuis, self.etat = "", None, "démarrage"
         self.choix_lance = None      # choix de l'IA au lancement de l'étape en cours
         self.echecs, self.pannes, self.debut_etape = {}, {}, 0.0  # arrêts anormaux de suite et fin de mise de côté, par étape
+        self.rates_astra, self.compte_astra = 0, {}  # échecs de suite de ChatGPT ; dernier échec compté, par vidéo
         self.astra, self.echecs_astra = {}, {}  # « Astra seul » : attentes en cours (« video » et « texte »), pannes de suite par vidéo
         self.journal = []
         self.arret, self.verrou = threading.Event(), threading.Lock()
@@ -167,6 +170,8 @@ class Travailleur:
         self.profil_mesure = None
         self.commune_a = 0.0         # dernier passage de « Base commune » lancé depuis ce démarrage
         self.restes = None           # reste à faire par étape, au dernier comptage
+        self.compte_a = 0.0          # quand
+        self.passees = []            # tâches finies depuis ce démarrage, la dernière d'abord : le suivi de la fenêtre
         self.vie = None  # dernier signe de vie d'une fenêtre d'Argoveil (le travail n'a lieu que fenêtre ouverte) ; None = aucun depuis le démarrage : aucun travail
         self.premiere_vie = threading.Event()  # posé au premier signal authentifié de la page
 
@@ -351,6 +356,8 @@ class Travailleur:
         # base commune : à son tour toutes les 30 min, même avec du travail en attente (sinon un PC bien rempli ne partage et n'aide jamais)
         if (r.get("commune_d_abord") is True or time.time() - self.commune_a >= COMMUNE_S) and not self.en_panne("Base commune") and commune.a_faire(self.donnees, r):
             self.commune_a = time.time()
+            if r.get("commune_d_abord") is True and time.time() - self.compte_a >= COMMUNE_S:  # ce PC n'arrive presque jamais au comptage plus bas : sans cela, l'écran dit « pas encore compté »
+                self.compte_a, self.restes = time.time(), {**self.restes, **self.a_faire_cycle(r)}
             return "Base commune", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "commune"]
         # Tout le savoir déjà là est fini d'abord (vérifié, approfondi, revu, rangé dans le ciel) ;
         # une nouvelle vidéo, même demandée en premier, seulement ensuite.
@@ -399,8 +406,10 @@ class Travailleur:
 
     def attendre_astra(self, a, pour):
         maintenant = time.time()
+        attente = ATTENTES_CHATGPT_S[min(self.rates_astra, len(ATTENTES_CHATGPT_S) - 1)]
+        self.rates_astra += not a.get("retour")
         self.astra[pour] = {"texte": str(a["texte"]), "pour": pour,
-                            "reprise": min(max(a.get("retour") or maintenant + ATTENTE_PANNE_S, maintenant + 60), maintenant + 3600)}
+                            "reprise": min(max(a.get("retour") or maintenant + attente, maintenant + 60), maintenant + 3600)}
         self.noter(f"Astra seul, {'vidéos et demandes' if pour == 'video' else 'travail de fond'} en attente : {a['texte']}")
 
     def lire_attente_astra(self):
@@ -410,6 +419,8 @@ class Travailleur:
         f.unlink(missing_ok=True)
         if isinstance(a, dict) and a.get("texte"):
             self.attendre_astra(a, "texte" if a.get("pour") == "texte" else "video")
+        elif self.etape != "Analyse des vidéos":  # celle-là le dit dans son bilan (noter_astra)
+            self.rates_astra = 0
 
     def noter_astra(self, bilan):
         """Suite d'un lot « Astra seul » arrêté : nouvel essai au retour du quota, une heure au plus. Une panne inconnue sur la même vidéo :
@@ -417,10 +428,14 @@ class Travailleur:
         a = bilan.get("astra_attente")
         if not a:
             self.astra.pop("video", None)
+            self.rates_astra = 0
             return
         self.attendre_astra(a, "video")
         fiche = self.file / "a_faire" / f"{a.get('video')}.txt"
         if a.get("video") and fiche.exists():
+            if time.time() - self.compte_astra.get(fiche.stem, 0) < ECHEC_VIDEO_S:
+                return os.utime(fiche)
+            self.compte_astra[fiche.stem] = time.time()
             n = self.echecs_astra[fiche.stem] = self.echecs_astra.get(fiche.stem, 0) + 1
             if n < ESSAIS_MAX:
                 return os.utime(fiche)
@@ -433,9 +448,25 @@ class Travailleur:
         """Cette étape s'est arrêtée plusieurs fois de suite : mise de côté un moment. Les autres continuent."""
         return time.time() < self.pannes.get(nom, 0)
 
+    def noter_passee(self, code):
+        """Garde ce que la tâche finie a fait, pour la fenêtre."""
+        debut, lignes = self.debut_etape, []
+        if self.etape == "Analyse des vidéos":
+            depuis = f"{datetime.fromtimestamp(debut):%Y-%m-%d %H:%M:%S}"
+            lignes = [f"{l[11:16]}  {l[20:]}" for l in self.journal if l[:19] >= depuis and l[20:].startswith("vidéo")]
+        else:
+            try:
+                fichiers = [(p.stat().st_mtime, p) for p in (self.donnees / "avancement").glob("*.json")]
+            except OSError:
+                fichiers = []
+            if fichiers and max(fichiers)[0] >= debut:  # une tâche à la fois : le dernier écrit est le sien
+                lignes = (lire_json(max(fichiers)[1], {}) or {}).get("derniers") or []
+        self.passees = [{"etape": self.etape, "debut": debut, "duree_s": round(time.time() - debut), "code": code, "lignes": lignes[-12:]}, *self.passees][:12]
+
     def noter_echec(self, code):
         """Étape arrêtée sur une erreur. Après ESSAIS_MAX fois de suite : la vidéo en cours va dans « erreurs » ;
         si aucune vidéo n'est en cause (moteur en panne dès le lancement), la file est gardée et on attend."""
+        self.noter_passee(code)
         mesures.ajouter(self.etape, time.time() - self.debut_etape, code != 0, self.reglages())
         if code == 0:
             self.echecs.pop(self.etape, None)
@@ -497,6 +528,9 @@ class Travailleur:
         """Attend que l'étape et tous ses sous-programmes soient arrêtés."""
         if self.proc:
             vivante = self.proc.poll() is None
+            if vivante and self.etape:  # coupée par un jeu, une pause… : son temps compte aussi
+                self.noter_passee(-1)
+                mesures.ajouter(self.etape, time.time() - self.debut_etape, False, self.reglages())
             vider_groupe(self.proc)
             self.proc = None
             if vivante:
@@ -693,7 +727,7 @@ class Travailleur:
         return {"etat": self.etat, "etape": self.etape, "raison": self.raison, "pause_main": self.pause_main, "accord": self.accord, "pause_jusqua": self.pause_jusqua if self.pause_main else 0, "restes": self.restes or {}, "astra": self.attente_astra(self.reglages(), "texte"),
                 "file": {d: sum(1 for _ in (self.file / d).glob("*.txt")) for d in ("a_faire", "fini", "erreurs")},
                 "pannes": {nom: int((fin - time.time()) // 60) + 1 for nom, fin in list(self.pannes.items()) if time.time() < fin},
-                "journal": self.journal[-15:]}
+                "passees": self.passees, "journal": self.journal[-15:]}
 
 
 def test():
@@ -731,6 +765,8 @@ def test():
         t.a_faire_cycle = lambda r: {"tri": 5}
         assert [t.prochaine_etape({"yt2md": d, "profil": "complet"})[0] for _ in range(2)] == ["Base commune", "Tri par Qwen"]  # chacun son tour
         assert [t.prochaine_etape({"yt2md": d, "profil": "complet", "commune_d_abord": True})[0] for _ in range(2)] == ["Base commune"] * 2  # PC réservé à la base commune
+        t.restes, t.compte_a = None, 0.0
+        assert t.prochaine_etape({"yt2md": d, "profil": "complet", "commune_d_abord": True})[0] == "Base commune" and t.restes["tri"] == 5  # le reste est compté quand même
         vrai_prives, commune.prives.a_passer = commune.prives.a_passer, lambda *a: True
         assert t.prochaine_etape({"yt2md": d, "profil": "complet"})[1][-1] == "prives"  # sans attendre les 30 min
         commune.prives.a_passer = vrai_prives
@@ -803,7 +839,18 @@ def test():
         t.a_faire_cycle = reste_d_avant
         assert t.prochaine_etape(seul)[0] == "Analyse des vidéos"
         # même vidéo en panne : gardée en file deux fois, mise de côté la troisième
+        reprise = lambda: round(t.astra["video"]["reprise"] - time.time())  # noqa: E731
+        t.rates_astra, attentes = 0, []
+        for _ in range(5):  # panne courte de ChatGPT : essais rapprochés, la vidéo ne compte qu'un échec
+            t.noter_astra({"astra_attente": {"texte": "erreur de Codex", "retour": 0, "video": "bbbbbbbbbbb"}})
+            attentes.append(reprise())
+        assert attentes == [60, 120, 300, 600, 600] and t.echecs_astra == {"bbbbbbbbbbb": 1}, attentes
+        t.etape = "Base commune"
+        t.lire_attente_astra()
+        assert t.rates_astra == 0  # une tâche finie sans attente : la prochaine panne repart d'une minute
+        t.etape, t.echecs_astra = "", {}
         for n in range(1, ESSAIS_MAX + 1):
+            t.compte_astra.clear()
             t.noter_astra({"astra_attente": {"texte": "panne", "retour": 0, "video": "bbbbbbbbbbb"}})
             assert (t.file / "a_faire" / "bbbbbbbbbbb.txt").exists() == (n < ESSAIS_MAX), n
         os.replace(t.file / "erreurs" / "bbbbbbbbbbb.txt", t.file / "a_faire" / "bbbbbbbbbbb.txt")
@@ -1116,7 +1163,10 @@ def test():
             etat_commune.write_text('{"equipe": true}', encoding="utf-8")
             t.reglages = lambda: {**lus(), "commune_choix": "commune"}
             t.debut_etape = time.time() - 60
+            (t.donnees / "avancement").mkdir(exist_ok=True)
+            (t.donnees / "avancement" / "commune.json").write_text('{"derniers": ["04:06  [confirme] Un fait."]}', encoding="utf-8")
             t.noter_echec(0)
+            assert (x := t.etat_public()["passees"][0])["etape"] == "Base commune" and x["duree_s"] == 60 and x["code"] == 0 and x["lignes"] == ["04:06  [confirme] Un fait."], x
             assert [(x[1], x[2], round(x[3]), x[4]) for x in mesures.lignes()] == [("Base commune", 1, 60, 0)]
         finally:
             t.reglages = lus

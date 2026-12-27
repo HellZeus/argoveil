@@ -5,6 +5,9 @@
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
 ## Coming next
+- **ChatGPT not answering no longer blocks Argoveil.** A request left without an answer blocked everything for 15 minutes. It is now stopped after 2 to 3 minutes in most cases, based on the usual time on your PC, then sent once more. If it fails again, the fact is returned and the other checks continue. Tasks waiting for ChatGPT try again after 1, 2, 5, then 10 minutes, instead of 30.
+- **Detailed progress, whatever the task.** Under “Work details”, you see the current task and its latest lines, with each checked fact and its result. A “Shared base” box counts the facts checked today, and a list shows the last finished tasks and how long they took.
+- **Shorter waits after a problem.** A task that stopped several times in a row is tried again after 10 minutes instead of 30. Checks that cannot be done are tried again after 10 minutes at most, instead of an hour.
 - **“ChatGPT only” without a graphics card checks facts much faster.** Before, the processor itself chose which passages of each page to show ChatGPT, which could take 40 seconds per page. ChatGPT now gets more passages, chosen in an instant. On 277 real pages, the right sentence is kept 256 times instead of 242. In exchange, ChatGPT reads two to three times more text per page, so your quota goes down faster.
 - **The Argoveil creator’s own machines check several facts at once with “ChatGPT only”.** Their requests go to ChatGPT together, up to 20 facts per run. Nothing changes for other PCs, which check one fact at a time.
 - **The Argoveil creator’s own machines also count the time spent and the failures for each operation**, to find what is slow. Only numbers and operation names are sent, never a fact, a topic or a link. Other PCs neither count nor send any of this.

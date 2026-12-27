@@ -1283,7 +1283,7 @@ def etat(t, avec_videos=False):
             "video": {**{k: video.get(k) for k in ("titre", "url", "phase", "fait", "total", "passe", "ecoule_s", "estime_s")},
                       "transcription": (video.get("transcription") or [])[-3:], "images": (video.get("images") or [])[-3:],
                       "vivante": video_vivante, "id": video_id},
-            "commune_ouverte": bool(T.commune.invitation(d)), "apports": T.commune.lire_etat(d).get("apports"), "equipe": T.commune.lire_etat(d).get("equipe") is True, "gardes": nombre_gardes(d), "pc": pc_public(), "banc": etat_banc(t), "ia": ia_publique(t, t.reglages()), "connexion": C.etat(d),
+            "commune_ouverte": bool(T.commune.invitation(d)), "aide": {"jour": T.commune.verifies_du_jour(d, 0), "attente": T.commune.lire_etat(d).get("aide_attente")}, "apports": T.commune.lire_etat(d).get("apports"), "equipe": T.commune.lire_etat(d).get("equipe") is True, "gardes": nombre_gardes(d), "pc": pc_public(), "banc": etat_banc(t), "ia": ia_publique(t, t.reglages()), "connexion": C.etat(d),
             "propositions": C.propositions(d), "questions": questions_publiques(d), "conseils": conseils_publics(d), "cles": cles.etat(d), "obscura": etat_obscura(t), "sens": etat_sens(t.reglages()), "relecteur": etat_sens(t.reglages(), "relecteur"),
             "maj": M.public(), "moteur": etat_moteur(t.reglages()), "avec_windows": avec_windows(), "windows_reduit": windows_reduit()}
 

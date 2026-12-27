@@ -653,6 +653,10 @@ class Suivi:
 
     def fait(self, ligne):
         self.etat["fait"] += 1
+        self.ligne(ligne)
+
+    def ligne(self, ligne):
+        """Une ligne de plus à l'écran, sans avancer le compteur."""
         self.etat["derniers"] = (self.etat["derniers"] + [f"{datetime.now():%H:%M}  {ligne}"])[-15:]
         self._ecrire()
 

@@ -1141,9 +1141,9 @@ def video_commune(client, d):
 
 
 def repos_apres_echecs(echecs):
-    """Secondes avant de redemander des faits, après « echecs » passages de suite sans réponse : rien au début, puis 2 min, doublées à chaque échec, une heure au plus. Un seul fait
+    """Secondes avant de redemander des faits, après « echecs » passages de suite sans réponse : rien au début, puis 2 min, doublées à chaque échec, 10 minutes au plus. Un seul fait
     réussi remet à zéro. Une page illisible n'arrête pas un passage (volontaire.faire) : trois passages entiers sans une seule page lisible, ce n'est plus la page."""
-    return min(3600, 120 * 2 ** min(echecs - 3, 10)) if echecs >= 3 else 0
+    return min(600, 120 * 2 ** min(echecs - 3, 10)) if echecs >= 3 else 0
 
 
 def passage(aider=None):
@@ -1217,6 +1217,10 @@ def passage(aider=None):
             elif resultat not in ("", "rien"):
                 reussi.append(resultat)
             try:
+                if resultat not in ("", "rien") and V.raison["note"]:
+                    suivi.ligne(V.raison["note"][:300])
+                elif not regardes:
+                    noter_etat(d, aide_attente=V.raison["attente"])
                 suivi.aide({"fait": regardes, "total": total, "jour": verifies_du_jour(d, resultat == "recu")})
             except OSError:  # un raté d'affichage (fichier bloqué un instant) n'arrête pas la vérification
                 pass
@@ -1327,6 +1331,7 @@ def test():
         # l'aide avance fait par fait à l'écran (« 2 sur 3 » restait figé deux minutes), avec le compte du jour
         vus_aide, ecran = [], lambda: json.loads((d / "avancement" / "commune.json").read_text(encoding="utf-8"))["aide"]
         def aide_simulee(n, suivre):
+            V.raison["attente"], V.raison["note"] = 258, "[confirme] Un fait."
             for a in ((0,), (1, "recu"), (2, "trop_tard"), (3, "recu")):
                 suivre(*a)
                 vus_aide.append(tuple(ecran().values()))
@@ -1338,6 +1343,7 @@ def test():
         finally:
             V.faire = vrai_faire
         assert vus_aide == [(0, 5, 0), (1, 5, 1), (2, 5, 1), (3, 5, 2)] and ecran() is None, vus_aide
+        assert sum(l.endswith("[confirme] Un fait.") for l in json.loads((d / "avancement" / "commune.json").read_text(encoding="utf-8"))["derniers"]) == 3 and lire_etat(d)["aide_attente"] == 258 and compteur()[0] <= compteur()[1]
         # panne au 3e fait : le compteur ne reste pas à l'écran ; affichage impossible : la vérification va au bout
         def aide_coupee(n, suivre):
             suivre(2, "recu")
@@ -1386,7 +1392,7 @@ def test():
             passage(aider=lambda n, resultat=resultat: resultat)
             etat = lire_etat(d)
             assert etat["echecs"] == echecs and abs(etat["prochain"] - time.time() - repos) < 20, (resultat, etat["echecs"], etat["prochain"] - time.time())
-        assert [repos_apres_echecs(n) for n in (0, 2, 3, 7, 8, 5000)] == [0, 0, 120, 1920, 3600, 3600]
+        assert [repos_apres_echecs(n) for n in (0, 2, 3, 7, 8, 5000)] == [0, 0, 120, 600, 600, 600]
         passage(aider=lambda n: "recu")
         assert lire_etat(d)["version_publiee"] == "9.9.2"  # et à un PC qui aide, à la fin de son passage
         # traduction sur le PC : seulement l'anglais, une fois, l'original gardé ; une traduction qui change un chiffre est refusée ; rien si la fenêtre est en anglais

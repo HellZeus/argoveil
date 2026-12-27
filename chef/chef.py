@@ -198,7 +198,7 @@ TOUTES_ROUTES = (*ROUTES_VERIF, "/proposer", "/carte", "/rapport", "/video", "/v
 # Pourquoi un PC n'aide pas, dit par lui à la fin de son passage (/etat) : liste fermée, jamais un texte libre
 RAISONS = ("aide", "rien", "rendue", "pause", "heures", "carte", "quota", "quota_illisible", "codex_absent", "codex_deconnecte", "codex_erreur",
            "moteur_absent", "modele_absent", "memoire", "panne", "autre")
-PANNES = ("web", "serveur", "limite", "page")  # pourquoi une tâche est rendue : recherche web en panne sur ce PC, /source_publique sans réponse, ou qui refuse (plafond du jour, occupé), page de preuve illisible d'ici ; comptées par jour et par PC, sans texte ni adresse
+PANNES = ("web", "serveur", "limite", "page", "ia")  # ia : ChatGPT muet ou en erreur ; pourquoi une tâche est rendue : recherche web en panne sur ce PC, /source_publique sans réponse, ou qui refuse (plafond du jour, occupé), page de preuve illisible d'ici ; comptées par jour et par PC, sans texte ni adresse
 PANNES_JOURS = 30
 # /rapport : texte envoyé par une personne qui demande de l'aide (bouton d'Argoveil), lu seulement par le propriétaire
 PRIVES_A_LA_FOIS = 16  # faits cherchés en même temps par une même machine du propriétaire (/prives et /tache, comptés à part)
