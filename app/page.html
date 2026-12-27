@@ -784,7 +784,7 @@ const TEXTES = {fr: {
   "a.mesDocuments": "Mes documents",
   "a.premiereVideo": "Ajoute ta première vidéo",
   "a.question": "Que veux-tu savoir ou choisir ?",
-  "a.rienLesDeux": "Rien de bon dans ta base ni dans la base commune pour l’instant.",
+  "a.rienLesDeux": "Rien de bon dans la base commune ni sur ce PC pour l’instant.",
   "a.rienTaBase": "Rien de bon dans ta base pour l’instant.",
   "a.voirTout": "Voir tout dans « Savoir »",
   "a.webCommune": "Argoveil cherche sur le web et te répond en 1 à 3 minutes. Ce qu’il vérifie rejoint aussi la base commune.",
@@ -1742,7 +1742,7 @@ en: {
   "a.mesDocuments": "My documents",
   "a.premiereVideo": "Add your first video",
   "a.question": "What do you want to know or choose?",
-  "a.rienLesDeux": "Nothing good in your base or in the shared base yet.",
+  "a.rienLesDeux": "Nothing good in the shared base or on this PC yet.",
   "a.rienTaBase": "Nothing good in your base yet.",
   "a.voirTout": "See everything in “Knowledge”",
   "a.webCommune": "Argoveil searches the web and answers you in 1 to 3 minutes. What it checks also joins the shared base.",
@@ -3116,6 +3116,8 @@ function ouvrir(o) {
 }
 onglets.forEach(b => b.onclick = () => ouvrir(b.dataset.onglet));
 /* Une seule recherche : ta base + la base commune (si tu y as accès), mêlées avec leur provenance ; sinon, une recherche à lancer. */
+/* L'onglet de « Savoir » où se trouve un fait. */
+const ouRange = f => !participe() ? '' : f.commune || f.partage ? 'commune' : ['verifie', 'document_prive'].includes(f.statut) ? 'prive' : 'averifier';
 const PROVENANCE = f => f.commune || f.partage ? t('b.commune') : String(f.id || '').startsWith('D') ? t('a.mesDocuments') : t(!participe() ? 'a.maBase' : f.statut === 'verifie' ? 's.surCePC' : 's.aVerifier');
 $('formA').onsubmit = async e => {
   e.preventDefault();
@@ -3134,7 +3136,7 @@ $('formA').onsubmit = async e => {
       : contredits.length ? '' : `<p>${commune ? t('a.rienLesDeux') : t('a.rienTaBase')}</p>`)
     + (contredits.length ? `<section class="contredit"><h2>${t('a.contredit')}</h2><p class="detail">${t('a.contreditP')}</p>` + contredits.map(f => `
       <div class="detail">${esc(PROVENANCE(f))}</div>${carteFait(f)}`).join('') + '</section>' : '')
-    + `<div class="actions">${bons.length ? `<button type="button" class="second" data-voir>${t('a.voirTout')}</button>` : ''}
+    + `<div class="actions">${bons.length ? `<button type="button" class="second" data-voir="${ouRange(bons[0])}">${t('a.voirTout')}</button>` : ''}
       <button type="button" ${bons.length ? 'class="second"' : ''} data-lancer>${commune ? t('a.lancerGroupe') : t('a.lancer')}</button></div>
     <p class="detail">${commune ? t('a.webCommune') : t('a.webSeul')}</p>`;
 };
@@ -3144,7 +3146,7 @@ $('reponseA').onclick = e => {
     ouvrir('reglages'); ouvrirLigne('partage');
     return;
   }
-  if (e.target.closest('[data-voir]')) { CIEL.base = participe() ? 'commune' : ''; $('rQ').value = $('aQ').value; $('rStatut').value = $('rTheme').value = $('rCategorie').value = ''; CIEL.sous = null; ouvrir('savoir'); }
+  if (e.target.closest('[data-voir]')) { CIEL.base = e.target.closest('[data-voir]').dataset.voir; $('rQ').value = $('aQ').value; $('rStatut').value = $('rTheme').value = $('rCategorie').value = ''; CIEL.sous = null; ouvrir('savoir'); }
   if (e.target.closest('[data-lancer]')) { $('conseilQuestion').value = $('aQ').value; ouvrir('demander'); $('conseilForm').requestSubmit(); }
 };
 $('bPause').onclick = () => agir($('bPause').dataset.action || '/pause');

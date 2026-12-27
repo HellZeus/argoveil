@@ -492,7 +492,7 @@ _chez_toi = {}
 def nombre_chez_toi(d, verifies):
     """Ce que montre l'onglet « Seulement sur ce PC ». Refait seulement si un fichier a changé : la page demande /etat toutes les 2 secondes."""
     base = Path(d) / "base"
-    cle = (str(d), *((f.stat().st_mtime_ns, f.stat().st_size) if f.exists() else 0 for f in (base / "faits.jsonl", base / "commune.jsonl", base / "carte_commune.json")))
+    cle = (str(d), *((f.stat().st_mtime_ns, f.stat().st_size) if f.exists() else 0 for f in (base / "faits.jsonl", base / "carte_commune.json")))
     if _chez_toi.get("cle") != cle:
         _chez_toi.update(n=len(T.commune.chez_toi(d, verifies)), cle=cle)
     return _chez_toi["n"] + len(D.faits(d))
@@ -2317,7 +2317,7 @@ def test():
         assert [e[0] for e in lire("/ciel?base=commune")["etoiles"]] == ["C7"] and "C7" not in json.dumps(lire("/ciel"))
         assert lire("/chercher?q=four&base=commune")["ids"] == ["C7"] and lire("/fait?id=C7&base=commune")["faits"][0]["statut"] == "en_attente"
         # une seule base pour qui participe : le fait parti est « Base commune », sa copie sous la citation de la page n'est pas montrée deux fois, le reste est « seulement sur ce PC »
-        fichiers = [Path(d) / "base" / "faits.jsonl", Path(d) / "base" / "commune.jsonl", Path(d) / "commune_vus.txt"]
+        fichiers = [Path(d) / "base" / "faits.jsonl", Path(d) / "base" / "commune.jsonl", Path(d) / "commune_vus.txt", Path(d) / "base" / "carte_commune.json"]
         avant = [f.read_bytes() if f.exists() else None for f in fichiers]
         cite = "The oven must be hot before the bread goes in."
         mien = lambda i, texte, page: {"id": i, "theme": "cuisine", "sujet": "Four", "texte": texte, "statut": "verifie", "date": "2026-12-27", "source": {}, "preuve": page, "note": f"[reconnue] {page} : Citation : « {cite if i == 'F8' else 'Une autre phrase de la page, assez longue.'} »"}  # noqa: E731
@@ -2325,6 +2325,8 @@ def test():
             fichiers[0].write_text("".join(json.dumps(f) + "\n" for f in (mien("F8", "Le four doit être chaud avant d'enfourner.", "https://example.org/a"), mien("F9", "Le four du voisin est neuf.", "https://example.org/b"))), encoding="utf-8")
             fichiers[1].write_text("".join(json.dumps({"n": n, "texte": x, "statut": "verifie", "theme": "cuisine", "preuve": "https://example.org/a"}) + "\n" for n, x in ((8, cite), (9, "Un four à bois chauffe en deux heures."))), encoding="utf-8")
             fichiers[2].write_text("+F8\n+F9\n", encoding="utf-8")
+            assert lire("/etat")["base_commune"]["chez_toi"] == 2  # pas encore sur la carte : visibles ici
+            fichiers[3].write_text(json.dumps({"version": "w", "places": {}, "faits": [{"id": "C8", "n": 8, "texte": cite, "statut": "verifie", "commune": True}]}), encoding="utf-8")
             r = {f["id"]: f["partage"] for f in lire("/chercher?q=")["faits"]}
             assert r == {"F8": True, "F9": None, "C9": None}, r  # F9 est noté « envoyé » mais la base commune ne l'a pas : il reste visible « seulement sur ce PC »
             assert [f["id"] for f in lire("/chercher?q=&base=prive")["faits"]] == [e[0] for e in lire("/ciel?base=prive")["etoiles"]] == ["F9"] and lire("/etat")["base_commune"] == {"faits": 2, "chez_toi": 1}

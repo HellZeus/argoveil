@@ -459,16 +459,16 @@ def phrase_partagee(f):
 
 
 @functools.lru_cache(maxsize=2)
-def _textes_communs(donnees, _dates):
-    return {norme(f.get("texte")) for f in [*C.lire(donnees / "base" / "commune.jsonl"), *carte.lire(donnees / "base").get("faits", [])]}
+def _textes_communs(donnees, _date):
+    return {norme(f.get("texte")) for f in carte.lire(donnees / "base").get("faits", [])}
 
 
 def chez_toi(donnees, propres):
-    """Une seule base à l'écran pour qui participe : ses faits vérifiés qui ne sont PAS dans la base commune reçue (validés ou en attente là-bas).
+    """Une seule base à l'écran pour qui participe : ses faits vérifiés qui ne sont PAS sur la carte commune, donc pas dans l'onglet « Base commune » (validés ou en attente là-bas).
     « Envoyé » ne suffit pas : un fait refusé, ou dont la carte n'est pas encore arrivée, resterait introuvable."""
     donnees = Path(donnees)
-    dates = tuple((f.stat().st_mtime_ns, f.stat().st_size) if f.exists() else 0 for f in (donnees / "base" / "commune.jsonl", donnees / "base" / carte.FICHIER))
-    communs = _textes_communs(donnees, dates)
+    f = donnees / "base" / carte.FICHIER
+    communs = _textes_communs(donnees, (f.stat().st_mtime_ns, f.stat().st_size) if f.exists() else 0)
     return [f for f in propres if f.get("statut") == "verifie" and not f.get("remplace_par") and not {norme(f.get("texte")), phrase_partagee(f)} & communs]
 
 
