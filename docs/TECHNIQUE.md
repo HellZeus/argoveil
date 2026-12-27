@@ -415,11 +415,21 @@ Voir `installateur/README.md`.
 
 ## Fenêtre ouverte (version 0.9.0, en préparation)
 
+Depuis, Argoveil peut aussi travailler réduit : voir « Réduit près de l'horloge » plus bas.
+
 - La page envoie `POST /vie` toutes les 20 s (toute requête avec le jeton compte aussi). `Travailleur.tour` : plus de `FENETRE_S = 90` s sans signe de vie → `arreter("fenêtre fermée")` (modèle relâché), état « en pause : la fenêtre d'Argoveil est fermée » ; le signe suivant réveille le travail.
 - `serveur.py --discret` refuse de se lancer. L'installateur n'a plus la tâche « demarrage » : il efface `{userstartup}\Argoveil.lnk` et lance `schtasks /Delete /TN "Argoveil" /F` (sans effet si elle n'existe pas). `maj.py` relançait déjà sans `--discret`.
 - **0.9.15** : `serveur.attendre_fermeture` arrête tout le programme quand la fenêtre a disparu (25 tours d'une seconde sans fenêtre ni signe ; 120 si aucune fenêtre Edge n'a été vue) : étape et modèle arrêtés, puis fin du processus. Une fenêtre réduite existe toujours. Rouvert pendant la fermeture, `demarrer` attend la fin de l'ancien (30 s au plus) puis démarre.
 - **0.9.15** : `maj.fenetre_ouverte` réveille `maj.veiller` à chaque ouverture (10 minutes au moins entre deux demandes) ; une version plus récente remplace celle déjà téléchargée.
 - **Limite** : un navigateur peut ralentir les minuteries d'une fenêtre réduite ; le seuil de 90 s laisse de la marge, non vérifié sur toutes les versions d'Edge.
+
+## Réduit près de l'horloge (à venir)
+
+- **Quoi** : fenêtre fermée, Argoveil s'arrête ou continue avec une icône près de l'horloge. Réglage `croix` : `reduire`, `fermer`, ou vide (la question est posée). La fenêtre appartient à Edge : la croix ne peut pas être interceptée, sa disparition est vue après 3 secondes (25 avec `fermer`).
+- **Comment** : `serveur.suivre_fenetre` et `app\zone.py` (`Shell_NotifyIcon` pour l'icône, `TaskDialogIndirect` pour la question, par `ctypes` : rien à installer). Réduit, `signe_de_vie` est appelé chaque seconde : le travail continue. L'icône est reposée si l'Explorateur redémarre, et toujours retirée à l'arrêt. Windows qui s'éteint ne pose jamais la question.
+- **Démarrage** : la commande gardée par Windows finit par `--reduit`, après le dossier des données (une version d'avant ignore alors `--reduit`). Réduit, `sys.argv` contient `--reduit` : une mise à jour relance Argoveil réduit.
+- **Limite** : sans Edge, la fenêtre est un onglet du navigateur ; sa fermeture est vue après deux minutes environ.
+- **Annuler** : choisir « Fermer Argoveil complètement » dans Réglages, « Langue et mises à jour ».
 
 ## Mise à jour sans clic (version 0.9.29)
 

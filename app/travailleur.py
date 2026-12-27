@@ -54,6 +54,7 @@ DEFAUT = {"langue": langue_windows(), "premier_lancement_fait": False, "base": "
           "quota_fond": 50, "quota_videos": 20,  # % du quota ChatGPT où il s'arrête : travail de fond (« astra_seul »), vidéos et demandes de la personne (aussi en mode « astra »)
           # phase 2 (banc d'essai) : jamais de clé ici, elle va dans le coffre de Windows
           "maj_auto": False,  # installer aussi la nouvelle version sans clic avant une nouvelle tâche (app\\maj.py, avant_tache) : jamais sans l'accord de la personne
+          "croix": "",  # fenêtre fermée : « reduire » (icône près de l'horloge, le travail continue) ou « fermer » ; vide = demander
           "notifications": True,  # notification Windows : file de vidéos finie, ou Argoveil a besoin de la personne
           "maj": True,  # avis de mise à jour : une demande par jour à GitHub, sans donnée de la personne
           "ia_reliee": "aucune", "ia_url": "", "ia_modele": "", "disque": "", "dossier_modeles": "", "banc": {"fait": False}}

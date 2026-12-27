@@ -26,7 +26,7 @@ Argoveil regarde des vidéos à ta place (son, images, texte à l’écran), en 
 
 <img src="docs/images/etapes.svg" alt="1. Il regarde la vidéo. 2. Il relève ce qui sert à tes sujets. 3. Il vérifie avec une page web. 4. Il range une étoile dans ta base." width="100%">
 
-**Tu écris tes sujets, avec tes mots.** Cuisine, jardin, montage vidéo… Il cherche, trie et vérifie seulement pour eux. Il travaille tant que sa fenêtre est ouverte (tu peux la réduire) et se met en pause quand tu lances un jeu.
+**Tu écris tes sujets, avec tes mots.** Cuisine, jardin, montage vidéo… Il cherche, trie et vérifie seulement pour eux. Il travaille fenêtre ouverte, ou réduit près de l'horloge, et se met en pause quand tu lances un jeu.
 
 | Statut | Ce que ça veut dire |
 |---|---|

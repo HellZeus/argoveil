@@ -34,6 +34,7 @@ import moteur_video as V  # noqa: E402
 import rapport as Rapport  # noqa: E402
 import sauvegardes as B  # noqa: E402
 import travailleur as T  # noqa: E402
+import zone as Z  # noqa: E402
 import cles  # noqa: E402
 import comptes as suivis  # noqa: E402
 
@@ -1284,7 +1285,7 @@ def etat(t, avec_videos=False):
                       "vivante": video_vivante, "id": video_id},
             "commune_ouverte": bool(T.commune.invitation(d)), "apports": T.commune.lire_etat(d).get("apports"), "equipe": T.commune.lire_etat(d).get("equipe") is True, "gardes": nombre_gardes(d), "pc": pc_public(), "banc": etat_banc(t), "ia": ia_publique(t, t.reglages()), "connexion": C.etat(d),
             "propositions": C.propositions(d), "questions": questions_publiques(d), "conseils": conseils_publics(d), "cles": cles.etat(d), "obscura": etat_obscura(t), "sens": etat_sens(t.reglages()), "relecteur": etat_sens(t.reglages(), "relecteur"),
-            "maj": M.public(), "moteur": etat_moteur(t.reglages()), "avec_windows": avec_windows()}
+            "maj": M.public(), "moteur": etat_moteur(t.reglages()), "avec_windows": avec_windows(), "windows_reduit": windows_reduit()}
 
 
 ajout_document = threading.Lock()
@@ -1617,8 +1618,8 @@ def fabrique(t):
             if self.path == "/reglages":
                 if corps.get("commune_choix", "commune") not in ("commune", "chez_moi") or corps.get("profil", "potato") not in ("potato", "complet") \
                         or corps.get("analyse", "qwen") not in ("qwen", "astra", "astra_seul") or corps.get("reprise", "auto") not in ("auto", "demander") \
-                        or corps.get("langue", "fr") not in ("fr", "en") \
-                        or any(type(corps.get(k, False)) is not bool for k in ("commune_videos", "prives_partir", "chercher_videos", "maj_auto", "notifications", "avec_windows")):
+                        or corps.get("langue", "fr") not in ("fr", "en") or corps.get("croix", "") not in ("", "reduire", "fermer") \
+                        or any(type(corps.get(k, False)) is not bool for k in ("commune_videos", "prives_partir", "chercher_videos", "maj_auto", "notifications", "avec_windows", "windows_reduit")):
                     return self.envoyer(json.dumps({**etat(t), "erreur": "Choix inconnu."}, ensure_ascii=False).encode("utf-8"))
                 if any(type(corps.get(k, 50)) is not int or not 0 <= corps.get(k, 50) <= 95 for k in ("quota_fond", "quota_videos")):
                     return self.envoyer(json.dumps({**etat(t), "erreur": QUOTA_FAUX}, ensure_ascii=False).encode("utf-8"))
@@ -1638,9 +1639,10 @@ def fabrique(t):
                         T.commune.noter_etat(t.donnees, prives_prochain=0)  # et après l'étape en cours, si elle confiait encore des faits
                         threading.Thread(target=T.commune.prives.retirer_du_serveur, args=(t.donnees,), daemon=True).start()
                 telecharger_verif_cpu(t)
-                if (voulu := corps.get("avec_windows")) is not None and not (voulu and avec_windows()):  # décochée : retire aussi une entrée désactivée dans le Gestionnaire des tâches
+                voulu, reduit = corps.get("avec_windows"), corps.get("windows_reduit", windows_reduit())
+                if voulu is not None and not (voulu and avec_windows() and reduit == windows_reduit()):  # décochée : retire aussi une entrée désactivée dans le Gestionnaire des tâches
                     try:
-                        erreur = "" if avec_windows(voulu) == voulu else WINDOWS_REFUSE
+                        erreur = "" if avec_windows(voulu, reduit) == voulu else WINDOWS_REFUSE
                     except OSError:
                         erreur = WINDOWS_ECHEC
                     if erreur:
@@ -1720,8 +1722,8 @@ MAJ_PAGE = """<!DOCTYPE html><meta charset="utf-8"><title>Argoveil</title><body 
 <h1>{titre}</h1><p>{texte}</p></body>"""
 
 
-def donnees_lancement():
-    args = [a for a in sys.argv[1:] if a != "--discret"]
+def donnees_lancement(args=None):
+    args = [a for a in sys.argv[1:] if a not in ("--discret", "--reduit", "test")] if args is None else args
     racine = ICI.parent
     if racine.parent.name.lower() == "versions-argoveil":
         racine = racine.parent.parent
@@ -1799,8 +1801,8 @@ def remplacer_fenetre(instance):
     fermer_fenetres(anciennes)
 
 
-def attendre_fermeture(t, titre, pas=1.0):
-    """Rend la main quand la fenêtre a été fermée : Argoveil s'arrête alors complètement. On compte des tours, pas des heures : un PC
+def attendre_fermeture(t, titre, pas=1.0, tours=25):
+    """Rend la main quand la fenêtre a été fermée (voir suivre_fenetre). On compte des tours, pas des heures : un PC
     qui sort de veille n'est pas une fenêtre fermée. Réduite, la fenêtre existe toujours. Avant le premier signe de la page : on attend."""
     vue, silence, dernier = False, 0, None
     while not t.arret.wait(pas):
@@ -1812,7 +1814,51 @@ def attendre_fermeture(t, titre, pas=1.0):
             silence, dernier = 0, t.vie
             continue
         silence += 1
-        if silence >= (25 if vue else 120):  # la page fait signe toutes les 20 s ; onglet de navigateur en arrière-plan : une fois par minute
+        if silence >= (tours if vue else 120):  # la page fait signe toutes les 20 s ; onglet de navigateur en arrière-plan : une fois par minute
+            return
+
+
+def suivre_fenetre(t, instance, reduit=False):
+    """Tant qu'Argoveil vit. Fenêtre fermée : selon le choix de la personne (demandé la première fois), il s'arrête, ou il continue réduit, avec son icône près de l'horloge.
+    Rend la main quand il doit s'arrêter."""
+    titre, ouverte_a = titre_fenetre(instance[0]), [-60.0]
+
+    def rouvrir():
+        if not montrer_fenetre(titre) and time.monotonic() - ouverte_a[0] > 10:  # Edge met quelques secondes à s'ouvrir : un double clic n'ouvre pas deux fenêtres
+            ouverte_a[0] = time.monotonic()
+            ouvrir(instance)
+
+    def tour():
+        if t.arret.is_set():
+            return "arret"
+        if fenetres(titre) or not EDGE.exists() and ouverte_a[0] > 0:  # sans Edge, la fenêtre est un onglet qu'on ne sait pas reconnaître : le clic suffit
+            return "rouverte"
+        t.signe_de_vie()  # réduit, le travail continue
+        return ""
+    while not t.arret.is_set():
+        if not reduit:
+            choix = t.reglages()["croix"]
+            attendre_fermeture(t, titre, tours=25 if choix == "fermer" else 3)
+            if t.arret.is_set() or Z.session_finit():
+                return
+            r = t.reglages()  # relu : il a pu changer depuis l'ouverture
+            if not (choix := r["croix"]):
+                if choix := Z.demander(r["langue"]):
+                    t.regler(croix=choix)
+                if fenetres(titre):  # rouverte pendant la question
+                    continue
+            if choix != "reduire":
+                return
+            t.noter("fenêtre fermée : Argoveil continue, réduit près de l'horloge")
+        ouverte_a[0] = -60.0
+        sys.argv.append("--reduit")  # une mise à jour relance Argoveil avec les mêmes arguments (maj.py) : réduit s'il l'était
+        try:
+            fin = Z.rester(rouvrir, tour, t.reglages()["langue"])
+        finally:
+            sys.argv.remove("--reduit")
+        reduit = False
+        if fin != "rouverte":
+            t.noter("Argoveil réduit : " + ("fermé par son icône" if fin == "quitter" else fin))
             return
 
 
@@ -1927,25 +1973,41 @@ WINDOWS_REFUSE = "Windows n'ouvrira pas Argoveil : c'est désactivé dans le Ges
 WINDOWS_ECHEC = "Windows a refusé de changer l'ouverture d'Argoveil au démarrage."
 
 
-def avec_windows(vouloir=None):
+def commandes_windows():
+    """(fenêtre ouverte, réduit) : les deux commandes qu'Argoveil peut donner à Windows. Réduit, le dossier des données est toujours écrit : une version d'avant prendrait « --reduit » pour lui."""
+    debut = [str(Path(sys.executable).with_name("pythonw.exe")), "-X", "utf8", str(Path(__file__).resolve())]  # chemin entier : Windows démarre dans un autre dossier
+    d = str(donnees_lancement().resolve())
+    return (subprocess.list2cmdline(debut if d == str(donnees_lancement([]).resolve()) else [*debut, d]),  # même commande, que le dossier habituel ait été donné ou non
+            subprocess.list2cmdline([*debut, d, "--reduit"]))
+
+
+def commande_gardee():
+    import winreg as w
+    try:
+        with w.OpenKey(w.HKEY_CURRENT_USER, DEMARRAGE) as k:
+            return str(w.QueryValueEx(k, "Argoveil")[0]).lower()
+    except OSError:
+        return ""
+
+
+def windows_reduit():
+    """Au démarrage de Windows, Argoveil s'ouvre-t-il réduit ?"""
+    return commande_gardee() == commandes_windows()[1].lower()
+
+
+def avec_windows(vouloir=None, reduit=False):
     """Argoveil s'ouvre-t-il avec Windows ? Vrai ou Faux donné : le change, pour cette personne seulement. Lu dans Windows, jamais dans les réglages : c'est propre à ce PC."""
     import winreg as w
-    commande = subprocess.list2cmdline([str(Path(sys.executable).with_name("pythonw.exe")), "-X", "utf8", str(Path(__file__).resolve()), *[str(Path(a).resolve()) for a in sys.argv[1:2] if a != "test"]])  # chemin entier : Windows démarre dans un autre dossier
+    commandes = commandes_windows()
+    les_notres = [c.lower() for c in commandes]
     if vouloir is not None:
         with w.CreateKey(w.HKEY_CURRENT_USER, DEMARRAGE) as k:
             if vouloir:
-                w.SetValueEx(k, "Argoveil", 0, w.REG_SZ, commande)
+                w.SetValueEx(k, "Argoveil", 0, w.REG_SZ, commandes[reduit])
             else:
-                try:
-                    if str(w.QueryValueEx(k, "Argoveil")[0]).lower() == commande.lower():  # jamais celle d'un autre Argoveil installé
-                        w.DeleteValue(k, "Argoveil")
-                except FileNotFoundError:
-                    pass
-    try:
-        with w.OpenKey(w.HKEY_CURRENT_USER, DEMARRAGE) as k:
-            if str(w.QueryValueEx(k, "Argoveil")[0]).lower() != commande.lower():
-                return False
-    except OSError:
+                if commande_gardee() in les_notres:  # jamais celle d'un autre Argoveil installé
+                    w.DeleteValue(k, "Argoveil")
+    if commande_gardee() not in les_notres:
         return False
     try:
         with w.OpenKey(w.HKEY_CURRENT_USER, APPROUVE) as k:
@@ -1962,7 +2024,7 @@ class ServeurLocal(ThreadingHTTPServer):
         super().server_bind()
 
 
-def demarrer(donnees, fenetre=True):
+def demarrer(donnees, fenetre=True, reduit=False):
     import hashlib
 
     donnees = Path(donnees).resolve()
@@ -1977,8 +2039,8 @@ def demarrer(donnees, fenetre=True):
         raise ctypes.WinError(erreur)
     try:
         if erreur != 183:  # premier lancement pour ce dossier
-            return demarrer_seul(donnees, fenetre)
-        if fenetre:
+            return demarrer_seul(donnees, fenetre, reduit)
+        if fenetre and not reduit:
             for _ in range(150):
                 if instance := deja_lance(donnees):
                     if not montrer_fenetre(titre_fenetre(instance[0])):
@@ -1988,12 +2050,12 @@ def demarrer(donnees, fenetre=True):
                 k.CloseHandle(verrou)  # l'autre est peut-être en train de se fermer : dès qu'il a fini, on démarre
                 verrou = k.CreateMutexW(None, False, f"Global\\Argoveil-{identifiant}")
                 if verrou and ctypes.get_last_error() != 183:
-                    return demarrer_seul(donnees, fenetre)
+                    return demarrer_seul(donnees, fenetre, reduit)
     finally:
         k.CloseHandle(verrou)
 
 
-def demarrer_seul(donnees, fenetre):
+def demarrer_seul(donnees, fenetre, reduit=False):
     import secrets
     global PORT
 
@@ -2062,11 +2124,15 @@ def demarrer_seul(donnees, fenetre):
     travail.start()
     threading.Thread(target=M.veiller, args=(avis_maj, t.donnees / "mises_a_jour", PORT, lambda: T.commune.lire_etat(t.donnees).get("version_publiee", ""), lambda: t.reglages().get("langue")), daemon=True).start()
     if fenetre:
-        threading.Timer(1, remplacer_fenetre, args=((PORT, jeton),)).start()
+        reduit = reduit and r["premier_lancement_fait"]  # rien n'est encore choisi : la fenêtre s'ouvre
+        if not reduit:
+            threading.Timer(1, remplacer_fenetre, args=((PORT, jeton),)).start()
 
         def fermer():
-            attendre_fermeture(t, titre_fenetre(PORT))
-            serveur.shutdown()
+            try:
+                suivre_fenetre(t, (PORT, jeton), reduit)
+            finally:
+                serveur.shutdown()  # même après une erreur : jamais un Argoveil caché sans fenêtre ni icône
 
         threading.Thread(target=fermer, daemon=True).start()
     try:
@@ -2109,6 +2175,24 @@ def test():
         assert tours([0] * 300, lambda n: None) is None  # page pas encore ouverte
         assert tours([1] * 50, lambda n: None) is None and not signes_windows  # jamais de travail avant le premier signal de la page
         assert tours([0] * 300) == 121  # onglet de navigateur : deux minutes
+
+    def fermee(choix, reponse="", fins=("quitter",), reduit=False, eteint=False, visibles=()):
+        """Ce qui se passe quand la fenêtre est fermée : (fois réduit, questions, choix gardé, arguments pendant qu'il est réduit)."""
+        r, questions, args, fins, visibles = {"croix": choix, "langue": "fr"}, [], [], list(fins), list(visibles)
+        faux = SimpleNamespace(arret=threading.Event(), reglages=lambda: dict(r), regler=lambda **k: r.update(k), noter=lambda x: None, signe_de_vie=lambda: None)
+        with remplace.dict(globals(), attendre_fermeture=lambda t, titre, tours=0: None, fenetres=lambda titre: visibles.pop(0) if visibles else []), \
+                remplace.object(Z, "demander", side_effect=lambda langue: questions.append(1) or reponse), remplace.object(Z, "session_finit", return_value=eteint), \
+                remplace.object(Z, "rester", side_effect=lambda ouvrir, tour, langue: args.append(sys.argv[-1]) or fins.pop(0)):
+            suivre_fenetre(faux, (1, b""), reduit)
+        assert "--reduit" not in sys.argv
+        return len(args), len(questions), r["croix"], set(args)
+    assert fermee("", "reduire") == (1, 1, "reduire", {"--reduit"}) and fermee("", "fermer") == (0, 1, "fermer", set())
+    assert fermee("", "") == (0, 1, "", set())  # question fermée sans choisir : Argoveil se ferme, et la reposera
+    assert fermee("reduire")[:2] == (1, 0) and fermee("fermer")[:2] == (0, 0)
+    assert fermee("reduire", fins=("rouverte", "rouverte", "arret"))[:2] == (3, 0)  # rouverte par l'icône puis refermée : réduit de nouveau
+    assert fermee("fermer", reduit=True)[0] == 1 and fermee("fermer", reduit=True, fins=("rouverte",))[0] == 1  # démarré réduit avec Windows
+    assert fermee("", "reduire", eteint=True) == (0, 0, "", set())  # Windows s'éteint : aucune question
+    assert fermee("", "reduire", visibles=[[1]]) == (1, 1, "reduire", {"--reduit"}) and fermee("", "fermer", visibles=[[1]])[:2] == (0, 1)  # rouverte pendant la question : elle ne se repose pas
     import urllib.request
     global PORT
     with tempfile.TemporaryDirectory() as d, socket.socket() as prise:
@@ -2217,6 +2301,16 @@ def test():
                 with winreg.OpenKey(winreg.HKEY_CURRENT_USER, DEMARRAGE, 0, winreg.KEY_WRITE) as k_:
                     winreg.SetValueEx(k_, "Argoveil", 0, winreg.REG_SZ, "autre.exe")
                 envoi({"avec_windows": False}); assert entree() == "autre.exe"
+                assert envoi({"avec_windows": True, "windows_reduit": "oui"})["erreur"] and envoi({"croix": "autre"})["erreur"]
+                etat_ = envoi({"avec_windows": True, "windows_reduit": True, "croix": "reduire"})
+                assert etat_["avec_windows"] is etat_["windows_reduit"] is True and etat_["reglages"]["croix"] == "reduire" and "windows_reduit" not in etat_["reglages"]
+                assert entree().endswith(" --reduit") and str(donnees_lancement().resolve()) in entree()
+                assert envoi({"maj_auto": False})["windows_reduit"] is True and envoi({"avec_windows": True})["windows_reduit"] is True  # absent d'un envoi : gardé
+                assert envoi({"avec_windows": True, "windows_reduit": False})["windows_reduit"] is False and "--reduit" not in entree()
+                fenetre_, reduit_ = commandes_windows()
+                with remplace.object(sys, "argv", ["serveur.py", str(donnees_lancement([])), "--reduit"]):
+                    assert commandes_windows() == (fenetre_, reduit_)  # dossier habituel donné ou non, réduit ou non : mêmes commandes, la case reste cochée
+                envoi({"avec_windows": True, "windows_reduit": True, "croix": ""}); assert envoi({"avec_windows": False})["windows_reduit"] is False and entree() is None
                 with remplace.object(winreg, "CreateKey", side_effect=PermissionError):
                     assert envoi({"avec_windows": True})["erreur"] == WINDOWS_ECHEC
             finally:
@@ -2800,11 +2894,14 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["test"]:
         test()
     else:
-        # --discret : ancien lancement caché au démarrage de Windows (avant la 0.9.0) ; Argoveil ne travaille plus sans sa fenêtre
+        # --discret : ancien lancement caché au démarrage de Windows (avant la 0.9.0), sans fenêtre ni icône : refusé
         if "--discret" in sys.argv[1:]:
             raise SystemExit
+        reduit = "--reduit" in sys.argv[1:]
+        if reduit:
+            sys.argv.remove("--reduit")  # le reste du programme ne lit que le dossier des données
         args = sys.argv[1:]
-        if deja_lance():
+        if not deja_lance():
+            demarrer(Path(args[0]) if args else ICI.parent / "donnees", reduit=reduit)
+        elif not reduit:
             ouvrir()
-        else:
-            demarrer(Path(args[0]) if args else ICI.parent / "donnees")

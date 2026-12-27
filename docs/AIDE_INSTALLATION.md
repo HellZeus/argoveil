@@ -40,7 +40,8 @@ Le moteur vidéo a besoin d’un petit composant gratuit de Microsoft, déjà pr
 
 ## Après l’installation
 
-- Argoveil travaille seulement quand sa fenêtre est ouverte. Tu peux la réduire ; si tu la fermes, Argoveil se ferme complètement (en 30 secondes environ) et reprend où il en était quand tu le rouvres.
+- La première fois que tu fermes la fenêtre, Argoveil te demande quoi faire : **réduire** (il continue de travailler) ou **fermer** complètement (il reprend où il en était quand tu le rouvres). Tu peux changer d'avis dans **Réglages**, **Langue et mises à jour**.
+- Réduit, son icône est près de l'horloge, parfois cachée sous la petite flèche **^**. Un clic rouvre la fenêtre ; un clic droit permet de le fermer.
 - Pour le rouvrir : l’icône **Argoveil** dans le menu Démarrer.
 - Pour mettre les analyses en pause, clique sur le bouton **Pause** en haut à droite (il devient **Reprendre** ; le texte à côté dit ce qu'Argoveil fait). Pour interrompre le téléchargement du moteur, clique sur **Arrêter**.
 - Quand tu joues, il se met en pause tout seul.

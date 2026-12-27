@@ -367,7 +367,7 @@
         </section>
       </div>
       <details class="carte"><summary><h2 data-t="a.details">Détails du travail</h2></summary>
-        <p class="detail" data-t="a.fenetre">Argoveil travaille seulement quand sa fenêtre est ouverte. Tu peux la réduire.</p>
+        <p class="detail" data-t="a.fenetre">Argoveil travaille quand sa fenêtre est ouverte, ou réduit près de l'horloge.</p>
         <div id="enCours"></div>
         <div class="etapes" id="cycle"></div>
         <details id="autres"><summary data-t="a.autres">Autres tâches</summary><div class="etapes" id="cycle2"></div></details>
@@ -563,7 +563,7 @@
         <p class="detail" data-t="r.machineP">Laisse vide pour garder le dossier choisi à l’installation.</p>
         <div class="actions"><button onclick="enregistrerReglages('yt2md')" data-t="rl.garderDossier">Enregistrer ce dossier</button></div></details>
       </div></details>
-      <details class="reg" name="reglage" id="reg-general"><summary><span><b data-t="rl.general">Langue et mises à jour</b><small data-t="rl.generalP">La langue, les messages de Windows et les nouvelles versions.</small></span><em id="etat-general"></em></summary><div class="reg-corps">
+      <details class="reg" name="reglage" id="reg-general"><summary><span><b data-t="rl.general">Langue et mises à jour</b><small data-t="rl.generalP">La langue, les messages de Windows, le démarrage, la fermeture et les nouvelles versions.</small></span><em id="etat-general"></em></summary><div class="reg-corps">
         <div id="rGeneral" class="auto"></div>
       </div></details>
       <details class="reg" name="reglage" id="reg-sauvegardes"><summary><span><b data-t="r.sauvegardes">Sauvegardes</b><small data-t="rl.sauvegardesP">Garder une copie de tout, ou revenir en arrière.</small></span><em id="etat-sauvegardes"></em></summary><div class="reg-corps">
@@ -717,7 +717,7 @@ const TEXTES = {fr: {
   "a.dansTaBase": "Dans ta base",
   "a.details": "Détails du travail",
   "a.exemple": "Par exemple : quelle peinture pour ma salle de bain ?",
-  "a.fenetre": "Argoveil travaille seulement quand sa fenêtre est ouverte. Tu peux la réduire.",
+  "a.fenetre": "Argoveil travaille quand sa fenêtre est ouverte, ou réduit près de l'horloge.",
   "a.jeCherche": "Je cherche dans ta base…",
   "a.envoyerJournal": "Envoyer mon journal à l’équipe",
   "a.journal": "Journal",
@@ -765,7 +765,7 @@ const TEXTES = {fr: {
   "b.prives": "Mes autres machines aident à vérifier",
   "b.privesP": "Tes anciens faits à revoir passent par le serveur, et tes autres machines cherchent les preuves. Personne d’autre ne les voit. Ceux qui contiennent une donnée privée, ou dont la source n’est pas publique, restent ici.",
   "b.communeVP": "Quand tu n’as plus de vidéo en attente, ton PC télécharge et analyse une vidéo publique (YouTube ou TikTok) de la liste commune (5 par jour au plus, 20 pour un PC de confiance). Les faits trouvés sont rangés chez toi et partagés. Il faut « Base commune », et la version complète ou « ChatGPT seul » (210 Mo d’outils à télécharger une fois). Ta carte graphique, ou ton quota ChatGPT dans la limite réglée, sert donc plus souvent.",
-  "b.communeP": "Tu as accès aux faits vérifiés par tout le monde. En échange, les faits vérifiés que ton PC trouve sont partagés, et il aide de temps en temps à vérifier ceux des autres, fenêtre ouverte. Jamais partagés : tes documents, ni ce qui contient une donnée privée (adresse e-mail, dossier personnel, nom de ton compte Windows ou de ton PC). Ton PC dit aussi au serveur sa version d’Argoveil et s’il peut aider, sinon pourquoi (en pause, quota trop bas, ChatGPT pas relié…).",
+  "b.communeP": "Tu as accès aux faits vérifiés par tout le monde. En échange, les faits vérifiés que ton PC trouve sont partagés, et il aide de temps en temps à vérifier ceux des autres, quand Argoveil est ouvert ou réduit. Jamais partagés : tes documents, ni ce qui contient une donnée privée (adresse e-mail, dossier personnel, nom de ton compte Windows ou de ton PC). Ton PC dit aussi au serveur sa version d’Argoveil et s’il peut aider, sinon pourquoi (en pause, quota trop bas, ChatGPT pas relié…).",
   "banc.amd": "Rien à tester avec une carte AMD : Argoveil choisit le modèle selon la mémoire de ta carte, quand il installe le moteur vidéo.",
   "banc.avant": "Avant de lancer : le banc utilise <b>ta carte graphique</b> et <b>{ou}</b>. Ne lance pas de jeu pendant ce temps. Place utilisée : jusqu'à {place} Go sur {ou}.\n       Durée estimée : essais {banc} min, puis téléchargement du modèle choisi environ {tele} min (estimation à {debit} Mo/s). Le logiciel ne travaille pas pendant ce temps.",
   "banc.changer": "Changer",
@@ -801,7 +801,7 @@ const TEXTES = {fr: {
   "base.probable": "Probable",
   "base.verifie": "Vérifié",
   "cs.aide": "Argoveil regarde toutes les 6 heures si la personne a publié. Il te prévient et analyse la nouvelle vidéo.",
-  "c.aide": "Ton PC aide à vérifier, fenêtre ouverte.",
+  "c.aide": "Ton PC aide à vérifier quand Argoveil est ouvert ou réduit.",
   "c.chezMoi": "Tu as choisi « Garder chez moi » (ou pas encore choisi) : rien n’est partagé et la base commune n’est pas lue. Pour changer : Réglages.",
   "c.cleOubliee": "Clé oubliée. Avec « Base commune », Argoveil se réinscrit tout seul.",
   "c.colle": "Colle ici tout le contenu du fichier d’invitation. Il contient une clé : ne le montre à personne. Elle remplace l’inscription automatique.",
@@ -868,7 +868,7 @@ const TEXTES = {fr: {
   "d.sousTitre": "Argoveil cherche sur le web et écrit un conseil en 1 à 3 minutes.",
   "dc.changer": "Tu pourras changer d’avis dans Réglages.",
   "dc.chezMoi": "« Garder chez moi » : tu fais grandir ta propre base, rien n’est partagé, et tu n’as pas accès à la base commune.",
-  "dc.commune": "« Base commune » : tu as accès aux faits vérifiés par tout le monde. En échange, tes faits vérifiés dont la source est publique sont partagés (jamais tes documents, tes données privées ni une vidéo non répertoriée ou privée : ils restent chez toi) et ton PC aide de temps en temps à vérifier, fenêtre ouverte. Pas d’accès sans la faire grandir.",
+  "dc.commune": "« Base commune » : tu as accès aux faits vérifiés par tout le monde. En échange, tes faits vérifiés dont la source est publique sont partagés (jamais tes documents, tes données privées ni une vidéo non répertoriée ou privée : ils restent chez toi) et ton PC aide de temps en temps à vérifier, quand Argoveil est ouvert ou réduit. Pas d’accès sans la faire grandir.",
   "dc.titre": "Ta base, ou la base commune ?",
   "demander.aVerifier": "Ce qu’il faut vérifier",
   "demander.arreter": "Arrêter",
@@ -910,7 +910,7 @@ const TEXTES = {fr: {
   "demander.preuves": "Voir les preuves",
   "demander.professionnel": "Quand appeler un professionnel",
   "demander.questions": "Quelques questions pour choisir",
-  "demander.reduire": "Tu peux réduire la fenêtre, je continue. Si tu la fermes, je reprends à sa réouverture.",
+  "demander.reduire": "Tu peux réduire la fenêtre, je continue. Si tu fermes Argoveil, je reprends à sa réouverture.",
   "demander.transmise": "Demande transmise.",
   "demander.urgence": "Si c'est urgent ou si quelqu'un est en danger, n'attends pas : appelle le 112 (Europe) ou un professionnel.",
   "demander.urgenceAnimal": "Si c'est urgent ou si un animal est en danger, n'attends pas : appelle un vétérinaire.",
@@ -1122,7 +1122,7 @@ const TEXTES = {fr: {
   "mo.chemin": "Chemin complet d'un dossier vide ou nouveau",
   "mo.detailsTech": "Détails techniques",
   "mo.duree": "Pour ta carte, compte environ {n} min avec une connexion rapide. Ça peut prendre plus longtemps en ADSL ou en 4G. Tu peux arrêter et reprendre plus tard.",
-  "mo.fenetre": "Argoveil travaille seulement quand sa fenêtre est ouverte : tu peux la réduire. Pour mettre en pause, clique sur le bouton en haut à droite. Pour interrompre le téléchargement du moteur, clique sur Arrêter.",
+  "mo.fenetre": "Argoveil travaille quand sa fenêtre est ouverte, ou réduit près de l'horloge. Pour mettre en pause, clique sur le bouton en haut à droite. Pour interrompre le téléchargement du moteur, clique sur Arrêter.",
   "mo.fichierManque": "Un fichier du moteur manque (souvent l'antivirus). Clique sur Réparer pour le remettre.",
   "mo.iaChoisie": "IA choisie : {nom}.",
   "mo.installation": "Installation",
@@ -1178,7 +1178,7 @@ const TEXTES = {fr: {
   "rl.plus": "Petits modèles en plus",
   "rl.garderDossier": "Enregistrer ce dossier",
   "rl.general": "Langue et mises à jour",
-  "rl.generalP": "La langue, les messages de Windows et les nouvelles versions.",
+  "rl.generalP": "La langue, les messages de Windows, le démarrage, la fermeture et les nouvelles versions.",
   "rl.sauvegardesP": "Garder une copie de tout, ou revenir en arrière.",
   "rl.aide": "Aide",
   "rl.aideP": "Revoir l’explication du début, ou signaler un problème.",
@@ -1296,7 +1296,16 @@ const TEXTES = {fr: {
   "rg.majAutoP": "Avant chaque nouvelle tâche, Argoveil regarde s'il y a une nouvelle version. S'il y en a une, il l'installe sans clic, puis reprend le travail. La tâche en cours finit toujours, et rien ne s'installe pendant un jeu ou une pause. Il se ferme et se rouvre tout seul ; ta base et tes réglages restent en place.",
   "rg.windows": "Démarrage",
   "rg.avecWindows": "Ouvrir Argoveil quand Windows démarre",
-  "rg.avecWindowsP": "Sa fenêtre s'ouvre après l'ouverture de ta session, et il reprend le travail. Utile si ce PC redémarre tout seul, par exemple après une mise à jour de Windows.",
+  "rg.avecWindowsP": "Il s'ouvre après l'ouverture de ta session et reprend le travail. Utile si ce PC redémarre tout seul, par exemple après une mise à jour de Windows.",
+  "rg.croix": "Quand je ferme la fenêtre",
+  "rg.croixDemander": "Me demander",
+  "rg.croixReduire": "Réduire Argoveil",
+  "rg.croixReduireP": "Il continue de travailler. Son icône est près de l'horloge (parfois sous la petite flèche ^) : un clic rouvre la fenêtre, un clic droit permet de le fermer.",
+  "rg.croixFermer": "Fermer Argoveil complètement",
+  "rg.croixFermerP": "Il ne travaille plus. Il reprend où il en était quand tu le rouvres.",
+  "rg.ouvrirComment": "Au démarrage, l'ouvrir :",
+  "rg.ouvrirFenetre": "Avec sa fenêtre",
+  "rg.ouvrirReduit": "Réduit, près de l'horloge",
   "rg.progs": "Toujours en pause quand ces programmes tournent (un par ligne, ex. obs64.exe)",
   "rien": "Rien pour le moment.",
   "rp.apresDelai": "après le délai ci-dessous sans jeu",
@@ -1517,7 +1526,7 @@ const TEXTES = {fr: {
   "tu.sujets": "Tes sujets (facultatif)",
   "tuto.1.html": "<ol>\n    <li><b>Il regarde des vidéos</b> sur les sujets que tu choisis et en tire des faits.</li>\n    <li><b>Il vérifie ces faits sur le web</b> et te dit à quel point t’y fier.</li>\n    <li><b>Tu lui poses tes questions</b> : il répond avec ses sources.</li></ol>\n    <p>Il travaille seulement quand sa fenêtre est ouverte (tu peux la réduire), et s’arrête tout seul quand tu joues.</p>",
   "tuto.1.titre": "Argoveil apprend à ta place",
-  "tuto.2.html": "<ul><li><b>Ta carte graphique</b> (version complète) ou <b>ton processeur</b> (version légère), seulement quand tu ne t'en sers pas, et seulement quand la fenêtre d’Argoveil est ouverte.</li>\n    <li><b>Internet</b>, pour télécharger les vidéos et lire des pages web.</li>\n    <li><b>De la place sur le disque</b> : version complète, 11 à 18 Go à télécharger (garde au moins 25 Go libres) ; version légère, 1,3 à 3,8 Go.</li>\n    <li><b>Ton IA locale</b> tourne sur ton ordinateur. Elle n’a pas besoin d’être connectée à Internet pour analyser tes vidéos.</li></ul>",
+  "tuto.2.html": "<ul><li><b>Ta carte graphique</b> (version complète) ou <b>ton processeur</b> (version légère), seulement quand tu ne t'en sers pas, et seulement quand Argoveil est ouvert ou réduit.</li>\n    <li><b>Internet</b>, pour télécharger les vidéos et lire des pages web.</li>\n    <li><b>De la place sur le disque</b> : version complète, 11 à 18 Go à télécharger (garde au moins 25 Go libres) ; version légère, 1,3 à 3,8 Go.</li>\n    <li><b>Ton IA locale</b> tourne sur ton ordinateur. Elle n’a pas besoin d’être connectée à Internet pour analyser tes vidéos.</li></ul>",
   "tuto.2.titre": "Ce qu’il utilise",
   "tuto.3.html": "<p>Dès que tu lances un jeu, qu'un programme passe en plein écran ou prend la carte graphique, <b>tout s'arrête en quelques secondes</b>.</p>\n    <p>Rien n'est perdu : chaque étape garde où elle en était (vidéo téléchargée, phrases écrites, images décrites, faits vérifiés) et <b>reprend au même endroit</b>, jamais depuis le début.</p>\n    <p>Tu choisis à la fin du guide ou dans <b>Réglages</b> : reprise toute seule après le délai prévu, ou une question « Je peux reprendre ? ».</p>",
   "tuto.3.titre": "Il s’efface quand tu joues",
@@ -1530,7 +1539,7 @@ const TEXTES = {fr: {
   "u.comment": "Choisir l’IA et la reprise après un jeu (déjà réglé pour toi)",
   "u.commune": "Aider la base commune",
   "u.communeP": "Tu lis les faits vérifiés par tout le monde. En échange, tes faits vérifiés à source publique sont partagés (jamais tes documents ni tes données privées) et ton PC aide à vérifier ceux des autres. Pas cochée : rien ne part et la base commune n’est pas lue.",
-  "u.fenetre": "Argoveil travaille seulement quand sa fenêtre est ouverte (tu peux la réduire). Si tu la fermes, Argoveil se ferme complètement. Il se met en pause tout seul quand tu joues.",
+  "u.fenetre": "La première fois que tu fermes la fenêtre, Argoveil te demande s'il doit continuer, réduit près de l'horloge, ou se fermer complètement. Il se met en pause tout seul quand tu joues.",
   "u.titre": "Comment veux-tu utiliser Argoveil ?",
   "u.toutSeChange": "Tout se change ensuite dans Réglages.",
   "u.tropFaible": "carte graphique trop faible.",
@@ -1628,7 +1637,7 @@ en: {
   "a.dansTaBase": "In your base",
   "a.details": "Work details",
   "a.exemple": "For example: which paint for my bathroom?",
-  "a.fenetre": "Argoveil only works while its window is open. You can minimize it.",
+  "a.fenetre": "Argoveil works while its window is open, or minimized near the clock.",
   "a.jeCherche": "Searching your base…",
   "a.envoyerJournal": "Send my log to the team",
   "a.journal": "Log",
@@ -1676,7 +1685,7 @@ en: {
   "b.prives": "My other machines help verify",
   "b.privesP": "Your old facts waiting for a new check go through the server, and your other machines look for the evidence. Nobody else sees them. Facts with private data, or whose source is not public, stay here.",
   "b.communeVP": "When you have no videos waiting, your PC downloads and analyzes a public video (YouTube or TikTok) from the shared list (5 a day at most, 20 for a trusted PC). The facts it finds are stored on your PC and shared. It needs “Shared base”, and the full version or “ChatGPT only” (210 MB of tools to download once). So your graphics card, or your ChatGPT quota within the limit you set, is used more often.",
-  "b.communeP": "You get access to facts verified by everyone. In return, the verified facts your PC finds are shared, and it now and then helps check other people's facts, while the window is open. Never shared: your documents, nor anything containing private data (e-mail address, personal folder, name of your Windows account or your PC). Your PC also tells the server its Argoveil version and whether it can help, and if not why (paused, quota too low, ChatGPT not connected…).",
+  "b.communeP": "You get access to facts verified by everyone. In return, the verified facts your PC finds are shared, and it now and then helps check other people's facts, while Argoveil is open or minimized. Never shared: your documents, nor anything containing private data (e-mail address, personal folder, name of your Windows account or your PC). Your PC also tells the server its Argoveil version and whether it can help, and if not why (paused, quota too low, ChatGPT not connected…).",
   "banc.amd": "Nothing to test with an AMD card: Argoveil chooses the model from your card's memory when it installs the video engine.",
   "banc.avant": "Before you start: the benchmark uses <b>your graphics card</b> and <b>{ou}</b>. Don't start a game in the meantime. Space used: up to {place} GB on {ou}.\n       Estimated time: tests {banc} min, then downloading the chosen model about {tele} min (estimated at {debit} MB/s). The software doesn't work during this time.",
   "banc.changer": "Change",
@@ -1712,7 +1721,7 @@ en: {
   "base.probable": "Probable",
   "base.verifie": "Verified",
   "cs.aide": "Argoveil checks every 6 hours whether the person has posted. It tells you and analyzes the new video.",
-  "c.aide": "Your PC helps check facts while the window is open.",
+  "c.aide": "Your PC helps check facts while Argoveil is open or minimized.",
   "c.chezMoi": "You chose “Keep it at home” (or haven't chosen yet): nothing is shared and the shared base isn't read. To change: Settings.",
   "c.cleOubliee": "Key forgotten. With “Shared base”, Argoveil signs up again on its own.",
   "c.colle": "Paste the whole content of the invitation file here. It contains a key: don't show it to anyone. It replaces the automatic sign-up.",
@@ -1779,7 +1788,7 @@ en: {
   "d.sousTitre": "Argoveil searches the web and writes you advice in 1 to 3 minutes.",
   "dc.changer": "You can change your mind in Settings.",
   "dc.chezMoi": "“Keep it at home”: you grow your own base, nothing is shared, and you don't have access to the shared base.",
-  "dc.commune": "“Shared base”: you get access to facts verified by everyone. In return, your verified facts with a public source are shared (never your documents, your private data, or an unlisted or private video: they stay at home) and your PC now and then helps check facts while the window is open. No access without helping it grow.",
+  "dc.commune": "“Shared base”: you get access to facts verified by everyone. In return, your verified facts with a public source are shared (never your documents, your private data, or an unlisted or private video: they stay at home) and your PC now and then helps check facts while Argoveil is open or minimized. No access without helping it grow.",
   "dc.titre": "Your base, or the shared base?",
   "demander.aVerifier": "What to check",
   "demander.arreter": "Stop",
@@ -1821,7 +1830,7 @@ en: {
   "demander.preuves": "Show the proof",
   "demander.professionnel": "When to call a professional",
   "demander.questions": "A few questions to help choose",
-  "demander.reduire": "You can minimize the window, I will keep going. If you close it, I will pick up again when it reopens.",
+  "demander.reduire": "You can minimize the window, I will keep going. If you close Argoveil, I will pick up again when it reopens.",
   "demander.transmise": "Request sent.",
   "demander.urgence": "If it is urgent or someone is in danger, do not wait: call your local emergency number (112 in Europe) or a professional.",
   "demander.urgenceAnimal": "If it is urgent or an animal is in danger, do not wait: call a vet.",
@@ -2033,7 +2042,7 @@ en: {
   "mo.chemin": "Full path of an empty or new folder",
   "mo.detailsTech": "Technical details",
   "mo.duree": "For your card, allow about {n} min with a fast connection. It can take longer on ADSL or 4G. You can stop and resume later.",
-  "mo.fenetre": "Argoveil only works while its window is open: you can minimize it. To pause, click the button at the top right. To interrupt the engine download, click Stop.",
+  "mo.fenetre": "Argoveil works while its window is open, or minimized near the clock. To pause, click the button at the top right. To interrupt the engine download, click Stop.",
   "mo.fichierManque": "An engine file is missing (often the antivirus). Click Repair to put it back.",
   "mo.iaChoisie": "Chosen AI: {nom}.",
   "mo.installation": "Installation",
@@ -2089,7 +2098,7 @@ en: {
   "rl.plus": "Extra small models",
   "rl.garderDossier": "Save this folder",
   "rl.general": "Language and updates",
-  "rl.generalP": "The language, Windows messages and new versions.",
+  "rl.generalP": "The language, Windows messages, startup, closing and new versions.",
   "rl.sauvegardesP": "Keep a copy of everything, or go back.",
   "rl.aide": "Help",
   "rl.aideP": "See the opening explanation again, or report a problem.",
@@ -2207,7 +2216,16 @@ en: {
   "rg.majAutoP": "Before each new task, Argoveil looks for a new version. If there is one, it installs it without a click, then goes back to work. The current task always finishes, and nothing installs while a game is running or while paused. It closes and reopens on its own; your base and settings stay in place.",
   "rg.windows": "Startup",
   "rg.avecWindows": "Open Argoveil when Windows starts",
-  "rg.avecWindowsP": "Its window opens after you sign in, and it goes back to work. Useful if this PC restarts on its own, for example after a Windows update.",
+  "rg.avecWindowsP": "It opens after you sign in and goes back to work. Useful if this PC restarts on its own, for example after a Windows update.",
+  "rg.croix": "When I close the window",
+  "rg.croixDemander": "Ask me",
+  "rg.croixReduire": "Minimize Argoveil",
+  "rg.croixReduireP": "It keeps working. Its icon is near the clock (sometimes under the small ^ arrow): one click reopens the window, a right click lets you close it.",
+  "rg.croixFermer": "Close Argoveil completely",
+  "rg.croixFermerP": "It stops working. It picks up where it left off when you reopen it.",
+  "rg.ouvrirComment": "At startup, open it:",
+  "rg.ouvrirFenetre": "With its window",
+  "rg.ouvrirReduit": "Minimized, near the clock",
   "rg.progs": "Always pause while these programs are running (one per line, e.g. obs64.exe)",
   "rien": "Nothing yet.",
   "rp.apresDelai": "after the delay below without a game",
@@ -2428,7 +2446,7 @@ en: {
   "tu.sujets": "Your topics (optional)",
   "tuto.1.html": "<ol>\n    <li><b>It watches videos</b> on the topics you choose and takes facts from them.</li>\n    <li><b>It checks those facts on the web</b> and tells you how far to trust them.</li>\n    <li><b>You ask it questions</b>: it answers with its sources.</li></ol>\n    <p>It only works while its window is open (you can minimize it), and stops by itself when you play a game.</p>",
   "tuto.1.titre": "Argoveil learns for you",
-  "tuto.2.html": "<ul><li><b>Your graphics card</b> (full version) or <b>your processor</b> (light version), only when you aren't using it, and only while the Argoveil window is open.</li>\n    <li><b>The internet</b>, to download videos and read web pages.</li>\n    <li><b>Disk space</b>: full version, 11 to 18 GB to download (keep at least 25 GB free); light version, 1.3 to 3.8 GB.</li>\n    <li><b>Your local AI</b> runs on your computer. It doesn't need to be online to analyze your videos.</li></ul>",
+  "tuto.2.html": "<ul><li><b>Your graphics card</b> (full version) or <b>your processor</b> (light version), only when you aren't using it, and only while Argoveil is open or minimized.</li>\n    <li><b>The internet</b>, to download videos and read web pages.</li>\n    <li><b>Disk space</b>: full version, 11 to 18 GB to download (keep at least 25 GB free); light version, 1.3 to 3.8 GB.</li>\n    <li><b>Your local AI</b> runs on your computer. It doesn't need to be online to analyze your videos.</li></ul>",
   "tuto.2.titre": "What it uses",
   "tuto.3.html": "<p>As soon as you start a game, or a program goes full screen or uses the graphics card, <b>everything stops within a few seconds</b>.</p>\n    <p>Nothing is lost: each step remembers where it was (downloaded video, written sentences, described images, checked facts) and <b>picks up at the same spot</b>, never from the start.</p>\n    <p>You choose at the end of the guide or in <b>Settings</b>: resume on its own after the set delay, or a question “Can I resume?”.</p>",
   "tuto.3.titre": "It steps aside when you play",
@@ -2441,7 +2459,7 @@ en: {
   "u.comment": "Choose the AI and how it resumes after a game (already set for you)",
   "u.commune": "Help the shared base",
   "u.communeP": "You read facts verified by everyone. In return, your verified facts with a public source are shared (never your documents or your private data) and your PC helps check other people's facts. Unticked: nothing leaves and the shared base isn't read.",
-  "u.fenetre": "Argoveil only works while its window is open (you can minimize it). If you close it, Argoveil shuts down completely. It pauses on its own when you play.",
+  "u.fenetre": "The first time you close the window, Argoveil asks whether to keep working, minimized near the clock, or to shut down completely. It pauses on its own when you play.",
   "u.titre": "How do you want to use Argoveil?",
   "u.toutSeChange": "You can change all of this later in Settings.",
   "u.tropFaible": "graphics card too weak.",
@@ -2872,7 +2890,14 @@ const BLOCS_REGLAGES = {
       <label><input type="checkbox" id="rMaj" ${r.maj ? 'checked' : ''}> ${t('rg.prevenir')}<small>${t('rg.prevenirP', {version: esc(E.maj.version)})}</small></label>
       <label><input type="checkbox" id="rMajAuto" ${r.maj_auto ? 'checked' : ''}> ${t('rg.majAuto')}<small>${t('rg.majAutoP')}</small></label></div>
     <label>${t('rg.windows')}</label><div class="choix">
-      <label><input type="checkbox" id="rWindows" ${E.avec_windows ? 'checked' : ''}> ${t('rg.avecWindows')}<small>${t('rg.avecWindowsP')}</small></label></div>`,
+      <label><input type="checkbox" id="rWindows" ${E.avec_windows ? 'checked' : ''}> ${t('rg.avecWindows')}<small>${t('rg.avecWindowsP')}</small></label></div>
+    <div id="rWindowsComment" ${E.avec_windows ? '' : 'hidden'}><label>${t('rg.ouvrirComment')}</label><div class="choix">
+      <label><input type="radio" name="windowsReduit" value="non" ${E.windows_reduit ? '' : 'checked'}> ${t('rg.ouvrirFenetre')}</label>
+      <label><input type="radio" name="windowsReduit" value="oui" ${E.windows_reduit ? 'checked' : ''}> ${t('rg.ouvrirReduit')}</label></div></div>
+    <label>${t('rg.croix')}</label><div class="choix">
+      <label><input type="radio" name="croix" value="" ${coche(r, 'croix', '')}> ${t('rg.croixDemander')}</label>
+      <label><input type="radio" name="croix" value="reduire" ${coche(r, 'croix', 'reduire')}> ${t('rg.croixReduire')}<small>${t('rg.croixReduireP')}</small></label>
+      <label><input type="radio" name="croix" value="fermer" ${coche(r, 'croix', 'fermer')}> ${t('rg.croixFermer')}<small>${t('rg.croixFermerP')}</small></label></div>`,
   rMachine: r => formVersion(E.pc, r) + formAnalyse(r),
   rDossier: r => `<label for="yt2md" class="sr">${t('rg.dossierMoteur')}</label><input id="yt2md" type="text" value="${esc(r.yt2md)}">`,
   rPartage: formBase,
@@ -2915,7 +2940,7 @@ function lireButs() {
 function lireReglages() {
   return {langue: $('rLangue').value, profil: coche1('version'), analyse: coche1('analyse'), ...lireQuota(), commune_choix: coche1('communeChoix'), commune_videos: $('rCommuneVideos').checked, ...($('rPrives') && {prives_partir: $('rPrives').checked}), reprise: coche1('reprise'), delai_reprise_min: +$('delai').value || 0,
     heures: {debut: $('hDebut').value || '00:00', fin: $('hFin').value || '23:59'},
-    pause_programmes: $('progs').value.split('\n').map(x => x.trim()).filter(Boolean), ...($('yt2md').value !== $('yt2md').defaultValue ? {yt2md: $('yt2md').value.trim()} : {}), notifications: $('rNotifs').checked, maj: $('rMaj').checked, maj_auto: $('rMajAuto').checked, avec_windows: $('rWindows').checked};
+    pause_programmes: $('progs').value.split('\n').map(x => x.trim()).filter(Boolean), ...($('yt2md').value !== $('yt2md').defaultValue ? {yt2md: $('yt2md').value.trim()} : {}), notifications: $('rNotifs').checked, maj: $('rMaj').checked, maj_auto: $('rMajAuto').checked, avec_windows: $('rWindows').checked, windows_reduit: coche1('windowsReduit') === 'oui', croix: coche1('croix')};
 }
 function montrerChoix() {
   $('formButs').innerHTML = '';  // mêmes noms de champs : un seul formulaire à la fois
@@ -3422,7 +3447,7 @@ async function enregistrerReglages(confirme = '') {  // confirme : le seul des d
   const reste = Object.values(attend).some(Boolean);
   try {
     const retour = await api('/reglages', voulu);
-    if ('avec_windows' in retour) $('rWindows').checked = retour.avec_windows;  // la case dit ce que Windows a vraiment gardé
+    if ('avec_windows' in retour) { $('rWindows').checked = retour.avec_windows; $('rWindowsComment').hidden = !retour.avec_windows; }  // la case dit ce que Windows a vraiment gardé
     if (!retour.erreur && confirme === 'yt2md') $('yt2md').defaultValue = $('yt2md').value;
     if (!retour.erreur && retour.reglages.langue !== LANGUE) {  // langue changée : tout se redessine dans la nouvelle, sans perdre ce qui n'est pas encore enregistré
       const saisie = lireButs();

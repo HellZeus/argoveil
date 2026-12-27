@@ -40,7 +40,8 @@ The video engine needs a small free Microsoft component, already present on most
 
 ## After installation
 
-- Argoveil only works while its window is open. You can minimise it; if you close it, Argoveil shuts down completely (within about 30 seconds) and picks up where it left off when you reopen it.
+- The first time you close the window, Argoveil asks what to do: **minimize** (it keeps working) or **close** completely (it picks up where it left off when you reopen it). You can change your mind in **Settings**, **Language and updates**.
+- When minimized, its icon is near the clock, sometimes hidden under the small **^** arrow. One click reopens the window; a right click lets you close it.
 - To reopen it: the **Argoveil** icon in the Start menu.
 - To pause the analyses, click the **Pause** button at the top right (it becomes **Resume**; the text next to it says what Argoveil is doing). To interrupt the engine download, click **Stop**.
 - When you play, it pauses by itself.

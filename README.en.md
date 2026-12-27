@@ -26,7 +26,7 @@ Argoveil watches videos for you (sound, images, on-screen text), picks out the u
 
 <img src="docs/images/etapes.svg" alt="1. It watches the video. 2. It picks out what matters for your topics. 3. It checks against a web page. 4. It files a star in your base." width="100%">
 
-**You write your topics, in your own words.** Cooking, gardening, video editing… It searches, sorts and checks only for them. It works while its window is open (you can minimise it) and pauses when you start a game.
+**You write your topics, in your own words.** Cooking, gardening, video editing… It searches, sorts and checks only for them. It works with its window open, or minimized near the clock, and pauses when you start a game.
 
 | Status | What it means |
 |---|---|
