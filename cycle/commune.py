@@ -1138,11 +1138,10 @@ def video_commune(client, d):
     return f"{nom} ajoutée à la file"
 
 
-def repos_apres_echecs(echecs, panne=""):
+def repos_apres_echecs(echecs):
     """Secondes avant de redemander des faits, après « echecs » passages de suite sans réponse : rien au début, puis 2 min, doublées à chaque échec, une heure au plus. Un seul fait
-    réussi remet à zéro. Recherche web ou serveur en panne : dès le 3e. Page que le serveur n'a pas pu lire : ce PC va bien, il passe au fait suivant ; 10 passages de suite, ce n'est plus la page."""
-    seuil = 10 if panne == "page" else 3
-    return min(3600, 120 * 2 ** min(echecs - seuil, 10)) if echecs >= seuil else 0
+    réussi remet à zéro. Une page illisible n'arrête pas un passage (volontaire.faire) : trois passages entiers sans une seule page lisible, ce n'est plus la page."""
+    return min(3600, 120 * 2 ** min(echecs - 3, 10)) if echecs >= 3 else 0
 
 
 def passage(aider=None):
@@ -1208,10 +1207,12 @@ def passage(aider=None):
         elif lire_etat(d).get("mode"):
             noter_etat(d, mode="")  # phrase d'un ancien réglage
 
-        reussi = []
+        reussi, rendues = [], []
 
         def suivre(regardes, resultat=""):
-            if resultat not in ("", "rien", "rendue"):
+            if resultat == "rendue":
+                rendues.append(V.raison["panne"])
+            elif resultat not in ("", "rien"):
                 reussi.append(resultat)
             try:
                 suivi.aide({"fait": regardes, "total": TACHES, "jour": verifies_du_jour(d, resultat == "recu")})
@@ -1229,7 +1230,7 @@ def passage(aider=None):
             if not isinstance(e, urllib.error.URLError):  # l'IA de ce PC est en panne, pas le réseau
                 dire_raison(client, "panne")
             raise
-        dire_raison(client, V.raison["code"] or (r if r in ("rien", "rendue") else "aide"), V.raison["panne"] if r == "rendue" else "")
+        dire_raison(client, V.raison["code"] or (r if r in ("rien", "rendue") else "aide"), rendues[-1] if rendues else "")  # même si le passage a fini sur un succès
         suivi.etat["aide"] = None
         suivi.fait(f"aide à la vérification : {r}")
         if videos and not voulues(C.reglages()):  # décochée pendant l'aide, qui peut durer
@@ -1246,9 +1247,9 @@ def passage(aider=None):
         echecs = lire_etat(d).get("echecs")
         echecs = 0 if reussi or r not in ("rien", "rendue", "pause") or not isinstance(echecs, int) else echecs  # « rien », « pause » : aucun essai, le compte reste
         echecs += r == "rendue"
-        repos = repos_apres_echecs(echecs, V.raison["panne"]) if r == "rendue" else 0
+        repos = repos_apres_echecs(echecs) if r == "rendue" else 0
         if repos:
-            suivi.fait(f"{echecs} échecs de suite ({V.raison['panne'] or 'cause inconnue'}) : nouvel essai dans {repos // 60} min")
+            suivi.fait(f"{echecs} échecs de suite ({rendues[-1] if rendues else 'cause inconnue'}) : nouvel essai dans {repos // 60} min")
         fin = time.time()  # « pause » : le travailleur ne relance rien tant qu'elle dure, puis on repasse vite
         noter_etat(d, prochain=fin + {"rien": ATTENTE_S, None: ATTENTE_S, "pause": REGARD_S, "rendue": repos}.get(r, 0), echecs=echecs, attend=V.raison["code"] if V.raison["code"] == "rien" else "",
                    regard=fin + REGARD_S, erreur="", dernier=fin)
@@ -1383,7 +1384,6 @@ def test():
             etat = lire_etat(d)
             assert etat["echecs"] == echecs and abs(etat["prochain"] - time.time() - repos) < 20, (resultat, etat["echecs"], etat["prochain"] - time.time())
         assert [repos_apres_echecs(n) for n in (0, 2, 3, 7, 8, 5000)] == [0, 0, 120, 1920, 3600, 3600]
-        assert [repos_apres_echecs(n, "page") for n in (3, 9, 10)] == [0, 0, 120]
         passage(aider=lambda n: "recu")
         assert lire_etat(d)["version_publiee"] == "9.9.2"  # et à un PC qui aide, à la fin de son passage
         # traduction sur le PC : seulement l'anglais, une fois, l'original gardé ; une traduction qui change un chiffre est refusée ; rien si la fenêtre est en anglais

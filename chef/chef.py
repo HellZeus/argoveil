@@ -164,7 +164,7 @@ CREATE TABLE IF NOT EXISTS pieges(tache INTEGER PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS proposes(tache INTEGER PRIMARY KEY, auteur TEXT NOT NULL, jour TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS inscrits(nom TEXT PRIMARY KEY, quand REAL NOT NULL, groupe TEXT);
 CREATE TABLE IF NOT EXISTS inscriptions(jour TEXT NOT NULL, adresse TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS prises(tache INTEGER, volontaire TEXT, groupe TEXT, rendu INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(tache, volontaire));
+CREATE TABLE IF NOT EXISTS prises(tache INTEGER, volontaire TEXT, groupe TEXT, rendu INTEGER NOT NULL DEFAULT 0, pas_avant REAL, PRIMARY KEY(tache, volontaire));
 CREATE TABLE IF NOT EXISTS rendus(volontaire TEXT NOT NULL, quand REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS votes_site(nom TEXT NOT NULL, tache INTEGER NOT NULL, sens TEXT NOT NULL, quand REAL NOT NULL, PRIMARY KEY(nom, tache));
 CREATE TABLE IF NOT EXISTS videos(id TEXT PRIMARY KEY, theme TEXT NOT NULL, but TEXT NOT NULL, etat TEXT NOT NULL DEFAULT 'a_faire',
@@ -196,7 +196,7 @@ TOUTES_ROUTES = (*ROUTES_VERIF, "/proposer", "/carte", "/rapport", "/video", "/v
 # Pourquoi un PC n'aide pas, dit par lui à la fin de son passage (/etat) : liste fermée, jamais un texte libre
 RAISONS = ("aide", "rien", "rendue", "pause", "heures", "carte", "quota", "quota_illisible", "codex_absent", "codex_deconnecte", "codex_erreur",
            "moteur_absent", "modele_absent", "memoire", "panne", "autre")
-PANNES = ("web", "serveur", "page")  # pourquoi une tâche est rendue : recherche web en panne sur ce PC, /source_publique sans réponse, page de preuve illisible d'ici ; comptées par jour et par PC, sans texte ni adresse
+PANNES = ("web", "serveur", "limite", "page")  # pourquoi une tâche est rendue : recherche web en panne sur ce PC, /source_publique sans réponse, ou qui refuse (plafond du jour, occupé), page de preuve illisible d'ici ; comptées par jour et par PC, sans texte ni adresse
 PANNES_JOURS = 30
 # /rapport : texte envoyé par une personne qui demande de l'aide (bouton d'Argoveil), lu seulement par le propriétaire
 PRIVES_A_LA_FOIS = 16  # faits de /prives cherchés en même temps par une même clé
@@ -212,7 +212,8 @@ REGLAGES_CHEF = {"inscription": True}  # aucune lecture sans clé depuis la 0.9.
 PERMIS = ("id NOT IN (SELECT tache FROM refus WHERE volontaire=:nom) AND id NOT IN (SELECT tache FROM avis WHERE volontaire=:nom) "
           "AND id NOT IN (SELECT tache FROM proposes WHERE auteur=:nom) AND id {} (SELECT tache FROM pieges)")
 # Un PC « potato » (sans carte graphique) ne reçoit que les tâches de texte
-BESOIN = "(:profil='complet' OR besoin='texte')"
+# et jamais avant un jour une tâche qu'il a rendue parce que sa page de preuve n'a pas pu être lue : il la referait en boucle pour rien
+BESOIN = "(:profil='complet' OR besoin='texte') AND id NOT IN (SELECT tache FROM prises WHERE volontaire=:nom AND pas_avant>:t)"
 # Une tâche est DONNABLE (compte dans « pour_toi » de /etat ET se donne par /tache : même fragment, une seule règle) : à faire, ou prêtée et expirée ; jamais à ce volontaire s'il l'a déjà
 # traitée (PERMIS). Aucune limite d'essais ici : seuls les retours de clés de confiance l'envoient à l'équipe (voir donner).
 # une clé de confiance (:conf) peut reprendre un prêt de membre, et aussi une réponse de membre encore en attente de relecture (hors proposition : celle-là porte la preuve de son auteur)
@@ -869,7 +870,7 @@ class Chef:
         with self.ecrire() as db:  # bases d'avant : colonnes ajoutées, anciens rôles et anciennes publications reprises
             for table, colonnes_neuves in (("inscrits", (("groupe", "TEXT"), ("derniere_aide", "REAL"), ("travail_depuis", "REAL"), ("profil", "TEXT"))),
                                            ("volontaires", (("role", "TEXT"),)), ("taches", (("pub", "INTEGER"),)),
-                                           ("prises", (("groupe", "TEXT"), ("rendu", "INTEGER NOT NULL DEFAULT 0")))):
+                                           ("prises", (("groupe", "TEXT"), ("rendu", "INTEGER NOT NULL DEFAULT 0"), ("pas_avant", "REAL")))):
                 colonnes = {c["name"] for c in db.execute(f"PRAGMA table_info({table})")}
                 for nom, type_sql in colonnes_neuves:
                     if nom not in colonnes:
@@ -1835,14 +1836,14 @@ class Chef:
             db.execute("UPDATE videos SET etat=?, volontaire=NULL, jeton=NULL WHERE id=?", ("faite" if ok else "ecartee" if echecs >= VIDEO_ECHECS_MAX else "a_faire", id_))
             return True
 
-    def rendre(self, nom, id_, jeton, maintenant=None):
-        """Le volontaire ne peut pas la faire maintenant (recherche web en panne…) : elle repart tout de suite. Compte dans son plafond du jour."""
+    def rendre(self, nom, id_, jeton, maintenant=None, panne=None):
+        """Le volontaire ne peut pas la faire maintenant (recherche web en panne…) : elle repart tout de suite. Compte dans son plafond du jour. Page illisible : pas à lui avant un jour."""
         with self.ecrire() as db:
             ok = db.execute("UPDATE taches SET etat='a_faire', volontaire=NULL, jeton=NULL WHERE id=? AND volontaire=? AND jeton=? "
                             "AND etat='en_cours'", (id_, nom, jeton)).rowcount == 1
             if ok:  # une tâche rendue ne remet pas le compteur des 30 jours à zéro
                 db.execute("INSERT INTO rendus VALUES(?,?)", (nom, time.time() if maintenant is None else maintenant))
-                db.execute("UPDATE prises SET rendu=1 WHERE tache=? AND volontaire=?", (id_, nom))
+                db.execute("UPDATE prises SET rendu=1, pas_avant=? WHERE tache=? AND volontaire=?", ((time.time() if maintenant is None else maintenant) + 86400 if panne == "page" else None, id_, nom))
             return ok
 
     def controler_une(self, page=lire_page, maintenant=None, file=None):
@@ -2821,7 +2822,7 @@ def serveur(chef, ip="127.0.0.1", port=PORT, secret_proxy=None):
                         if not libre:
                             return self.repondre(429, {"erreur": "un appel est déjà en cours, réessaie dans un moment"})
                         try:
-                            if membre and not chef.source_jour(nom, len(pages)):  # le quota du jour n'est débité qu'une fois l'appel admis
+                            if membre and not chef.de_l_equipe(nom) and not chef.source_jour(nom, len(pages)):  # machine du propriétaire : sans plafond ; le quota du jour n'est débité qu'une fois l'appel admis
                                 return self.repondre(429, {"erreur": "trop de pages vérifiées aujourd'hui, réessaie demain"})
                             accords = []
                             publiques, a_retenter = chef.source_publique(pages, confiance=not membre, accords=accords)
@@ -2910,7 +2911,7 @@ def serveur(chef, ip="127.0.0.1", port=PORT, secret_proxy=None):
                 if type(id_) is not int or not 0 < id_ < 2**63 or not isinstance(jeton, str):
                     raise ValueError("tâche mal désignée")
                 if self.path == "/rendre":
-                    return self.repondre(200, {"rendue": chef.rendre(nom, id_, jeton)})
+                    return self.repondre(200, {"rendue": chef.rendre(nom, id_, jeton, panne=d.get("panne"))})
                 return self.repondre(200, {"resultat": chef.recevoir(nom, id_, jeton, chef.preuves_vues(nom, lire_reponse(d)))})
             except (ValueError, KeyError, TypeError, AttributeError, RecursionError) as e:
                 return self.repondre(400, {"erreur": f"envoi refusé : {type(e).__name__}"})
@@ -5916,6 +5917,18 @@ def test_inscription():
             db.execute("UPDATE inscrits SET quand=? WHERE nom=?", (t - AGE_NEUVE_S - 1, noms[2]))
             assert not c.peut_verifier(db, noms[2], t) and c.peut_verifier(db, noms[2], t + 86400) and c.peut_verifier(db, "serveur", t)
             db.execute("DELETE FROM rendus")
+        # page illisible : la même tâche n'est pas redonnée à ce PC avant un jour, même à une machine du propriétaire ; autre panne : elle peut revenir
+        for panne in ("web", "page"):
+            avant, u = c.pour(noms[2], maintenant=t), c.donner(noms[2], maintenant=t)
+            assert u and c.rendre(noms[2], u["id"], u["jeton"], t, panne) and c.pour(noms[2], maintenant=t) == avant - (panne == "page"), panne
+            suivante = c.donner(noms[2], maintenant=t)
+            assert panne == "web" or not suivante or suivante["id"] != u["id"]
+            if suivante:
+                c.rendre(noms[2], suivante["id"], suivante["jeton"], t)
+        assert c.pour(noms[2], maintenant=t + 86401) == avant
+        with c.ecrire() as db:
+            db.execute("DELETE FROM rendus")
+            db.execute("UPDATE prises SET pas_avant=NULL")
         u = c.donner(noms[2])
         assert u and c.rendre(noms[2], u["id"], u["jeton"]) and c.db.execute("SELECT COUNT(*) FROM rendus WHERE volontaire=?", (noms[2],)).fetchone()[0] == 1
         # même groupe d'adresses (/24 en IPv4, /64 en IPv6) = même empreinte, jamais l'adresse en clair
@@ -6336,6 +6349,9 @@ def main(args):
         print(f"{reste[1]} : plus suivie" if chef.oublier_chaine(reste[1]) else "chaîne inconnue")
     elif ordre == "annoncer" and len(reste) == 1:
         print(f"{chef.version_publiee(reste[0])} annoncée aux Argoveil connectés")
+    elif ordre == "pannes":
+        lignes = chef.db.execute("SELECT jour, nom, code, n FROM pannes ORDER BY jour DESC, n DESC").fetchall()
+        print("\n".join(f"{p['jour']}  {p['nom']}  {p['code']}  {p['n']} fois" for p in lignes) or "aucune panne signalée")
     elif ordre == "relancer":
         print(f"{chef.relancer()} tâche(s) remise(s) en file")
     else:

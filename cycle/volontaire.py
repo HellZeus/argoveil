@@ -115,8 +115,8 @@ def sources_publiques(client, reponse):
              for p in (*reponse["preuves"], *reponse["preuves_contre"]) if 20 <= len(C.passage_normal(p["citation"])) <= 2000]
     try:
         etats = commune.pages_publiques(client, pages) if pages else {}
-    except OSError:
-        raison["panne"] = "serveur"
+    except OSError as e:
+        raison["panne"] = "limite" if getattr(e, "code", 0) == 429 else "serveur"
         return None
     cles = {(p["url"], p["empreinte"]): etats.get((p["url"], p["empreinte"])) for p in pages}
     if "a_retenter" in cles.values():
@@ -140,7 +140,7 @@ def faire_une(client, serveur, modele="petit"):
     if reponse is not None:
         reponse = sources_publiques(client, reponse)
     if reponse is None:
-        client.envoyer("/rendre", id=t["id"], jeton=t["jeton"])
+        client.envoyer("/rendre", id=t["id"], jeton=t["jeton"], panne=raison["panne"])
         return "rendue"
     return client.envoyer("/reponse", id=t["id"], jeton=t["jeton"], modele=modele, **reponse)["resultat"]
 
@@ -453,6 +453,22 @@ def test():
                     patch.object(C, "reglages", lambda: {"yt2md": "x", "profil": "complet"}), patch(f"{__name__}.Client"), patch.object(qwen_tri, "demarrer", lambda **k: (MagicMock(), "u")), \
                     patch(f"{__name__}.faire_une", side_effect=["recu", "trop_tard", "rendue"]):
                 assert faire(5, lambda n, r="": vu.append((n, r))) == "rendue" and vu == [(0, ""), (1, "recu"), (2, "trop_tard"), (3, "rendue")], vu
+            # page illisible : fait suivant tout de suite ; web en panne : le passage s'arrête
+            def rendue(cause):
+                raison["panne"] = cause
+                return "rendue"
+            suite = iter(("page", "page", "recu", "web", "recu"))
+            with patch.object(commune, "origine_ok", lambda *a: True), patch.object(C, "carte_amd", lambda *a: True), patch.object(garde, "raison_pause", lambda *a: ""), \
+                    patch.object(C, "reglages", lambda: {"yt2md": "x", "profil": "complet"}), patch(f"{__name__}.Client"), patch.object(qwen_tri, "demarrer", lambda **k: (MagicMock(), "u")), \
+                    patch(f"{__name__}.faire_une", lambda *a: x if (x := next(suite)) == "recu" else rendue(x)):
+                assert faire(5) == "rendue" and list(suite) == ["recu"]
+            # la cause d'une tâche rendue
+            preuve_lue = {"code": "confirme", "preuves": [{"url": "https://docs.papermc.io/x", "citation": "Paper demande Java 21 ou plus."}], "preuves_contre": []}
+            refus = urllib.error.HTTPError("https://x", 429, "x", {}, None)
+            for effet, cause in ((refus, "limite"), (OSError("coupé"), "serveur"), (lambda c, pages: {(p["url"], p["empreinte"]): "a_retenter" for p in pages}, "page")):
+                raison["panne"] = ""
+                with patch.object(commune, "pages_publiques", side_effect=effet):
+                    assert sources_publiques(None, preuve_lue) is None and raison["panne"] == cause, cause
         finally:
             os.environ.pop("CYCLE_DONNEES") if garde_env is None else os.environ.update(CYCLE_DONNEES=garde_env)
     assert maison("localhost") and maison("::1") and not maison("172.16." + "0.5") and not maison("::ffff:10.0." + "0.1") and not maison(None)
