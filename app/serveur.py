@@ -464,6 +464,8 @@ _SUIVI = {
     "limite de GitHub atteinte : {} logiciel(s) à regarder dans une heure": "GitHub limit reached: {} program(s) to look at in an hour",
     "[à revoir dans 7 jours]  {}": "[to check again in 7 days]  {}",
     "[remplacé]  {}": "[replaced]  {}",
+    "[vide]  {}": "[empty]  {}",
+    "[doublon de {}]  {}": "[duplicate of {}]  {}",
     "{} faits rangés": "{} facts sorted",
     "Étoiles placées": "Stars placed",
     "Noms mis à jour": "Names updated",
@@ -506,6 +508,9 @@ _SUIVI = {
     "nouvel essai dans 30 min ({})": "new try in 30 min ({})",
     "{} : vidéo choisie": "{}: video chosen",
     "{} : finie": "{}: finished",
+    "{} : ouverte": "{}: open",
+    "{} : arrêtée": "{}: stopped",
+    "{} : en pause (10 vidéos, à relire)": "{}: paused (10 videos, to read again)",
     "Lecture sur ton ordinateur": "Reading on your computer",
     "{} information(s) tirée(s) du document": "{} piece(s) of information taken from the document",
     "Document lu, aucun passage retenu": "Document read, no passage kept",
@@ -533,7 +538,8 @@ _SUIVI = {
     "vidéo en échec : {} ({})": "failed video: {} ({})",
 }
 _MODELES_SUIVI = [(re.compile(r"(\d\d:\d\d  )?" + "".join("(.+?)" if p == "{}" else re.escape(p) for p in re.split(r"(\{\})", fr)) + r"\Z", re.S), en) for fr, en in _SUIVI.items()]
-_CLES_SUIVI = ("derniers", "lignes", "en_cours")
+_CLES_SUIVI = ("derniers", "lignes")
+_EN_COURS = (("chaîne ", "channel "), ("sujet ", "topic "), ("manque ", "missing: "))  # recherche.py ; le reste est un nom ou une question, jamais traduit
 _CLES_TEXTE = ("erreur", "message", "message_gpu", "raison", "raisons", "texte", "libelle", "categorie_nom", "mode", "pourquoi")
 _SANS_TRADUIRE = ("faits", "idees", "questions", "conseils", "videos", "resultats", "documents", "fichiers", "rapport")  # données, jamais des messages
 
@@ -551,13 +557,21 @@ def tr(texte, langue="en"):
 
 
 def tr_suivi(ligne, langue="en"):
-    """Une ligne de suivi, avec ou sans son heure. Le texte d'un fait n'a pas de modèle : il reste tel quel."""
+    """Une ligne de suivi, avec ou sans son heure. Après une étiquette « [verifie] » vient le texte d'un fait : seuls les modèles à étiquette s'y appliquent."""
     if langue != "en" or not isinstance(ligne, str):
         return ligne
+    etiquette = bool(re.match(r"(\d\d:\d\d  )?\[", ligne))
     for modele, en in _MODELES_SUIVI:
-        if m := modele.match(ligne):
+        if en.startswith("[") == etiquette and (m := modele.match(ligne)):
             return (m[1] or "") + en.format(*m.groups()[1:])
-    return tr(ligne, langue)
+    return ligne
+
+
+def tr_en_cours(texte, langue="en"):
+    if langue != "en" or not isinstance(texte, str):
+        return texte
+    fixe = _SUIVI.get(texte) or TRADUCTIONS.get(texte)
+    return fixe or next((en + texte[len(fr):] for fr, en in _EN_COURS if texte.startswith(fr)), texte)
 
 
 def traduire(valeur, langue, cle=""):
@@ -570,6 +584,8 @@ def traduire(valeur, langue, cle=""):
         return [traduire(v, langue, cle) for v in valeur]
     if cle in _CLES_SUIVI:
         return tr_suivi(valeur, langue)
+    if cle == "en_cours":
+        return tr_en_cours(valeur, langue)
     return tr(valeur, langue) if cle in _CLES_TEXTE else valeur
 
 
@@ -1418,7 +1434,7 @@ def etat(t, avec_videos=False):
                     if f.get("statut") == "verifie":
                         verifies.append(f)
     public = t.etat_public()
-    return {**public, "reglages": t.reglages(), "avancement": av, "faits": faits, "titres": titres_affiches(t, av, public.get("passees")),
+    return {**public, "reglages": t.reglages(), "avancement": av, "faits": faits, "titres": titres_affiches(t, av, public.get("passees"), public.get("journal")),
             "base_commune": {"faits": lignes(d / "base" / "commune.jsonl"), "chez_toi": nombre_chez_toi(d, verifies)},
             **({"videos": suivi_videos(t), "comptes": suivis.public(d / "base", t.reglages())} if avec_videos else {}),
             "video": {**{k: video.get(k) for k in ("titre", "url", "phase", "fait", "total", "passe", "ecoule_s", "estime_s")},
@@ -2522,9 +2538,12 @@ def test():
         assert all(tr(v) != v for v in R.A.NOMS.values())
         assert traduire({"categories": {"cuisine": "Cuisine"}, "faits": [{"texte": "Divers", "categorie_nom": "Cuisine"}], "raisons": [["lien pas public", 2]]}, "en") == {
             "categories": {"cuisine": "Cooking"}, "faits": [{"texte": "Divers", "categorie_nom": "Cooking"}], "raisons": [["link not public", 2]]}
-        suivi_ = {"depots": {"derniers": ["10:00  [suivi]  a/b sans version · nouveau", "10:01  GitHub est en panne : 3 logiciel(s) à regarder dans une heure", "10:02  [verifie]  Le port 25565 est ouvert."], "en_cours": "sujet minecraft"}}
+        suivi_ = {"depots": {"derniers": ["10:00  [suivi]  a/b sans version · nouveau", "10:01  GitHub est en panne : 3 logiciel(s) à regarder dans une heure", "10:02  [verifie]  Le four : 3 idée(s)",
+                                             "[probable]  Si le port est fermé, le serveur ne répond plus", "[doublon de F12]  Un fait : finie"], "en_cours": "sujet minecraft"}}
         assert traduire(suivi_, "fr") == suivi_ and traduire(suivi_, "en")["depots"] == {
-            "derniers": ["10:00  [followed]  a/b no version · new", "10:01  GitHub is down: 3 program(s) to look at in an hour", "10:02  [verifie]  Le port 25565 est ouvert."], "en_cours": "sujet minecraft"}
+            "derniers": ["10:00  [followed]  a/b no version · new", "10:01  GitHub is down: 3 program(s) to look at in an hour", "10:02  [verifie]  Le four : 3 idée(s)",
+                         "[probable]  Si le port est fermé, le serveur ne répond plus", "[duplicate of F12]  Un fait : finie"], "en_cours": "topic minecraft"}
+        assert tr_en_cours("Comment cuire : finie") == "Comment cuire : finie" and tr_en_cours("Place les étoiles") == "Placing the stars" and tr_en_cours(T.commune.MODE_CPU).startswith("Light")
         assert traduire({"passees": [{"lignes": ["09:00  vidéo finie : abc"]}]}, "en") == {"passees": [{"lignes": ["09:00  video finished: abc"]}]}
         # toute ligne de suivi écrite dans cycle\\ a sa traduction (une nouvelle phrase oubliée resterait en français)
         for source in sorted((ICI.parent / "cycle").glob("*.py")):

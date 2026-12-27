@@ -3800,8 +3800,8 @@ const etapesAide = a => { const n = {}; for (const [k] of a.cours || []) n[k] = 
 const partAide = a => a?.total ? 100 * (a.fait + (a.rendus || 0)) / a.total : null;
 const CODES_FAIT = ['confirme', 'contredit', 'introuvable', 'preuve_non_publique', 'rendue'];
 // le code d'une vidéo devient son titre (« titres » vient du serveur) ; jamais dans une adresse
-const avecTitres = l => String(l ?? '').replace(/(?<![\w\/=.-])[\w-]{11}(?![\w-])/g, id => !Object.hasOwn(E?.titres || {}, id) ? id : E.titres[id] ? `« ${E.titres[id]} »` : t('v.sansTitre', {id}));
-const ligneClaire = l => avecTitres(l).replace(/\[([a-z_]+)\]/, (_, c) => `[${c === 'hors_but' ? t('et.horsSujets') : Object.hasOwn(STATUTS, c) ? STATUTS[c] : CODES_FAIT.includes(c) ? t('lg.' + c) : c.replaceAll('_', ' ')}]`);
+const avecTitres = l => String(l ?? '').replace(/(?<![\w\/=.-])[\w-]{11}(?![\w-])/g, id => !Object.hasOwn(E?.titres || {}, id) ? id : E.titres[id] ? (LANGUE === 'en' ? `“${E.titres[id]}”` : `« ${E.titres[id]} »`) : t('v.sansTitre', {id}));
+const ligneClaire = l => avecTitres(nomIALocale(l).replace(/\[([a-z_]+)\]/, (_, c) => `[${c === 'hors_but' ? t('et.horsSujets') : Object.hasOwn(STATUTS, c) ? STATUTS[c] : CODES_FAIT.includes(c) ? t('lg.' + c) : c.replaceAll('_', ' ')}]`));
 // noms d'étapes envoyés par le serveur (protocole, en français) ; l'affichage passe par t('etape.<cle>')
 const ETAPES = {conseils: 'Je cherche ta réponse', tri: 'Tri par Qwen', verif: 'Vérification par Qwen', pages: 'Pages web', documents: 'Lecture des documents', questions: 'Demandes de ton IA', veille: 'Actualité du jour', comptes: 'Comptes suivis', approfondir: 'Recherche poussée', recherche: 'Recherche de vidéos', depots: 'Suivi des projets GitHub', idees: 'Idées à essayer', revoir: 'Revérification des vieux faits', ciel: 'Ciel du savoir', commune: 'Base commune', prives: 'Tes autres machines', traduire: 'Traduction des faits communs', skills: "Explication d'un skill"};
 const NOMS = {tri: 'Tri par l’IA du PC', verif: 'Vérification par l’IA du PC', depots: 'Suivi de logiciels'};
@@ -3912,7 +3912,7 @@ function dessiner() {
   ecrire('avanceMaintenant', !total ? '' : aide ? (aide.rendus ? t('et.aideRendus', {f: aide.fait + aide.rendus, n: total, v: aide.fait, r: aide.rendus}) : t('et.aide', {f: aide.fait, n: total}))
     : analyse ? `${etatAffiche(v.phase || '')} : ${t('un.sur', n)}` : ici.parties ? t('et.partie', n) : ici.passe ? t('et.passe', {p: ici.passe, ...n}) : TEXTES.fr['un.' + cle] ? t('un.' + cle, n) : total > 1 ? t('un.sur', n) : '');
   ecrire('pasMaintenant', !ici ? '' : [ici.parties && lot.total > 1 && t('et.videoDuPaquet', {f: Math.min(lot.fait + 1, lot.total), n: lot.total}), ici.parties && t('et.trouves', {n: fr(ici.trouves)}),
-    aide ? etapesAide(aide) : cle === 'commune' && ici.quoi && t('co.' + ici.quoi), ici.en_cours && nomIALocale(avecTitres(ici.en_cours)),
+    aide ? etapesAide(aide) : cle === 'commune' && ici.quoi && t('co.' + ici.quoi), ici.en_cours && avecTitres(nomIALocale(ici.en_cours)),
     analyse ? t('et.ecouleEstime', {e: duree(v.ecoule_s), s: duree(v.estime_s)}) : t('et.ecoule', {e: duree(ici.ecoule_s)}), resteS && t('et.encore', {d: resteS < 3600 ? `${Math.ceil(resteS / 60)} min` : duree(resteS)})].filter(Boolean).join(' · '));
   // ce qui attend : compté au début du passage. La tâche en cours avance par paquets : ce qui vient après son paquet attend encore (0 si elle prend tout)
   const enPaquet = cle === 'approfondir' && lot?.anciens ? 'relire' : cle;  // « Recherche poussée » : un paquet sur deux est pour les anciens faits
@@ -3924,7 +3924,7 @@ function dessiner() {
   $('blocTour').classList.toggle('cache', !attendent.length);
   $('tourNote').classList.toggle('cache', !videos || !attendent.some(([k]) => k === 'relire' || k === 'traduire'));
   // « Détails du travail » : les lignes seulement, le compteur est au-dessus
-  const lignes = l => l.map(x => `<div>${esc(nomIALocale(ligneClaire(x)))}</div>`).join('');
+  const lignes = l => l.map(x => `<div>${esc(ligneClaire(x))}</div>`).join('');
   poser('enCours', !ici ? '' : `<h3>${t('sv.maintenant')}</h3><div class="lignes">` + (analyse ? [...v.images, ...v.transcription].slice(-6).reverse().map(l => `<div>${esc(l)}</div>`).join('')
     : (aide?.cours || []).filter(([, f]) => f).map(([k, f]) => `<div><b>${t('ef.' + k)}</b> · ${esc(f)}</div>`).join('') + lignes((ici.derniers || []).slice(-8).reverse())) + '</div>');
   const f = e.file;
@@ -3938,7 +3938,7 @@ function dessiner() {
   $('base').innerHTML = ['verifie', 'probable', 'montre', 'conflit', 'non_verifie', 'faux']
     .map(k => `<div class="chiffre"><b>${b[k] || 0}</b><small>${t('base.' + k)}</small></div>`).join('');
   majBancBloc('r');
-  $('journal').innerHTML = e.journal.slice(-6).reverse().map(l => `<div>${esc(nomIALocale(l.replaceAll(ETAPES.depots, t('etape.depots'))))}</div>`).join('');
+  $('journal').innerHTML = e.journal.slice(-6).reverse().map(l => `<div>${esc(avecTitres(nomIALocale(l.replaceAll(ETAPES.depots, t('etape.depots')))))}</div>`).join('');
 }
 let majEnCours = false;
 async function maj() {
