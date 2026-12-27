@@ -18,7 +18,7 @@ const nomTheme = th => {
 /* À rappeler si la langue change. */
 function remplirStatuts(base = '') {
   // dans le logiciel, chaque partie de la base n'a que ses propres fiabilités
-  const visible = k => !$('docAjout') || base === 'commune' || (['verifie', 'document_prive'].includes(k) ? !base : k === 'neuf' || !!base && k !== 'en_attente');
+  const visible = k => !$('docAjout') || base === 'commune' || (['verifie', 'document_prive'].includes(k) ? base !== 'averifier' : k === 'neuf' || base === 'averifier' && k !== 'en_attente');
   const sel = $('rStatut');
   while (sel.options.length > 1) sel.remove(1);
   sel.insertAdjacentHTML('beforeend', [...Object.entries(STATUTS), ['neuf', t('savoir.statutNeuf')], ['perdu', t('savoir.statutPerdu')]].filter(([k]) => visible(k)).map(([k, n]) =>

@@ -482,9 +482,13 @@ def traduire(valeur, langue, cle=""):
 
 
 
+def lignes(fichier):
+    return fichier.read_bytes().count(b"\n") if fichier.exists() else 0
+
+
 def nombre_gardes(d):
     """Faits vérifiés qui ne partent pas dans la base commune (la raison de chacun est dans « Voir ce qui a été partagé »)."""
-    return sum((d / nom).read_bytes().count(b"\n") for nom in ("commune_gardes.jsonl", "commune_gardes_file.jsonl") if (d / nom).exists())
+    return sum(lignes(d / nom) for nom in ("commune_gardes.jsonl", "commune_gardes_file.jsonl"))
 
 
 def etat_commune(t):
@@ -1272,7 +1276,8 @@ def etat(t, avec_videos=False):
         date_video = 0
     video_vivante = time.time() - date_video < 90
     video_id = T.ident(video["url"]) if video.get("url") and video_vivante and date_video >= t.debut_etape else ""
-    faits = {}
+    faits, verifies = {}, []
+    partis = T.commune.partis(d)
     base = d / "base" / "faits.jsonl"
     if base.exists():
         for l in base.read_text(encoding="utf-8").splitlines():
@@ -1280,7 +1285,10 @@ def etat(t, avec_videos=False):
                 f = json.loads(l)
                 if not f.get("remplace_par"):  # comme dans « Savoir » : seulement la version actuelle
                     faits[f.get("statut", "?")] = faits.get(f.get("statut", "?"), 0) + 1
+                    if f.get("statut") == "verifie":
+                        verifies.append(f.get("id"))
     return {**t.etat_public(), "reglages": t.reglages(), "avancement": av, "faits": faits,
+            "base_commune": {"faits": lignes(d / "base" / "commune.jsonl"), "chez_toi": sum(i not in partis for i in verifies)},
             **({"videos": suivi_videos(t), "comptes": suivis.public(d / "base", t.reglages())} if avec_videos else {}),
             "video": {**{k: video.get(k) for k in ("titre", "url", "phase", "fait", "total", "passe", "ecoule_s", "estime_s")},
                       "transcription": (video.get("transcription") or [])[-3:], "images": (video.get("images") or [])[-3:],
@@ -1491,7 +1499,11 @@ def fabrique(t):
                     r = R.chercher(R.avec_categories(correspondants, base), "", maxi=len(correspondants))
                     return self.envoyer(json.dumps(r, ensure_ascii=False).encode("utf-8"))
                 proches = C.sens.proches(t.donnees, t.reglages()["yt2md"], faits, [question])[0] if question.strip() else None
-                faits = R.avec_categories(faits + D.faits(t.donnees) + T.commune.faits(t.donnees, faits), base)
+                if T.commune.lire_commune(t.donnees):  # une seule base : ce qui est parti est « Base commune », le reste est « seulement sur ce PC »
+                    reste = {f["id"] for f in T.commune.chez_toi(t.donnees, faits)}
+                    faits = [f if f.get("statut") != "verifie" or f["id"] in reste else {**f, "partage": True} for f in faits]
+                communs = [] if q.get("base") == "prive" else T.commune.faits(t.donnees, faits)
+                faits = R.avec_categories([f for f in faits if q.get("base") != "prive" or not f.get("partage")] + D.faits(t.donnees) + communs, base)
                 vide, faits = not faits, R.partie(faits, q.get("base", ""))
                 r = R.repondre(faits, q, R.places(base), proches,
                                lambda f: C.sens.classer(t.reglages()["yt2md"], question, f, q.get("classer") == "1"))
@@ -1499,7 +1511,8 @@ def fabrique(t):
                 return self.envoyer(json.dumps(r, ensure_ascii=False).encode("utf-8"))
             if u.path == "/ciel":
                 base = t.donnees / "base"
-                faits = R.partie(R.avec_categories(R.lire(base / "faits.jsonl") + D.faits(t.donnees), base), parse_qs(u.query).get("base", [""])[0])
+                voulue, faits = parse_qs(u.query).get("base", [""])[0], R.lire(base / "faits.jsonl")
+                faits = R.partie(R.avec_categories((T.commune.chez_toi(t.donnees, faits) if voulue == "prive" else faits) + D.faits(t.donnees), base), voulue)
                 return self.envoyer(json.dumps(R.ciel(faits, R.places(base)), ensure_ascii=False).encode("utf-8"))
             if self.path.startswith("/fait?"):
                 base = t.donnees / "base"
@@ -2292,6 +2305,21 @@ def test():
         assert envoi({"commune_choix": "commune"})["reglages"]["commune_choix"] == "commune"
         assert [e[0] for e in lire("/ciel?base=commune")["etoiles"]] == ["C7"] and "C7" not in json.dumps(lire("/ciel"))
         assert lire("/chercher?q=four&base=commune")["ids"] == ["C7"] and lire("/fait?id=C7&base=commune")["faits"][0]["statut"] == "en_attente"
+        # une seule base pour qui participe : le fait parti est « Base commune », sa copie sous la citation de la page n'est pas montrée deux fois, le reste est « seulement sur ce PC »
+        fichiers = [Path(d) / "base" / "faits.jsonl", Path(d) / "base" / "commune.jsonl", Path(d) / "commune_vus.txt"]
+        avant = [f.read_bytes() if f.exists() else None for f in fichiers]
+        cite = "The oven must be hot before the bread goes in."
+        mien = lambda i, texte, page: {"id": i, "theme": "cuisine", "sujet": "Four", "texte": texte, "statut": "verifie", "date": "2026-12-27", "source": {}, "preuve": page, "note": f"[reconnue] {page} : Citation : « {cite if i == 'F8' else 'Une autre phrase de la page, assez longue.'} »"}  # noqa: E731
+        try:
+            fichiers[0].write_text("".join(json.dumps(f) + "\n" for f in (mien("F8", "Le four doit être chaud avant d'enfourner.", "https://example.org/a"), mien("F9", "Le four du voisin est neuf.", "https://example.org/b"))), encoding="utf-8")
+            fichiers[1].write_text("".join(json.dumps({"n": n, "texte": x, "statut": "verifie", "theme": "cuisine", "preuve": "https://example.org/a"}) + "\n" for n, x in ((8, cite), (9, "Un four à bois chauffe en deux heures."))), encoding="utf-8")
+            fichiers[2].write_text("+F8\n", encoding="utf-8")
+            r = {f["id"]: f["partage"] for f in lire("/chercher?q=")["faits"]}
+            assert r == {"F8": True, "F9": None, "C9": None}, r
+            assert [f["id"] for f in lire("/chercher?q=&base=prive")["faits"]] == [e[0] for e in lire("/ciel?base=prive")["etoiles"]] == ["F9"] and lire("/etat")["base_commune"] == {"faits": 2, "chez_toi": 1}
+        finally:
+            for f, contenu in zip(fichiers, avant):
+                f.unlink(missing_ok=True) if contenu is None else f.write_bytes(contenu)
         assert envoi({"commune_choix": "chez_moi"})["reglages"]["commune_choix"] == "chez_moi"
         # étape « Comment veux-tu utiliser Argoveil ? » : un seul envoi, relu ensuite ; valeur inconnue refusée sans rien changer
         assert envoi({"chercher_videos": 1})["erreur"] and envoi({"chercher_videos": True})["reglages"]["chercher_videos"] is True and envoi({"chercher_videos": False})["reglages"]["chercher_videos"] is False

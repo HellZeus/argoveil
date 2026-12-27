@@ -373,7 +373,7 @@
         <div id="enCours"></div>
         <h3 data-t="sv.dernieres">Dernières tâches finies</h3><div id="passees"></div>
         <p class="detail" id="bilanVideos"></p>
-        <h3 data-t="a.maBase">Ma base</h3><div class="grille" id="base"></div>
+        <h3 id="titreBase" data-t="a.maBase">Ma base</h3><div class="grille" id="base"></div>
         <details><summary data-t="a.journal">Journal</summary><div class="lignes" id="journal"></div>
           <button type="button" class="second" id="journalEnvoyer" data-t="a.envoyerJournal">Envoyer mon journal à l’équipe</button></details>
       </details>
@@ -454,7 +454,7 @@
         <h1 data-t="s.titre">Le ciel du savoir</h1>
         <p data-t="s.intro">Chaque étoile est un fait, avec sa source. Pointe une étoile pour la relier à ses faits proches. Choisis une catégorie ou écris quelques mots.</p>
       </div>
-      <div class="ciel-boutons" id="cBase" role="group" aria-label="Base affichée" data-t-aria-label="s.base" hidden><button type="button" class="second" data-b="" aria-pressed="true" data-t="a.maBase">Ma base</button><button type="button" class="second" data-b="averifier" aria-pressed="false" data-t="s.aVerifier">À vérifier</button><button type="button" class="second" data-b="commune" aria-pressed="false" data-t="b.commune">Base commune</button></div>
+      <div class="ciel-boutons" id="cBase" role="group" aria-label="Base affichée" data-t-aria-label="s.base" hidden><button type="button" class="second" data-b="commune" aria-pressed="false" data-t="b.commune">Base commune</button><button type="button" class="second" data-b="" aria-pressed="true" data-t="a.maBase">Ma base</button><button type="button" class="second" data-b="averifier" aria-pressed="false" data-t="s.aVerifier">À vérifier</button><button type="button" class="second" data-b="prive" aria-pressed="false" data-t="s.surCePC">Seulement sur ce PC</button></div>
           <p class="detail" id="cPartie" data-t="s.aVerifierP" hidden>Faits sans preuve suffisante, contredits ou faux. Si Argoveil trouve une vraie preuve pour l’un d’eux, il passe dans « Ma base ».</p>
           <nav class="savoir-liste" aria-label="Catégories du ciel" data-t-aria-label="s.categories" hidden><div id="sujets"></div></nav>
         <section class="carte" id="etoile" aria-labelledby="etoileTitre" hidden>
@@ -657,11 +657,18 @@
 /* Langue de l'interface (0.9.2) : dictionnaire unique fr/en ; t('cle', {var: valeur}) remplace {var}. Pas d'échappement HTML ici. */
 const TEXTES = {fr: {
   "a": " à ",
-  "a.aideCommune": "Réponse immédiate, dans tes {n} faits vérifiés et la base commune.",
+  "a.aideCommune": "Réponse immédiate, dans les {n} faits vérifiés de la base commune.",
   "a.tonCiel": "Ton ciel",
+  "a.faitsCommune": "faits vérifiés, partagés par tous",
+  "a.enVerification": "trouvés par ton PC, sans preuve suffisante pour l’instant",
+  "a.surCePC": "vérifiés, mais seulement sur ce PC",
+  "a.parTonPC": "Trouvé par ton PC",
+  "s.surCePC": "Seulement sur ce PC",
+  "s.surCePCP": "Tes documents, et les faits qui ne peuvent pas rejoindre la base commune : page pas ouverte à tous ou pas reconnue, ou donnée privée. Un fait qui attend son envoi est aussi ici.",
+  "s.aVerifierCommune": "Trouvés par ton PC, sans preuve suffisante, contredits ou faux. Si Argoveil trouve une vraie preuve pour l’un d’eux, il part tout seul dans la base commune.",
   "a.faitsAVerifier": "autres, dans « À vérifier »",
   "a.faitsVerifies": "faits vérifiés sur le web",
-  "ap.valides": "partagés et validés, {a} partagés, pas encore validés",
+  "ap.valides": "viennent de ton PC et sont validés, {a} attendent d’être validés",
   "s.niveauSujet": "Sujet",
   "s.niveauEtoile": "Étoile",
   "savoir.voirA": "Voir à {m}",
@@ -1040,6 +1047,9 @@ const TEXTES = {fr: {
   "etat.fait.revoir": "Revérifie de vieux faits",
   "etat.fait.ciel": "Met le ciel à jour",
   "etat.fait.commune": "Met la base commune à jour",
+  "etat.fait.traduire": "Traduit des faits communs",
+  "etat.fait.comptes": "Regarde les comptes suivis",
+  "etat.fait.prives": "Travaille avec tes autres machines",
   "etat.fait.skills": "Explique un skill",
   "w.accord": "Argoveil attend ton accord pour continuer.",
   "w.banc": "Argoveil doit d’abord essayer les modèles sur ton PC pour choisir le bon.",
@@ -1605,11 +1615,18 @@ const TEXTES = {fr: {
   "v.voirFaits": "Voir les faits"},
 en: {
   "a": " to ",
-  "a.aideCommune": "Instant answer, from your {n} verified facts and the shared base.",
+  "a.aideCommune": "Instant answer, from the {n} verified facts of the shared base.",
   "a.tonCiel": "Your sky",
+  "a.faitsCommune": "verified facts, shared by everyone",
+  "a.enVerification": "found by your PC, without enough proof for now",
+  "a.surCePC": "verified, but only on this PC",
+  "a.parTonPC": "Found by your PC",
+  "s.surCePC": "Only on this PC",
+  "s.surCePCP": "Your documents, and the facts that cannot join the shared base: page not open to everyone or not recognised, or private data. A fact waiting to be sent is here too.",
+  "s.aVerifierCommune": "Found by your PC, without enough proof, contradicted or false. If Argoveil finds real proof for one of them, it goes to the shared base by itself.",
   "a.faitsAVerifier": "others, in “To verify”",
   "a.faitsVerifies": "facts verified on the web",
-  "ap.valides": "shared and validated, {a} shared, not validated yet",
+  "ap.valides": "come from your PC and are validated, {a} are waiting to be validated",
   "s.niveauSujet": "Topic",
   "s.niveauEtoile": "Star",
   "savoir.voirA": "Watch at {m}",
@@ -1988,6 +2005,9 @@ en: {
   "etat.fait.revoir": "Rechecking old facts",
   "etat.fait.ciel": "Updating the sky",
   "etat.fait.commune": "Updating the shared base",
+  "etat.fait.traduire": "Translating shared facts",
+  "etat.fait.comptes": "Looking at followed accounts",
+  "etat.fait.prives": "Working with your other machines",
   "etat.fait.skills": "Explaining a skill",
   "w.accord": "Argoveil is waiting for your OK to continue.",
   "w.banc": "Argoveil first needs to try the models on your PC to pick the right one.",
@@ -3058,15 +3078,17 @@ function ouvrirLigne(ligne) {
 // ouvrir une ligne ferme celle du dessus : la page remonte, on garde le titre cliqué sous les yeux
 document.querySelectorAll('.reg').forEach(d => { d.ontoggle = () => { if (d.open && d.getBoundingClientRect().top < 0) d.scrollIntoView({block: 'start'}); }; });
 
-/* Savoir : deux cartes séparées, celle de la personne et celle de la base commune (seulement avec le choix « Base commune »). */
+/* Savoir : une seule base. Avec le choix « Base commune » : la commune, ce qui est encore à vérifier, et ce qui ne peut pas partir. Sinon : « Ma base ». */
+const participe = () => E?.reglages?.commune_choix === 'commune';
 function choisirBase(b) {
   if (b !== CIEL.base) { $('rQ').value = $('rStatut').value = $('rTheme').value = $('rCategorie').value = ''; CIEL.sous = null; CIEL.maxi = PAGE; }
   CIEL.base = b;
   const choisi = $('rStatut').value;
   remplirStatuts(b); $('rStatut').value = choisi;
   $('cBase').hidden = false;  // caché au départ : le site du serveur reprend cette page et n'a qu'une base
-  $('cBase').querySelector('[data-b=commune]').hidden = E.reglages.commune_choix !== 'commune';
-  $('cPartie').hidden = b !== 'averifier';
+  for (const x of $('cBase').children) if (x.dataset.b !== 'averifier') x.hidden = participe() === (x.dataset.b === '');  // qui participe n'a qu'une base, la commune
+  $('cPartie').hidden = b !== 'averifier' && b !== 'prive';
+  $('cPartie').textContent = t(b === 'prive' ? 's.surCePCP' : participe() ? 's.aVerifierCommune' : 's.aVerifierP');
   for (const x of $('cBase').children) x.setAttribute('aria-pressed', String(x.dataset.b === b));
   chargerCiel(); chercher();
 }
@@ -3076,7 +3098,7 @@ function ouvrir(o) {
   onglets.forEach(x => x.dataset.onglet === (PARENT[o] || o) ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current'));
   document.querySelectorAll('[data-page]').forEach(p => p.classList.toggle('cache', p.dataset.page !== o));
   scrollTo(0, 0);
-  if (o === 'savoir') { montrerCarte(false); choisirBase(CIEL.base === 'commune' && E.reglages.commune_choix !== 'commune' ? '' : CIEL.base); }
+  if (o === 'savoir') { montrerCarte(false); choisirBase(CIEL.base === 'averifier' ? CIEL.base : !participe() ? '' : CIEL.base || 'commune'); }
   if (o === 'demander') dessinerConseils();
   if (o === 'idees') ouvrirIdees();
   if (o === 'skills') ouvrirSkills();
@@ -3094,7 +3116,7 @@ function ouvrir(o) {
 }
 onglets.forEach(b => b.onclick = () => ouvrir(b.dataset.onglet));
 /* Une seule recherche : ta base + la base commune (si tu y as accès), mêlées avec leur provenance ; sinon, une recherche à lancer. */
-const PROVENANCE = f => f.commune ? t('b.commune') : String(f.id || '').startsWith('D') ? t('a.mesDocuments') : t('a.maBase');
+const PROVENANCE = f => f.commune || f.partage ? t('b.commune') : String(f.id || '').startsWith('D') ? t('a.mesDocuments') : t(participe() ? 's.surCePC' : 'a.maBase');
 $('formA').onsubmit = async e => {
   e.preventDefault();
   const champ = $('aQ'), q = champ.value.trim(), zone = $('reponseA');
@@ -3218,11 +3240,14 @@ function dessinerAttentes(e) {
 function dessinerTonCiel(e) {
   const a = e.reglages.commune_choix === 'commune' && e.apports, total = Object.values(e.faits).reduce((n, x) => n + x, 0), envoyes = a && a.valides + a.attente + a.refuses;
   const ligne = (n, texte) => `<dt>${fr(n)}</dt><dd>${texte}</dd>`;
-  poser('tonCiel', ligne(e.faits.verifie || 0, t('a.faitsVerifies')) + ligne(total - (e.faits.verifie || 0), t('a.faitsAVerifier'))
+  poser('titreTonCiel', t(participe() ? 'b.commune' : 'a.tonCiel'));
+  poser('titreBase', t(participe() ? 'a.parTonPC' : 'a.maBase'));
+  poser('tonCiel', (participe() ? ligne(e.base_commune.faits, t('a.faitsCommune')) : ligne(e.faits.verifie || 0, t('a.faitsVerifies')))
+    + ligne(total - (e.faits.verifie || 0), t(participe() ? 'a.enVerification' : 'a.faitsAVerifier')) + (participe() && e.base_commune.chez_toi ? ligne(e.base_commune.chez_toi, t('a.surCePC')) : '')
     + (envoyes ? ligne(a.valides, t('ap.valides', {a: fr(a.attente)}) + (a.refuses ? t('ap.refus', {r: fr(a.refuses)}) : '')) : ''));
   poser('apportsTexte', a && !envoyes ? t('ap.rien') : '');
   poser('versDemandes', e.conseils?.length ? t('rl.mesDemandes', {n: e.conseils.length}) : t('rl.demander'));
-  poser('formAAide', t(e.reglages.commune_choix === 'commune' ? 'a.aideCommune' : 'a.aide', {n: fr(e.faits.verifie || 0)}));
+  poser('formAAide', participe() && e.base_commune.faits ? t('a.aideCommune', {n: fr(e.base_commune.faits)}) : t('a.aide', {n: fr(e.faits.verifie || 0)}));
 }
 function lienVideo(texte) {
   const lien = /^(?:www\.)?(?:youtube\.com|youtu\.be)\//i.test(texte) ? 'https://' + texte : texte;
@@ -3843,7 +3868,7 @@ function dessiner() {
     analyse ? t('et.ecouleEstime', {e: duree(v.ecoule_s), s: duree(v.estime_s)}) : t('et.ecoule', {e: duree(ici.ecoule_s)}), resteS && t('et.encore', {d: resteS < 3600 ? `${Math.ceil(resteS / 60)} min` : duree(resteS)})].filter(Boolean).join(' · '));
   // ce qui attend : compté au début du passage, sans la tâche en cours
   const videos = Math.max(0, e.file.a_faire - (analyse && v.vivante && v.id && e.videos?.some(x => x.id === v.id && x.etat === 'a_faire') ? 1 : 0));
-  const attendent = [['videos', videos], ...['tri', 'verif', 'pages', 'documents', 'questions', 'approfondir', 'relire', 'revoir', 'traduire', 'depots', 'comptes', 'recherche', 'veille', 'idees', 'ciel'].filter(k => k !== cle && !(k === 'relire' && cle === 'approfondir')).map(k => [k, e.restes[k]]),
+  const attendent = [['videos', videos], ...['tri', 'verif', 'pages', 'documents', 'questions', 'approfondir', 'relire', 'revoir', 'traduire', 'depots', 'comptes', 'recherche', 'veille', 'idees', 'ciel'].filter(k => k !== cle).map(k => [k, e.restes[k]]),
     ['commune', cle === 'commune' || e.reglages.commune_choix !== 'commune' ? 0 : e.aide.attente]].filter(([, n]) => n > 0);
   poser('tour', attendent.map(([k, n]) => `<li>${t('at.' + k)} <b>${fr(n)}</b></li>`).join(''));
   $('blocTour').classList.toggle('cache', !attendent.length);
@@ -3859,9 +3884,6 @@ function dessiner() {
   poser('passees', e.passees.slice(0, 8).map(p => { const k = Object.keys(ETAPES).find(k => ETAPES[k] === p.etape);
     const tete = `<b>${esc(k ? nomEtape(k) : p.etape.startsWith('Analyse') ? t('cy.analyse') : p.etape)}</b> · ${heure(p.debut)} · ${t('sv.duree', {d: duree(p.duree_s)})}${p.code ? ` · ${t(p.code === -1 ? 'sv.coupee' : 'sv.arretee')}` : ''}`;
     return p.lignes.length ? `<details><summary>${tete}</summary><div class="lignes">${lignes(p.lignes.slice(-6).reverse())}</div></details>` : `<p>${tete}</p>`; }).join('') || `<p class="detail">${t('sv.rienFini')}</p>`);
-  const autre = e.etat === 'travail' && !['tri', 'verif', 'pages', 'recherche', 'commune'].includes(cle) && cle;
-  if (autre && memo.autre !== autre) $('autres').open = true;
-  memo.autre = autre;
   const b = e.faits;
   $('base').innerHTML = ['verifie', 'probable', 'montre', 'conflit', 'non_verifie', 'faux']
     .map(k => `<div class="chiffre"><b>${b[k] || 0}</b><small>${t('base.' + k)}</small></div>`).join('');

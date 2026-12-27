@@ -452,12 +452,32 @@ def norme(texte):
     return re.sub(r"\W+", " ", str(texte).lower()).strip()
 
 
+def phrase_partagee(f):
+    """Le texte sous lequel un fait vérifié de la personne se trouve dans la base commune : la citation de sa page, pas sa propre phrase."""
+    return norme(nettoyer_texte(preuve_et_phrase(f)[1])) if f.get("statut") == "verifie" else ""
+
+
+def partis(donnees):
+    """Numéros des faits de la personne envoyés (ou en route) vers la base commune."""
+    try:
+        return {l[1:] for l in (Path(donnees) / "commune_vus.txt").read_text(encoding="utf-8").split() if l[:1] == "+"}
+    except OSError:
+        return set()
+
+
+def chez_toi(donnees, propres):
+    """Une seule base à l'écran pour qui participe : ses faits vérifiés qui ne sont PAS dans la base commune (jamais envoyés, ou encore dans la file)."""
+    envoyes = partis(donnees)
+    file = {norme(f.get("texte")) for f in C.lire(Path(donnees) / "commune_a_envoyer.jsonl")}
+    return [f for f in propres if f.get("statut") == "verifie" and not f.get("remplace_par") and (f.get("id") not in envoyes or file and phrase_partagee(f) in file)]
+
+
 def faits(donnees, propres=()):
     """Faits validés par d'autres personnes, pour la recherche et l'IA : numéro « C… », marqués « commune ».
-    Ceux que la personne a déjà dans sa base ne sont pas montrés deux fois. Rien si elle a choisi « Seulement ma base »."""
+    Ceux que la personne a déjà dans sa base ne sont pas montrés deux fois, même sous la citation de la page. Rien si elle a choisi « Seulement ma base »."""
     if not lire_commune(donnees):
         return []
-    deja = {norme(f.get("texte")) for f in propres}
+    deja = {t for f in propres for t in (norme(f.get("texte")), phrase_partagee(f)) if t}
     vus, sortie, francais = set(), [], traductions(donnees) if en_francais(donnees) else {}
     for f in C.lire(Path(donnees) / "base" / "commune.jsonl"):
         n = norme(f.get("texte"))

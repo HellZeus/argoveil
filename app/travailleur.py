@@ -283,6 +283,7 @@ class Travailleur:
         if premier:
             (self.file / "en_premier.txt").write_text("\n".join(dict.fromkeys(self.premiers() + ids)) + "\n", encoding="utf-8")
         if n:
+            self.dus = []  # la personne vient d'ajouter une vidéo : elle passe avant les anciens faits et les traductions
             self.noter(f"{n} vidéo(s) ajoutée(s) à la file")
         return n
 
@@ -768,7 +769,9 @@ def test():
         t.a_faire_cycle = vrai_reste
         commune.a_faire = vraie_commune
         assert t.preparer_lot() == ["abcdefghijk"]
+        t.dus = ["relire", "traduire"]
         t.ajouter(["https://youtu.be/bbbbbbbbbbb"])
+        assert t.dus == []  # une vidéo collée passe avant les anciens faits et les traductions
         commune.a_faire, vrai_reste = lambda *a: True, t.a_faire_cycle
         t.a_faire_cycle = lambda r: {"tri": 5}
         assert [t.prochaine_etape({"yt2md": d, "profil": "complet"})[0] for _ in range(2)] == ["Base commune", "Tri par Qwen"]  # chacun son tour
