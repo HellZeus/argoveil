@@ -6,8 +6,10 @@ The most recent version is at the top. The installer is on the [releases](../../
 
 ## Coming next
 
-- **Without any topic, your PC helps the shared base grow with the facts it has already found.** If you chose the shared base, Argoveil keeps looking for proof of its facts even when their topic is no longer in your list. Before, those facts were stuck, with a message asking you to give them a goal. The ones it manages to prove go to the shared base, unless they come from a private source. This work comes after the videos. A topic you pause stays paused.
+- **Without any topic, your PC helps the shared base grow with the facts it has already found.** If you chose the shared base, Argoveil keeps looking for proof of its facts even when their topic is no longer in your list. Before, those facts were stuck, with a message asking you to give them a goal. The ones it manages to prove go to the shared base, unless they come from a private source. A topic you pause stays paused.
 - **Removing a topic no longer sets aside the facts that were waiting to be checked.** With the shared base, they are checked like the others. Those set aside before this version are not picked up again.
+- **“ChatGPT only” without a graphics card now helps with the facts handed over by your other machines.** Before, the server did not offer them to a PC set up this way.
+- **Sending many facts no longer stops a PC from checking others.** A PC registered less than 7 days ago can do 200 checks a day, and its own facts were counted in that number: after a big batch, it got nothing more to check until the next day.
 
 ## 0.9.76 — 2026-12-27
 
