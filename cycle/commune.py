@@ -413,6 +413,10 @@ def noter_version(donnees, reponse):
         noter_etat(donnees, version_publiee=v)
     if type(reponse.get("equipe")) is bool and reponse["equipe"] != lire_etat(donnees).get("equipe", False):
         noter_etat(donnees, equipe=reponse["equipe"])
+    if reponse.get("equipe") is True or lire_etat(donnees).get("a_regarder"):  # au propriétaire seulement : ce qu'il faudrait corriger dans Argoveil
+        vus = [x[:200] for x in (reponse.get("a_regarder") or [])[:20] if isinstance(x, str)] if isinstance(reponse.get("a_regarder") or [], list) else []
+        if vus != lire_etat(donnees).get("a_regarder", []):
+            noter_etat(donnees, a_regarder=vus)
     a = reponse.get("apports")  # un serveur d'avant la 0.9.30 n'en dit rien : l'Accueil ne montre alors rien
     if isinstance(a, dict) and all(type(a.get(k)) is int and a[k] >= 0 for k in APPORTS):
         a = {k: a[k] for k in APPORTS}

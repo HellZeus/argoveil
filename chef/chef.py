@@ -18,6 +18,7 @@ Pas d'IA ici, seulement SQLite et la bibliothèque standard.
   python chef.py <dossier> ranger <faits.jsonl>               donne leur catégorie aux faits qui n'en ont pas
   python chef.py DOSSIER chaine ajouter LIEN SUJET BUT oui|non  suit une chaîne YouTube (oui : ses dernières vidéos aussi) ; « chaine retirer CLÉ » ne la suit plus
   python chef.py DOSSIER videos [FICHIER]  liste de vidéos commune : ajoute les lignes « lien YouTube | sujet | but », puis dit où elle en est
+  python chef.py <dossier> mesures | pannes | a_regarder [vu]  durées de travail, pannes, et ce qu'il faudrait corriger (vu : noté comme traité)
   python chef.py <dossier> relancer                            remet en file les tâches que personne n'a pu faire (anciennes « abandon » comprises)
   python chef.py <dossier> generation [nouvelle]               identifiant du curseur de publication ; « nouvelle » le change (à faire après toute restauration de sauvegarde)
   python chef.py <dossier> limite <nom> <n>                    accorde n envois par jour à ce volontaire (300 sinon)
@@ -177,6 +178,8 @@ CREATE TABLE IF NOT EXISTS videos_prises(video TEXT, volontaire TEXT, groupe TEX
 CREATE TABLE IF NOT EXISTS meta(cle TEXT PRIMARY KEY, valeur TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS pannes(jour TEXT, nom TEXT, code TEXT, n INTEGER NOT NULL, PRIMARY KEY(jour, nom, code));  -- pour trouver et corriger la cause
 CREATE TABLE IF NOT EXISTS mesures(jour TEXT, nom TEXT, cle TEXT, n INTEGER NOT NULL, s REAL NOT NULL, echecs INTEGER NOT NULL, PRIMARY KEY(jour, nom, cle));  -- temps passé, PC dont la case « mesures » est cochée
+CREATE TABLE IF NOT EXISTS alertes(jour TEXT, nom TEXT, version TEXT, cle TEXT, n INTEGER NOT NULL, PRIMARY KEY(jour, nom, version, cle));  -- signatures d'erreurs (mesures.ALERTE), même case
+CREATE TABLE IF NOT EXISTS pcs(nom TEXT PRIMARY KEY, pc TEXT NOT NULL);  -- genre de PC : marque et mémoire de la carte, mémoire vive, IA choisie
 CREATE TABLE IF NOT EXISTS situations(nom TEXT PRIMARY KEY, code TEXT NOT NULL, version TEXT NOT NULL, quand REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS prives(auteur TEXT NOT NULL, id TEXT NOT NULL, fait TEXT NOT NULL, etat TEXT NOT NULL DEFAULT 'a_faire', volontaire TEXT, jeton TEXT, echeance REAL,
   essais INTEGER NOT NULL DEFAULT 0, reponse TEXT, quand REAL NOT NULL, PRIMARY KEY(auteur, id));  -- /prives : faits pas prouvés d'une machine de l'équipe, pour ses autres machines seulement ; jamais publiés, effacés dès que l'auteur a la réponse
@@ -200,6 +203,7 @@ RAISONS = ("aide", "rien", "rendue", "pause", "heures", "carte", "quota", "quota
            "moteur_absent", "modele_absent", "memoire", "panne", "autre")
 PANNES = ("web", "serveur", "limite", "page", "ia")  # ia : ChatGPT muet ou en erreur ; pourquoi une tâche est rendue : recherche web en panne sur ce PC, /source_publique sans réponse, ou qui refuse (plafond du jour, occupé), page de preuve illisible d'ici ; comptées par jour et par PC, sans texte ni adresse
 PANNES_JOURS = 30
+ALERTES_PAR_PC, REGARDER_MAX = 1000, 20  # signatures gardées par clé (30 jours) ; phrases dites au propriétaire
 # /rapport : texte envoyé par une personne qui demande de l'aide (bouton d'Argoveil), lu seulement par le propriétaire
 PRIVES_A_LA_FOIS = 16  # faits cherchés en même temps par une même machine du propriétaire (/prives et /tache, comptés à part)
 PRIVES_MAX, PRIVES_PAR_ENVOI, PRIVES_ESSAIS, PRIVES_VIE_S = 10_000, 100, 3, 8 * 86400  # /prives : faits en route par machine, par envoi, essais avant de revenir à leur auteur, et durée de garde (l'auteur les reprend au bout de 7 jours)
@@ -868,6 +872,7 @@ class Chef:
         self.dossier = Path(dossier)
         self.dossier.mkdir(parents=True, exist_ok=True)
         self.verrou = threading.RLock()
+        self.regarde = (0.0, [])  # a_regarder : gardé 10 min
         self.db = sqlite3.connect(self.dossier / self.fichier_db, timeout=30, isolation_level=None, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")
@@ -2561,7 +2566,7 @@ class Chef:
                 + self.permis.format("NOT IN") + " AND " + BESOIN,
                 {"nom": nom, "t": t0, "profil": profil, "conf": 0 if self.db.execute("SELECT 1 FROM inscrits WHERE nom=?", (nom,)).fetchone() else 1}).fetchone()[0]
 
-    def noter_mesures(self, nom, lignes):
+    def noter_mesures(self, nom, lignes, alertes=(), pc=None):
         """Totaux du jour d'un PC, remplacés à chaque envoi. Opérations d'une liste fermée et nombres : aucun texte libre n'entre."""
         jours = {time.strftime("%Y-%m-%d", time.localtime(time.time() - j * 86400)) for j in range(-1, mesures.JOURS_ENVOYES + 2)}  # un jour de marge : le PC et le serveur n'ont pas la même heure
         if not isinstance(lignes, list) or len(lignes) > len(jours) * len(mesures.CLES):
@@ -2570,9 +2575,51 @@ class Chef:
             if not (isinstance(l, list) and len(l) == 5 and isinstance(l[0], str) and l[0] in jours and isinstance(l[1], str) and l[1] in mesures.CLES and type(l[2]) is int and 0 < l[2] < 10**7
                     and type(l[3]) in (int, float) and 0 <= l[3] < 10**8 and type(l[4]) is int and 0 <= l[4] <= l[2]):
                 raise ValueError("mesure")
+        if not isinstance(alertes, (list, tuple)) or len(alertes) > mesures.ALERTES_MAX or not mesures.pc_valide({} if pc is None else pc):
+            raise ValueError("alertes")
+        for a in alertes:
+            if not (isinstance(a, list) and len(a) == 4 and all(isinstance(x, str) for x in a[:3]) and a[0] in jours and mesures.VERSION.fullmatch(a[1]) and mesures.ALERTE.fullmatch(a[2]) and type(a[3]) is int and 0 < a[3] < 10**7):
+                raise ValueError("alerte")
         with self.ecrire() as db:
             db.execute("DELETE FROM mesures WHERE jour<?", (time.strftime("%Y-%m-%d", time.localtime(time.time() - mesures.JOURS_GARDES * 86400)),))
             db.executemany("INSERT OR REPLACE INTO mesures VALUES(?,?,?,?,?,?)", [(j, nom, c, n, s, e) for j, c, n, s, e in lignes])
+            db.execute("DELETE FROM alertes WHERE jour<?", (time.strftime("%Y-%m-%d", time.localtime(time.time() - mesures.JOURS_GARDES * 86400)),))
+            if db.execute("SELECT COUNT(*) FROM alertes WHERE nom=?", (nom,)).fetchone()[0] < ALERTES_PAR_PC:
+                db.executemany("INSERT OR REPLACE INTO alertes VALUES(?,?,?,?,?)", [(j, nom, v, c, n) for j, v, c, n in alertes])
+            if pc:
+                db.execute("INSERT OR REPLACE INTO pcs VALUES(?,?)", (nom, json.dumps(pc)))
+
+    def a_regarder(self, vu=False, maintenant=None):
+        """Ce que le propriétaire devrait regarder, une phrase par problème, le plus répandu d'abord. vu=True : tout est noté comme traité ;
+        une erreur ne revient alors que si une version plus récente que celles déjà vues la refait, un taux d'échec au bout de 7 jours."""
+        t0 = maintenant or time.time()
+        jour = lambda n: time.strftime("%Y-%m-%d", time.localtime(t0 - n * 86400))  # noqa: E731
+        num = lambda v: tuple(map(int, v.split(".")))  # noqa: E731
+        with self.verrou:
+            if not vu and maintenant is None and t0 - self.regarde[0] < 600:
+                return self.regarde[1]
+            ligne = self.db.execute("SELECT valeur FROM meta WHERE cle='alertes_vues'").fetchone()
+            vues = json.loads(ligne["valeur"]) if ligne else {}
+            trouves = {}
+            for a in self.db.execute("SELECT nom, version, cle, n FROM alertes WHERE jour>=?", (jour(7),)):
+                if a["cle"].startswith("vidéo ") and a["cle"] not in ("vidéo moteur", "vidéo chatgpt", "vidéo site", "vidéo inconnue") or num(a["version"]) <= num(vues.get(a["cle"], "0.0.0")):
+                    continue  # vidéo privée, effacée… : rien à corriger
+                x = trouves.setdefault(a["cle"], [0, set(), "0.0.0"])
+                x[0], x[2] = x[0] + a["n"], max(x[2], a["version"], key=num)
+                x[1].add(a["nom"])
+            dits = [(len(pcs), n, f"{cle} : {n} fois sur {len(pcs)} PC, version {v}", cle, v) for cle, (n, pcs, v) in trouves.items()]
+            for r in self.db.execute("SELECT cle, SUM(n) n, SUM(echecs) e, COUNT(DISTINCT nom) p FROM mesures WHERE jour>=? GROUP BY cle HAVING SUM(n)>=20 AND SUM(echecs)*5>=SUM(n)", (jour(2),)):
+                if t0 - vues.get("échecs " + r["cle"], 0) > 7 * 86400:
+                    dits.append((r["p"], r["e"], f"« {r['cle']} » échoue {100 * r['e'] // r['n']} % du temps ({r['e']} sur {r['n']} en 3 jours)", "échecs " + r["cle"], t0))
+            n, dernier = self.db.execute("SELECT COUNT(*), MAX(id) FROM rapports WHERE id>?", (vues.get("rapports", 0),)).fetchone()
+            if n:
+                dits.append((10**6, n, f"{n} rapport(s) d'aide à lire", "rapports", dernier))
+            dits.sort(key=lambda x: (-x[0], -x[1], x[2]))
+            if vu:
+                with self.ecrire() as db:
+                    db.execute("INSERT OR REPLACE INTO meta VALUES('alertes_vues', ?)", (json.dumps({**vues, **{x[3]: x[4] for x in dits}}, ensure_ascii=False),))
+            self.regarde = (t0, [] if vu else [x[2] for x in dits[:REGARDER_MAX]])
+            return [x[2] for x in dits[:REGARDER_MAX]]
 
     def situation(self, nom, code, version, panne=None):
         """Garde la dernière raison seulement ; un code inconnu (PC plus récent que ce serveur) devient « autre »."""
@@ -2618,6 +2665,8 @@ class Chef:
                             and t0 - self.lots_relire.get(nom, 0) >= RELECTURE_ATTENTE_S and bool(self.a_relire(nom)))
         etat["prives"] = self.prives_pour(nom) if profil == "complet" else 0
         etat["ensemble"] = etat["equipe"] = self.de_l_equipe(nom)  # ensemble : plusieurs faits à la fois ; equipe : la case « mes autres machines » ne s'affiche que là
+        if etat["equipe"]:
+            etat["a_regarder"] = self.a_regarder()
         return etat
 
     def etat(self):
@@ -2906,7 +2955,7 @@ def serveur(chef, ip="127.0.0.1", port=PORT, secret_proxy=None):
                         r["fait"]["pages"] = index_docs.pour_fait(chef.dossier, r["fait"]["fait"])  # travail préparé, comme pour /tache
                     return self.repondre(200, r)
                 if self.path == "/mesures":
-                    chef.noter_mesures(nom, d["lignes"])
+                    chef.noter_mesures(nom, d["lignes"], d.get("alertes", ()), d.get("pc"))
                     return self.repondre(200, {"ok": True})
                 if self.path == "/rapport":
                     n = chef.rapport(nom, d["texte"])
@@ -6378,6 +6427,9 @@ def main(args):
     elif ordre == "pannes":
         lignes = chef.db.execute("SELECT jour, nom, code, n FROM pannes ORDER BY jour DESC, n DESC").fetchall()
         print("\n".join(f"{p['jour']}  {p['nom']}  {p['code']}  {p['n']} fois" for p in lignes) or "aucune panne signalée")
+    elif ordre == "a_regarder" and reste in ([], ["vu"]):
+        print("\n".join(chef.a_regarder(bool(reste))) or "rien à regarder")
+        print("noté comme traité" if reste else "\n".join(f"{x['nom']}  {x['pc']}" for x in chef.db.execute("SELECT * FROM pcs ORDER BY nom")))
     elif ordre == "mesures":
         lignes = chef.db.execute("SELECT nom, cle, SUM(n) n, SUM(s) s, SUM(echecs) e FROM mesures GROUP BY nom, cle ORDER BY nom, s DESC").fetchall()
         print("\n".join(f"{x['nom']}  {x['cle']} : {x['n']} fois, {x['s'] / x['n']:.1f} s en moyenne, {x['e']} échec(s)" for x in lignes) or "aucune mesure reçue")

@@ -333,6 +333,7 @@
       <section class="carte hl cache" id="moteurBloc" data-moteur aria-live="polite"></section>
       <section class="carte hl cache" id="demandeCommune" role="status"></section>
       <section class="carte hl cache" id="annonceMesures" role="status"></section>
+      <details class="carte cache" id="aRegarder" style="overflow-wrap:anywhere"></details>
       <section class="carte hl cache" id="sujetsProposes" role="status" style="overflow-wrap:anywhere"></section>
       <p class="detail" id="sujetsProposesInfo" role="status"></p>
       <div class="accueil-bas">
@@ -818,9 +819,10 @@ const TEXTES = {fr: {
   "b.chezMoi": "Garder chez moi",
   "b.chezMoiP": "Tu fais grandir ta propre base. Rien n’est partagé. Tu n’as pas accès à la base commune.",
   "b.commune": "Base commune",
-  "b.mesures": "Envoyer les durées de travail de ce PC",
-  "b.mesuresP": "Aide à trouver ce qui ralentit Argoveil et à le corriger. Partent seulement, avec le numéro de ton PC sur la base commune : le nom de chaque tâche (recherche web, lecture de page, traduction…), combien de fois, combien de temps, et le nombre d’échecs, par jour. Jamais un fait, un sujet, une question, une adresse ni un nom. Gardé 30 jours. Il faut « Base commune ».",
-  "dm.titre": "Argoveil envoie maintenant ses durées de travail",
+  "b.mesures": "Envoyer les durées de travail et les erreurs de ce PC",
+  "b.mesuresP": "Aide à trouver ce qui bloque ou ralentit Argoveil, et à le corriger. Partent seulement, avec le numéro de ton PC sur la base commune : pour chaque tâche, le nombre de fois, le temps et les échecs par jour ; pour chaque erreur, son type et l’endroit dans le code d’Argoveil ; la marque et la mémoire de ta carte graphique, la mémoire de ton PC et l’IA choisie. Jamais un fait, un sujet, une question, une adresse, un nom ni le texte de l’erreur. Gardé 30 jours. Il faut « Base commune ».",
+  "dm.titre": "Argoveil envoie maintenant ses durées de travail et ses erreurs",
+  "ar.titre": "La base commune signale {n} chose(s) à regarder",
   "dm.ok": "D’accord",
   "dm.non": "Ne pas envoyer",
   "b.communeV": "Analyser aussi des vidéos pour la base commune",
@@ -1781,9 +1783,10 @@ en: {
   "b.chezMoi": "Keep it at home",
   "b.chezMoiP": "You grow your own base. Nothing is shared. You don't have access to the shared base.",
   "b.commune": "Shared base",
-  "b.mesures": "Send this PC's work times",
-  "b.mesuresP": "Helps find what slows Argoveil down and fix it. Only this is sent, with your PC's number on the shared base: the name of each task (web search, page reading, translation…), how many times, how long, and the number of failures, per day. Never a fact, a topic, a question, an address or a name. Kept for 30 days. It needs “Shared base”.",
-  "dm.titre": "Argoveil now sends its work times",
+  "b.mesures": "Send this PC's work times and errors",
+  "b.mesuresP": "Helps find what blocks or slows Argoveil down, and fix it. Only this is sent, with your PC's number on the shared base: for each task, the count, time and failures per day; for each error, its type and where it is in Argoveil's code; the brand and memory of your graphics card, your PC's memory and the AI you chose. Never a fact, a topic, a question, an address, a name or the text of the error. Kept for 30 days. It needs “Shared base”.",
+  "dm.titre": "Argoveil now sends its work times and errors",
+  "ar.titre": "The shared base reports {n} thing(s) to look at",
   "dm.ok": "OK",
   "dm.non": "Don't send",
   "b.communeV": "Also analyze videos for the shared base",
@@ -2595,6 +2598,15 @@ function t(cle, vars = {}) {
 const duree = s => { s = Math.round(s || 0); return s >= 3600 ? `${Math.floor(s/3600)} h ${String(Math.floor(s%3600/60)).padStart(2,'0')}`
   : s >= 60 ? `${Math.floor(s/60)} min ${String(s%60).padStart(2,'0')}` : `${s} s`; };
 let E = null;
+/* Une erreur de cette page : son type et sa ligne, jamais son texte (mesures.ALERTE, même case que les durées). */
+let erreursDites = 0;
+function direErreur(e, ligne) {
+  ligne ||= +(/:(\d+):\d+/.exec(e?.stack) || [])[1];
+  if (!e?.name || e.name === 'Error' || !ligne || /fetch/i.test(e.message) || erreursDites++ > 4) return;  // réseau coupé : pas un défaut de la page
+  fetch('/erreur-page', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({type: e.name, ligne})}).catch(() => {});
+}
+addEventListener('error', e => direErreur(e.error, e.lineno));
+addEventListener('unhandledrejection', e => direErreur(e.reason));
 async function api(chemin, corps) {
   const r = await fetch(chemin, corps ? {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(corps)} : {cache:'no-store'});
   if (r.status === 403) throw new Error('jeton');  // fenêtre ouverte avant une mise à jour : elle n'a pas le jeton de l'instance
@@ -2945,6 +2957,8 @@ $('demandeCommune').onclick = e => { const b = e.target.closest('[data-commune]'
 /* Durées de travail : la case est cochée au départ, mais rien n'est compté avant que cette annonce ait été affichée. Elle reste jusqu'au clic ou à la fermeture. */
 let annonce = false;
 function dessinerMesures() {
+  $('aRegarder').classList.toggle('cache', !E.a_regarder.length);  // machines du propriétaire seulement
+  poser('aRegarder', `<summary>${t('ar.titre', {n: E.a_regarder.length})}</summary><ul>${E.a_regarder.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`);
   const m = E.reglages.mesures, zone = $('annonceMesures');
   annonce = m !== false && participe() && (annonce || m === null && !E.equipe);
   zone.classList.toggle('cache', !annonce);

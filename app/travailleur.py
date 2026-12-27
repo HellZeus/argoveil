@@ -11,6 +11,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 from datetime import datetime
 from pathlib import Path
 
@@ -121,6 +122,9 @@ def vider_groupe(proc):
     k.CloseHandle(groupe)
 
 
+MUETTE_S = 45 * 60  # une tâche qui n'écrit plus rien depuis ce temps est signalée (jamais arrêtée)
+
+
 def choix_ia(r):
     return [r.get(k) for k in ("analyse", "quota_fond", "quota_videos")]
 
@@ -159,6 +163,8 @@ class Travailleur:
         self.tour_anciens = False    # vrai : la dernière recherche poussée était pour des faits neufs, la suivante est pour les anciens
         self.accord = False          # la personne a cliqué « Reprendre » (mode « demander »)
         self.raison, self.libre_depuis, self.etat = "", None, "démarrage"
+        self.erreurs_a, self.veille_a, self.veille_depuis = 0, 0.0, 0.0  # début de cette étape dans erreurs.log ; dernier regard sur elle (inf = déjà signalée), et début de ces regards
+        self.regarder_avant = None  # ce que la base commune demande au propriétaire de regarder
         self.choix_lance = None      # choix de l'IA au lancement de l'étape en cours
         self.echecs, self.pannes, self.debut_etape = {}, {}, 0.0  # arrêts anormaux de suite et fin de mise de côté, par étape
         self.rates_astra, self.compte_astra = 0, {}  # échecs de suite de ChatGPT ; dernier échec compté, par vidéo
@@ -307,6 +313,34 @@ class Travailleur:
         """Pourquoi une vidéo a échoué (code de RAISONS_ECHEC) : lu par la fenêtre."""
         p = self.donnees / "video_echecs.json"
         ecrire_json(p, dict(list({**(lire_json(p, {}) or {}), video: code}.items())[-500:]))
+        mesures.alerter(f"vidéo {code}", self.reglages())
+
+    def noter_alerte(self, code):
+        """Étape arrêtée sur une erreur : sa signature (mesures.signature), ou seulement son code si elle n'a rien écrit."""
+        try:
+            with open(self.donnees / "erreurs.log", "rb") as f:
+                f.seek(max(self.erreurs_a, f.seek(0, os.SEEK_END) - 65536))
+                texte = f.read().decode("utf-8", errors="replace")
+        except OSError:
+            texte = ""
+        mesures.alerter(mesures.signature(texte) or f"arrêt {code} {self.etape}", self.reglages())
+
+    def veiller(self):
+        """Chaque minute : l'étape en cours écrit-elle encore son avancement ? Sinon, signalée une fois."""
+        t0 = time.time()
+        if t0 - self.veille_a < 60:
+            return
+        if t0 - self.veille_a > 300:  # début de l'étape, ou PC sorti de veille : le silence d'avant ne compte pas
+            self.veille_depuis = t0
+        self.veille_a = t0
+        try:
+            ecrits = [p.stat().st_mtime for p in (*(self.donnees / "avancement").glob("*.json"), self.dossier_travail(self.reglages()) / "progression.json") if p.exists()]
+        except OSError:
+            return
+        if t0 - max([self.veille_depuis, *ecrits]) > MUETTE_S:
+            self.veille_a = float("inf")
+            self.noter(f"sans avancer depuis {MUETTE_S // 60} min : {self.etape}")
+            mesures.alerter(f"sans avancer {self.etape}", self.reglages())
 
     def preparer_lot(self, seulement=()):
         """Écrit la liste des vidéos à analyser pour le moteur (ids_actifs.txt + liens\\<id>.txt) : LOT_MAX au plus, pour qu'une
@@ -478,6 +512,8 @@ class Travailleur:
         si aucune vidéo n'est en cause (moteur en panne dès le lancement), la file est gardée et on attend."""
         self.noter_passee(code)
         mesures.ajouter(self.etape, time.time() - self.debut_etape, code != 0, self.reglages())
+        if code != 0:
+            self.noter_alerte(code)
         if code == 0:
             self.echecs.pop(self.etape, None)
             self.pannes.pop(self.etape, None)
@@ -514,6 +550,7 @@ class Travailleur:
         with open(self.donnees / "erreurs.log", "a", encoding="utf-8") as erreurs:
             proc = subprocess.Popen(commande, cwd=cwd, env=self.env(r), creationflags=SANS_FENETRE,
                                     stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=erreurs)
+            self.erreurs_a, self.veille_a = os.fstat(erreurs.fileno()).st_size, 0.0
         k = ctypes.WinDLL("kernel32", use_last_error=True)
         try:
             with proc.stdin:
@@ -606,6 +643,9 @@ class Travailleur:
         avant, self.file_avant = self.file_avant, file
         besoin_avant, self.besoin_avant = self.besoin_avant, besoin
         r, neuves, self.neuves = self.reglages(), self.neuves + self.nouveautes(), []
+        regarder = commune.lire_etat(self.donnees).get("a_regarder") or []
+        neufs = [] if self.regarder_avant is None else [x for x in regarder if x.split(" : ")[0] not in self.regarder_avant]
+        self.regarder_avant = {x.split(" : ")[0] for x in regarder}
         if not r["notifications"]:
             return
         en = r.get("langue") == "en"
@@ -616,6 +656,8 @@ class Travailleur:
         if avant and not file:
             self.prevenir("Your videos are done" if en else "Tes vidéos sont finies",
                           "Argoveil has watched the whole queue. The facts are in “Knowledge”." if en else "Argoveil a regardé toute la file. Les faits arrivent dans « Savoir ».")
+        if neufs:
+            self.prevenir(f"Shared base: {len(regarder)} thing(s) to look at" if en else f"Base commune : {len(regarder)} chose(s) à regarder", neufs[0][:120])
         if besoin and besoin != besoin_avant:
             self.prevenir("Argoveil needs you" if en else "Argoveil a besoin de toi", {
                 "question": "It has a question before it can answer you." if en else "Il a une question à te poser avant de pouvoir te répondre.",
@@ -680,6 +722,7 @@ class Travailleur:
                 self.arreter("nouveau choix de l'IA")
             else:
                 self.etat = "travail"
+                self.veiller()
                 return
         if self.proc:  # étape finie
             code = self.proc.returncode
@@ -726,6 +769,7 @@ class Travailleur:
                         self.annoncer()
             except Exception as e:  # noqa: BLE001 — la boucle ne doit jamais s'arrêter seule
                 self.noter(f"erreur du travailleur : {type(e).__name__} {e}")
+                mesures.alerter(mesures.signature(traceback.format_exc()), self.reglages())
             # Le connecteur IA tourne dans un autre programme et écrit directement dans la boîte.
             for _ in range(10):
                 if self.reveil.wait(0.2) or self.arret.is_set() or self.boite_conseils() - boite:
@@ -1175,6 +1219,31 @@ def test():
         t.etape = "Base commune"
         t.noter_echec(0)
         assert not t.pannes and not t.besoin()  # réussie : plus rien à signaler
+        # une étape muette est signalée une seule fois, jamais arrêtée ; un PC sorti de veille ne l'est pas
+        dites, vrai_alerter, mesures.alerter = [], mesures.alerter, lambda cle, r=None: dites.append(cle)
+        try:
+            t.etape, t.veille_a = "Tri par Qwen", 0.0
+            for age, attendu in ((0, 0), (MUETTE_S + 9, 1), (MUETTE_S + 9, 1)):
+                for p in filter(Path.exists, (*(t.donnees / "avancement").glob("*.json"), t.dossier_travail(t.reglages()) / "progression.json")):
+                    os.utime(p, (time.time() - age,) * 2)
+                t.veiller()
+                t.veille_depuis -= age
+                t.veille_a -= 61
+                t.veiller()
+                assert dites == ["sans avancer Tri par Qwen"] * attendu, dites
+            dites.clear()
+            t.veille_a = time.time() - 3600
+            t.veiller()
+            assert not dites
+            (t.donnees / "erreurs.log").write_text("vieux\n", encoding="utf-8")
+            t.erreurs_a = 6
+            t.noter_alerte(5)
+            with open(t.donnees / "erreurs.log", "a", encoding="utf-8") as f:
+                f.write(f'Traceback (most recent call last):\n  File "{Path(__file__).resolve()}", line 7, in x\nKeyError: 1\n')
+            t.noter_alerte(5)
+            assert dites == ["arrêt 5 Tri par Qwen", "erreur KeyError app/travailleur.py:7"], dites
+        finally:
+            mesures.alerter, t.etape = vrai_alerter, "Base commune"
         # temps des tâches, compté dans la fenêtre : elle a CYCLE_DONNEES, jamais CYCLE_REGLAGES
         env = {k: os.environ.pop(k, None) for k in ("CYCLE_DONNEES", "CYCLE_REGLAGES")}
         os.environ["CYCLE_DONNEES"] = str(t.donnees)

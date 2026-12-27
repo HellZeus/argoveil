@@ -549,6 +549,25 @@ def test():
             assert chef.db.execute("SELECT COUNT(*) FROM mesures").fetchone()[0] == 1
             assert pc["autre"].envoyer("/mesures", lignes=[[jour, "recherche web", 1, 9, 0]]) == {"ok": True}  # hors de l'équipe : reçu aussi, rangé sous sa clé
             assert chef.db.execute("SELECT n FROM mesures ORDER BY nom").fetchall()[0][0] == 4 and chef.db.execute("SELECT COUNT(*) FROM mesures").fetchone()[0] == 2
+            # alertes : signatures seulement, résumées pour le propriétaire, jamais montrées aux autres
+            pc_ = {"carte": "amd", "carte_go": 8, "memoire_go": 32, "ia": "qwen"}
+            err = "erreur KeyError cycle/commune.py:512"
+            for qui, v in (("aide", "0.9.81"), ("autre", "0.9.81"), ("autre", "0.9.81")):
+                assert pc[qui].envoyer("/mesures", lignes=[[jour, "lecture de page", 40, 9, 10]], alertes=[[jour, v, err, 3], [jour, v, "vidéo privee", 9]], pc=pc_) == {"ok": True}
+            for x in ({"alertes": "x"}, {"alertes": [[jour, "0.9.81", "mon fait secret", 1]]}, {"alertes": [[jour, "x", err, 1]]}, {"alertes": [[jour, "0.9.81", err, True]]}, {"alertes": [[jour, "0.9.81", err, 1]] * 101}, {"pc": {"nom": "secret"}}, {"pc": []}):
+                try:
+                    pc["autre"].envoyer("/mesures", lignes=[], **x)
+                    raise AssertionError(x)
+                except urllib.error.HTTPError as e:
+                    assert e.code == 400, (x, e.code)
+            chef.regarde = (0.0, [])
+            dit = ["« lecture de page » échoue 25 % du temps (20 sur 80 en 3 jours)", err + " : 6 fois sur 2 PC, version 0.9.81"]
+            assert pc["aide"].envoyer("/etat")["a_regarder"] == dit and "a_regarder" not in pc["autre"].envoyer("/etat"), chef.a_regarder()
+            assert chef.a_regarder(vu=True) == dit and chef.a_regarder() == [] == chef.a_regarder(maintenant=time.time())
+            chef.noter_mesures("autre", [], [[jour, "0.9.81", err, 5]])
+            assert chef.a_regarder(maintenant=time.time()) == []  # même version : déjà vue
+            chef.noter_mesures("autre", [], [[jour, "0.9.82", err, 1]])
+            assert chef.a_regarder(maintenant=time.time()) == [err + " : 1 fois sur 1 PC, version 0.9.82"]  # pas vraiment corrigée
             for mauvais in ("x", ["1"], [True], [-1], [2**70], list(range(1, 17))):
                 try:
                     pc["aide"].envoyer("/prives", action="prendre", tenus=mauvais)
