@@ -176,7 +176,7 @@ CREATE TABLE IF NOT EXISTS videos_manques(theme TEXT, notion TEXT, etat TEXT NOT
 CREATE TABLE IF NOT EXISTS videos_prises(video TEXT, volontaire TEXT, groupe TEXT, quand REAL, echec INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(video, volontaire));
 CREATE TABLE IF NOT EXISTS meta(cle TEXT PRIMARY KEY, valeur TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS pannes(jour TEXT, nom TEXT, code TEXT, n INTEGER NOT NULL, PRIMARY KEY(jour, nom, code));  -- pour trouver et corriger la cause
-CREATE TABLE IF NOT EXISTS mesures(jour TEXT, nom TEXT, cle TEXT, n INTEGER NOT NULL, s REAL NOT NULL, echecs INTEGER NOT NULL, PRIMARY KEY(jour, nom, cle));  -- temps passé, machines du propriétaire seulement
+CREATE TABLE IF NOT EXISTS mesures(jour TEXT, nom TEXT, cle TEXT, n INTEGER NOT NULL, s REAL NOT NULL, echecs INTEGER NOT NULL, PRIMARY KEY(jour, nom, cle));  -- temps passé, PC dont la case « mesures » est cochée
 CREATE TABLE IF NOT EXISTS situations(nom TEXT PRIMARY KEY, code TEXT NOT NULL, version TEXT NOT NULL, quand REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS prives(auteur TEXT NOT NULL, id TEXT NOT NULL, fait TEXT NOT NULL, etat TEXT NOT NULL DEFAULT 'a_faire', volontaire TEXT, jeton TEXT, echeance REAL,
   essais INTEGER NOT NULL DEFAULT 0, reponse TEXT, quand REAL NOT NULL, PRIMARY KEY(auteur, id));  -- /prives : faits pas prouvés d'une machine de l'équipe, pour ses autres machines seulement ; jamais publiés, effacés dès que l'auteur a la réponse
@@ -2562,7 +2562,7 @@ class Chef:
                 {"nom": nom, "t": t0, "profil": profil, "conf": 0 if self.db.execute("SELECT 1 FROM inscrits WHERE nom=?", (nom,)).fetchone() else 1}).fetchone()[0]
 
     def noter_mesures(self, nom, lignes):
-        """Totaux du jour d'une machine du propriétaire, remplacés à chaque envoi. Faux pour toute autre clé. Opérations d'une liste fermée et nombres : aucun texte libre n'entre."""
+        """Totaux du jour d'un PC, remplacés à chaque envoi. Opérations d'une liste fermée et nombres : aucun texte libre n'entre."""
         jours = {time.strftime("%Y-%m-%d", time.localtime(time.time() - j * 86400)) for j in range(-1, mesures.JOURS_ENVOYES + 2)}  # un jour de marge : le PC et le serveur n'ont pas la même heure
         if not isinstance(lignes, list) or len(lignes) > len(jours) * len(mesures.CLES):
             raise ValueError("mesures")
@@ -2571,11 +2571,8 @@ class Chef:
                     and type(l[3]) in (int, float) and 0 <= l[3] < 10**8 and type(l[4]) is int and 0 <= l[4] <= l[2]):
                 raise ValueError("mesure")
         with self.ecrire() as db:
-            if not db.execute("SELECT 1 FROM meta WHERE cle=?", (f"equipe:{nom}",)).fetchone():
-                return False
             db.execute("DELETE FROM mesures WHERE jour<?", (time.strftime("%Y-%m-%d", time.localtime(time.time() - mesures.JOURS_GARDES * 86400)),))
             db.executemany("INSERT OR REPLACE INTO mesures VALUES(?,?,?,?,?,?)", [(j, nom, c, n, s, e) for j, c, n, s, e in lignes])
-        return True
 
     def situation(self, nom, code, version, panne=None):
         """Garde la dernière raison seulement ; un code inconnu (PC plus récent que ce serveur) devient « autre »."""
@@ -2909,7 +2906,8 @@ def serveur(chef, ip="127.0.0.1", port=PORT, secret_proxy=None):
                         r["fait"]["pages"] = index_docs.pour_fait(chef.dossier, r["fait"]["fait"])  # travail préparé, comme pour /tache
                     return self.repondre(200, r)
                 if self.path == "/mesures":
-                    return self.repondre(200, {"ok": True}) if chef.noter_mesures(nom, d["lignes"]) else self.repondre(403, {"erreur": "cette clé ne permet pas cela"})
+                    chef.noter_mesures(nom, d["lignes"])
+                    return self.repondre(200, {"ok": True})
                 if self.path == "/rapport":
                     n = chef.rapport(nom, d["texte"])
                     return self.repondre(200, {"recu": n}) if n else self.repondre(429, {"erreur": "trop de rapports aujourd'hui, réessaie demain"})

@@ -1645,7 +1645,7 @@ def fabrique(t):
                 if corps.get("commune_choix", "commune") not in ("commune", "chez_moi") or corps.get("profil", "potato") not in ("potato", "complet") \
                         or corps.get("analyse", "qwen") not in ("qwen", "astra", "astra_seul") or corps.get("reprise", "auto") not in ("auto", "demander") \
                         or corps.get("langue", "fr") not in ("fr", "en") or corps.get("croix", "") not in ("", "reduire", "fermer") \
-                        or any(type(corps.get(k, False)) is not bool for k in ("commune_videos", "prives_partir", "chercher_videos", "maj_auto", "notifications", "avec_windows", "windows_reduit")):
+                        or any(type(corps.get(k, False)) is not bool for k in ("commune_videos", "mesures", "prives_partir", "chercher_videos", "maj_auto", "notifications", "avec_windows", "windows_reduit")):
                     return self.envoyer(json.dumps({**etat(t), "erreur": "Choix inconnu."}, ensure_ascii=False).encode("utf-8"))
                 if any(type(corps.get(k, 50)) is not int or not 0 <= corps.get(k, 50) <= 95 for k in ("quota_fond", "quota_videos")):
                     return self.envoyer(json.dumps({**etat(t), "erreur": QUOTA_FAUX}, ensure_ascii=False).encode("utf-8"))
@@ -2384,6 +2384,7 @@ def test():
                     except FileNotFoundError:
                         pass
         assert envoi({"commune_videos": "oui"})["erreur"] and envoi({"commune_videos": True})["reglages"]["commune_videos"] is True and envoi({"commune_videos": False})["reglages"]["commune_videos"] is False
+        assert envoi({})["reglages"]["mesures"] is None and envoi({"mesures": "oui"})["erreur"] and envoi({"mesures": True})["reglages"]["mesures"] is True and envoi({"mesures": False})["reglages"]["mesures"] is False
         assert envoi({"prives_partir": 1})["erreur"] and envoi({"prives_partir": True})["reglages"]["prives_partir"] is True and envoi({"prives_partir": False})["reglages"]["prives_partir"] is False
         assert envoi({"analyse": "gpt"})["erreur"] and envoi({"reprise": "jamais"})["erreur"]
         # un message ajouté sans son anglais s'affichait en français (26/12/2026) : tout « raise X("…") » des sauvegardes et des documents, et chaque catégorie, a sa traduction

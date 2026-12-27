@@ -332,6 +332,7 @@
       <section id="reponseA" class="carte cache" aria-live="polite"></section>
       <section class="carte hl cache" id="moteurBloc" data-moteur aria-live="polite"></section>
       <section class="carte hl cache" id="demandeCommune" role="status"></section>
+      <section class="carte hl cache" id="annonceMesures" role="status"></section>
       <section class="carte hl cache" id="sujetsProposes" role="status" style="overflow-wrap:anywhere"></section>
       <p class="detail" id="sujetsProposesInfo" role="status"></p>
       <div class="accueil-bas">
@@ -817,6 +818,11 @@ const TEXTES = {fr: {
   "b.chezMoi": "Garder chez moi",
   "b.chezMoiP": "Tu fais grandir ta propre base. Rien n’est partagé. Tu n’as pas accès à la base commune.",
   "b.commune": "Base commune",
+  "b.mesures": "Envoyer les durées de travail de ce PC",
+  "b.mesuresP": "Aide à trouver ce qui ralentit Argoveil et à le corriger. Partent seulement, avec le numéro de ton PC sur la base commune : le nom de chaque tâche (recherche web, lecture de page, traduction…), combien de fois, combien de temps, et le nombre d’échecs, par jour. Jamais un fait, un sujet, une question, une adresse ni un nom. Gardé 30 jours. Il faut « Base commune ».",
+  "dm.titre": "Argoveil envoie maintenant ses durées de travail",
+  "dm.ok": "D’accord",
+  "dm.non": "Ne pas envoyer",
   "b.communeV": "Analyser aussi des vidéos pour la base commune",
   "b.prives": "Mes autres machines aident à vérifier",
   "b.privesP": "Tes anciens faits à revoir passent par le serveur, et tes autres machines cherchent les preuves. Personne d’autre ne les voit. Ceux qui contiennent une donnée privée, ou dont la source n’est pas publique, restent ici.",
@@ -1775,6 +1781,11 @@ en: {
   "b.chezMoi": "Keep it at home",
   "b.chezMoiP": "You grow your own base. Nothing is shared. You don't have access to the shared base.",
   "b.commune": "Shared base",
+  "b.mesures": "Send this PC's work times",
+  "b.mesuresP": "Helps find what slows Argoveil down and fix it. Only this is sent, with your PC's number on the shared base: the name of each task (web search, page reading, translation…), how many times, how long, and the number of failures, per day. Never a fact, a topic, a question, an address or a name. Kept for 30 days. It needs “Shared base”.",
+  "dm.titre": "Argoveil now sends its work times",
+  "dm.ok": "OK",
+  "dm.non": "Don't send",
   "b.communeV": "Also analyze videos for the shared base",
   "b.prives": "My other machines help verify",
   "b.privesP": "Your old facts waiting for a new check go through the server, and your other machines look for the evidence. Nobody else sees them. Facts with private data, or whose source is not public, stay here.",
@@ -2695,7 +2706,8 @@ function formBase(r) {
       <small>${t('b.chezMoiP')}</small></label>
     <label><input type="radio" name="communeChoix" value="commune" ${r.commune_choix === 'commune' ? 'checked' : ''}> <b>${t('b.commune')}</b>
       <small>${t('b.communeP')}</small></label>
-    <label><input type="checkbox" id="rCommuneVideos" ${r.commune_videos ? 'checked' : ''}> <b>${t('b.communeV')}</b><small>${t('b.communeVP')}</small></label>${E.equipe ? `
+    <label><input type="checkbox" id="rCommuneVideos" ${r.commune_videos ? 'checked' : ''}> <b>${t('b.communeV')}</b><small>${t('b.communeVP')}</small></label>
+    <label><input type="checkbox" id="rMesures" ${r.mesures !== false ? 'checked' : ''}> <b>${t('b.mesures')}</b><small>${t('b.mesuresP')}</small></label>${E.equipe ? `
     <label><input type="checkbox" id="rPrives" ${r.prives_partir ? 'checked' : ''}> <b>${t('b.prives')}</b><small>${t('b.privesP')}</small></label>` : ''}</div>`;
 }
 function dessinerPC() {
@@ -2723,7 +2735,8 @@ function montrerUsage() {
     <label><input type="checkbox" checked disabled> <b>${t('u.chercher')}</b><small>${t('u.chercherP')}</small></label>
     ${caseU('uVideos', videos, t('u.videos'), t('u.videosP'), raison)}
     ${caseU('uCommune', r.commune_choix === 'commune', t('u.commune'), t('u.communeP'))}
-    ${caseU('uCommuneVideos', r.commune_videos, t('b.communeV'), t('b.communeVP'))}</div>
+    ${caseU('uCommuneVideos', r.commune_videos, t('b.communeV'), t('b.communeVP'))}
+    ${caseU('uMesures', r.mesures !== false, t('b.mesures'), t('b.mesuresP'))}</div>
     <details ${raison || (r.analyse || 'qwen') !== 'qwen' ? 'open' : ''} style="margin-top:18px"><summary>${t('u.comment')}</summary>${formAnalyse(r, raison)}${formReprise(r, true)}</details>
     <p class="detail">${t('u.fenetre')}</p>
     <p class="detail">${t('u.toutSeChange')}</p><p id="tUsageErreur" class="erreur" role="alert"></p>
@@ -2732,7 +2745,7 @@ function montrerUsage() {
 }
 async function choisirUsage() {
   // partage seulement si la case « Aider la base commune » est cochée ; sinon « chez_moi »
-  const corps = {profil: $('uVideos').checked ? 'complet' : 'potato', commune_choix: $('uCommune').checked ? 'commune' : 'chez_moi', commune_videos: $('uCommuneVideos').checked,
+  const corps = {profil: $('uVideos').checked ? 'complet' : 'potato', commune_choix: $('uCommune').checked ? 'commune' : 'chez_moi', commune_videos: $('uCommuneVideos').checked, mesures: $('uMesures').checked,
     analyse: coche1('analyse') || 'qwen', ...lireQuota(), reprise: coche1('reprise') || 'auto'};
   try { const x = await api('/reglages', corps); if (x.erreur) { $('tUsageErreur').textContent = x.erreur; return; } }
   catch { $('tUsageErreur').textContent = t('reseau'); return; }
@@ -2929,6 +2942,20 @@ function dessinerCommune() {
 }
 $('demandeCommune').onclick = e => { const b = e.target.closest('[data-commune]');
   if (b) api('/reglages', {commune_choix: b.dataset.commune}).then(dessiner); };
+/* Durées de travail : la case est cochée au départ, mais rien n'est compté avant que cette annonce ait été affichée. Elle reste jusqu'au clic ou à la fermeture. */
+let annonce = false;
+function dessinerMesures() {
+  const m = E.reglages.mesures, zone = $('annonceMesures');
+  annonce = m !== false && participe() && (annonce || m === null && !E.equipe);
+  zone.classList.toggle('cache', !annonce);
+  if (!annonce) return;
+  poser('annonceMesures', `<h2>${t('dm.titre')}</h2><p>${t('b.mesuresP')}</p>
+    <div class="actions"><button data-mesures="oui">${t('dm.ok')}</button><button class="second" data-mesures="">${t('dm.non')}</button></div>
+    <p class="detail">${t('dc.changer')}</p>`);
+  if (m === null && zone.offsetParent && document.visibilityState === 'visible') api('/reglages', {mesures: true}).catch(() => {});
+}
+$('annonceMesures').onclick = e => { const b = e.target.closest('[data-mesures]');
+  if (b) api('/reglages', {mesures: !!b.dataset.mesures}).then(() => { annonce = false; dessiner(); }); };
 /* Une IA branchée propose un sujet : rien ne change sans un clic ici. */
 function dessinerPropositions() {
   $('sujetsProposes').classList.toggle('cache', !E.propositions.length);
@@ -3016,7 +3043,7 @@ function lireButs() {
   return {buts, pauses, priorites, veille};
 }
 function lireReglages() {
-  return {langue: $('rLangue').value, profil: coche1('version'), analyse: coche1('analyse'), ...lireQuota(), commune_choix: coche1('communeChoix'), commune_videos: $('rCommuneVideos').checked, ...($('rPrives') && {prives_partir: $('rPrives').checked}), reprise: coche1('reprise'), delai_reprise_min: +$('delai').value || 0,
+  return {langue: $('rLangue').value, profil: coche1('version'), analyse: coche1('analyse'), ...lireQuota(), commune_choix: coche1('communeChoix'), commune_videos: $('rCommuneVideos').checked, ...((E.reglages.mesures !== null || !$('rMesures').checked) && {mesures: $('rMesures').checked}), ...($('rPrives') && {prives_partir: $('rPrives').checked}), reprise: coche1('reprise'), delai_reprise_min: +$('delai').value || 0,
     heures: {debut: $('hDebut').value || '00:00', fin: $('hFin').value || '23:59'},
     pause_programmes: $('progs').value.split('\n').map(x => x.trim()).filter(Boolean), ...($('yt2md').value !== $('yt2md').defaultValue ? {yt2md: $('yt2md').value.trim()} : {}), notifications: $('rNotifs').checked, maj: $('rMaj').checked, maj_auto: $('rMajAuto').checked, avec_windows: $('rWindows').checked, windows_reduit: coche1('windowsReduit') === 'oui', croix: coche1('croix')};
 }
@@ -3825,6 +3852,7 @@ function dessiner() {
   dessinerQuestions();
   dessinerConseils();
   dessinerCommune();
+  dessinerMesures();
   dessinerPropositions();
   etatsReglages();
   dessinerMoteur('moteurBloc');

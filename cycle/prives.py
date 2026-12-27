@@ -534,19 +534,21 @@ def test():
                 finis = list(ex.map(lambda _: V.faire_une(pc["aide"], "", "fort", tenus2), range(12)))
             assert finis == ["recu"] * 12 and len(set(pris)) == 12 and plus[0] == 4 and not tenus2, (finis, len(set(pris)), plus)
             assert len(set(cherches)) == len(cherches) == 12 and max(ensemble) == 4 and not tenus and faire_un(pc["aide"], "", tenus) == "rien"
-            # temps passé : machines du propriétaire seulement, totaux remplacés et jamais ajoutés, rien hors de la liste fermée
+            # temps passé : totaux remplacés et jamais ajoutés, rien hors de la liste fermée
             jour = time.strftime("%Y-%m-%d")
             for _ in range(2):
                 assert pc["aide"].envoyer("/mesures", lignes=[[jour, "recherche web", 4, 2.5, 1]]) == {"ok": True}
             assert [tuple(x) for x in chef.db.execute("SELECT * FROM mesures")] == [(jour, "aide", "recherche web", 4, 2.5, 1)]
-            for qui, l, code in [("autre", [[jour, "recherche web", 4, 2.5, 1]], 403), *[("aide", x, 400) for x in ("x", [[jour, "mon sujet", 1, 1, 0]], [["2020-01-01", "recherche web", 1, 1, 0]], [[jour, "recherche web", 1, float("nan"), 0]],
-                                 [[jour, "recherche web", True, 1, 0]], [[jour, "recherche web", 1, 1, 2]], [[jour, "recherche web", 1, 1]], [[jour, "recherche web", 1, "1", 0]], [[[], "recherche web", 1, 1, 0]])]]:
+            for qui, l, code in [("aide", x, 400) for x in ("x", [[jour, "mon sujet", 1, 1, 0]], [["2020-01-01", "recherche web", 1, 1, 0]], [[jour, "recherche web", 1, float("nan"), 0]],
+                                 [[jour, "recherche web", True, 1, 0]], [[jour, "recherche web", 1, 1, 2]], [[jour, "recherche web", 1, 1]], [[jour, "recherche web", 1, "1", 0]], [[[], "recherche web", 1, 1, 0]])]:
                 try:
                     pc[qui].envoyer("/mesures", lignes=l)
                     raise AssertionError(l)
                 except urllib.error.HTTPError as e:
                     assert e.code == code, (l, e.code)
             assert chef.db.execute("SELECT COUNT(*) FROM mesures").fetchone()[0] == 1
+            assert pc["autre"].envoyer("/mesures", lignes=[[jour, "recherche web", 1, 9, 0]]) == {"ok": True}  # hors de l'équipe : reçu aussi, rangé sous sa clé
+            assert chef.db.execute("SELECT n FROM mesures ORDER BY nom").fetchall()[0][0] == 4 and chef.db.execute("SELECT COUNT(*) FROM mesures").fetchone()[0] == 2
             for mauvais in ("x", ["1"], [True], [-1], [2**70], list(range(1, 17))):
                 try:
                     pc["aide"].envoyer("/prives", action="prendre", tenus=mauvais)

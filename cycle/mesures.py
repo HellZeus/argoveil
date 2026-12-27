@@ -1,5 +1,5 @@
-"""Temps passé et échecs par opération, un total par jour. Seulement sur les machines du propriétaire de la base commune (« equipe » dans la réponse du chef) :
-ailleurs, rien n'est compté ni envoyé. Des noms d'une liste fermée et des nombres, jamais un fait, un sujet, une adresse ou un nom.
+"""Temps passé et échecs par opération, un total par jour. Seulement avec la base commune et la case « mesures » : cochée au départ,
+mais rien n'est compté ni envoyé avant que la page l'ait annoncé à la personne (les machines du propriétaire, « equipe », comptent sans annonce). Des noms d'une liste fermée et des nombres, jamais un fait, un sujet, une adresse ou un nom.
   python -X utf8 mesures.py DOSSIER_DES_DONNEES        (montre ce que ce PC a compté, donc tout ce qui part)
   python -X utf8 mesures.py test"""
 import contextlib
@@ -35,7 +35,10 @@ def _base():
 
 def permis(reglages=None):
     import connaissances as C
-    return (C.reglages() if reglages is None else reglages).get("commune_choix") == "commune" and json.loads((C.donnees() / "commune_etat.json").read_text(encoding="utf-8")).get("equipe") is True
+    r = C.reglages() if reglages is None else reglages
+    if r.get("commune_choix") != "commune" or r.get("mesures") is not None:  # None = pas encore annoncé
+        return r.get("commune_choix") == "commune" and r["mesures"] is True
+    return json.loads((C.donnees() / "commune_etat.json").read_text(encoding="utf-8")).get("equipe") is True
 
 
 def ajouter(cle, secondes, echec=False, reglages=None):
@@ -110,6 +113,12 @@ def test():
             ajouter("recherche web", 1)
             envoyer(Faux())
             assert not (Path(d) / "mesures.sqlite").exists() and not partis, (choix, equipe)
+        for choix, case, attendu in (("commune", True, True), ("commune", False, False), ("commune", "oui", False), ("chez_moi", True, False)):  # la case décide, même pour l'équipe
+            for equipe in (True, False):
+                regler(choix, equipe)
+                assert permis({"commune_choix": choix, "mesures": case}) is attendu, (choix, case, equipe)
+        (Path(d) / "commune_etat.json").unlink()
+        assert permis({"commune_choix": "commune", "mesures": True})  # pas encore de réponse du serveur
         regler("commune", True)
 
         @chrono("lecture de page")

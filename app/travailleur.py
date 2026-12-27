@@ -50,6 +50,7 @@ DEFAUT = {"langue": langue_windows(), "premier_lancement_fait": False, "base": "
           "chercher_videos": False,  # version légère + « ChatGPT seul » : chercher aussi des vidéos sur les sujets de la personne (la version complète le fait toujours)
           "commune_d_abord": False,  # la base commune avant tout le reste, tant qu'elle a du travail : pour un PC qui lui est réservé (reglages.json seulement)
           "prives_partir": False,  # case « mes autres machines aident » : les faits pas prouvés passent par le serveur, pour les machines de la même personne seulement
+          "mesures": None,  # case « durées de travail », cochée au départ : None = pas encore annoncée (rien ne part), True dès que la page l'a montrée, False = refusée
           "commune_videos": False,  # case « analyser aussi des vidéos de la liste commune » (carte graphique) : jamais sans l'accord de la personne
           "pause_programmes": [], "heures": {"debut": "00:00", "fin": "23:59"}, "yt2md": "", "profil": "",  # profil : « potato » (sans carte graphique) ou « complet » ; vide = mesuré une fois puis gardé
           "modele_gguf": "Qwen3.5-9B-Q4_K_M.gguf",

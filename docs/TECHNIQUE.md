@@ -536,9 +536,9 @@ Depuis, Argoveil peut aussi travailler réduit : voir « Réduit près de l'horl
 - Par fil : `volontaire.raison` et `qwen_doc.tache_commune()` (jamais de lecteur de PDF). `/source_publique` : un appel à la fois.
 - Sans modèle de sens, ChatGPT reçoit les 12 meilleurs morceaux, triés par les mots (`qwen_verif.passages_mots`) ; `sens_cpu` ne sert plus qu'au petit modèle.
 
-## Mesures (machines du propriétaire)
+## Mesures (durées de travail)
 - `pages_sens.sqlite` (dossier de données, effaçable, hors sauvegardes) : empreintes de sens des morceaux de pages, clé = SHA-256 du modèle et du texte (`sens.empreintes_gardees`), 50 000 morceaux au plus, les moins relus partent.
-- `cycle/mesures.py` : `chrono(opération)` et `ajouter()` écrivent un total par jour dans `mesures.sqlite` (nombre, secondes, échecs), 30 jours. Rien si la clé n'est pas `equipe:` ou si la base commune n'est pas choisie.
-- Noms d'une liste fermée (`CLES`), contrôlée aussi par le chef (`/mesures`, 403 hors `equipe:`). Les totaux des 3 derniers jours repartent à chaque passage « Base commune » et remplacent les précédents.
+- `cycle/mesures.py` : `chrono(opération)` et `ajouter()` écrivent un total par jour dans `mesures.sqlite` (nombre, secondes, échecs), 30 jours. Il faut la base commune et le réglage `mesures` : `null` au départ (rien n'est compté, sauf pour une clé `equipe:`), `true` dès que l'accueil a affiché l'annonce (`dessinerMesures`) ou que la case cochée du premier lancement est validée, `false` si la personne refuse. Hors des sauvegardes.
+- Noms d'une liste fermée (`CLES`), contrôlée aussi par le chef (`/mesures`, toute clé de membre depuis la 0.9.81). Les totaux des 3 derniers jours repartent à chaque passage « Base commune » et remplacent les précédents.
 - Voir : `python -X utf8 cycle/mesures.py DOSSIER_DES_DONNEES` sur le PC, `chef.py DOSSIER mesures` sur le serveur, onglet « Performances » de la page de gestion.
 - Plusieurs faits ensemble : leurs temps s'ajoutent. « fait rendu » = pas pu être vérifié ici (web en panne, quota fini). Les opérations comptent toutes les tâches, pas seulement la vérification. « réponse de l'IA » comprend l'attente du paquet envoyé à ChatGPT.
