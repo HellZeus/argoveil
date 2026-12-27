@@ -1,6 +1,6 @@
 """Projets GitHub cités dans une vidéo : relevés, confirmés, lus comme du texte. Aucune IA ici.
 Un nom ressemblant est seulement une piste : des copies piégées de vrais projets existent."""
-import json, re, sys, urllib.error, urllib.request
+import http.client, json, re, sys, urllib.error, urllib.request
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -86,6 +86,8 @@ def api(chemin, *, stricte=False):
         if e.code in (404, 451) or (stricte and e.code == 409):
             return {}
         raise
+    except http.client.HTTPException as e:  # réponse mal formée : une panne, pas la fin de la tâche
+        raise OSError(f"réponse illisible du site ({type(e).__name__})") from e
 
 
 def relever(texte):

@@ -56,6 +56,7 @@ SERVEURS_MC = ("paper", "spigot", "bukkit", "purpur", "folia", "velocity")
 FICHE_MODRINTH = re.compile(r"https?://(?:www\.)?modrinth\.com/(?:plugin|mod|datapack|project)/([\w!@$.+-]+)/?(?:[?#].*)?$")
 
 
+@C.reponse_du_site()
 def api_modrinth(chemin):
     with urllib.request.urlopen(urllib.request.Request("https://api.modrinth.com/v2/" + chemin, headers=UA), timeout=30) as r:
         return json.load(r)
@@ -86,6 +87,7 @@ def sites_du_theme(theme):
     return next((s for debut, s in SITES.items() if theme.startswith(debut)), ())
 
 
+@C.reponse_du_site()
 def chercher_page(notion, sites, but=""):
     """minecraft.wiki : recherche par son API officielle (MediaWiki). Autres sites : recherche web publique."""
     for site in sites:
@@ -241,12 +243,9 @@ def ouvreur_sur():
 
 
 def ouvrir(req, timeout=30):
-    try:
-        if urllib.request.urlopen is not _URLOPEN:
-            return urllib.request.urlopen(req, timeout=timeout)
-        return ouvreur_sur().open(req, timeout=timeout)
-    except http.client.HTTPException as e:  # réponse mal formée du site : traitée comme un site en panne (sinon toute la tâche tombait)
-        raise OSError(f"réponse illisible du site ({type(e).__name__})") from e
+    if urllib.request.urlopen is not _URLOPEN:
+        return urllib.request.urlopen(req, timeout=timeout)
+    return ouvreur_sur().open(req, timeout=timeout)
 
 
 CONNEXION = re.compile(r"/(?:log-?in|sign-?in|sign_in|auth|oauth2?|sso|session|accounts?|connexion|identification)(?:[/.?]|$)", re.I)
@@ -310,6 +309,7 @@ PAGE_MAX = 10_000_000  # 3 Mo avant le 20/12/2026 : la fin était perdue sans ri
 
 
 @mesures.chrono("lecture de page")
+@C.reponse_du_site()
 def telecharger(url):
     _ARRIVEE.url = url
     if m := FICHE_MODRINTH.match(url):
@@ -737,18 +737,23 @@ def test_page_affichee():
 
 
 def test():
-    from unittest.mock import patch
+    from unittest.mock import MagicMock, patch
+    import liens
     test_page_affichee()
     for panne in (http.client.HTTPException("got more than 100 headers"), http.client.BadStatusLine("x"), http.client.LineTooLong("header line")):
-        with patch.object(urllib.request, "urlopen", side_effect=panne):
-            for lire in (telecharger, lire_page):
-                try:
-                    lire("https://a.invalid/page")
-                except OSError as e:
-                    assert "réponse illisible du site" in str(e)
-                else:
-                    raise AssertionError(panne)
-            assert lue_sans_session("https://a.invalid/page") == ""
+        coupee = MagicMock()  # la page s'ouvre, puis sa lecture échoue
+        coupee.__enter__.return_value.url, coupee.__enter__.return_value.read.side_effect = "https://a.invalid/page", panne
+        for web in ({"side_effect": panne}, {"return_value": coupee}):
+            with patch.object(urllib.request, "urlopen", **web), patch.object(time, "sleep"):
+                for lire in (lambda: telecharger("https://a.invalid/page"), lambda: lire_page("https://a.invalid/page"), lambda: telecharger("https://modrinth.com/plugin/exemple"),
+                             lambda: chercher_page("x", ("minecraft.wiki",)), lambda: chercher_page("x", ("modrinth.com",)), lambda: liens.api("repos/a/b")):
+                    try:
+                        lire()
+                    except OSError as e:
+                        assert "réponse illisible du site" in str(e)
+                    else:
+                        raise AssertionError(panne)
+                assert lue_sans_session("https://a.invalid/page") == "" and C._json_web("https://a.invalid/x", 1) == (0, None)
     for hote in ("127.0.0.1", "10.0." + "0.1", "172.16." + "0.5", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "::ffff:127.0.0.1", "fe80::1", "fd00::1", "localhost"):
         try:
             connexion_sure((hote, 80))

@@ -5,6 +5,8 @@ Les chemins viennent des variables d'environnement : CYCLE_DONNEES, CYCLE_REGLAG
 Les sujets suivis sont dans reglages.json, clé "buts" : {"nom-du-theme": "phrase du but"}. Un thème sans but est ignoré.
 Annuler : supprimer le dossier base\\ (rien d'autre n'est touché).
 """
+import contextlib
+import http.client
 import json
 import os
 import re
@@ -524,6 +526,15 @@ def ids_publics(base, faits):
     return set(textes_publics(base, faits))
 
 
+@contextlib.contextmanager
+def reponse_du_site():
+    """Réponse mal formée d'un site (à l'ouverture ou pendant la lecture) : OSError, comme un site en panne. Sinon toute la tâche tombait."""
+    try:
+        yield
+    except http.client.HTTPException as e:
+        raise OSError(f"réponse illisible du site ({type(e).__name__})") from e
+
+
 def _json_web(url, delai):
     """(code HTTP, JSON) d'une page de catalogue (adresse fixe https) ; (0, None) si le réseau ou la réponse échoue."""
     import urllib.error
@@ -533,7 +544,7 @@ def _json_web(url, delai):
             return r.status, json.loads(r.read(1_000_000).decode("utf-8", "replace"))
     except urllib.error.HTTPError as e:
         return e.code, None
-    except (OSError, ValueError):
+    except (OSError, ValueError, http.client.HTTPException):
         return 0, None
 
 
@@ -957,6 +968,7 @@ class LimiteWeb(OSError):
 
 
 @mesures.chrono("recherche web")
+@reponse_du_site()
 def _recherche_web(requete, site, maxi, exclure, objectif, apres):
     """(texte JSON, résultats). Sans clé dans les Réglages : Keenable seul. Avec : Keenable sans clé, puis TinyFish,
     puis Keenable avec la clé, dont les appels sont comptés par mois. Chaque moteur est essayé une fois ; si tous sont à leur limite, une courte attente."""
@@ -986,7 +998,6 @@ def _recherche_web(requete, site, maxi, exclure, objectif, apres):
 
 def _appel_moteur(nom, cle, req):
     """Réponse JSON d'un moteur de recherche. Tout refus devient LimiteWeb : le moteur suivant prend le relais. La clé n'est jamais citée."""
-    import http.client
     import urllib.error
     import urllib.request
     import cles

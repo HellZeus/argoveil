@@ -69,6 +69,7 @@ class Client:
         self.adresse, self.cle, self.profil, self.delai = adresse.rstrip("/"), cle, profil, delai
         self.ouvreur = urllib.request.build_opener(SansRedirection)
 
+    @C.reponse_du_site()
     def envoyer(self, chemin, **d):
         if self.profil != "complet" and chemin in ("/tache", "/etat"):
             d["profil"] = self.profil  # le chef ne donne qu'un travail de texte à un PC sans carte graphique
