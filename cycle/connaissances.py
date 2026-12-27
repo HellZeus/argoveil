@@ -377,7 +377,7 @@ def videos_communes(d=None):
 
 
 def reprendre_video(video, dossier):
-    """La personne ajoute elle-même une vidéo TikTok déjà passée par la liste commune : elle devient la sienne, ses faits ne partent plus (commune.source_tiktok)."""
+    """La personne ajoute elle-même une vidéo TikTok déjà passée par la liste commune : elle devient la sienne, triée avec ses buts."""
     d = videos_communes(dossier)
     if video.startswith("_") and d.pop(video, None):
         ecrire_atomique(Path(dossier) / "commune_videos.json", json.dumps(d, ensure_ascii=False))

@@ -35,10 +35,11 @@ def a_confier(faits, mots):
     import qwen_verif
     for f in faits:
         if f.get("reessayer") and f.get("id") and f.get("note") != qwen_verif.A_RELIRE and not f.get("parti") and f.get("statut") in ("probable", "non_verifie", "conflit") and C.a_prouver(f.get("theme", "")):
-            envoi = {"id": f["id"], **{k: str(f[k]) for k in CHAMPS if f.get(k)}, "source": {"url": str((f.get("source") or {}).get("url") or "")}}
+            sans = commune.lien_inconnu(f)  # TikTok, petit site : cherché sans son lien d'origine, qui reste ici
+            envoi = {"id": f["id"], **{k: str(f[k]) for k in CHAMPS if f.get(k)}, "source": {"url": "" if sans else str((f.get("source") or {}).get("url") or "")}}
             # sans la note ni l'ancienne preuve : elles ne partent pas. Même filtre que le partage ordinaire
             tient = len(str(f["id"])) <= 100 and len(envoi["source"]["url"]) <= 2000 and all(len(envoi.get(k, "")) <= n for k, n in CHAMPS.items())  # un seul trop long ferait refuser tout l'envoi
-            if tient and not commune.raison_privee({**f, "note": "", "preuve": ""}, mots, en_plus=[envoi.get(k, "") for k in CHAMPS]):
+            if tient and not commune.raison_privee({**f, "note": "", "preuve": "", **({"source": {}} if sans else {})}, mots, en_plus=[envoi.get(k, "") for k in CHAMPS], sans_source=sans):
                 yield f, envoi
 
 
@@ -326,6 +327,10 @@ def test():
             ecrire(avant_videos)
             assert chef.etat_membre("aide", "complet")["prives"] == 3 and chef.etat_membre("maison", "complet")["prives"] == 0 and chef.etat_membre("autre", "complet")["prives"] == 0
             assert pc["maison"].envoyer("/prives", action="prendre")["fait"] is None, "jamais ses propres faits"
+            inconnus = [fait(16, source={"url": "https://www.tiktok.com/@a/video/7722257662485875999", "video": "_t"}), fait(17, source={"url": "https://petit-site.example/a"}),
+                        fait(18, source={"url": "https://petit-site.example/share/a"}), fait(19, source={"url": "https://petit-site.example/a", "document_prive": True}), fait(20, source={}),
+                        fait(21, source={"url": "https://petit-site.example/a"}, texte="Écrire à quelqu.un" + "@exemple.org.")]
+            assert [(e["id"], e["source"]) for _, e in a_confier(inconnus, [])] == [("f16", {"url": ""}), ("f17", {"url": ""})]
             vrai = qwen_verif.pousser_un
             try:
                 bonne = "[officielle] https://github.com/a/b : Citation : « Le port numéro un est ouvert par défaut. »"

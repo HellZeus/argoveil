@@ -11,6 +11,8 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 - **Un message clair quand Codex manque.** Si tu as choisi ChatGPT sans avoir Codex sur ton PC, Argoveil écrivait seulement « Codex introuvable ». Il dit maintenant quoi faire : installer l’application Codex d’OpenAI et te connecter, ou choisir une autre IA dans les Réglages.
 - **Les détails du travail sont traduits dans la version anglaise.** Des lignes comme « 3 vidéos à regarder » y restaient en français. Le texte de tes faits, lui, n’est pas modifié.
 - **Une panne de GitHub n’est plus appelée « limite ».** Quand GitHub ne marche pas, Argoveil le dit et réessaie une heure plus tard, comme avant.
+- **Plus de faits vérifiés rejoignent la base commune.** Un fait venu de TikTok, d’Instagram ou d’un petit site restait chez toi, même prouvé ensuite par une page connue, comme le wiki de Minecraft. Il est maintenant partagé avec cette page de preuve. Son lien d’origine n’est jamais envoyé. Tes documents, les liens privés et les données privées restent chez toi, comme avant.
+- **Tes autres machines cherchent aussi ces faits-là.** Si tu as coché « Mes autres machines aident à vérifier », elles reçoivent le texte du fait sans son lien d’origine.
 
 ## 0.9.81 — 27/12/2026
 

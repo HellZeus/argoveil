@@ -266,10 +266,11 @@ def chaines(x):
     return [c for v in (x.values() if isinstance(x, dict) else x if isinstance(x, (list, tuple)) else ()) for c in chaines(v)]
 
 
-def raison_privee(f, mots, dispo=None, passages=None, en_plus=()):
+def raison_privee(f, mots, dispo=None, passages=None, en_plus=(), sans_source=False):
     """Pourquoi un fait ne part pas : « source pas publique », « lien pas public », « donnée privée » ; "" s'il peut partir.
     Les contrôles du texte passent avant la visibilité (dispo peut appeler yt-dlp ou lire une page : pas pour un fait déjà refusé).
-    passages : {page: phrase qui justifie le fait} ; par défaut la page et la phrase de la note (preuve_et_phrase). Une page ne compte publique que si sa lecture sans session contient la phrase."""
+    passages : {page: phrase qui justifie le fait} ; par défaut la page et la phrase de la note (preuve_et_phrase). Une page ne compte publique que si sa lecture sans session contient la phrase.
+    sans_source : le lien d'origine ne part pas (prives.a_confier), le reste est contrôlé pareil."""
     if passages is None:
         page, phrase = preuve_et_phrase(f)
         passages = {page: phrase} if page and phrase else {}
@@ -278,7 +279,7 @@ def raison_privee(f, mots, dispo=None, passages=None, en_plus=()):
     champs = [str(f.get(k) or "") for k in ("sujet", "texte", "note", "preuve")] + [str(v) for v in source.values()] + list(en_plus)  # en_plus : tous les autres champs réellement envoyés
     texte = "\n".join(champs)
     liens = [u.rstrip(".,;:!?)]") for u in URL_TEXTE.findall(texte)]
-    if C.prive(f) or source_fermee(f.get("source")):
+    if C.prive(f) or not sans_source and source_fermee(f.get("source")):
         return "source pas publique"
     if bool(f.get("preuve")) and not url_publique(f["preuve"]) or any(not url_publique(u) for u in liens):
         return "lien pas public"
@@ -558,13 +559,16 @@ def vus(donnees):
 VIDEO_TIKTOK = re.compile(r"@[\w.]{2,40}/video/\d{15,20}", re.A)  # numéro d'une vidéo TikTok de la liste commune, comme chef.py
 
 
-def source_tiktok(f):
-    """Fait d'une vidéo TikTok de la liste commune : sa page de preuve devient sa source, avec tous les contrôles d'une page. Personne ne peut confirmer qu'une vidéo TikTok est publique,
-    et le fait restait ici pour toujours. Une vidéo TikTok ajoutée par la personne n'est jamais concernée : ses faits restent chez elle."""
-    s = f.get("source") if isinstance(f.get("source"), dict) else {}
-    if not str(s.get("url") or "").startswith("https://www.tiktok.com/") or s.get("video") not in C.videos_communes():
-        return f
-    page = preuve_et_phrase(f)[0]
+def lien_inconnu(f):
+    """Vrai si le lien d'origine est une page ouverte, mais pas sur un site connu (TikTok, Instagram, petit site). Document, lien privé ou de partage : faux, le fait reste bloqué."""
+    s = f.get("source")
+    return not C.prive(f) and not source_fermee(s) and not C.domaine_public_connu(s["url"])
+
+
+def source_connue(f):
+    """Lien d'origine sur un site inconnu : il ne part jamais, la page de preuve prend sa place, avec tous les contrôles d'une page.
+    Ce qui part est la phrase de cette page : un fait déjà prouvé ailleurs restait ici pour toujours."""
+    page = preuve_et_phrase(f)[0] if lien_inconnu(f) else ""
     return {**f, "source": {"url": page}} if page else f
 
 
@@ -577,7 +581,7 @@ def triage(donnees, propres, dispo=None):
         if f.get("statut") != "verifie" or not f.get("id") or f["id"] in deja:
             continue
         page, phrase = preuve_et_phrase(f)
-        if raison := raison_privee(source_tiktok(f), mots, dispo) or ("" if page.startswith("http") and not C.lien_youtube(page) and 20 <= len(C.passage_normal(phrase)) <= 2000 else "pas de citation publique"):  # preuve = une page, jamais une vidéo
+        if raison := raison_privee(source_connue(f), mots, dispo) or ("" if page.startswith("http") and not C.lien_youtube(page) and 20 <= len(C.passage_normal(phrase)) <= 2000 else "pas de citation publique"):  # preuve = une page, jamais une vidéo
             gardes.append({"id": f["id"], "sujet": f.get("sujet", ""), "texte": f["texte"], "raison": raison})
         else:
             p = preuve_et_phrase(f)
@@ -654,7 +658,7 @@ def contenu_public(f):
 
 def a_envoyer(f, m):
     """Ce qui part pour un fait (voir contenu_public) : la citation vérifiée de la page et les adresses nettoyées (paramètres de suivi, de session et fragments retirés)."""
-    return contenu_public({"source": source_tiktok(f).get("source"), "preuves": [{"url": m["preuve"], "citation": m["citation"]}] if m["preuve"].startswith("http") and m["citation"] else []})
+    return contenu_public({"source": source_connue(f).get("source"), "preuves": [{"url": m["preuve"], "citation": m["citation"]}] if m["preuve"].startswith("http") and m["citation"] else []})
 
 
 def partager(donnees, propres, oui, non, dispo=None):
@@ -1597,7 +1601,7 @@ def test():
             for p in (d / "commune_video.json", d / "commune_videos.json", d / "file" / "a_faire" / "video000009.txt"):
                 p.unlink()
             assert aides == [TACHES] and lire_etat(d)["mode"] == ""
-            # vidéo TikTok : prise sous un nom court, rendue sous son numéro ; ses faits partent avec leur page de preuve comme source, ceux de la personne restent ici
+            # vidéo TikTok : prise sous un nom court, rendue sous son numéro ; ses faits partent avec leur page de preuve comme source, sans le lien TikTok
             class Faux:
                 recus, video = [], {"id": "@A.b_C/video/7722257662485875999", "theme": "divers", "but": "tout", "jeton": "j"}
 
@@ -1614,13 +1618,16 @@ def test():
             assert video_commune(faux, d) == "déjà analysée ici" and [x for c_, x in faux.recus if c_ == "/video_finie"] == [{"id": faux.video["id"], "jeton": "j", "ok": True}] * 2
             fait_tt = {**f1, "id": "TT1", "source": {"video": nom_tt, "url": lien_tt, "minutage": "00:10"}}
             page_tt, phrase_tt = preuve_et_phrase(fait_tt)
-            assert raison_privee(fait_tt, []) == "site non reconnu" and source_tiktok(fait_tt)["source"] == {"url": page_tt}
-            partir, gardes = triage(d, [fait_tt, {**fait_tt, "id": "TT2", "source": {**fait_tt["source"], "video": "_a_moi"}}], lambda u, p="": "public")
-            assert [x["id"] for x in partir] == ["TT1"] and [(x["id"], x["raison"]) for x in gardes] == [("TT2", "site non reconnu")]
+            assert raison_privee(fait_tt, []) == "site non reconnu" and source_connue(fait_tt)["source"] == {"url": page_tt}
+            partir, gardes = triage(d, [fait_tt, {**fait_tt, "id": "TT2", "source": {**fait_tt["source"], "video": "_a_moi"}},
+                                          {**fait_tt, "id": "TT3", "source": {"url": "https://petit-site.example/article"}}, {**fait_tt, "id": "TT4", "source": {**fait_tt["source"], "document_prive": True}},
+                                          {**fait_tt, "id": "TT5", "source": {"url": "https://petit-site.example/share/abc"}}, {**fait_tt, "id": "TT6", "texte": "Voir https://petit-site.example/a"}], lambda u, p="": "public")
+            assert [x["id"] for x in partir] == ["TT1", "TT2", "TT3"] and [(x["id"], x["raison"]) for x in gardes] == [("TT4", "source pas publique"), ("TT5", "source pas publique"), ("TT6", "site non reconnu")]
+            assert "petit-site" not in json.dumps(a_envoyer({**fait_tt, "source": {"url": "https://petit-site.example/article"}}, {"preuve": page_tt, "citation": phrase_tt}))
             assert "tiktok" not in json.dumps(a_envoyer(fait_tt, {"preuve": page_tt, "citation": phrase_tt})).lower()
             assert triage(d, [{**fait_tt, "texte": "Écris à moi" + "@exemple.org pour l'avoir."}], lambda u, p="": "public")[0] == []  # une donnée privée reste ici, TikTok ou pas
-            C.reprendre_video(nom_tt, d)  # ajoutée ensuite par la personne : ses faits restent ici
-            assert nom_tt not in C.videos_communes() and triage(d, [fait_tt], lambda u, p="": "public")[0] == []
+            C.reprendre_video(nom_tt, d)  # ajoutée ensuite par la personne : triée avec ses buts à elle
+            assert nom_tt not in C.videos_communes()
             (d / "file" / "fini" / f"{nom_tt}.txt").unlink()
             C.ecrire_jsonl(d / "base" / "faits.jsonl", [fait_tt])  # fiche effacée, faits gardés : pas reprise pour la base commune
             assert video_commune(faux, d) == "déjà analysée ici" and nom_tt not in C.videos_communes() and not (d / "file" / "a_faire" / f"{nom_tt}.txt").exists()
