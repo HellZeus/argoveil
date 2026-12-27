@@ -835,15 +835,16 @@ class Chef:
     def peut_verifier(self, db, nom, maintenant):
         """Clé inscrite : RENDUS_PAR_JOUR tâches rendues sans réponse par 24 h ; depuis peu inscrite, en plus, TACHES_PAR_JOUR_NEUVE
         pour tout (avis, preuves refusées et tâches rendues), le temps de faire ses preuves. L'avis posé avec un fait que la clé propose elle-même
-        n'est pas une vérification : il ne compte pas. Machine du propriétaire (commande « equipe ») : aucun plafond, comme pour ses envois."""
+        n'est pas une vérification : il ne compte pas. Machine du propriétaire (commande « equipe ») : pas d'essai de 7 jours, mais le plafond des tâches
+        rendues reste : en panne, elle prendrait et rendrait la même sans fin."""
         i = db.execute("SELECT quand FROM inscrits WHERE nom=?", (nom,)).fetchone()
-        if not i or db.execute("SELECT 1 FROM meta WHERE cle=?", (f"equipe:{nom}",)).fetchone():
+        if not i:
             return True
         compte = {"n": nom, "h": maintenant - 86400}
         rendus = db.execute("SELECT COUNT(*) FROM rendus WHERE volontaire=:n AND quand>:h", compte).fetchone()[0]
         if rendus >= RENDUS_PAR_JOUR:
             return False
-        if maintenant - i["quand"] >= AGE_NEUVE_S:
+        if maintenant - i["quand"] >= AGE_NEUVE_S or db.execute("SELECT 1 FROM meta WHERE cle=?", (f"equipe:{nom}",)).fetchone():
             return True
         faites = db.execute("SELECT (SELECT COUNT(*) FROM avis WHERE volontaire=:n AND quand>:h AND tache NOT IN (SELECT tache FROM proposes WHERE auteur=:n)) + (SELECT COUNT(*) FROM refus WHERE volontaire=:n AND quand>:h)",
                             compte).fetchone()[0]
@@ -5888,7 +5889,10 @@ def test_inscription():
             assert c.peut_verifier(db, nom, t), "un fait proposé par la clé n'est pas une vérification"
             db.execute("DELETE FROM proposes WHERE tache=1000")
             db.execute("INSERT INTO meta VALUES(?,'1')", (f"equipe:{nom}",))
-            assert c.peut_verifier(db, nom, t), "machine du propriétaire : aucun plafond"
+            assert c.peut_verifier(db, nom, t), "machine du propriétaire : pas d'essai de 7 jours"
+            db.executemany("INSERT INTO rendus VALUES(?,?)", [(nom, t)] * RENDUS_PAR_JOUR)
+            assert not c.peut_verifier(db, nom, t), "en panne, même elle s'arrête"
+            db.execute("DELETE FROM rendus")
             db.execute("DELETE FROM meta WHERE cle=?", (f"equipe:{nom}",))
             assert not c.peut_verifier(db, nom, t)
             db.executemany("INSERT INTO refus VALUES(?,?,?,?)", [(2000 + i, nom, "faux", t) for i in range(REFUS_MAX)])

@@ -9,7 +9,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 - **Sans sujet, ton PC fait grandir la base commune avec les faits qu’il a déjà trouvés.** Si tu as choisi la base commune, Argoveil continue de chercher la preuve de ses faits même quand leur sujet n’est plus dans ta liste. Avant, ces faits restaient bloqués, avec un message qui demandait de leur donner un but. Ceux qu’il arrive à prouver partent dans la base commune, sauf s’ils viennent d’une source privée. Un sujet que tu mets en pause reste en pause.
 - **Retirer un sujet ne met plus de côté les faits qui attendaient leur vérification.** Avec la base commune, ils sont vérifiés comme les autres. Ceux mis de côté avant cette version ne sont pas repris.
 - **« ChatGPT seul » sans carte graphique aide enfin aux faits confiés par tes autres machines.** Avant, le serveur ne les proposait pas à un PC réglé ainsi.
-- **Envoyer beaucoup de faits n’empêche plus d’en vérifier.** Un PC inscrit depuis moins de 7 jours peut faire 200 vérifications par jour, et ses propres envois étaient comptés dedans : après un gros envoi, il ne recevait plus rien à vérifier jusqu’au lendemain.
+- **Partager ses faits ne réduit plus l’aide aux autres.** Un PC inscrit depuis moins de 7 jours peut faire 200 vérifications par jour. Les faits qu’il partageait étaient comptés dedans, il recevait donc moins de faits à vérifier. Ils ne comptent plus.
 
 ## 0.9.76 — 27/12/2026
 
