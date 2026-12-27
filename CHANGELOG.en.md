@@ -4,6 +4,10 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.82 — 2026-12-27
+
+- **A long video is no longer reported as stuck.** Argoveil tells the shared base when a task has not moved for 45 minutes. It wrongly counted a video whose analysis takes longer, even though it was moving forward frame by frame.
+
 ## 0.9.81 — 2026-12-27
 
 - **“Waiting for their turn” also counts what is left of the current task.** Argoveil translates facts in batches of 100. During a batch, the “Facts to translate” line disappeared, even with thousands left. It now stays on screen with the number of facts waiting after this batch. The same goes for checks, pages, documents, sorting and deep research.

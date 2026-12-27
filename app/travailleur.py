@@ -334,7 +334,8 @@ class Travailleur:
             self.veille_depuis = t0
         self.veille_a = t0
         try:
-            ecrits = [p.stat().st_mtime for p in (*(self.donnees / "avancement").glob("*.json"), self.dossier_travail(self.reglages()) / "progression.json") if p.exists()]
+            travail = self.dossier_travail(self.reglages())  # une longue vidéo n'écrit que fenetre.json, image par image
+            ecrits = [p.stat().st_mtime for p in (*(self.donnees / "avancement").glob("*.json"), travail / "progression.json", travail / "fenetre.json") if p.exists()]
         except OSError:
             return
         if t0 - max([self.veille_depuis, *ecrits]) > MUETTE_S:
@@ -1244,6 +1245,15 @@ def test():
                 t.veiller()
                 assert dites == ["sans avancer Tri par Qwen"] * attendu, dites
             dites.clear()
+            travail = t.dossier_travail(t.reglages())  # vidéo de plus de 45 min : seule fenetre.json avance
+            travail.mkdir(parents=True, exist_ok=True)
+            fenetre = travail / "fenetre.json"
+            avant_f = fenetre.read_bytes() if fenetre.exists() else None
+            fenetre.write_text("{}", encoding="utf-8")
+            t.veille_a, t.veille_depuis = time.time() - 61, time.time() - MUETTE_S - 9
+            t.veiller()
+            assert not dites
+            fenetre.write_bytes(avant_f) if avant_f is not None else fenetre.unlink()
             t.veille_a = time.time() - 3600
             t.veiller()
             assert not dites

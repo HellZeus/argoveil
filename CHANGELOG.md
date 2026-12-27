@@ -4,6 +4,10 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.82 — 27/12/2026
+
+- **Une longue vidéo n’est plus signalée comme bloquée.** Argoveil prévient la base commune quand une tâche n’avance plus depuis 45 minutes. Il comptait à tort une vidéo dont l’analyse dure plus longtemps, alors qu’elle avançait image par image.
+
 ## 0.9.81 — 27/12/2026
 
 - **« Attend son tour » compte aussi la suite de la tâche en cours.** Argoveil traduit les faits par paquets de 100. Pendant un paquet, la ligne « Faits à traduire » disparaissait, même s’il en restait des milliers. Elle reste maintenant affichée avec le nombre de faits qui attendent après ce paquet. C’est pareil pour les vérifications, les pages, les documents, le tri et la recherche poussée.
