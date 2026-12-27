@@ -798,7 +798,7 @@ def a_repousser(f):
 
 def apres(f):
     """Long travail de fond : une recherche poussée sur deux, sinon après les vidéos (travailleur.prochaine_etape)."""
-    return f.get("note") == A_RELIRE or bool(f.get("reessayer"))
+    return f.get("note") == A_RELIRE or bool(f.get("reessayer")) or not C.but_du_theme(f.get("theme", ""))  # sujet que la personne ne suit pas : jamais avant ses vidéos ni les vidéos communes
 
 
 def a_pousser(f):
@@ -929,7 +929,7 @@ def a_revoir(faits=None):
     vieux, repos, vieux_date = ((date.today() - timedelta(days=n)).isoformat() for n in (REVOIR_JOURS, REESSAI_JOURS, DATE_JOURS))
     age = lambda f: str(f.get("verifie_le") or f.get("date") or "")  # noqa: E731
     return sorted((f for f in faits if f["statut"] == "verifie" and (f.get("id") in vises or ((age(f) <= (vieux_date if DATE.search(f["texte"]) else vieux) or depots.bouge(f, suivis)) and f.get("revoir_rate", "") <= repos))
-                   and f.get("revoir_essai") != date.today().isoformat() and C.a_prouver(f.get("theme", ""))), key=lambda f: (not depots.bouge(f, suivis), f.get("id") not in vises, age(f)))
+                   and f.get("revoir_essai") != date.today().isoformat() and C.a_tenir_a_jour(f.get("theme", ""))), key=lambda f: (not depots.bouge(f, suivis), f.get("id") not in vises, age(f)))
 
 
 def preuves_notees(f):
@@ -1099,7 +1099,7 @@ def candidats_en_attente():
     d, choix = C.base() / "candidats", []
     for p in d.glob("*.json") if d.exists() else ():
         themes = {theme_propre(f.get("theme")) for f in json.loads(p.read_text(encoding="utf-8")).get("faits", [])}
-        if not themes or not all(C.but_du_theme(t) and C.en_attente(t) for t in themes):
+        if not themes or not all(C.garde_au_travail(t) and C.en_attente(t) for t in themes):
             choix.append((min(map(C.rang, themes), default=1), p.stat().st_mtime, p.name, p))
     return [c[-1] for c in sorted(choix)]
 

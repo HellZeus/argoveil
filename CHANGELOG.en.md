@@ -6,8 +6,8 @@ The most recent version is at the top. The installer is on the [releases](../../
 
 ## Coming next
 
-- **Without any topic, your PC helps the shared base grow with everything it has already found.** If you chose the shared base, Argoveil keeps looking for proof of its facts even when their topic is no longer in your list. Before, those facts were stuck, with a message asking you to give them a goal. The ones it manages to prove go to the shared base, unless they come from a private source. A topic you pause stays paused.
-- **Removing a topic no longer sets aside the facts that were waiting to be checked.** With the shared base, they are checked like the others.
+- **Without any topic, your PC helps the shared base grow with the facts it has already found.** If you chose the shared base, Argoveil keeps looking for proof of its facts even when their topic is no longer in your list. Before, those facts were stuck, with a message asking you to give them a goal. The ones it manages to prove go to the shared base, unless they come from a private source. This work comes after the videos. A topic you pause stays paused.
+- **Removing a topic no longer sets aside the facts that were waiting to be checked.** With the shared base, they are checked like the others. Those set aside before this version are not picked up again.
 
 ## 0.9.76 — 2026-12-27
 

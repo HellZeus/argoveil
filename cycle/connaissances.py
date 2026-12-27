@@ -426,6 +426,11 @@ def a_prouver(theme):
     return garde_au_travail(theme) and not en_attente(theme)
 
 
+def a_tenir_a_jour(theme):
+    """Revoir ses faits prouvés, suivre ses projets : ses sujets seulement ; tout, si la personne n'en suit aucun et aide la base commune."""
+    return actif(theme) if buts() else a_prouver(theme)
+
+
 # ---------- écriture sûre : l'arrêt à tout moment ne doit rien casser ----------
 def remplacer(tmp, chemin, essais=40):
     """Windows refuse de remplacer un fichier qu'un autre programme lit à cet instant (la fenêtre, toutes les 2 s) : on réessaie 2 s."""

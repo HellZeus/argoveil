@@ -38,7 +38,7 @@ def a_suivre(faits=None):
         return []
     faits = C.lire(C.base() / "faits.jsonl") if faits is None else faits
     vus, jour = connus(), date.today().isoformat()
-    noms = {depot(f) for f in faits if not f.get("remplace_par") and C.a_prouver(f.get("theme", ""))} - {""}
+    noms = {depot(f) for f in faits if not f.get("remplace_par") and C.a_tenir_a_jour(f.get("theme", ""))} - {""}
     return sorted((n for n in noms if vus.get(n, {}).get("vu_le", "") < jour), key=lambda n: (vus.get(n, {}).get("vu_le", ""), n))
 
 
