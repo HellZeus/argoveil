@@ -16,6 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import astra_texte  # noqa: E402
+import mesures  # noqa: E402
 import connaissances as C  # noqa: E402
 import sens  # noqa: E402
 
@@ -212,6 +213,7 @@ LIMITE = {"type": "json_object", "schema": {"type": "object", "required": ["fait
     "produit": {"type": "string"}}}}  # page de documentation : un seul produit, demandé après les faits (demandé dans chaque fait, il en faisait perdre la moitié)
 
 
+@mesures.chrono("réponse de l'IA")
 def brut(url, texte, consigne_, forme=None):
     """Réponse JSON brute de Qwen (texte), ou d'Astra ; réutilisée par qwen_doc et qwen_verif."""
     if url == astra_texte.URL:

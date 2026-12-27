@@ -5,8 +5,9 @@ Français | [English](CHANGELOG.en.md)
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
 ## À venir
-- **« ChatGPT seul » sans carte graphique vérifie beaucoup plus vite.** Avant, le processeur choisissait lui-même les passages de chaque page à montrer à ChatGPT, et cela pouvait prendre 40 secondes par page. ChatGPT reçoit maintenant plus de passages, choisis en un instant. Sur 277 vraies pages, la bonne phrase est gardée 267 fois, au lieu de 242. En échange, chaque page utilise un peu plus de ton quota ChatGPT.
-- **Avec « ChatGPT seul », les machines d’une même équipe vérifient plusieurs faits à la fois.** Leurs demandes partent ensemble à ChatGPT. Les autres PC gardent un fait à la fois.
+- **« ChatGPT seul » sans carte graphique vérifie beaucoup plus vite.** Avant, le processeur choisissait lui-même les passages de chaque page à montrer à ChatGPT, et cela pouvait prendre 40 secondes par page. ChatGPT reçoit maintenant plus de passages, choisis en un instant. Sur 277 vraies pages, la bonne phrase est gardée 256 fois, au lieu de 242. En échange, ChatGPT lit deux à trois fois plus de texte par page : ton quota baisse plus vite.
+- **Les machines du créateur d’Argoveil vérifient plusieurs faits à la fois avec « ChatGPT seul ».** Leurs demandes partent ensemble à ChatGPT, jusqu’à 20 faits par passage. Rien ne change pour les autres PC, qui vérifient un fait à la fois.
+- **Les machines du créateur d’Argoveil comptent aussi le temps passé et les échecs par opération**, pour trouver ce qui est lent. Seuls des nombres et des noms d’opérations partent, jamais un fait, un sujet ou un lien. Les autres PC ne comptent et n’envoient rien de cela.
 
 ## 0.9.77 — 27/12/2026
 

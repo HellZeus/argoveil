@@ -4,6 +4,7 @@ Seuls partent des liens de pages publiques, la phrase qui prouve le fait et une 
 
   python volontaire.py faire [nombre]   fait jusqu'à [nombre] tâches (1 par défaut), s'arrête si le PC sert à autre chose
   python volontaire.py test             contrôle complet avec un vrai chef local, sans IA ni recherche web"""
+import contextlib
 import ctypes
 import json
 import re
@@ -17,6 +18,7 @@ from urllib.parse import urlparse
 
 RACINE = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(RACINE / "cycle"), str(RACINE / "app"), str(RACINE / "chef")]
+import mesures  # noqa: E402
 import connaissances as C  # noqa: E402
 import machine  # noqa: E402
 import prives  # noqa: E402
@@ -116,6 +118,7 @@ def deja_prouve(url, sites):
     return any(isinstance(s, str) and f".{C.site(url)}".endswith("." + s) for s in sites)
 
 
+OCCUPE_S = 3
 _source = threading.Lock()  # le chef n'accepte qu'un appel /source_publique à la fois par clé
 
 
@@ -127,7 +130,14 @@ def sources_publiques(client, reponse):
              for p in (*reponse["preuves"], *reponse["preuves_contre"]) if 20 <= len(C.passage_normal(p["citation"])) <= 2000]
     try:
         with _source:
-            etats = commune.pages_publiques(client, pages) if pages else {}
+            for essai in range(4):
+                try:
+                    etats = commune.pages_publiques(client, pages) if pages else {}
+                    break
+                except urllib.error.HTTPError as e:
+                    if e.code != 429 or essai == 3:
+                        raise
+                    time.sleep(OCCUPE_S)  # d'autres machines au même moment : la réponse de l'IA n'est pas jetée pour ça
     except OSError as e:
         raison["panne"] = "limite" if getattr(e, "code", 0) == 429 else "serveur"
         return None
@@ -160,11 +170,16 @@ def faire_une(client, serveur, modele="petit", tenus=None):
         tenus.add(t["id"])
     try:
         return _faire(client, serveur, modele, t)
+    except BaseException:  # quota ChatGPT fini, IA en panne : le fait repart tout de suite à un autre PC
+        with contextlib.suppress(OSError, ValueError):
+            client.envoyer("/rendre", id=t["id"], jeton=t["jeton"], panne="")
+        raise
     finally:
         with _prise:
             tenus.discard(t["id"])
 
 
+@mesures.chrono("fait vérifié")
 def _faire(client, serveur, modele, t):
     reponse = verifier(serveur, t["fait"], t.get("sites") or (), t.get("pages") or ()) if t.get("genre") == "verifier_fait" else None
     if reponse is not None:
@@ -248,7 +263,7 @@ def faire(nombre, suivre=lambda regardes, resultat="", total=0: None):
         raison["code"] = "rien"
         print("rien à faire")  # l'IA n'est pas chargée pour rien
         return "rien"
-    ensemble = seul and etat.get("ensemble") is True
+    ensemble = seul and etat.get("ensemble") is True and nombre > 1
     if ensemble:
         nombre = TOURS * qwen_tri.paralleles()
     suivre(0, "", nombre)
@@ -263,7 +278,14 @@ def faire(nombre, suivre=lambda regardes, resultat="", total=0: None):
     r, fin = "rien", threading.Event()
     tenus, tenus_prives = (set(), set()) if ensemble else (None, None)
 
-    def un(_):
+    def un(i):
+        try:
+            return un_fait(i)
+        except BaseException:  # quota fini, IA en panne : les autres fils ne prennent plus rien
+            fin.set()
+            raise
+
+    def un_fait(_):
         """(résultat, panne, pause) d'un fait, ou None si le passage s'arrête : les faits déjà commencés vont au bout."""
         if fin.is_set():
             return None
@@ -545,6 +567,34 @@ def test():
                 fini, vus, _ = passe(True, ["recu", "web", "recu", "recu"] + ["recu"] * 9)
                 assert fini == "rendue" and [v[3] for v in vus if v[1] == "rendue"] == ["web"] and 4 <= len(vus) - 1 < 8 and vus[-1][1] == "recu", vus
                 assert passe(True, ["page"] * 99)[0] == "rendue" and len(passe(True, ["page"] * 99)[1]) == 9  # pages illisibles : les suivants
+                # quota ChatGPT fini en plein passage : tous les faits pris sont rendus, sauf celui qui a eu sa réponse, et plus aucun n'est pris
+                pris, sortis, verrou = [], [], threading.Lock()
+
+                def envoyer(chemin, **k):
+                    with verrou:
+                        if chemin == "/tache":
+                            pris.append(len(pris) + 1)
+                            return {"tache": {"id": pris[-1], "jeton": "j", "genre": "verifier_fait", "fait": {"texte": "x"}}}
+                        if chemin in ("/rendre", "/reponse"):
+                            sortis.append((chemin, k["id"]))
+                            return {"resultat": "recu"}
+                    return {"pour_toi": 9, "prives": 0, "ensemble": True}
+
+                def verifie(serveur, f, *a):
+                    premier = threading.current_thread().name.endswith("_0")
+                    time.sleep(.3 if premier else .02)
+                    if not premier:
+                        raise qwen_tri.astra_texte.Erreur("plus de quota", "attendre")
+                    return {"code": "introuvable", "preuves": [], "preuves_contre": []}
+                with patch.object(commune, "origine_ok", lambda *a: True), patch.object(garde, "raison_pause", lambda *a: ""), patch.object(C, "reglages", lambda: {"profil": "potato", "analyse": "astra_seul"}), \
+                        patch(f"{__name__}.Client") as cl, patch.object(qwen_tri, "demarrer", lambda **k: (MagicMock(), "astra")), patch(f"{__name__}.verifier", verifie):
+                    cl.return_value.envoyer = envoyer
+                    try:
+                        faire(5)
+                        raise AssertionError("quota ignoré")
+                    except qwen_tri.astra_texte.Erreur:
+                        pass
+                assert 4 <= len(pris) <= 7 and sorted(i for _, i in sortis) == pris and [c for c, _ in sortis].count("/reponse") == 1, (pris, sortis)
                 essais = iter([""] * 5)
                 fini, vus, _ = passe(True, ["recu"] * 99, lambda: next(essais, "jeu lancé"))
                 assert fini == "pause" and [v[1] for v in vus[1:]] == ["recu"] * 4 and raison["code"] == "pause", (fini, vus)
@@ -553,9 +603,11 @@ def test():
             # la cause d'une tâche rendue
             preuve_lue = {"code": "confirme", "preuves": [{"url": "https://docs.papermc.io/x", "citation": "Paper demande Java 21 ou plus."}], "preuves_contre": []}
             refus = urllib.error.HTTPError("https://x", 429, "x", {}, None)
+            with patch(f"{__name__}.OCCUPE_S", 0), patch.object(commune, "pages_publiques", side_effect=[refus, refus, {}]):  # serveur occupé un instant : la réponse n'est pas perdue
+                assert sources_publiques(None, preuve_lue)["code"] == "preuve_non_publique"
             for effet, cause in ((refus, "limite"), (OSError("coupé"), "serveur"), (lambda c, pages: {(p["url"], p["empreinte"]): "a_retenter" for p in pages}, "page")):
                 raison["panne"] = ""
-                with patch.object(commune, "pages_publiques", side_effect=effet):
+                with patch(f"{__name__}.OCCUPE_S", 0), patch.object(commune, "pages_publiques", side_effect=effet):
                     assert sources_publiques(None, preuve_lue) is None and raison["panne"] == cause, cause
         finally:
             os.environ.pop("CYCLE_DONNEES") if garde_env is None else os.environ.update(CYCLE_DONNEES=garde_env)

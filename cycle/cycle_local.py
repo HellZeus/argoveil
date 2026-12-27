@@ -654,7 +654,7 @@ def test_sens():
             assert "montre le coût" in qwen_verif.passage_sens(enorme, f)
             # « ChatGPT seul » sans modèle de sens : des passages de toute la page, dans l'ordre, sans moteur ; sans ChatGPT, une seule fenêtre comme avant
             with patch.object(sens, "serveur", lambda: None), patch.object(sens, "empreintes", side_effect=AssertionError):
-                assert "montre le coût" in (large := qwen_verif.passages_mots(enorme, f)) and len(large) <= 24 * 1250 and all(x in enorme for x in large.split("\n[…]\n"))
+                assert "montre le coût" in (large := qwen_verif.passages_mots(enorme, f)) and len(large) <= 12 * 1250 and all(x in enorme for x in large.split("\n[…]\n"))
                 for seul in (True, False):
                     with patch.object(qwen_verif.qwen_tri.astra_texte, "choisi", lambda: seul):
                         assert qwen_verif.passage_sens(enorme, f) == (large if seul else qwen_verif.passage(enorme, f)) and qwen_verif.passage_sens("court", f) == "court"

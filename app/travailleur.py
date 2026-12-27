@@ -24,6 +24,7 @@ import sauvegardes  # noqa: E402
 from skills import TravailSkills  # noqa: E402
 RACINE = ICI.parent
 sys.path.insert(1, str(RACINE / "cycle"))
+import mesures  # noqa: E402
 import commune  # noqa: E402
 ETAPE_CONSEILS = ("conseils", "Je cherche ta réponse")
 AVEC_IA = {ETAPE_CONSEILS[1], "Tri par Qwen", "Vérification par Qwen", "Recherche poussée", "Traduction des faits communs"}  # en panne en même temps que l'analyse : le moteur est en cause, pas la vidéo
@@ -435,6 +436,7 @@ class Travailleur:
     def noter_echec(self, code):
         """Étape arrêtée sur une erreur. Après ESSAIS_MAX fois de suite : la vidéo en cours va dans « erreurs » ;
         si aucune vidéo n'est en cause (moteur en panne dès le lancement), la file est gardée et on attend."""
+        mesures.ajouter(self.etape, time.time() - self.debut_etape, code != 0)
         if code == 0:
             self.echecs.pop(self.etape, None)
             self.pannes.pop(self.etape, None)

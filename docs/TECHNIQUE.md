@@ -533,4 +533,10 @@ Depuis, Argoveil peut aussi travailler réduit : voir « Réduit près de l'horl
 - `/tache` accepte `tenus` (faits déjà en cours sur cette machine, 15 au plus) ; ignoré pour toute autre clé, qui retrouve son unique fait.
 - Un arrêt (pause, plus rien, panne) empêche les faits suivants ; ceux déjà commencés vont au bout et sont comptés.
 - Par fil : `volontaire.raison` et `qwen_doc.tache_commune()` (jamais de lecteur de PDF). `/source_publique` : un appel à la fois.
-- Sans modèle de sens, ChatGPT reçoit les 24 morceaux triés par les mots (`qwen_verif.passages_mots`) ; `sens_cpu` ne sert plus qu'au petit modèle.
+- Sans modèle de sens, ChatGPT reçoit les 12 meilleurs morceaux, triés par les mots (`qwen_verif.passages_mots`) ; `sens_cpu` ne sert plus qu'au petit modèle.
+
+## Mesures (machines du propriétaire)
+- `cycle/mesures.py` : `chrono(opération)` et `ajouter()` écrivent un total par jour dans `mesures.sqlite` (nombre, secondes, échecs), 30 jours. Rien si la clé n'est pas `equipe:` ou si la base commune n'est pas choisie.
+- Noms d'une liste fermée (`CLES`), contrôlée aussi par le chef (`/mesures`, 403 hors `equipe:`). Les totaux des 3 derniers jours repartent à chaque passage « Base commune » et remplacent les précédents.
+- Voir : `python cycle/mesures.py` sur le PC, `chef.py DOSSIER mesures` sur le serveur, onglet « Performances » de la page de gestion.
+- Plusieurs faits ensemble : leurs temps s'ajoutent. « réponse de l'IA » comprend l'attente du paquet envoyé à ChatGPT.

@@ -5,8 +5,9 @@
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
 ## Coming next
-- **“ChatGPT only” without a graphics card checks facts much faster.** Before, the processor itself chose which passages of each page to show ChatGPT, which could take 40 seconds per page. ChatGPT now gets more passages, chosen in an instant. On 277 real pages, the right sentence is kept 267 times instead of 242. In exchange, each page uses a little more of your ChatGPT quota.
-- **With “ChatGPT only”, machines on the same team check several facts at once.** Their requests go to ChatGPT together. Other PCs still check one fact at a time.
+- **“ChatGPT only” without a graphics card checks facts much faster.** Before, the processor itself chose which passages of each page to show ChatGPT, which could take 40 seconds per page. ChatGPT now gets more passages, chosen in an instant. On 277 real pages, the right sentence is kept 256 times instead of 242. In exchange, ChatGPT reads two to three times more text per page, so your quota goes down faster.
+- **The Argoveil creator’s own machines check several facts at once with “ChatGPT only”.** Their requests go to ChatGPT together, up to 20 facts per run. Nothing changes for other PCs, which check one fact at a time.
+- **The Argoveil creator’s own machines also count the time spent and the failures for each operation**, to find what is slow. Only numbers and operation names are sent, never a fact, a topic or a link. Other PCs neither count nor send any of this.
 
 ## 0.9.77 — 2026-12-27
 

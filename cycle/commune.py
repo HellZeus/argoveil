@@ -25,6 +25,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve
 import astra_texte  # noqa: E402
 import carte  # noqa: E402
 import categories as A  # noqa: E402
+import mesures  # noqa: E402
 import connaissances as C  # noqa: E402
 import prives  # noqa: E402
 import recherche  # noqa: E402
@@ -775,6 +776,7 @@ def pages_du_fait(f):
     return list(sortie.values())
 
 
+@mesures.chrono("contrôle par le serveur")
 def pages_publiques(client, pages):
     """Étape 1 de l'envoi en deux temps : seules les pages (adresse + empreinte du passage + longueur, jamais le texte du fait) partent à /source_publique ; le chef les relit lui-même
     depuis Internet et y cherche l'empreinte. Pas de cache : chaque paquet redemande. Rend {adresse+empreinte: « publique » | « a_retenter » | « refus »} (refus = ni publique ni à retenter).
@@ -1231,6 +1233,7 @@ def passage(aider=None):
                 dire_raison(client, "panne")
             raise
         dire_raison(client, V.raison["code"] or (r if r in ("rien", "rendue") else "aide"), rendues[-1] if rendues else "")  # même si le passage a fini sur un succès
+        mesures.envoyer(client)
         suivi.etat["aide"] = None
         suivi.fait(f"aide à la vérification : {r}")
         if videos and not voulues(C.reglages()):  # décochée pendant l'aide, qui peut durer

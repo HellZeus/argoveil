@@ -28,6 +28,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import mesures  # noqa: E402
 import connaissances as C  # noqa: E402
 import documents  # noqa: E402
 import qwen_tri  # noqa: E402
@@ -305,6 +306,7 @@ def ignorer_pdf(url):
 PAGE_MAX = 10_000_000  # 3 Mo avant le 20/12/2026 : la fin était perdue sans rien dire. Le serveur de la base commune et lue_sans_session restent à 3 Mo
 
 
+@mesures.chrono("lecture de page")
 def telecharger(url):
     _ARRIVEE.url = url
     if m := FICHE_MODRINTH.match(url):

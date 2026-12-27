@@ -17,6 +17,9 @@ from datetime import date, datetime
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import mesures  # noqa: E402
+
 TYPES = {"outil", "astuce", "chiffre", "avis", "pub"}
 STATUTS = {"verifie": "Vérifié", "probable": "Probable (une seule source moyenne)",
            "montre": "Montré en vidéo (à essayer, pas de preuve web)", "non_verifie": "Non vérifié",
@@ -944,6 +947,7 @@ class LimiteWeb(OSError):
         self.attente = attente
 
 
+@mesures.chrono("recherche web")
 def _recherche_web(requete, site, maxi, exclure, objectif, apres):
     """(texte JSON, résultats). Sans clé dans les Réglages : Keenable seul. Avec : Keenable sans clé, puis TinyFish,
     puis Keenable avec la clé, dont les appels sont comptés par mois. Chaque moteur est essayé une fois ; si tous sont à leur limite, une courte attente."""

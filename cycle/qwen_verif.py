@@ -30,6 +30,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import mesures  # noqa: E402
 import connaissances as C  # noqa: E402
 import depots  # noqa: E402
 import prives  # noqa: E402
@@ -44,6 +45,7 @@ RANG = {"officielle": 0, "reconnue": 1, "autre": 2}
 FENETRE = 6000  # caractères de page donnés à Qwen (le passage qui parle le plus du fait)
 CONSIGNE_PASSAGE = "Instruct: Trouve le passage de la page qui confirme ou contredit ce fait\nQuery: "
 MORCEAU_SENS, PAS_SENS, GARDES_SENS, GARDES_CPU = 1200, 800, 8, 4  # 277 vraies pages le 20/12/2026, bonne phrase gardée : 242 avec 4 passages, 258 avec 8
+MORCEAUX_CHATGPT = 12  # voir passages_mots
 MORCEAUX_CPU = 24  # au processeur, le modèle de sens ne lit que ceux-là ; mesuré sur 141 vraies preuves : bon passage gardé 132 fois, contre 133 en lisant toute la page, environ 2,5 fois plus vite
 CONSIGNE = """Tu vérifies UN fait pour une base de connaissances. On te donne le fait, puis un extrait d'une page web.
 1. Découpe le fait en éléments : chaque nom (commande, plugin, réglage, outil, menu), chaque chiffre, version ou
@@ -277,12 +279,13 @@ def recoller(texte, debuts):
 
 
 def passages_mots(texte, fait):
-    """« ChatGPT seul » sans carte graphique : les 24 morceaux triés par les mots, tous donnés à ChatGPT. Le modèle de sens au processeur n'en gardait que 4 parmi ceux-là
-    et mettait 41 s par page (4 cœurs, 27/12/2026). Bonne phrase gardée sur 277 vraies pages : 267, contre 242 avec 4 passages choisis par le sens."""
+    """« ChatGPT seul » sans carte graphique : les morceaux triés par les mots. Le modèle de sens au processeur mettait 41 s par page (4 cœurs, 27/12/2026).
+    Bonne phrase gardée sur 277 vraies pages : 242 avec 4 passages choisis par le sens ; par les mots, 248 avec 8, 256 avec 12, 267 avec 24, mais une fois et demie plus de texte, donc de quota."""
     debuts = range(0, max(1, len(texte) - (MORCEAU_SENS - PAS_SENS)), PAS_SENS)
-    return recoller(texte, (debuts[i] for i in tri_mots([texte[d:d + MORCEAU_SENS] for d in debuts], fait, MORCEAUX_CPU)))
+    return recoller(texte, (debuts[i] for i in tri_mots([texte[d:d + MORCEAU_SENS] for d in debuts], fait, MORCEAUX_CHATGPT)))
 
 
+@mesures.chrono("choix des passages")
 def passage_sens(texte, fait):
     """Les 8 morceaux de 1200 caractères (4 au processeur) les plus proches du fait par le sens, dans l'ordre de la page, voisins recollés ; sans le modèle de sens, par les mots."""
     if len(texte) <= FENETRE:

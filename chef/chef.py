@@ -63,6 +63,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "cycle"))
 sys.path.append(str(Path(__file__).resolve().parent))
 import categories as A  # noqa: E402
+import mesures  # noqa: E402
 import connaissances as C  # noqa: E402
 import index_docs  # noqa: E402
 import qwen_doc  # noqa: E402
@@ -175,6 +176,7 @@ CREATE TABLE IF NOT EXISTS videos_manques(theme TEXT, notion TEXT, etat TEXT NOT
 CREATE TABLE IF NOT EXISTS videos_prises(video TEXT, volontaire TEXT, groupe TEXT, quand REAL, echec INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(video, volontaire));
 CREATE TABLE IF NOT EXISTS meta(cle TEXT PRIMARY KEY, valeur TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS pannes(jour TEXT, nom TEXT, code TEXT, n INTEGER NOT NULL, PRIMARY KEY(jour, nom, code));  -- pour trouver et corriger la cause
+CREATE TABLE IF NOT EXISTS mesures(jour TEXT, nom TEXT, cle TEXT, n INTEGER NOT NULL, s REAL NOT NULL, echecs INTEGER NOT NULL, PRIMARY KEY(jour, nom, cle));  -- temps passé, machines du propriétaire seulement
 CREATE TABLE IF NOT EXISTS situations(nom TEXT PRIMARY KEY, code TEXT NOT NULL, version TEXT NOT NULL, quand REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS prives(auteur TEXT NOT NULL, id TEXT NOT NULL, fait TEXT NOT NULL, etat TEXT NOT NULL DEFAULT 'a_faire', volontaire TEXT, jeton TEXT, echeance REAL,
   essais INTEGER NOT NULL DEFAULT 0, reponse TEXT, quand REAL NOT NULL, PRIMARY KEY(auteur, id));  -- /prives : faits pas prouvés d'une machine de l'équipe, pour ses autres machines seulement ; jamais publiés, effacés dès que l'auteur a la réponse
@@ -192,7 +194,7 @@ INACTIVITE_S = 30 * 86400
 PREAVIS_S = 7 * 86400
 REFUS_MAX, PIEGES_RATES_MAX = 3, 2  # au-delà, une clé inscrite est écartée (retirée) : ses avis ne comptent plus
 ROUTES_VERIF = ("/etat", "/tache", "/rendre", "/reponse", "/validee", "/source_publique")  # /source_publique : le vérificateur passe par l'empreinte avant toute citation
-TOUTES_ROUTES = (*ROUTES_VERIF, "/proposer", "/carte", "/rapport", "/video", "/video_finie", "/videos_manques", "/relire", "/prives")  # vidéos communes : jamais le vérificateur du serveur (pas de carte graphique)
+TOUTES_ROUTES = (*ROUTES_VERIF, "/proposer", "/carte", "/rapport", "/video", "/video_finie", "/videos_manques", "/relire", "/prives", "/mesures")  # vidéos communes : jamais le vérificateur du serveur (pas de carte graphique)
 # Pourquoi un PC n'aide pas, dit par lui à la fin de son passage (/etat) : liste fermée, jamais un texte libre
 RAISONS = ("aide", "rien", "rendue", "pause", "heures", "carte", "quota", "quota_illisible", "codex_absent", "codex_deconnecte", "codex_erreur",
            "moteur_absent", "modele_absent", "memoire", "panne", "autre")
@@ -2559,6 +2561,22 @@ class Chef:
                 + self.permis.format("NOT IN") + " AND " + BESOIN,
                 {"nom": nom, "t": t0, "profil": profil, "conf": 0 if self.db.execute("SELECT 1 FROM inscrits WHERE nom=?", (nom,)).fetchone() else 1}).fetchone()[0]
 
+    def noter_mesures(self, nom, lignes):
+        """Totaux du jour d'une machine du propriétaire, remplacés à chaque envoi. Faux pour toute autre clé. Opérations d'une liste fermée et nombres : aucun texte libre n'entre."""
+        jours = {time.strftime("%Y-%m-%d", time.localtime(time.time() - j * 86400)) for j in range(-1, mesures.JOURS_ENVOYES + 2)}  # un jour de marge : le PC et le serveur n'ont pas la même heure
+        if not isinstance(lignes, list) or len(lignes) > len(jours) * len(mesures.CLES):
+            raise ValueError("mesures")
+        for l in lignes:
+            if not (isinstance(l, list) and len(l) == 5 and isinstance(l[0], str) and l[0] in jours and isinstance(l[1], str) and l[1] in mesures.CLES and type(l[2]) is int and 0 < l[2] < 10**7
+                    and type(l[3]) in (int, float) and 0 <= l[3] < 10**8 and type(l[4]) is int and 0 <= l[4] <= l[2]):
+                raise ValueError("mesure")
+        with self.ecrire() as db:
+            if not db.execute("SELECT 1 FROM meta WHERE cle=?", (f"equipe:{nom}",)).fetchone():
+                return False
+            db.execute("DELETE FROM mesures WHERE jour<?", (time.strftime("%Y-%m-%d", time.localtime(time.time() - mesures.JOURS_GARDES * 86400)),))
+            db.executemany("INSERT OR REPLACE INTO mesures VALUES(?,?,?,?,?,?)", [(j, nom, c, n, s, e) for j, c, n, s, e in lignes])
+        return True
+
     def situation(self, nom, code, version, panne=None):
         """Garde la dernière raison seulement ; un code inconnu (PC plus récent que ce serveur) devient « autre »."""
         version = version if isinstance(version, str) and re.fullmatch(r"[0-9]{1,4}(?:\.[0-9]{1,4}){2}", version) else ""
@@ -2890,6 +2908,8 @@ def serveur(chef, ip="127.0.0.1", port=PORT, secret_proxy=None):
                     if r.get("fait"):
                         r["fait"]["pages"] = index_docs.pour_fait(chef.dossier, r["fait"]["fait"])  # travail préparé, comme pour /tache
                     return self.repondre(200, r)
+                if self.path == "/mesures":
+                    return self.repondre(200, {"ok": True}) if chef.noter_mesures(nom, d["lignes"]) else self.repondre(403, {"erreur": "cette clé ne permet pas cela"})
                 if self.path == "/rapport":
                     n = chef.rapport(nom, d["texte"])
                     return self.repondre(200, {"recu": n}) if n else self.repondre(429, {"erreur": "trop de rapports aujourd'hui, réessaie demain"})
@@ -6360,6 +6380,9 @@ def main(args):
     elif ordre == "pannes":
         lignes = chef.db.execute("SELECT jour, nom, code, n FROM pannes ORDER BY jour DESC, n DESC").fetchall()
         print("\n".join(f"{p['jour']}  {p['nom']}  {p['code']}  {p['n']} fois" for p in lignes) or "aucune panne signalée")
+    elif ordre == "mesures":
+        lignes = chef.db.execute("SELECT nom, cle, SUM(n) n, SUM(s) s, SUM(echecs) e FROM mesures GROUP BY nom, cle ORDER BY nom, s DESC").fetchall()
+        print("\n".join(f"{x['nom']}  {x['cle']} : {x['n']} fois, {x['s'] / x['n']:.1f} s en moyenne, {x['e']} échec(s)" for x in lignes) or "aucune mesure reçue")
     elif ordre == "relancer":
         print(f"{chef.relancer()} tâche(s) remise(s) en file")
     else:
