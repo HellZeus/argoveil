@@ -140,9 +140,9 @@ Tout : Supprimer le dossier `Logiciel_Cycle` (et `Logiciel_Cycle_essai` s'il exi
 - **Avis** : `POST /idee_avis` `{fait, avis: 1 | -1 | 0}` écrit `base/idees_avis.json`. « Pas utile » : l'idée n'est plus montrée ; les deux listes sont données à l'IA au choix suivant.
 
 ## Suivi des projets GitHub (`cycle/depots.py`)
-- Une fois par jour, chaque projet GitHub qui sert de preuve est regardé, sans IA. Ses noms de versions sont demandés par « git » (`etiquettes`) ; s'ils n'ont pas changé, l'API n'est pas appelée. Elle l'est pour un projet nouveau, qui a bougé, disparu ou mal lu, et une fois par semaine pour les autres : 25 par heure au plus, 200 avec la clé. Résultat : `base/depots.jsonl`.
+- Une fois par jour, chaque projet GitHub qui sert de preuve est regardé, sans IA. Ses noms de versions sont demandés par « git » (`etiquettes`) ; s'ils n'ont pas changé, l'API n'est pas appelée. Un projet connu mais jamais lu par « git » passe aussi sans l'API si sa page `releases/latest` donne la version déjà notée (`derniere`). L'API sert pour un projet nouveau, qui a bougé, disparu ou mal lu, et une fois par semaine pour les autres, le plus ancien d'abord : 25 par heure au plus, 200 avec la clé. Limite atteinte : les projets connus continuent par « git », même après une semaine (sans clé, 214 projets sont relus par l’API en deux semaines au plus, 400 en trois : essais simulés), et le suivi écrit combien attendent. Trois pages sans réponse de suite : arrêt, la suite dans une heure. Résultat : `base/depots.jsonl`.
 - Nouvelle version publiée, projet disparu, ou autre projet à la même adresse : ses faits « Vérifié » repassent en premier dans la revérification. Archivé ou renommé : c'est seulement affiché.
-- Limite : un projet archivé, renommé ou remplacé sans nouvelle version, ou une version publiée plus d'un jour après son étiquette, peut n'être vu qu'au bout de 7 jours.
+- Limite : un projet archivé, renommé ou remplacé sans nouvelle version, ou une version publiée plus d'un jour après son étiquette, peut n'être vu qu'au bout de 7 jours, ou d’environ deux semaines pour 200 projets sans clé, plus au-delà.
 - Limite : un projet qui ne publie pas de version garde la règle des 90 jours.
 
 ## Installateur

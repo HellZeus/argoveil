@@ -4,6 +4,11 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## 0.9.80 — 2026-12-27
+
+- **Software tracking no longer stops after about twenty projects.** Without a key, GitHub accepts 60 requests per hour, and Argoveil then waited an hour. Software it already knows is now checked through its GitHub pages, which do not count towards that limit. On a real list, 202 out of 214 projects went through in one go, in under two minutes. New projects and those that have changed still go through the limit, so they may wait an hour or more.
+- **The task details say why tracking stops.** When the GitHub limit is reached or GitHub does not answer, Argoveil writes how many projects are left to check in an hour. You see it by opening the task under “Last finished tasks” (this line is in French for now).
+
 ## 0.9.79 — 2026-12-27
 
 - **One single base when you take part in the shared base.** In “Knowledge”, “My base” gives way to the shared base, and your facts verified on a public page are sent there by themselves, then validated. A search no longer shows the same fact twice, once in your words and once in the words of the page. “To verify” keeps what doesn’t have enough proof yet. “Only on this PC” keeps your documents and your verified facts that aren’t in the shared base, for example because of private data. Nothing is deleted. If you keep everything at home, nothing changes.

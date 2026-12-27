@@ -4,6 +4,11 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.80 — 27/12/2026
+
+- **Le suivi des logiciels ne s’arrête plus au bout d’une vingtaine.** Sans clé, GitHub accepte 60 demandes par heure, et Argoveil attendait ensuite une heure. Les logiciels déjà connus sont maintenant contrôlés par leurs pages GitHub, qui ne comptent pas dans cette limite. Sur une vraie liste, 202 logiciels sur 214 sont passés d’un coup, en moins de deux minutes. Les nouveaux et ceux qui ont changé passent encore par la limite : ils peuvent attendre une heure ou plus.
+- **Le détail de la tâche dit pourquoi le suivi s’arrête.** Quand la limite de GitHub est atteinte ou que GitHub ne répond pas, Argoveil écrit combien de logiciels restent à regarder dans une heure. Tu le vois en ouvrant la tâche dans « Dernières tâches finies ».
+
 ## 0.9.79 — 27/12/2026
 
 - **Une seule base quand tu participes à la base commune.** Dans « Savoir », « Ma base » laisse sa place à la base commune, et tes faits vérifiés sur une page publique y sont envoyés tout seuls, puis validés. Une recherche ne montre plus deux fois le même fait, une fois avec ta phrase et une fois avec celle de la page. « À vérifier » garde ce qui n’a pas encore de preuve suffisante. « Seulement sur ce PC » garde tes documents et tes faits vérifiés qui ne sont pas dans la base commune, par exemple à cause d’une donnée privée. Rien n’est effacé. Si tu gardes tout chez toi, rien ne change.
