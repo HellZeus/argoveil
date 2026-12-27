@@ -7,6 +7,7 @@ Une invitation collée à la main (même fichier chef.json) remplace l'inscripti
 
   python commune.py test   contrôle complet avec un vrai chef local, sans IA ni recherche web"""
 import contextlib
+import functools
 import getpass
 import hashlib
 import ipaddress
@@ -457,19 +458,18 @@ def phrase_partagee(f):
     return norme(nettoyer_texte(preuve_et_phrase(f)[1])) if f.get("statut") == "verifie" else ""
 
 
-def partis(donnees):
-    """Numéros des faits de la personne envoyés (ou en route) vers la base commune."""
-    try:
-        return {l[1:] for l in (Path(donnees) / "commune_vus.txt").read_text(encoding="utf-8").split() if l[:1] == "+"}
-    except OSError:
-        return set()
+@functools.lru_cache(maxsize=2)
+def _textes_communs(donnees, _dates):
+    return {norme(f.get("texte")) for f in [*C.lire(donnees / "base" / "commune.jsonl"), *carte.lire(donnees / "base").get("faits", [])]}
 
 
 def chez_toi(donnees, propres):
-    """Une seule base à l'écran pour qui participe : ses faits vérifiés qui ne sont PAS dans la base commune (jamais envoyés, ou encore dans la file)."""
-    envoyes = partis(donnees)
-    file = {norme(f.get("texte")) for f in C.lire(Path(donnees) / "commune_a_envoyer.jsonl")}
-    return [f for f in propres if f.get("statut") == "verifie" and not f.get("remplace_par") and (f.get("id") not in envoyes or file and phrase_partagee(f) in file)]
+    """Une seule base à l'écran pour qui participe : ses faits vérifiés qui ne sont PAS dans la base commune reçue (validés ou en attente là-bas).
+    « Envoyé » ne suffit pas : un fait refusé, ou dont la carte n'est pas encore arrivée, resterait introuvable."""
+    donnees = Path(donnees)
+    dates = tuple((f.stat().st_mtime_ns, f.stat().st_size) if f.exists() else 0 for f in (donnees / "base" / "commune.jsonl", donnees / "base" / carte.FICHIER))
+    communs = _textes_communs(donnees, dates)
+    return [f for f in propres if f.get("statut") == "verifie" and not f.get("remplace_par") and not {norme(f.get("texte")), phrase_partagee(f)} & communs]
 
 
 def faits(donnees, propres=()):

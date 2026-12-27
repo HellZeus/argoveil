@@ -661,11 +661,11 @@ const TEXTES = {fr: {
   "a.tonCiel": "Ton ciel",
   "a.faitsCommune": "faits vérifiés, partagés par tous",
   "a.enVerification": "trouvés par ton PC, sans preuve suffisante pour l’instant",
-  "a.surCePC": "vérifiés, mais seulement sur ce PC",
+  "a.surCePC": "seulement sur ce PC (documents compris)",
   "a.parTonPC": "Trouvé par ton PC",
   "s.surCePC": "Seulement sur ce PC",
-  "s.surCePCP": "Tes documents, et les faits qui ne peuvent pas rejoindre la base commune : page pas ouverte à tous ou pas reconnue, ou donnée privée. Un fait qui attend son envoi est aussi ici.",
-  "s.aVerifierCommune": "Trouvés par ton PC, sans preuve suffisante, contredits ou faux. Si Argoveil trouve une vraie preuve pour l’un d’eux, il part tout seul dans la base commune.",
+  "s.surCePCP": "Tes documents, et tes faits vérifiés qui ne sont pas dans la base commune : page pas ouverte à tous ou pas reconnue, donnée privée, envoi pas encore fait ou refusé.",
+  "s.aVerifierCommune": "Trouvés par ton PC, sans preuve suffisante, contredits ou faux. Si Argoveil trouve une vraie preuve sur une page publique, le fait est envoyé tout seul à la base commune.",
   "a.faitsAVerifier": "autres, dans « À vérifier »",
   "a.faitsVerifies": "faits vérifiés sur le web",
   "ap.valides": "viennent de ton PC et sont validés, {a} attendent d’être validés",
@@ -1619,11 +1619,11 @@ en: {
   "a.tonCiel": "Your sky",
   "a.faitsCommune": "verified facts, shared by everyone",
   "a.enVerification": "found by your PC, without enough proof for now",
-  "a.surCePC": "verified, but only on this PC",
+  "a.surCePC": "only on this PC (documents included)",
   "a.parTonPC": "Found by your PC",
   "s.surCePC": "Only on this PC",
-  "s.surCePCP": "Your documents, and the facts that cannot join the shared base: page not open to everyone or not recognised, or private data. A fact waiting to be sent is here too.",
-  "s.aVerifierCommune": "Found by your PC, without enough proof, contradicted or false. If Argoveil finds real proof for one of them, it goes to the shared base by itself.",
+  "s.surCePCP": "Your documents, and your verified facts that are not in the shared base: page not open to everyone or not recognised, private data, not sent yet or refused.",
+  "s.aVerifierCommune": "Found by your PC, without enough proof, contradicted or false. If Argoveil finds real proof on a public page, the fact is sent to the shared base by itself.",
   "a.faitsAVerifier": "others, in “To verify”",
   "a.faitsVerifies": "facts verified on the web",
   "ap.valides": "come from your PC and are validated, {a} are waiting to be validated",
@@ -3116,7 +3116,7 @@ function ouvrir(o) {
 }
 onglets.forEach(b => b.onclick = () => ouvrir(b.dataset.onglet));
 /* Une seule recherche : ta base + la base commune (si tu y as accès), mêlées avec leur provenance ; sinon, une recherche à lancer. */
-const PROVENANCE = f => f.commune || f.partage ? t('b.commune') : String(f.id || '').startsWith('D') ? t('a.mesDocuments') : t(participe() ? 's.surCePC' : 'a.maBase');
+const PROVENANCE = f => f.commune || f.partage ? t('b.commune') : String(f.id || '').startsWith('D') ? t('a.mesDocuments') : t(!participe() ? 'a.maBase' : f.statut === 'verifie' ? 's.surCePC' : 's.aVerifier');
 $('formA').onsubmit = async e => {
   e.preventDefault();
   const champ = $('aQ'), q = champ.value.trim(), zone = $('reponseA');
@@ -3144,7 +3144,7 @@ $('reponseA').onclick = e => {
     ouvrir('reglages'); ouvrirLigne('partage');
     return;
   }
-  if (e.target.closest('[data-voir]')) { CIEL.base = ''; $('rQ').value = $('aQ').value; $('rStatut').value = $('rTheme').value = $('rCategorie').value = ''; CIEL.sous = null; ouvrir('savoir'); }
+  if (e.target.closest('[data-voir]')) { CIEL.base = participe() ? 'commune' : ''; $('rQ').value = $('aQ').value; $('rStatut').value = $('rTheme').value = $('rCategorie').value = ''; CIEL.sous = null; ouvrir('savoir'); }
   if (e.target.closest('[data-lancer]')) { $('conseilQuestion').value = $('aQ').value; ouvrir('demander'); $('conseilForm').requestSubmit(); }
 };
 $('bPause').onclick = () => agir($('bPause').dataset.action || '/pause');

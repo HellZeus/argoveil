@@ -486,6 +486,18 @@ def lignes(fichier):
     return fichier.read_bytes().count(b"\n") if fichier.exists() else 0
 
 
+_chez_toi = {}
+
+
+def nombre_chez_toi(d, verifies):
+    """Ce que montre l'onglet « Seulement sur ce PC ». Refait seulement si un fichier a changé : la page demande /etat toutes les 2 secondes."""
+    base = Path(d) / "base"
+    cle = (str(d), *((f.stat().st_mtime_ns, f.stat().st_size) if f.exists() else 0 for f in (base / "faits.jsonl", base / "commune.jsonl", base / "carte_commune.json")))
+    if _chez_toi.get("cle") != cle:
+        _chez_toi.update(n=len(T.commune.chez_toi(d, verifies)), cle=cle)
+    return _chez_toi["n"] + len(D.faits(d))
+
+
 def nombre_gardes(d):
     """Faits vérifiés qui ne partent pas dans la base commune (la raison de chacun est dans « Voir ce qui a été partagé »)."""
     return sum(lignes(d / nom) for nom in ("commune_gardes.jsonl", "commune_gardes_file.jsonl"))
@@ -1277,7 +1289,6 @@ def etat(t, avec_videos=False):
     video_vivante = time.time() - date_video < 90
     video_id = T.ident(video["url"]) if video.get("url") and video_vivante and date_video >= t.debut_etape else ""
     faits, verifies = {}, []
-    partis = T.commune.partis(d)
     base = d / "base" / "faits.jsonl"
     if base.exists():
         for l in base.read_text(encoding="utf-8").splitlines():
@@ -1286,9 +1297,9 @@ def etat(t, avec_videos=False):
                 if not f.get("remplace_par"):  # comme dans « Savoir » : seulement la version actuelle
                     faits[f.get("statut", "?")] = faits.get(f.get("statut", "?"), 0) + 1
                     if f.get("statut") == "verifie":
-                        verifies.append(f.get("id"))
+                        verifies.append(f)
     return {**t.etat_public(), "reglages": t.reglages(), "avancement": av, "faits": faits,
-            "base_commune": {"faits": lignes(d / "base" / "commune.jsonl"), "chez_toi": sum(i not in partis for i in verifies)},
+            "base_commune": {"faits": lignes(d / "base" / "commune.jsonl"), "chez_toi": nombre_chez_toi(d, verifies)},
             **({"videos": suivi_videos(t), "comptes": suivis.public(d / "base", t.reglages())} if avec_videos else {}),
             "video": {**{k: video.get(k) for k in ("titre", "url", "phase", "fait", "total", "passe", "ecoule_s", "estime_s")},
                       "transcription": (video.get("transcription") or [])[-3:], "images": (video.get("images") or [])[-3:],
@@ -2313,9 +2324,9 @@ def test():
         try:
             fichiers[0].write_text("".join(json.dumps(f) + "\n" for f in (mien("F8", "Le four doit être chaud avant d'enfourner.", "https://example.org/a"), mien("F9", "Le four du voisin est neuf.", "https://example.org/b"))), encoding="utf-8")
             fichiers[1].write_text("".join(json.dumps({"n": n, "texte": x, "statut": "verifie", "theme": "cuisine", "preuve": "https://example.org/a"}) + "\n" for n, x in ((8, cite), (9, "Un four à bois chauffe en deux heures."))), encoding="utf-8")
-            fichiers[2].write_text("+F8\n", encoding="utf-8")
+            fichiers[2].write_text("+F8\n+F9\n", encoding="utf-8")
             r = {f["id"]: f["partage"] for f in lire("/chercher?q=")["faits"]}
-            assert r == {"F8": True, "F9": None, "C9": None}, r
+            assert r == {"F8": True, "F9": None, "C9": None}, r  # F9 est noté « envoyé » mais la base commune ne l'a pas : il reste visible « seulement sur ce PC »
             assert [f["id"] for f in lire("/chercher?q=&base=prive")["faits"]] == [e[0] for e in lire("/ciel?base=prive")["etoiles"]] == ["F9"] and lire("/etat")["base_commune"] == {"faits": 2, "chez_toi": 1}
         finally:
             for f, contenu in zip(fichiers, avant):
