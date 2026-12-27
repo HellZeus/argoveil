@@ -551,6 +551,7 @@ def test():
     test_fichier_lu(tmp)
     test_pourcents()
     test_revoir(tmp)
+    test_sans_sujet(tmp)
     test_depots(tmp)
     qwen_doc.telecharger, qwen_doc.bon_sujet = vrai_telecharger, vrai_bon_sujet
     test_defauts(tmp)
@@ -1282,6 +1283,30 @@ def test_defauts(tmp):
     finally:
         (urllib.request.urlopen, qwen_tri.brut, C.recherche_web, qwen_doc.telecharger, qwen_doc.chercher_page, qwen_doc.bon_sujet, qwen_tri.demander) = avant
         qwen_doc.ARRIVEES.clear()
+
+
+def test_sans_sujet(tmp):
+    """Les faits d'un sujet que la personne ne suit plus sont vérifiés pour la base commune, au lieu d'être mis à part."""
+    from unittest.mock import patch
+    garde = {p: p.read_bytes() for p in (tmp / "reglages.json", C.base() / "faits.jsonl") if p.exists()}
+    candidat = C.base() / "candidats" / "sans_sujet.json"
+    candidat.parent.mkdir(exist_ok=True)
+    fait = lambda serveur, f, video, url: {**f, "statut": "non_verifie", "preuve": "", "note": "", "source": {"video": video, "url": url}}  # noqa: E731
+    try:
+        for reglage, attendus in (({"commune_choix": "commune", "buts": {}}, ["cuisine", "divers"]), ({"commune_choix": "commune", "buts": {"ia": "x"}}, ["cuisine"]),
+                                  ({"commune_choix": "chez_moi", "buts": {}}, [])):
+            for p in candidat.parent.glob("*.json"):
+                p.unlink()
+            (tmp / "reglages.json").write_text(json.dumps(reglage), encoding="utf-8")
+            C.ecrire_jsonl(C.base() / "faits.jsonl", [])
+            candidat.write_text(json.dumps({"video": "sansSujet01", "faits": [{"theme": t, "sujet": t, "texte": f"Un fait sur {t}.", "type": "astuce"} for t in ("cuisine", "divers")]}), encoding="utf-8")
+            with patch.object(qwen_verif, "verifier_fait", fait), patch.object(qwen_verif, "vide", lambda *a: False), patch.object(qwen_verif, "doublon_par_le_sens", lambda *a: ""), \
+                    patch.object(qwen_verif, "utile", lambda *a: 1 / 0):  # sans but : l'IA n'est pas interrogée
+                qwen_verif.verifier_paquet("s")
+            assert (vus := [f["theme"] for f in C.lire(C.base() / "faits.jsonl")]) == attendus, (reglage, vus)
+    finally:
+        for p, octets in garde.items():
+            p.write_bytes(octets)
 
 
 def test_depots(tmp):

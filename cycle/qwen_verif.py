@@ -8,7 +8,7 @@ Règles :
   - « Vérifié » = une source officielle, ou deux sources reconnues de sites différents ; une seule autre source = « Probable » ;
   - « Montré en vidéo » : étapes visibles à l'écran, à essayer, pas de preuve web ;
   - fait vide ou déjà dans la base mot pour mot : mis à part (lots\\ecartes_<lot>.jsonl) ;
-  - fait hors des buts de l'utilisateur : pas vérifié, mis à part (lots\\hors_but_<lot>.jsonl).
+  - fait hors des buts de l'utilisateur (sauf sujet sans but, avec la base commune : C.garde_au_travail) : pas vérifié, mis à part (lots\\hors_but_<lot>.jsonl).
 
 Un lot = des fichiers candidats choisis (environ FAITS_PAR_LOT faits), figés dans lots\\lot_en_cours\\plan.json.
 Chaque unité finie (un fait, la fin d'un fichier) est ajoutée tout de suite à unites.jsonl. Après un arrêt, le lot
@@ -810,14 +810,14 @@ def a_pousser(f):
 def a_approfondir(faits=None):
     """Les « Probable » jamais poussés d'abord, puis les « En conflit » et « Non vérifié » à revoir, puis les anciens « absents » à relire."""
     faits = C.lire(C.base() / "faits.jsonl") if faits is None else faits
-    return sorted((f for f in faits if a_pousser(f) and f.get("approfondi_essai") != date.today().isoformat() and C.actif(f.get("theme", ""))),
+    return sorted((f for f in faits if a_pousser(f) and f.get("approfondi_essai") != date.today().isoformat() and C.a_prouver(f.get("theme", ""))),
                   key=lambda f: (apres(f), f["statut"] != "probable", C.rang(f["theme"])))
 
 
 def arretes():
-    """Faits qui attendraient pour toujours sans que la personne le sache : leur sujet n'a pas de but, ou elle l'a mis en pause."""
+    """Faits qui attendraient pour toujours sans que la personne le sache : leur sujet n'a pas de but (et elle garde ses faits chez elle), ou elle l'a mis en pause."""
     par = Counter(f.get("theme", "") for f in C.lire(C.base() / "faits.jsonl") if not f.get("remplace_par") and a_pousser(f))
-    sans = Counter({t: n for t, n in par.items() if not C.but_du_theme(t)})
+    sans = Counter({t: n for t, n in par.items() if not C.garde_au_travail(t)})
     pause = Counter({t: n for t, n in par.items() if t not in sans and C.en_pause(t)})
     gardes = set(candidats_en_attente())  # faits neufs d'un sujet en pause : leur fichier attend dans candidats
     for p in (C.base() / "candidats").glob("*.json"):
@@ -929,7 +929,7 @@ def a_revoir(faits=None):
     vieux, repos, vieux_date = ((date.today() - timedelta(days=n)).isoformat() for n in (REVOIR_JOURS, REESSAI_JOURS, DATE_JOURS))
     age = lambda f: str(f.get("verifie_le") or f.get("date") or "")  # noqa: E731
     return sorted((f for f in faits if f["statut"] == "verifie" and (f.get("id") in vises or ((age(f) <= (vieux_date if DATE.search(f["texte"]) else vieux) or depots.bouge(f, suivis)) and f.get("revoir_rate", "") <= repos))
-                   and f.get("revoir_essai") != date.today().isoformat() and C.actif(f.get("theme", ""))), key=lambda f: (not depots.bouge(f, suivis), f.get("id") not in vises, age(f)))
+                   and f.get("revoir_essai") != date.today().isoformat() and C.a_prouver(f.get("theme", ""))), key=lambda f: (not depots.bouge(f, suivis), f.get("id") not in vises, age(f)))
 
 
 def preuves_notees(f):
@@ -1171,8 +1171,11 @@ def verifier_paquet(serveur):
         def un(travail, video=video, url=url, stem=stem, dispo=dispo):
             i, f, pareil = travail
             suivi.en_cours(f"{stem} : {str(f.get('sujet', ''))[:80]}")
-            but_f = C.but_pour(theme_propre(f.get("theme")), d.get("origine") or video)
-            if not but_f or not utile(serveur, f.get("texte", ""), f.get("sujet", ""), but_f):
+            theme = theme_propre(f.get("theme"))
+            but_f = C.but_pour(theme, d.get("origine") or video)
+            # sans but, rien à quoi le comparer : gardé pour la base commune ; « divers » reste hors but tant que la personne suit des sujets
+            garde = C.garde_au_travail(theme) and (theme != "divers" or not C.buts())
+            if not (utile(serveur, f.get("texte", ""), f.get("sujet", ""), but_f) if but_f else garde):
                 return {"hors_but": {**f, "video": video}}
             pareil = pareil or doublon_par_le_sens(serveur, f, index)
             raison = f"doublon de {pareil}" if pareil else "vide" if C.type_propre(f.get("type")) not in ("avis", "pub") and vide(serveur, f) else ""

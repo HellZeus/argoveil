@@ -415,6 +415,17 @@ def actif(theme, video=""):
     return bool(but_pour(theme, video)) and not en_attente(theme)
 
 
+def garde_au_travail(theme):
+    """Les faits déjà trouvés de ce sujet sont-ils encore cherchés, contrôlés et confiés ? Avec la base commune, oui même si la personne ne suit plus
+    le sujet, ou ne l'a jamais suivi (vidéo commune) : une fois prouvés, ils la font grandir."""
+    return bool(but_du_theme(theme)) or reglages().get("commune_choix") == "commune"
+
+
+def a_prouver(theme):
+    """Pareil, à cet instant : un sujet en pause attend toujours."""
+    return garde_au_travail(theme) and not en_attente(theme)
+
+
 # ---------- écriture sûre : l'arrêt à tout moment ne doit rien casser ----------
 def remplacer(tmp, chemin, essais=40):
     """Windows refuse de remplacer un fichier qu'un autre programme lit à cet instant (la fenêtre, toutes les 2 s) : on réessaie 2 s."""

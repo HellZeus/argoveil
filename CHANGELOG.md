@@ -4,6 +4,11 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## À venir
+
+- **Sans sujet, ton PC fait grandir la base commune avec tout ce qu’il a déjà trouvé.** Si tu as choisi la base commune, Argoveil continue de chercher la preuve de ses faits même quand leur sujet n’est plus dans ta liste. Avant, ces faits restaient bloqués, avec un message qui demandait de leur donner un but. Ceux qu’il arrive à prouver partent dans la base commune, sauf s’ils viennent d’une source privée. Un sujet que tu mets en pause reste en pause.
+- **Retirer un sujet ne met plus de côté les faits qui attendaient leur vérification.** Avec la base commune, ils sont vérifiés comme les autres.
+
 ## 0.9.76 — 27/12/2026
 
 - **Argoveil peut continuer sans sa fenêtre.** La première fois que tu fermes la fenêtre, il te demande s'il doit continuer à travailler, réduit près de l'horloge, ou se fermer complètement. Un clic sur l'icône rouvre la fenêtre. Ton choix se change dans Réglages, « Langue et mises à jour ».

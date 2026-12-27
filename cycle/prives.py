@@ -33,7 +33,7 @@ def a_confier(faits, mots):
     import commune
     import qwen_verif
     for f in faits:
-        if f.get("reessayer") and f.get("id") and f.get("note") != qwen_verif.A_RELIRE and not f.get("parti") and f.get("statut") in ("probable", "non_verifie", "conflit") and C.actif(f.get("theme", "")):
+        if f.get("reessayer") and f.get("id") and f.get("note") != qwen_verif.A_RELIRE and not f.get("parti") and f.get("statut") in ("probable", "non_verifie", "conflit") and C.a_prouver(f.get("theme", "")):
             envoi = {"id": f["id"], **{k: str(f[k]) for k in CHAMPS if f.get(k)}, "source": {"url": str((f.get("source") or {}).get("url") or "")}}
             # sans la note ni l'ancienne preuve : elles ne partent pas. Même filtre que le partage ordinaire
             tient = len(str(f["id"])) <= 100 and len(envoi["source"]["url"]) <= 2000 and all(len(envoi.get(k, "")) <= n for k, n in CHAMPS.items())  # un seul trop long ferait refuser tout l'envoi
@@ -45,7 +45,7 @@ def noter_visibilites(fichier):
     """Anciens faits dont la vidéo YouTube n'a pas de visibilité notée : demandée une fois par vidéo. Sans « public », le fait reste ici."""
     url = lambda f: f["source"].get("url") if isinstance(f.get("source"), dict) else None  # noqa: E731
     jour = date.today().isoformat()
-    a_voir = [url(f) for f in C.lire(fichier) if f.get("reessayer") and C.actif(f.get("theme", "")) and C.lien_youtube(url(f)) and not f["source"].get("availability") and f.get("visibilite_essai") != jour]
+    a_voir = [url(f) for f in C.lire(fichier) if f.get("reessayer") and C.a_prouver(f.get("theme", "")) and C.lien_youtube(url(f)) and not f["source"].get("availability") and f.get("visibilite_essai") != jour]
     vues = {u: C.visibilite_video(u) for u in list(dict.fromkeys(a_voir))[:VIDEOS_PAR_PASSAGE]}
     if vues:
         faits = C.lire(fichier)  # relue : l'attente a pu durer
@@ -245,6 +245,7 @@ def test():
     import chef as K
     from unittest.mock import patch
     import commune
+    import depots
     import qwen_verif
     import volontaire as V
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as dossier:
@@ -259,6 +260,16 @@ def test():
         base = lambda: {f["id"]: f for f in C.lire(d / "base" / "faits.jsonl")}  # noqa: E731
         ecrire([fait(1), fait(2), fait(3), fait(4, texte="Écrire à quelqu.un" + "@exemple.org pour le port."), fait(5, reessayer=False), fait(6, note=qwen_verif.A_RELIRE)])
         chef = K.Chef(Path(dossier) / "chef")
+        # sujet que la personne ne suit plus : avec la base commune, ses faits continuent ; gardés chez soi, ou sujet en pause, ils attendent
+        partent = lambda: [f["id"] for f, _ in a_confier(C.lire(d / "base" / "faits.jsonl"), [])]  # noqa: E731
+        avec = partent()
+        for reglage, voulu_, perdus in (({"buts": {}}, avec, 0), ({"buts": {}, "commune_choix": "chez_moi"}, [], 5), ({"buts": {}, "pauses": ["ia"]}, [], 0), ({"pauses": ["ia"]}, [], 0)):
+            regler(prives_partir=True, **reglage)
+            assert avec == ["f1", "f2", "f3"] and partent() == voulu_ and qwen_verif.arretes()["sans_but"] == perdus, (reglage, partent(), qwen_verif.arretes())
+            assert bool(qwen_verif.a_approfondir()) == bool(voulu_) == C.a_prouver("ia") and not C.actif("ia"), reglage
+            assert bool(depots.a_suivre([{**fait(1), "preuve": "https://github.com/a/b"}])) == bool(voulu_)
+            assert bool(qwen_verif.a_revoir([{**fait(1), "statut": "verifie", "date": "2020-01-01"}])) == bool(voulu_)
+        regler(prives_partir=True)
         srv = K.serveur(chef, "127.0.0.1", 0)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         try:
