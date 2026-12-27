@@ -6,7 +6,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 
 ## À venir
 
-- **Les machines du propriétaire du serveur envoient tous leurs faits.** Quand plusieurs PC partagent la même connexion internet, le serveur commun ne bloque plus ceux que son propriétaire a déclarés comme ses machines. Les limites restent les mêmes pour tous les autres, et chaque fait est contrôlé comme avant.
+- **Les machines du propriétaire du serveur ne sont plus freinées par la limite de leur connexion.** Les faits prouvés de plusieurs PC reliés à la même connexion internet restaient bloqués quand trop de faits attendaient déjà une vérification. Les limites restent les mêmes pour tous les autres, et chaque fait est contrôlé comme avant.
 
 ## 0.9.75 — 26/12/2026
 
