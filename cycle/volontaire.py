@@ -179,15 +179,16 @@ def faire_une(client, serveur, modele="petit", tenus=None):
             tenus.discard(t["id"])
 
 
-@mesures.chrono("fait vérifié")
 def _faire(client, serveur, modele, t):
-    reponse = verifier(serveur, t["fait"], t.get("sites") or (), t.get("pages") or ()) if t.get("genre") == "verifier_fait" else None
-    if reponse is not None:
-        reponse = sources_publiques(client, reponse)
-    if reponse is None:
-        client.envoyer("/rendre", id=t["id"], jeton=t["jeton"], panne=raison["panne"])
-        return "rendue"
-    return client.envoyer("/reponse", id=t["id"], jeton=t["jeton"], modele=modele, **reponse)["resultat"]
+    with mesures.chrono("fait rendu") as m:
+        reponse = verifier(serveur, t["fait"], t.get("sites") or (), t.get("pages") or ()) if t.get("genre") == "verifier_fait" else None
+        if reponse is not None:
+            reponse = sources_publiques(client, reponse)
+        if reponse is None:
+            client.envoyer("/rendre", id=t["id"], jeton=t["jeton"], panne=raison["panne"])
+            return "rendue"
+        m["cle"] = "fait vérifié"
+        return client.envoyer("/reponse", id=t["id"], jeton=t["jeton"], modele=modele, **reponse)["resultat"]
 
 
 def relire(client, serveur):

@@ -436,7 +436,7 @@ class Travailleur:
     def noter_echec(self, code):
         """Étape arrêtée sur une erreur. Après ESSAIS_MAX fois de suite : la vidéo en cours va dans « erreurs » ;
         si aucune vidéo n'est en cause (moteur en panne dès le lancement), la file est gardée et on attend."""
-        mesures.ajouter(self.etape, time.time() - self.debut_etape, code != 0)
+        mesures.ajouter(self.etape, time.time() - self.debut_etape, code != 0, self.reglages())
         if code == 0:
             self.echecs.pop(self.etape, None)
             self.pannes.pop(self.etape, None)
@@ -1107,6 +1107,22 @@ def test():
         t.etape = "Base commune"
         t.noter_echec(0)
         assert not t.pannes and not t.besoin()  # réussie : plus rien à signaler
+        # temps des tâches, compté dans la fenêtre : elle a CYCLE_DONNEES, jamais CYCLE_REGLAGES
+        env = {k: os.environ.pop(k, None) for k in ("CYCLE_DONNEES", "CYCLE_REGLAGES")}
+        os.environ["CYCLE_DONNEES"] = str(t.donnees)
+        etat_commune, lus = t.donnees / "commune_etat.json", t.reglages
+        avant = etat_commune.read_bytes() if etat_commune.exists() else None
+        try:
+            etat_commune.write_text('{"equipe": true}', encoding="utf-8")
+            t.reglages = lambda: {**lus(), "commune_choix": "commune"}
+            t.debut_etape = time.time() - 60
+            t.noter_echec(0)
+            assert [(x[1], x[2], round(x[3]), x[4]) for x in mesures.lignes()] == [("Base commune", 1, 60, 0)]
+        finally:
+            t.reglages = lus
+            etat_commune.write_bytes(avant) if avant is not None else etat_commune.unlink()
+            del os.environ["CYCLE_DONNEES"]
+            os.environ.update({k: v for k, v in env.items() if v is not None})
         t.etape = ""
         garde.raison_pause = vrai
         # choix de l'IA changé pendant une étape : elle s'arrête et repart avec le nouveau choix ; inchangé : elle continue

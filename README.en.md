@@ -88,7 +88,7 @@ With a ChatGPT subscription and the Codex app, you can also let ChatGPT watch th
 
 **The shared base, only if you choose it:**
 - **Keep it at home**: nothing is shared, and you do not read the shared base.
-- **Shared base**: your verified facts are shared automatically with their public source, your PC helps check other people’s, and you benefit from theirs. Your documents, topics and questions never go there. Your PC also reports its version, whether it is helping or why it is waiting, and the type of problem if there is one. In Settings, you can see what was sent and change your mind.
+- **Shared base**: your verified facts are shared automatically with their public source, your PC helps check other people’s, and you benefit from theirs. Your documents, topics and questions never go there. In Settings, you can see the facts that were sent and change your mind. Your PC also reports its version, whether it is helping or why it is waiting, and the type of problem if there is one.
 
 ## An idea, a question?
 

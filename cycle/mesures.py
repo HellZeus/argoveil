@@ -1,6 +1,6 @@
 """Temps passé et échecs par opération, un total par jour. Seulement sur les machines du propriétaire de la base commune (« equipe » dans la réponse du chef) :
 ailleurs, rien n'est compté ni envoyé. Des noms d'une liste fermée et des nombres, jamais un fait, un sujet, une adresse ou un nom.
-  python -X utf8 mesures.py        (montre ce que ce PC a compté, donc tout ce qui part)
+  python -X utf8 mesures.py DOSSIER_DES_DONNEES        (montre ce que ce PC a compté, donc tout ce qui part)
   python -X utf8 mesures.py test"""
 import contextlib
 import json
@@ -12,9 +12,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # mesuré dans le travail lui-même (les temps des faits traités ensemble s'ajoutent), puis les tâches d'Argoveil, l'une après l'autre
-OPERATIONS = ("recherche web", "lecture de page", "choix des passages", "réponse de l'IA", "contrôle par le serveur", "fait vérifié")
+OPERATIONS = ("recherche web", "lecture de page", "choix des passages", "réponse de l'IA", "contrôle par le serveur", "fait vérifié", "fait rendu")  # rendu = pas pu être vérifié ici
 TACHES = ("Base commune", "Tes autres machines", "Analyse des vidéos", "Tri par Qwen", "Vérification par Qwen", "Recherche poussée", "Revérification des vieux faits",
-          "Suivi des projets GitHub", "Traduction des faits communs", "Autre tâche")
+          "Suivi des projets GitHub", "Traduction des faits communs", "Je cherche ta réponse", "Explication d'un skill", "Comptes suivis", "Ciel du savoir", "Actualité du jour",
+          "Lecture des documents", "Pages web", "Demandes de ton IA", "Idées à essayer", "Recherche de vidéos", "Autre tâche")
 CLES = OPERATIONS + TACHES  # contrôlées aussi par le chef
 JOURS_GARDES, JOURS_ENVOYES = 30, 3
 
@@ -31,15 +32,15 @@ def _base():
         db.close()
 
 
-def permis():
+def permis(reglages=None):
     import connaissances as C
-    return C.reglages().get("commune_choix") == "commune" and json.loads((C.donnees() / "commune_etat.json").read_text(encoding="utf-8")).get("equipe") is True
+    return (C.reglages() if reglages is None else reglages).get("commune_choix") == "commune" and json.loads((C.donnees() / "commune_etat.json").read_text(encoding="utf-8")).get("equipe") is True
 
 
-def ajouter(cle, secondes, echec=False):
-    """Une mesure ratée ne gêne jamais le travail."""
+def ajouter(cle, secondes, echec=False, reglages=None):
+    """Une mesure ratée ne gêne jamais le travail. reglages : donnés par la fenêtre, qui n'a pas CYCLE_REGLAGES."""
     try:
-        if permis():
+        if permis(reglages):
             with _base() as db:
                 db.execute("INSERT INTO mesures VALUES(?,?,1,?,?) ON CONFLICT(jour, cle) DO UPDATE SET n=n+1, s=s+excluded.s, echecs=echecs+excluded.echecs",
                            (time.strftime("%Y-%m-%d"), cle if cle in CLES else "Autre tâche", max(0.0, secondes), int(echec)))
@@ -49,13 +50,13 @@ def ajouter(cle, secondes, echec=False):
 
 @contextlib.contextmanager
 def chrono(cle):
-    """« with chrono(…) » ou « @chrono(…) » ; une erreur compte comme un échec et continue son chemin."""
-    debut, echec = time.monotonic(), True
+    """« with chrono(…) as m » ou « @chrono(…) » ; une erreur compte comme un échec et continue son chemin. m["cle"] : l'opération, si elle dépend de la fin."""
+    debut, echec, m = time.monotonic(), True, {"cle": cle}
     try:
-        yield
+        yield m
         echec = False
     finally:
-        ajouter(cle, time.monotonic() - debut, echec)
+        ajouter(m["cle"], time.monotonic() - debut, echec)
 
 
 def lignes():
@@ -104,14 +105,19 @@ def test():
             f = [ex.submit(lire, i % 4) for i in range(40)]
             assert [x.result() for x in f if not x.exception()] == [0, 1, 2] * 10 and sum(isinstance(x.exception(), OSError) for x in f) == 10
         ajouter("Mon sujet secret", 5)  # nom hors de la liste : jamais écrit tel quel
-        ajouter("fait vérifié", 90)
+        env = os.environ.pop("CYCLE_REGLAGES")  # la fenêtre ne l'a pas : elle donne ses réglages
+        for choix in ("commune", "chez_moi"):
+            ajouter("Base commune", 100, reglages={"commune_choix": choix})
+        os.environ["CYCLE_REGLAGES"] = env
+        with chrono("fait rendu") as m:
+            m["cle"] = "fait vérifié"
         l = lignes()
-        assert {x[1]: (x[2], x[4]) for x in l} == {"lecture de page": (40, 10), "Autre tâche": (1, 0), "fait vérifié": (1, 0)} and "secret" not in str(l), l
+        assert {x[1]: (x[2], x[4]) for x in l} == {"lecture de page": (40, 10), "Autre tâche": (1, 0), "Base commune": (1, 0), "fait vérifié": (1, 0)} and "secret" not in str(l), l
         envoyer(Faux())
         assert partis == [("/mesures", {"lignes": l})]
         with _base() as db:
             db.execute("INSERT INTO mesures VALUES('2020-01-01', 'fait vérifié', 1, 1, 0)")
-        assert lignes() == l and _nombre() == 3
+        assert lignes() == l and _nombre() == 4
         (Path(d) / "mesures.sqlite").write_bytes(b"abime" * 500)  # base abîmée : le travail continue
         assert lire(1) == 1 and envoyer(Faux()) is None
     print("test ok")
@@ -124,4 +130,7 @@ def _nombre():
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
-    test() if sys.argv[1:] == ["test"] else print("\n".join(f"{j}  {c} : {n} fois, {s} s, {e} échec(s)" for j, c, n, s, e in lignes()) or "rien de compté")
+    if len(sys.argv) == 2 and sys.argv[1] != "test":
+        import os
+        os.environ["CYCLE_DONNEES"] = sys.argv[1]
+    test() if sys.argv[1:] == ["test"] else print(__doc__) if len(sys.argv) != 2 else print("\n".join(f"{j}  {c} : {n} fois, {s} s, {e} échec(s)" for j, c, n, s, e in lignes()) or "rien de compté")

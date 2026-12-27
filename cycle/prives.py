@@ -220,8 +220,12 @@ def faire_un(client, serveur, tenus=None):
             tenus.discard(t["id"])
 
 
-@mesures.chrono("fait vérifié")
 def _chercher(client, serveur, t):
+    with mesures.chrono("fait rendu") as m:
+        return _repondre(client, serveur, t, m)
+
+
+def _repondre(client, serveur, t, m):
     import qwen_verif
     try:
         with qwen_verif.qwen_doc.tache_commune():
@@ -235,6 +239,7 @@ def _chercher(client, serveur, t):
         volontaire.raison["panne"] = "web"
         return "rendue"
     r = {k: r[k] for k in ("approfondi", "statut", "preuve", "note") if k in r}
+    m["cle"] = "fait vérifié"
     return client.envoyer("/prives", action="repondre", id=t["id"], jeton=t["jeton"], reponse=r)["resultat"]
 
 

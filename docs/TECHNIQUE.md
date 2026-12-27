@@ -538,5 +538,5 @@ Depuis, Argoveil peut aussi travailler réduit : voir « Réduit près de l'horl
 ## Mesures (machines du propriétaire)
 - `cycle/mesures.py` : `chrono(opération)` et `ajouter()` écrivent un total par jour dans `mesures.sqlite` (nombre, secondes, échecs), 30 jours. Rien si la clé n'est pas `equipe:` ou si la base commune n'est pas choisie.
 - Noms d'une liste fermée (`CLES`), contrôlée aussi par le chef (`/mesures`, 403 hors `equipe:`). Les totaux des 3 derniers jours repartent à chaque passage « Base commune » et remplacent les précédents.
-- Voir : `python cycle/mesures.py` sur le PC, `chef.py DOSSIER mesures` sur le serveur, onglet « Performances » de la page de gestion.
-- Plusieurs faits ensemble : leurs temps s'ajoutent. « réponse de l'IA » comprend l'attente du paquet envoyé à ChatGPT.
+- Voir : `python -X utf8 cycle/mesures.py DOSSIER_DES_DONNEES` sur le PC, `chef.py DOSSIER mesures` sur le serveur, onglet « Performances » de la page de gestion.
+- Plusieurs faits ensemble : leurs temps s'ajoutent. « fait rendu » = pas pu être vérifié ici (web en panne, quota fini). Les opérations comptent toutes les tâches, pas seulement la vérification. « réponse de l'IA » comprend l'attente du paquet envoyé à ChatGPT.
