@@ -811,7 +811,7 @@ def a_approfondir(faits=None):
     """Les « Probable » jamais poussés d'abord, puis les « En conflit » et « Non vérifié » à revoir, puis les anciens « absents » à relire."""
     faits = C.lire(C.base() / "faits.jsonl") if faits is None else faits
     return sorted((f for f in faits if a_pousser(f) and f.get("approfondi_essai") != date.today().isoformat() and C.a_prouver(f.get("theme", ""))),
-                  key=lambda f: (apres(f), f["statut"] != "probable", C.rang(f["theme"])))
+                  key=lambda f: (apres(f), not C.but_du_theme(f["theme"]), f["statut"] != "probable", C.rang(f["theme"])))
 
 
 def arretes():

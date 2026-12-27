@@ -433,8 +433,7 @@ def travail_pret(donnees, reglages):
         inv = invitation(donnees)
         if not inv or not origine_ok(donnees, inv["adresse"]):
             return False
-        profil = "potato" if (reglages or {}).get("profil") == "potato" else "complet"
-        etat = V.Client(inv["adresse"], inv["cle"], profil, delai=5).envoyer("/etat")
+        etat = V.Client(inv["adresse"], inv["cle"], V.profil_annonce(reglages), delai=5).envoyer("/etat")
         noter_version(donnees, etat)
         return V.du_travail(etat, reglages)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):

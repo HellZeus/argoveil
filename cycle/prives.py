@@ -277,6 +277,7 @@ def test():
             assert bool(qwen_verif.a_revoir([{**neuf, "statut": "verifie", "date": "2020-01-01"}])) == tenu == bool(depots.a_suivre([{**neuf, "preuve": "https://github.com/a/b"}])), buts
         regler(prives_partir=True)
         assert not qwen_verif.apres(neuf)
+        assert [V.profil_annonce(r) for r in ({"profil": "potato"}, {"profil": "potato", "analyse": "astra_seul"}, {}, None)] == ["potato", "complet", "complet", "complet"]
         srv = K.serveur(chef, "127.0.0.1", 0)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         try:

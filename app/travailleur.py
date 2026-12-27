@@ -150,6 +150,7 @@ class Travailleur:
         self.banc_en_cours = False   # le banc ou le téléchargement du modèle prend la carte graphique et le disque
         self.maj_avant = lambda: False  # posé par le serveur : vrai si une mise à jour sans clic s'installe avant la tâche
         self.installation = False    # le moteur vidéo s'installe : rien d'autre ne tourne
+        self.tour_commune = False    # sans aucun sujet : la dernière étape cherchait ses anciens faits, la suivante est pour la base commune
         self.tour_anciens = False    # vrai : la dernière recherche poussée était pour des faits neufs, la suivante est pour les anciens
         self.accord = False          # la personne a cliqué « Reprendre » (mode « demander »)
         self.raison, self.libre_depuis, self.etat = "", None, "démarrage"
@@ -378,10 +379,13 @@ class Travailleur:
             return analyse
         if restes.get("traduire") and not leger and not self.en_panne("Traduction des faits communs"):  # faits communs en anglais, pour la lecture : après les vidéos
             return "Traduction des faits communs", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "traduire"]
-        if restes.get("relire") and fond_permis and not self.en_panne("Recherche poussée"):  # anciens faits dits absents de la vidéo : après toutes les vidéos
+        commune_prete = not self.en_panne("Base commune") and commune.a_faire(self.donnees, r)
+        if restes.get("relire") and fond_permis and not self.en_panne("Recherche poussée") and not (self.tour_commune and commune_prete):  # anciens faits dits absents de la vidéo : après toutes les vidéos
+            self.tour_commune = not r.get("buts")  # personne sans sujet : une fois sur deux, les vidéos communes et l'aide aux autres
             return "Recherche poussée", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "approfondir"]
+        self.tour_commune = False
         # plus rien d'autre à faire : la base commune passe sans attendre ses 30 min
-        if not self.en_panne("Base commune") and commune.a_faire(self.donnees, r):
+        if commune_prete:
             return "Base commune", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "commune"]
         return None
 
@@ -730,6 +734,11 @@ def test():
         commune.prives.a_passer = vrai_prives
         t.commune_a -= COMMUNE_S
         assert t.prochaine_etape({"yt2md": d, "profil": "complet"})[0] == "Base commune"
+        # sans aucun sujet, plus de vidéo : une étape pour ses anciens faits, une pour la base commune ; avec des sujets, ses anciens faits d'abord
+        t.a_faire_cycle, permis, t.preparer_lot = lambda r: {"relire": 2800}, t.preparer_lot, lambda *a: False
+        for buts, attendu in (({}, ["Recherche poussée", "Base commune"] * 2), ({"x": "y"}, ["Recherche poussée"] * 4)):
+            assert (vu := [t.prochaine_etape({"yt2md": d, "profil": "complet", "buts": buts})[0] for _ in range(4)]) == attendu, vu
+        t.preparer_lot = permis
         commune.a_faire, t.a_faire_cycle = vraie_commune, vrai_reste
         vrai_reste, t.a_faire_cycle = t.a_faire_cycle, lambda r: {"video_question": "bbbbbbbbbbb", "recherche": 3}
         assert t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos"

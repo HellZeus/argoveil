@@ -834,9 +834,10 @@ class Chef:
 
     def peut_verifier(self, db, nom, maintenant):
         """Clé inscrite : RENDUS_PAR_JOUR tâches rendues sans réponse par 24 h ; depuis peu inscrite, en plus, TACHES_PAR_JOUR_NEUVE
-        pour tout (avis, preuves refusées et tâches rendues), le temps de faire ses preuves."""
+        pour tout (avis, preuves refusées et tâches rendues), le temps de faire ses preuves. L'avis posé avec un fait que la clé propose elle-même
+        n'est pas une vérification : il ne compte pas. Machine du propriétaire (commande « equipe ») : aucun plafond, comme pour ses envois."""
         i = db.execute("SELECT quand FROM inscrits WHERE nom=?", (nom,)).fetchone()
-        if not i:
+        if not i or db.execute("SELECT 1 FROM meta WHERE cle=?", (f"equipe:{nom}",)).fetchone():
             return True
         compte = {"n": nom, "h": maintenant - 86400}
         rendus = db.execute("SELECT COUNT(*) FROM rendus WHERE volontaire=:n AND quand>:h", compte).fetchone()[0]
@@ -844,7 +845,7 @@ class Chef:
             return False
         if maintenant - i["quand"] >= AGE_NEUVE_S:
             return True
-        faites = db.execute("SELECT (SELECT COUNT(*) FROM avis WHERE volontaire=:n AND quand>:h) + (SELECT COUNT(*) FROM refus WHERE volontaire=:n AND quand>:h)",
+        faites = db.execute("SELECT (SELECT COUNT(*) FROM avis WHERE volontaire=:n AND quand>:h AND tache NOT IN (SELECT tache FROM proposes WHERE auteur=:n)) + (SELECT COUNT(*) FROM refus WHERE volontaire=:n AND quand>:h)",
                             compte).fetchone()[0]
         return faites + rendus < TACHES_PAR_JOUR_NEUVE
 
@@ -5883,6 +5884,13 @@ def test_inscription():
             assert c.peut_verifier(db, nom, t)
             db.executemany("INSERT INTO avis VALUES(?,?,?,?,?,?)", [(1000 + i, nom, "sans", "[]", "", t) for i in range(TACHES_PAR_JOUR_NEUVE)])
             assert not c.peut_verifier(db, nom, t) and c.peut_verifier(db, nom, t + AGE_NEUVE_S)
+            db.execute("INSERT INTO proposes VALUES(1000,?,'x')", (nom,))
+            assert c.peut_verifier(db, nom, t), "un fait proposé par la clé n'est pas une vérification"
+            db.execute("DELETE FROM proposes WHERE tache=1000")
+            db.execute("INSERT INTO meta VALUES(?,'1')", (f"equipe:{nom}",))
+            assert c.peut_verifier(db, nom, t), "machine du propriétaire : aucun plafond"
+            db.execute("DELETE FROM meta WHERE cle=?", (f"equipe:{nom}",))
+            assert not c.peut_verifier(db, nom, t)
             db.executemany("INSERT INTO refus VALUES(?,?,?,?)", [(2000 + i, nom, "faux", t) for i in range(REFUS_MAX)])
             c.ecarter_si_tricheur(db, nom)
         assert c.qui(cles[1][1]["cle"]) is None and c.qui(cle) == noms[0]

@@ -169,6 +169,12 @@ def relire(client, serveur):
     return len(avis)
 
 
+def profil_annonce(reglages):
+    """« potato » = petit modèle au processeur. Avec « ChatGPT seul », même sans carte graphique : « complet », sinon le chef ne parle pas des faits confiés par les autres machines de la personne."""
+    r = reglages or {}
+    return "potato" if r.get("profil") == "potato" and r.get("analyse") != "astra_seul" else "complet"
+
+
 def du_travail(etat, reglages):
     """Le chef a-t-il quelque chose pour ce PC : un fait à vérifier, ou des preuves à relire (jamais avec « ChatGPT seul ») ?"""
     return bool(etat["pour_toi"]) or bool(etat.get("prives")) or etat.get("a_relire") is True and (reglages or {}).get("analyse") != "astra_seul"
@@ -189,7 +195,7 @@ def faire(nombre, suivre=lambda regardes, resultat="": None):
         raison["code"] = "moteur_absent"
         print("moteur pas encore installé")  # nouvelle installation : elle lit déjà la base, elle aidera ensuite
         return "rien"
-    client = Client(invitation["adresse"], invitation["cle"], "potato" if petit else "complet")
+    client = Client(invitation["adresse"], invitation["cle"], profil_annonce(r))
     if leger and not machine.peut_verifier_cpu():
         raison["code"] = "memoire"
         print("pas assez de mémoire libre pour vérifier")

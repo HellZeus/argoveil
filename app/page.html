@@ -3800,7 +3800,7 @@ function dessiner() {
     ${pc === null ? '' : `<div class="barre"><i style="width:${pc}%"></i></div>`}</div>`;
   // « reste » = tout ce qui attend, compté au début du passage ; « ce passage » = le paquet en cours
   const aJour = t('cy.aJour');
-  const etape = (nom, k, quoi, vide = aJour) => { const x = a[k] || {}, n = e.restes[k], actif = e.etat === 'travail' && cle === k;
+  const etape = (nom, k, quoi, vide = aJour) => { const x = a[k] || {}, n = k === 'approfondir' && e.restes.relire ? (e.restes[k] || 0) + e.restes.relire : e.restes[k], actif = e.etat === 'travail' && cle === k;
     return tuile(nom, actif, n === undefined ? '…' : n || (actif ? '1' : vide === aJour ? '✓' : '–'), (n || actif ? quoi : n === undefined ? t('cy.pasCompte') : vide) + (actif && x.total ? '<br>' + t('cy.passage', {f: x.fait ?? 0, n: x.total}) : ''),
       actif ? (x.total ? 100 * x.fait / x.total : 0) : null); };
   poser('cycle', tuile(t('cy.analyse'), e.etat === 'travail' && e.etape.startsWith('Analyse'), f.a_faire || '✓', `${f.a_faire ? t('cy.aRegarder') : aJour}<br>${t('cy.finies', {n: f.fini})}${f.erreurs ? t('cy.echecs', {n: f.erreurs}) : ''}`, f.fini + f.a_faire ? 100 * f.fini / (f.fini + f.a_faire) : null)
