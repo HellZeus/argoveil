@@ -7,7 +7,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 ## Coming next
 
 - **Argoveil can keep working without its window.** The first time you close the window, it asks whether to keep working, minimized near the clock, or to close completely. One click on the icon reopens the window. You can change your choice in Settings, “Language and updates”.
-- **Start minimized.** If you tick “Open Argoveil when Windows starts”, you also choose whether it opens with its window or minimized.
+- **Start minimized.** If you tick “Open Argoveil when Windows starts”, you also choose whether it opens with its window or minimized. The question asked the first time you close the window offers this too.
 - **The server owner's machines are no longer held back by the limit on their connection.** Proven facts from several PCs on the same internet connection got stuck when too many facts were already waiting to be checked. The limits stay the same for everyone else, and every fact is checked as before.
 - **Moved pages.** When a documentation page changes address by way of another known site, the shared server now finds it, as long as it ends up on the same site it started from. Before, its facts waited forever.
 

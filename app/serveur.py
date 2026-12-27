@@ -1831,9 +1831,9 @@ def suivre_fenetre(t, instance, reduit=False):
     def tour():
         if t.arret.is_set():
             return "arret"
+        t.signe_de_vie()  # réduit, le travail continue
         if fenetres(titre) or not EDGE.exists() and ouverte_a[0] > 0:  # sans Edge, la fenêtre est un onglet qu'on ne sait pas reconnaître : le clic suffit
             return "rouverte"
-        t.signe_de_vie()  # réduit, le travail continue
         return ""
     while not t.arret.is_set():
         if not reduit:
@@ -1843,8 +1843,14 @@ def suivre_fenetre(t, instance, reduit=False):
                 return
             r = t.reglages()  # relu : il a pu changer depuis l'ouverture
             if not (choix := r["croix"]):
-                if choix := Z.demander(r["langue"]):
+                choix, demarrage = Z.demander(r["langue"], not avec_windows() or not windows_reduit())
+                if choix:
                     t.regler(croix=choix)
+                if demarrage:
+                    try:
+                        t.noter("Argoveil s'ouvrira réduit avec Windows" if avec_windows(True, True) else WINDOWS_REFUSE)
+                    except OSError:
+                        t.noter(WINDOWS_ECHEC)
                 if fenetres(titre):  # rouverte pendant la question
                     continue
             if choix != "reduire":
@@ -1982,12 +1988,15 @@ def commandes_windows():
 
 
 def commande_gardee():
+    """La commande gardée par Windows, ou "". Une version d'avant pouvait y écrire le dossier habituel : rendue comme celle d'aujourd'hui."""
     import winreg as w
     try:
         with w.OpenKey(w.HKEY_CURRENT_USER, DEMARRAGE) as k:
-            return str(w.QueryValueEx(k, "Argoveil")[0]).lower()
+            gardee = str(w.QueryValueEx(k, "Argoveil")[0]).lower()
     except OSError:
         return ""
+    fenetre, reduit = (c.lower() for c in commandes_windows())
+    return fenetre if gardee == reduit.removesuffix(" --reduit") else gardee
 
 
 def windows_reduit():
@@ -2176,17 +2185,21 @@ def test():
         assert tours([1] * 50, lambda n: None) is None and not signes_windows  # jamais de travail avant le premier signal de la page
         assert tours([0] * 300) == 121  # onglet de navigateur : deux minutes
 
-    def fermee(choix, reponse="", fins=("quitter",), reduit=False, eteint=False, visibles=()):
+    demandes = []
+
+    def fermee(choix, reponse="", fins=("quitter",), reduit=False, eteint=False, visibles=(), windows=False):
         """Ce qui se passe quand la fenêtre est fermée : (fois réduit, questions, choix gardé, arguments pendant qu'il est réduit)."""
+        demandes.clear()
         r, questions, args, fins, visibles = {"croix": choix, "langue": "fr"}, [], [], list(fins), list(visibles)
         faux = SimpleNamespace(arret=threading.Event(), reglages=lambda: dict(r), regler=lambda **k: r.update(k), noter=lambda x: None, signe_de_vie=lambda: None)
-        with remplace.dict(globals(), attendre_fermeture=lambda t, titre, tours=0: None, fenetres=lambda titre: visibles.pop(0) if visibles else []), \
-                remplace.object(Z, "demander", side_effect=lambda langue: questions.append(1) or reponse), remplace.object(Z, "session_finit", return_value=eteint), \
+        with remplace.dict(globals(), attendre_fermeture=lambda t, titre, tours=0: None, fenetres=lambda titre: visibles.pop(0) if visibles else [], windows_reduit=lambda: False, avec_windows=lambda *a: demandes.append(a) or True), \
+                remplace.object(Z, "demander", side_effect=lambda langue, demarrage: questions.append(1) or (reponse, windows)), remplace.object(Z, "session_finit", return_value=eteint), \
                 remplace.object(Z, "rester", side_effect=lambda ouvrir, tour, langue: args.append(sys.argv[-1]) or fins.pop(0)):
             suivre_fenetre(faux, (1, b""), reduit)
         assert "--reduit" not in sys.argv
         return len(args), len(questions), r["croix"], set(args)
     assert fermee("", "reduire") == (1, 1, "reduire", {"--reduit"}) and fermee("", "fermer") == (0, 1, "fermer", set())
+    assert (True, True) not in demandes and fermee("", "reduire", windows=True)[0] == 1 and (True, True) in demandes  # case « quand Windows démarre »
     assert fermee("", "") == (0, 1, "", set())  # question fermée sans choisir : Argoveil se ferme, et la reposera
     assert fermee("reduire")[:2] == (1, 0) and fermee("fermer")[:2] == (0, 0)
     assert fermee("reduire", fins=("rouverte", "rouverte", "arret"))[:2] == (3, 0)  # rouverte par l'icône puis refermée : réduit de nouveau
@@ -2309,6 +2322,9 @@ def test():
                 assert envoi({"avec_windows": True, "windows_reduit": False})["windows_reduit"] is False and "--reduit" not in entree()
                 fenetre_, reduit_ = commandes_windows()
                 with remplace.object(sys, "argv", ["serveur.py", str(donnees_lancement([])), "--reduit"]):
+                    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, DEMARRAGE, 0, winreg.KEY_WRITE) as k_:  # 0.9.75 lancée avec le dossier habituel en argument
+                        winreg.SetValueEx(k_, "Argoveil", 0, winreg.REG_SZ, reduit_.removesuffix(" --reduit"))
+                    assert avec_windows() and not windows_reduit() and avec_windows(False) is False and entree() is None
                     assert commandes_windows() == (fenetre_, reduit_)  # dossier habituel donné ou non, réduit ou non : mêmes commandes, la case reste cochée
                 envoi({"avec_windows": True, "windows_reduit": True, "croix": ""}); assert envoi({"avec_windows": False})["windows_reduit"] is False and entree() is None
                 with remplace.object(winreg, "CreateKey", side_effect=PermissionError):

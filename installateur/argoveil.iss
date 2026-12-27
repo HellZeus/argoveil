@@ -64,7 +64,7 @@ Name: "bureau"; Description: "{cm:IconeBureau}"
 [InstallDelete]
 ; restes d'une copie coupée
 Type: files; Name: "{app}\is-*.tmp"; BeforeInstall: FermerArgoveil
-; avant la 0.9.0 : lancement caché au démarrage de Windows ; Argoveil ne travaille plus que fenêtre ouverte
+; avant la 0.9.0 : lancement caché au démarrage de Windows ; remplacé par le démarrage réduit, choisi dans ses réglages
 Type: files; Name: "{userstartup}\Argoveil.lnk"
 Type: filesandordirs; Name: "{app}\docs"
 ; les fichiers d'une ancienne version ne doivent pas rester mélangés aux nouveaux ; « donnees » n'est jamais touché
@@ -241,6 +241,7 @@ var
   Restes: TStringList;
 begin
   if CurUninstallStep <> usUninstall then exit;
+  FermerArgoveil;  // réduit près de l'horloge, il tourne sans fenêtre et garderait ses fichiers ouverts
   RegDeleteValue(HKCU, Cle, Nom);
   RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Argoveil');  // case « Ouvrir Argoveil quand Windows démarre »
   Dossier := LireCheminMoteur;

@@ -13,11 +13,14 @@ OUVRIR, QUITTER = 1, 2      # choix du menu
 CLIC, CLAVIER, MENU = 0x400, 0x401, 0x7B  # NIN_SELECT, NIN_KEYSELECT, WM_CONTEXTMENU
 TEXTES = {
     "fr": {"ouvrir": "Ouvrir Argoveil", "quitter": "Fermer Argoveil", "question": "Que faire quand tu fermes la fenêtre ?",
-           "detail": "Réduit, Argoveil continue de travailler. Son icône est près de l'horloge : un clic rouvre la fenêtre.\n\nTon choix est gardé. Tu peux le changer dans Réglages, « Langue et mises à jour ».",
-           "reduire": "Réduire et continuer à travailler", "fermer": "Fermer Argoveil complètement"},
+           "detail": "Réduit, Argoveil continue de travailler. Son icône est près de l'horloge, parfois cachée sous la petite flèche ^ : un clic rouvre la fenêtre.\n\nTon choix est gardé. Tu peux le changer dans Réglages, « Langue et mises à jour ».",
+           "reduire": "Réduire et continuer à travailler", "fermer": "Fermer Argoveil complètement",
+           "demarrage": "Ouvrir aussi Argoveil, réduit, quand Windows démarre"},
     "en": {"ouvrir": "Open Argoveil", "quitter": "Close Argoveil", "question": "What should happen when you close the window?",
-           "detail": "When minimized, Argoveil keeps working. Its icon is near the clock: one click reopens the window.\n\nYour choice is remembered. You can change it in Settings, “Language and updates”.",
-           "reduire": "Minimize and keep working", "fermer": "Close Argoveil completely"}}
+           "detail": "When minimized, Argoveil keeps working. Its icon is near the clock, sometimes hidden under the small ^ arrow: one click reopens the window.\n\nYour choice is remembered. You can change it in Settings, “Language and updates”.",
+           "reduire": "Minimize and keep working", "fermer": "Close Argoveil completely",
+           "demarrage": "Also open Argoveil, minimized, when Windows starts"}}
+RAPPEL_DIALOGUE = ctypes.WINFUNCTYPE(ctypes.c_long, w.HWND, w.UINT, w.WPARAM, w.LPARAM, ctypes.c_ssize_t)
 PROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, w.HWND, w.UINT, w.WPARAM, w.LPARAM)
 
 
@@ -52,26 +55,37 @@ def _user32():
                             ("LoadImageW", [w.HINSTANCE, w.LPCWSTR, w.UINT, ctypes.c_int, ctypes.c_int, w.UINT], w.HANDLE), ("LoadIconW", [w.HINSTANCE, ctypes.c_void_p], w.HICON),
                             ("CreatePopupMenu", [], w.HMENU), ("AppendMenuW", [w.HMENU, w.UINT, ctypes.c_size_t, w.LPCWSTR], w.BOOL), ("DestroyMenu", [w.HMENU], w.BOOL),
                             ("TrackPopupMenu", [w.HMENU, w.UINT, ctypes.c_int, ctypes.c_int, ctypes.c_int, w.HWND, w.LPVOID], ctypes.c_int),
-                            ("SetForegroundWindow", [w.HWND], w.BOOL), ("PostMessageW", [w.HWND, w.UINT, w.WPARAM, w.LPARAM], w.BOOL), ("DestroyWindow", [w.HWND], w.BOOL),
+                            ("SetForegroundWindow", [w.HWND], w.BOOL), ("SetWindowPos", [w.HWND, w.HWND, *[ctypes.c_int] * 4, w.UINT], w.BOOL), ("PostMessageW", [w.HWND, w.UINT, w.WPARAM, w.LPARAM], w.BOOL), ("DestroyWindow", [w.HWND], w.BOOL),
                             ("DestroyIcon", [w.HICON], w.BOOL), ("SetTimer", [w.HWND, ctypes.c_size_t, w.UINT, ctypes.c_void_p], ctypes.c_size_t), ("UnregisterClassW", [w.LPCWSTR, w.HINSTANCE], w.BOOL)):
         f = getattr(u, nom)
         f.argtypes, f.restype = args, rend
     return u
 
 
-def demander(langue="fr"):
-    """« reduire », « fermer », ou "" si la personne n'a pas choisi (croix, Échap) ou si Windows refuse la question."""
+def demander(langue="fr", demarrage=True):
+    """(choix, démarrage) : « reduire », « fermer », ou "" si la personne n'a pas choisi (croix, Échap) ou si Windows refuse la question ;
+    et la case « quand Windows démarre », montrée seulement si « demarrage »."""
+    u = _user32()
+
+    def devant(h, message, a, b, c):  # Argoveil n'est plus au premier plan : sans cela, la question peut s'ouvrir derrière une autre fenêtre et attendre sans fin
+        if message == 0:  # TDN_CREATED
+            u.SetWindowPos(h, -1, 0, 0, 0, 0, 0x1 | 0x2)
+            u.SetForegroundWindow(h)
+        return 0
+    rappel = RAPPEL_DIALOGUE(devant)  # gardé vivant tant que la question est à l'écran
     x = TEXTES.get(langue, TEXTES["fr"])
     boutons = (Bouton * 2)(Bouton(101, x["reduire"]), Bouton(102, x["fermer"]))
-    # 0x18 : boutons en grandes lignes cliquables, Échap permis ; 0x10000 : devant les autres fenêtres
-    d = Dialogue(taille=ctypes.sizeof(Dialogue), drapeaux=0x10 | 0x8 | 0x10000, titre="Argoveil", question=x["question"], detail=x["detail"], n_boutons=2, boutons=boutons, defaut=101)
-    choix = ctypes.c_int()
+    # 0x18 : boutons en grandes lignes cliquables, Échap permis
+    d = Dialogue(taille=ctypes.sizeof(Dialogue), drapeaux=0x10 | 0x8, rappel=ctypes.cast(rappel, ctypes.c_void_p), titre="Argoveil", question=x["question"], detail=x["detail"], n_boutons=2, boutons=boutons, defaut=101,
+                  case=x["demarrage"] if demarrage else None)
+    choix, coche = ctypes.c_int(), w.BOOL()
     try:
-        if ctypes.WinDLL("comctl32").TaskDialogIndirect(ctypes.byref(d), ctypes.byref(choix), None, None):
-            return ""
+        if ctypes.WinDLL("comctl32").TaskDialogIndirect(ctypes.byref(d), ctypes.byref(choix), None, ctypes.byref(coche)):
+            return "", False
     except (OSError, AttributeError):
-        return ""
-    return {101: "reduire", 102: "fermer"}.get(choix.value, "")
+        return "", False
+    choix = {101: "reduire", 102: "fermer"}.get(choix.value, "")
+    return choix, bool(choix and coche.value)
 
 
 def session_finit():
@@ -121,6 +135,7 @@ def rester(ouvrir, tour, langue="fr", pas_ms=1000):
                     poser()
                 if mot := tour():
                     fin.append(mot)
+                    u.EndMenu()  # menu encore ouvert : la boucle ne finirait pas, et l'icône resterait après l'arrêt
             elif message == refaite:
                 poser()
             else:

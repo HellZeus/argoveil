@@ -7,7 +7,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 ## À venir
 
 - **Argoveil peut continuer sans sa fenêtre.** La première fois que tu fermes la fenêtre, il te demande s'il doit continuer à travailler, réduit près de l'horloge, ou se fermer complètement. Un clic sur l'icône rouvre la fenêtre. Ton choix se change dans Réglages, « Langue et mises à jour ».
-- **Démarrer réduit.** Si tu coches « Ouvrir Argoveil quand Windows démarre », tu choisis aussi s'il s'ouvre avec sa fenêtre ou réduit.
+- **Démarrer réduit.** Si tu coches « Ouvrir Argoveil quand Windows démarre », tu choisis aussi s'il s'ouvre avec sa fenêtre ou réduit. La question posée à la première fermeture le propose aussi.
 - **Les machines du propriétaire du serveur ne sont plus freinées par la limite de leur connexion.** Les faits prouvés de plusieurs PC reliés à la même connexion internet restaient bloqués quand trop de faits attendaient déjà une vérification. Les limites restent les mêmes pour tous les autres, et chaque fait est contrôlé comme avant.
 - **Pages déplacées.** Quand une page de documentation change d’adresse en passant par un autre site connu, le serveur commun la retrouve, à condition d’arriver sur le même site qu’au départ. Avant, ses faits attendaient sans fin.
 
