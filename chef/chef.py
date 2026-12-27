@@ -311,10 +311,7 @@ class _Redir(urllib.request.HTTPRedirectHandler):
     max_redirections = 3
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        # la source est classée d'après l'adresse donnée : une redirection vers un autre site ferait passer une page quelconque pour officielle
-        if C.site(newurl) != C.site(req.full_url):
-            raise urllib.error.HTTPError(req.full_url, code, "redirection vers un autre site refusée", headers, fp)
-        # même site, autre page : la destination repasse les mêmes contrôles que l'adresse donnée (site connu, fiche publiée)
+        # chaque destination repasse les mêmes contrôles que l'adresse donnée (site connu, fiche publiée) ; _lire refuse ensuite une page finale d'un autre site
         if not C.domaine_public_connu(newurl) or C.ancienne_version(newurl) or url_canonique(newurl) is None:  # ni ancienne version de wiki, ni commit ni fichier épinglé à un SHA
             raise urllib.error.HTTPError(req.full_url, code, "redirection hors des sites connus refusée", headers, fp)
         etat = publication(newurl)
@@ -353,6 +350,8 @@ def _lire(url, lecture):
         raise OSError("page trop lente")
     if brut[:1024].lstrip().startswith(b"%PDF-"):  # shortcut: PDF pas relus par le chef, à ajouter quand des preuves en dépendront
         raise ValueError("PDF non relu par le chef")
+    if C.site(final) != C.site(url):  # la source est classée d'après l'adresse donnée : une page d'un autre site passerait pour officielle. Un détour qui revient au même site est permis (page renommée)
+        raise urllib.error.HTTPError(url, 301, "redirection vers un autre site refusée", {}, None)
     if final != url and CONNEXION_CHEMIN.search(urllib.parse.urlsplit(final).path):  # redirigée vers un écran de connexion : la page n'est pas publique
         raise ValueError("ecran de connexion")
     try:
@@ -4207,6 +4206,15 @@ def test_audit9():
             with mock.patch.object(urllib.request.OpenerDirector, "open", lambda self, req, timeout=None: Rep(corps.encode(), final)):
                 return _lire(url, _Lecture(5))
         assert "port du relais" in lue(texte_html % "", "https://minecraft.wiki/w/page")
+        assert "port du relais" in lue(texte_html % "", "https://minecraft.wiki/w/page_renommee")  # page déplacée, même site à l'arrivée
+        for final in ("https://docs.papermc.io/paper", "https://pirate.example/w/page"):
+            try:
+                lue(texte_html % "", final)
+                raise SystemExit("page finale d'un autre site acceptée")
+            except urllib.error.HTTPError as e:
+                assert "autre site" in str(e)
+        detour = _Redir().redirect_request(urllib.request.Request("https://code.claude.com/docs/en/sdk/python"), None, 301, "", {}, "https://docs.claude.com/en/docs/agent-sdk/python")
+        assert _Redir().redirect_request(detour, None, 301, "", {}, "https://code.claude.com/docs/en/agent-sdk/python") is not None  # aller-retour entre sites connus : suivi, puis jugé à l'arrivée
         for mauvais, final in ((texte_html % '<form><input type="password" name="p"></form>', "https://minecraft.wiki/w/page"), (texte_html % "", "https://minecraft.wiki/w/login?next=%2Fpage"),
                                (texte_html % "", "https://minecraft.wiki/w/sso/start"), (texte_html % "<input name=p TYPE=Password>", "https://minecraft.wiki/w/page")):
             try:

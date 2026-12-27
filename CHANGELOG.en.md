@@ -7,6 +7,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 ## Coming next
 
 - **The server owner's machines are no longer held back by the limit on their connection.** Proven facts from several PCs on the same internet connection got stuck when too many facts were already waiting to be checked. The limits stay the same for everyone else, and every fact is checked as before.
+- **Moved pages.** When a documentation page changes address by way of another known site, the shared server now finds it, as long as it ends up on the same site it started from. Before, its facts waited forever.
 
 ## 0.9.75 — 2026-12-26
 
