@@ -308,7 +308,7 @@ class _OuvreHttps(urllib.request.HTTPSHandler):
 
 
 class _Redir(urllib.request.HTTPRedirectHandler):
-    max_redirections = 3
+    max_redirections = 5  # une page de documentation déplacée passe déjà par 3 adresses
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         # chaque destination repasse les mêmes contrôles que l'adresse donnée (site connu, fiche publiée) ; _lire refuse ensuite une page finale d'un autre site
@@ -342,6 +342,10 @@ def _lire(url, lecture):
             final = r.geturl()
     except http.client.HTTPException as e:
         raise OSError(f"réponse illisible : {type(e).__name__}") from e
+    except urllib.error.HTTPError as e:
+        if C.site(e.url) != C.site(url):  # refus d'un site traversé, pas de la page donnée : jamais définitif, le fait serait vidé
+            raise OSError("détour par un autre site sans réponse") from e
+        raise
     finally:
         minuteur.cancel()
         for x in lecture.socks:
@@ -4213,6 +4217,15 @@ def test_audit9():
                 raise SystemExit("page finale d'un autre site acceptée")
             except urllib.error.HTTPError as e:
                 assert "autre site" in str(e)
+        for ailleurs, definitif in (("https://docs.claude.com/x", False), ("https://minecraft.wiki/w/page", True)):  # un 403 en chemin n'est pas un refus de la page
+            def refus(self, req, timeout=None, ailleurs=ailleurs):
+                raise urllib.error.HTTPError(ailleurs, 403, "Interdit", {}, None)
+            with mock.patch.object(urllib.request.OpenerDirector, "open", refus):
+                try:
+                    _lire("https://minecraft.wiki/w/page", _Lecture(5))
+                    raise SystemExit("403 accepté")
+                except OSError as e:
+                    assert echec_definitif(e) is definitif
         detour = _Redir().redirect_request(urllib.request.Request("https://code.claude.com/docs/en/sdk/python"), None, 301, "", {}, "https://docs.claude.com/en/docs/agent-sdk/python")
         assert _Redir().redirect_request(detour, None, 301, "", {}, "https://code.claude.com/docs/en/agent-sdk/python") is not None  # aller-retour entre sites connus : suivi, puis jugé à l'arrivée
         for mauvais, final in ((texte_html % '<form><input type="password" name="p"></form>', "https://minecraft.wiki/w/page"), (texte_html % "", "https://minecraft.wiki/w/login?next=%2Fpage"),

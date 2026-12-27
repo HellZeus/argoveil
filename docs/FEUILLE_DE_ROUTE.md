@@ -38,7 +38,7 @@ Deux bases : **validée** (pour tout le monde) et **à valider** (à part, bien 
 | Avis contraires | 1 personne de plus, puis l'équipe |
 | « C'est juste » sur le site, sans preuve (depuis la 0.8.9) | ne valide jamais seul : avec une preuve officielle, l'équipe relit |
 
-Depuis la 0.8.9, une preuve dont la page redirige vers un autre site est refusée (on ne peut plus faire passer une page quelconque pour officielle).
+Depuis la 0.8.9, une preuve dont la page finit sur un autre site est refusée (on ne peut plus faire passer une page quelconque pour officielle).
 
 - [x] Chef d'orchestre, première étape : une tâche part, revient, est contrôlée (15/12/2026, voir `chef/README.md`). Validation par d'autres personnes, pièges et décisions de l'équipe : faits aussi. La base commune est en service, avec les vidéos partagées et la vérification par l'IA des volontaires.
 
