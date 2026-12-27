@@ -174,6 +174,7 @@ CREATE TABLE IF NOT EXISTS chaines_vues(video TEXT PRIMARY KEY, chaine TEXT NOT 
 CREATE TABLE IF NOT EXISTS videos_manques(theme TEXT, notion TEXT, etat TEXT NOT NULL DEFAULT 'a_chercher', essais INTEGER NOT NULL DEFAULT 0, apres REAL NOT NULL DEFAULT 0, PRIMARY KEY(theme, notion));
 CREATE TABLE IF NOT EXISTS videos_prises(video TEXT, volontaire TEXT, groupe TEXT, quand REAL, echec INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(video, volontaire));
 CREATE TABLE IF NOT EXISTS meta(cle TEXT PRIMARY KEY, valeur TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS pannes(jour TEXT, nom TEXT, code TEXT, n INTEGER NOT NULL, PRIMARY KEY(jour, nom, code));  -- pour trouver et corriger la cause
 CREATE TABLE IF NOT EXISTS situations(nom TEXT PRIMARY KEY, code TEXT NOT NULL, version TEXT NOT NULL, quand REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS prives(auteur TEXT NOT NULL, id TEXT NOT NULL, fait TEXT NOT NULL, etat TEXT NOT NULL DEFAULT 'a_faire', volontaire TEXT, jeton TEXT, echeance REAL,
   essais INTEGER NOT NULL DEFAULT 0, reponse TEXT, quand REAL NOT NULL, PRIMARY KEY(auteur, id));  -- /prives : faits pas prouvés d'une machine de l'équipe, pour ses autres machines seulement ; jamais publiés, effacés dès que l'auteur a la réponse
@@ -195,6 +196,8 @@ TOUTES_ROUTES = (*ROUTES_VERIF, "/proposer", "/carte", "/rapport", "/video", "/v
 # Pourquoi un PC n'aide pas, dit par lui à la fin de son passage (/etat) : liste fermée, jamais un texte libre
 RAISONS = ("aide", "rien", "rendue", "pause", "heures", "carte", "quota", "quota_illisible", "codex_absent", "codex_deconnecte", "codex_erreur",
            "moteur_absent", "modele_absent", "memoire", "panne", "autre")
+PANNES = ("web", "serveur", "page")  # pourquoi une tâche est rendue : recherche web en panne sur ce PC, /source_publique sans réponse, page de preuve illisible d'ici ; comptées par jour et par PC, sans texte ni adresse
+PANNES_JOURS = 30
 # /rapport : texte envoyé par une personne qui demande de l'aide (bouton d'Argoveil), lu seulement par le propriétaire
 PRIVES_A_LA_FOIS = 16  # faits de /prives cherchés en même temps par une même clé
 PRIVES_MAX, PRIVES_PAR_ENVOI, PRIVES_ESSAIS, PRIVES_VIE_S = 10_000, 100, 3, 8 * 86400  # /prives : faits en route par machine, par envoi, essais avant de revenir à leur auteur, et durée de garde (l'auteur les reprend au bout de 7 jours)
@@ -835,16 +838,16 @@ class Chef:
     def peut_verifier(self, db, nom, maintenant):
         """Clé inscrite : RENDUS_PAR_JOUR tâches rendues sans réponse par 24 h ; depuis peu inscrite, en plus, TACHES_PAR_JOUR_NEUVE
         pour tout (avis, preuves refusées et tâches rendues), le temps de faire ses preuves. L'avis posé avec un fait que la clé propose elle-même
-        n'est pas une vérification : il ne compte pas. Machine du propriétaire (commande « equipe ») : pas d'essai de 7 jours, mais le plafond des tâches
-        rendues reste : en panne, elle prendrait et rendrait la même sans fin."""
+        n'est pas une vérification : il ne compte pas. Machine du propriétaire (commande « equipe ») : aucun plafond ; en panne, c'est
+        elle qui attend de plus en plus longtemps (commune.repos_apres_echecs)."""
         i = db.execute("SELECT quand FROM inscrits WHERE nom=?", (nom,)).fetchone()
-        if not i:
+        if not i or db.execute("SELECT 1 FROM meta WHERE cle=?", (f"equipe:{nom}",)).fetchone():
             return True
         compte = {"n": nom, "h": maintenant - 86400}
         rendus = db.execute("SELECT COUNT(*) FROM rendus WHERE volontaire=:n AND quand>:h", compte).fetchone()[0]
         if rendus >= RENDUS_PAR_JOUR:
             return False
-        if maintenant - i["quand"] >= AGE_NEUVE_S or db.execute("SELECT 1 FROM meta WHERE cle=?", (f"equipe:{nom}",)).fetchone():
+        if maintenant - i["quand"] >= AGE_NEUVE_S:
             return True
         faites = db.execute("SELECT (SELECT COUNT(*) FROM avis WHERE volontaire=:n AND quand>:h AND tache NOT IN (SELECT tache FROM proposes WHERE auteur=:n)) + (SELECT COUNT(*) FROM refus WHERE volontaire=:n AND quand>:h)",
                             compte).fetchone()[0]
@@ -2547,11 +2550,14 @@ class Chef:
                 + self.permis.format("NOT IN") + " AND " + BESOIN,
                 {"nom": nom, "t": t0, "profil": profil, "conf": 0 if self.db.execute("SELECT 1 FROM inscrits WHERE nom=?", (nom,)).fetchone() else 1}).fetchone()[0]
 
-    def situation(self, nom, code, version):
+    def situation(self, nom, code, version, panne=None):
         """Garde la dernière raison seulement ; un code inconnu (PC plus récent que ce serveur) devient « autre »."""
         version = version if isinstance(version, str) and re.fullmatch(r"[0-9]{1,4}(?:\.[0-9]{1,4}){2}", version) else ""
         with self.verrou, self.ecrire() as db:
             db.execute("INSERT OR REPLACE INTO situations VALUES(?,?,?,?)", (nom, code if code in RAISONS else "autre", version, time.time()))
+            if isinstance(panne, str) and panne in PANNES:
+                db.execute("DELETE FROM pannes WHERE jour<?", (time.strftime("%Y-%m-%d", time.localtime(time.time() - PANNES_JOURS * 86400)),))
+                db.execute("INSERT INTO pannes VALUES(?,?,?,1) ON CONFLICT DO UPDATE SET n=n+1", (time.strftime("%Y-%m-%d"), nom, panne))
 
     def version_publiee(self, version=None):
         """Dernière version d'Argoveil annoncée aux PC connectés ("" = aucune) ; chaque PC va ensuite la chercher et la contrôler sur GitHub."""
@@ -2793,7 +2799,7 @@ def serveur(chef, ip="127.0.0.1", port=PORT, secret_proxy=None):
                     if self.path == "/tache":
                         return self.repondre(200, {"tache": chef.donner(nom, profil=profil)})
                     if isinstance(d.get("raison"), str):
-                        chef.situation(nom, d["raison"], d.get("version"))
+                        chef.situation(nom, d["raison"], d.get("version"), d.get("panne"))
                     return self.repondre(200, {**chef.etat(), **chef.etat_membre(nom, profil), "version_publiee": chef.version_publiee()})
                 if self.path == "/proposer":
                     faits = d["faits"]
@@ -5891,13 +5897,18 @@ def test_inscription():
             db.execute("INSERT INTO meta VALUES(?,'1')", (f"equipe:{nom}",))
             assert c.peut_verifier(db, nom, t), "machine du propriétaire : pas d'essai de 7 jours"
             db.executemany("INSERT INTO rendus VALUES(?,?)", [(nom, t)] * RENDUS_PAR_JOUR)
-            assert not c.peut_verifier(db, nom, t), "en panne, même elle s'arrête"
+            assert c.peut_verifier(db, nom, t), "ni plafond des tâches rendues"
             db.execute("DELETE FROM rendus")
             db.execute("DELETE FROM meta WHERE cle=?", (f"equipe:{nom}",))
             assert not c.peut_verifier(db, nom, t)
             db.executemany("INSERT INTO refus VALUES(?,?,?,?)", [(2000 + i, nom, "faux", t) for i in range(REFUS_MAX)])
             c.ecarter_si_tricheur(db, nom)
         assert c.qui(cles[1][1]["cle"]) is None and c.qui(cle) == noms[0]
+        # cause d'une panne : comptée par jour ; code inconnu ou mal formé ignoré ; vieux jours effacés
+        c.db.execute("INSERT INTO pannes VALUES('2020-01-01', 'x', 'web', 9)")
+        for p in ("web", "web", "page", "inventée", ["web"], None):
+            c.situation(noms[2], "rendue", "0.9.77", p)
+        assert [tuple(r) for r in c.db.execute("SELECT nom, code, n FROM pannes ORDER BY code")] == [(noms[2], "page", 1), (noms[2], "web", 2)]
         # tâches rendues : comptées dans le plafond, pour une clé neuve comme pour une ancienne
         with c.ecrire() as db:
             db.executemany("INSERT INTO rendus VALUES(?,?)", [(noms[2], t)] * RENDUS_PAR_JOUR)

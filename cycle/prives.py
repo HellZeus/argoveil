@@ -232,6 +232,8 @@ def _chercher(client, serveur, t):
         qwen_verif.qwen_doc.PDF_PERMIS = pdf
     if "approfondi" not in r:  # recherche web en panne ici
         client.envoyer("/prives", action="rendre", id=t["id"], jeton=t["jeton"])
+        import volontaire
+        volontaire.raison["panne"] = "web"
         return "rendue"
     r = {k: r[k] for k in ("approfondi", "statut", "preuve", "note") if k in r}
     return client.envoyer("/prives", action="repondre", id=t["id"], jeton=t["jeton"], reponse=r)["resultat"]

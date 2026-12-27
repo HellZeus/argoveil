@@ -29,7 +29,7 @@ CODES_REPONSE = ("confirme", "contredit", "introuvable", "preuve_non_publique") 
 ECHEANCE_S = 120         # durée totale d'un échange, pas seulement d'une lecture
 
 
-raison = {"code": ""}  # pourquoi le dernier « faire » n'a rien pris : un code de chef.RAISONS, jamais un nom de jeu, de fichier ou de compte
+raison = {"code": "", "panne": ""}  # pourquoi le dernier « faire » n'a rien pris : un code de chef.RAISONS, jamais un nom de jeu, de fichier ou de compte
 
 
 def raison_attente(texte):
@@ -88,6 +88,7 @@ def verifier(serveur, fait, sites=(), pages=()):
     finally:
         qwen_verif.qwen_doc.PDF_PERMIS = True
     if s["note"].startswith("Recherche web impossible"):
+        raison["panne"] = "web"
         return None
     # Ni note libre ni texte de l'IA : un code de la liste fermée CODES_REPONSE. Les citations qui CONFIRMENT (« preuves ») et celles qui CONTREDISENT (« preuves_contre » : seulement la page que
     # qwen_verif retient en conflit) partent séparément, jamais ensemble. Seule une PAGE (jamais une vidéo) d'un site connu, publication confirmée, peut servir ; « conflit » reste pour les chefs qui ne lisent pas encore « code ».
@@ -115,9 +116,11 @@ def sources_publiques(client, reponse):
     try:
         etats = commune.pages_publiques(client, pages) if pages else {}
     except OSError:
+        raison["panne"] = "serveur"
         return None
     cles = {(p["url"], p["empreinte"]): etats.get((p["url"], p["empreinte"])) for p in pages}
     if "a_retenter" in cles.values():
+        raison["panne"] = "page"  # une page que le chef n'a pas pu lire : ce fait seulement, ce PC va bien
         return None
     garde = lambda l: [p for p in l if cles.get((p["url"], C.empreinte_passage(p["citation"]))) == "publique"]  # noqa: E731
     pour, contre = garde(reponse["preuves"]), garde(reponse["preuves_contre"])
@@ -129,6 +132,7 @@ def sources_publiques(client, reponse):
 def faire_une(client, serveur, modele="petit"):
     """« rien », « rendue », ou la réponse du chef : « recu », « deja_recu », « trop_tard ».
     « modele » : « petit » (Qwen3-4B au processeur) ou « fort » (carte graphique, ChatGPT), annoncé au chef : un avis « petit » prépare, il ne valide jamais seul. Par défaut « petit » : dans le doute, le plus prudent."""
+    raison["panne"] = ""  # cause d'une tâche rendue, un code de chef.PANNES
     t = client.envoyer("/tache")["tache"]
     if not t:
         return "rien"
@@ -235,7 +239,7 @@ def faire(nombre, suivre=lambda regardes, resultat="": None):
             suivre(i + 1, r)
             if r == "rien" and not client.envoyer("/etat")["pour_toi"]:  # vraiment plus rien (et pas la limite du jour) : commune.a_faire regarde chaque minute
                 raison["code"] = "rien"
-            if r in ("rien", "rendue"):
+            if r == "rien" or r == "rendue" and raison["panne"] != "page":
                 return r
         return r
     finally:
@@ -511,7 +515,7 @@ def test():
                 raise OSError("recherche en panne")
             C.recherche_web = panne
             assert moi.envoyer("/etat")["pour_toi"] == 1 and "detail_volontaires" not in moi.envoyer("/etat")
-            assert faire_une(moi, "") == "rendue" and c.etat()["taches"]["a_faire"] == 1  # panne web : rien n'est conclu
+            assert faire_une(moi, "") == "rendue" and c.etat()["taches"]["a_faire"] == 1 and raison["panne"] == "web"  # panne web : rien n'est conclu
             # une réponse n'envoie que des pages publiques de sites connus : ni vidéo, ni fiche Modrinth non publiée, ni site inconnu
             vrai_chercher, vrai_json, jc = qwen_verif.chercher_preuves, C._json_web, "Citation : « une phrase assez longue de la page »"
             C._json_web = lambda u, delai: (200, {"status": "approved" if u.endswith("/ok") else "unlisted", "slug": u.rsplit("/", 1)[1], "project_type": "mod"})

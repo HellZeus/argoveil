@@ -10,6 +10,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 - **Removing a topic no longer sets aside the facts that were waiting to be checked.** With the shared base, they are checked like the others. Those set aside before this version are not picked up again.
 - **“ChatGPT only” without a graphics card now helps with the facts handed over by your other machines.** Before, the server did not offer them to a PC set up this way.
 - **Sharing your facts no longer reduces the help you give others.** A PC registered less than 7 days ago can do 200 checks a day. The facts it shared were counted in that number, so it received fewer facts to check. They no longer count.
+- **A PC with a problem no longer runs in circles.** If a single page can’t be read, Argoveil moves straight on to the next fact. If web search or the server fails to respond three times in a row, it does something else and tries again after 2 minutes, then less and less often, but at least once an hour. It also reports the type of problem to the shared base, without saying anything about your facts, so that it can be fixed.
 
 ## 0.9.76 — 2026-12-27
 

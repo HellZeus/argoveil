@@ -1031,11 +1031,11 @@ def jeter_cle_membre(donnees, e):
     return True
 
 
-def dire_raison(client, code):
+def dire_raison(client, code, panne=""):
     """Le chef sait si ce PC aide, et sinon pourquoi (code d'une liste fermée) ; un chef d'avant la 0.9.20 l'ignore. Une panne ici n'arrête rien."""
     try:
         version = json.loads((Path(__file__).resolve().parents[1] / "app" / "version.json").read_text(encoding="utf-8")).get("version", "")
-        noter_version(C.donnees(), client.envoyer("/etat", raison=code, version=version))
+        noter_version(C.donnees(), client.envoyer("/etat", raison=code, version=version, **({"panne": panne} if panne else {})))
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         pass
 
@@ -1138,6 +1138,13 @@ def video_commune(client, d):
     return f"{nom} ajoutée à la file"
 
 
+def repos_apres_echecs(echecs, panne=""):
+    """Secondes avant de redemander des faits, après « echecs » passages de suite sans réponse : rien au début, puis 2 min, doublées à chaque échec, une heure au plus. Un seul fait
+    réussi remet à zéro. Recherche web ou serveur en panne : dès le 3e. Page que le serveur n'a pas pu lire : ce PC va bien, il passe au fait suivant ; 10 passages de suite, ce n'est plus la page."""
+    seuil = 10 if panne == "page" else 3
+    return min(3600, 120 * 2 ** min(echecs - seuil, 10)) if echecs >= seuil else 0
+
+
 def passage(aider=None):
     import volontaire as V
     V.raison["code"] = ""
@@ -1201,7 +1208,11 @@ def passage(aider=None):
         elif lire_etat(d).get("mode"):
             noter_etat(d, mode="")  # phrase d'un ancien réglage
 
+        reussi = []
+
         def suivre(regardes, resultat=""):
+            if resultat not in ("", "rien", "rendue"):
+                reussi.append(resultat)
             try:
                 suivi.aide({"fait": regardes, "total": TACHES, "jour": verifies_du_jour(d, resultat == "recu")})
             except OSError:  # un raté d'affichage (fichier bloqué un instant) n'arrête pas la vérification
@@ -1218,7 +1229,7 @@ def passage(aider=None):
             if not isinstance(e, urllib.error.URLError):  # l'IA de ce PC est en panne, pas le réseau
                 dire_raison(client, "panne")
             raise
-        dire_raison(client, V.raison["code"] or (r if r in ("rien", "rendue") else "aide"))
+        dire_raison(client, V.raison["code"] or (r if r in ("rien", "rendue") else "aide"), V.raison["panne"] if r == "rendue" else "")
         suivi.etat["aide"] = None
         suivi.fait(f"aide à la vérification : {r}")
         if videos and not voulues(C.reglages()):  # décochée pendant l'aide, qui peut durer
@@ -1232,8 +1243,14 @@ def passage(aider=None):
                 suivi.fait(f"vidéo commune : {video_commune(client, d)}")
             except (OSError, ValueError, KeyError, TypeError, AttributeError, RuntimeError) as e:  # serveur plus ancien, ou panne : le reste du passage compte quand même
                 suivi.fait(f"vidéo commune : pas possible pour l'instant ({type(e).__name__})")
+        echecs = lire_etat(d).get("echecs")
+        echecs = 0 if reussi or r not in ("rien", "rendue", "pause") or not isinstance(echecs, int) else echecs  # « rien », « pause » : aucun essai, le compte reste
+        echecs += r == "rendue"
+        repos = repos_apres_echecs(echecs, V.raison["panne"]) if r == "rendue" else 0
+        if repos:
+            suivi.fait(f"{echecs} échecs de suite ({V.raison['panne'] or 'cause inconnue'}) : nouvel essai dans {repos // 60} min")
         fin = time.time()  # « pause » : le travailleur ne relance rien tant qu'elle dure, puis on repasse vite
-        noter_etat(d, prochain=fin + {"rien": ATTENTE_S, None: ATTENTE_S, "pause": REGARD_S}.get(r, 0), attend=V.raison["code"] if V.raison["code"] == "rien" else "",
+        noter_etat(d, prochain=fin + {"rien": ATTENTE_S, None: ATTENTE_S, "pause": REGARD_S, "rendue": repos}.get(r, 0), echecs=echecs, attend=V.raison["code"] if V.raison["code"] == "rien" else "",
                    regard=fin + REGARD_S, erreur="", dernier=fin)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:  # chef éteint ou réseau coupé : on réessaie plus tard, rien n'est perdu
         if isinstance(e, urllib.error.HTTPError) and e.code == 401 and jeter_cle_membre(d, e):
@@ -1360,6 +1377,13 @@ def test():
         chef.db.execute("DELETE FROM taches WHERE id=(SELECT MAX(id) FROM taches)")
         chef.db.execute("UPDATE taches SET etat='valide', resultat=?", (json.dumps({**f1, "id": "X", "texte": "Validé par d'autres."}),))
         noter_etat(d, prochain=0)
+        # panne : un repos qui s'allonge après 3 échecs de suite, annulé par le premier fait réussi
+        for resultat, echecs, repos in (("rendue", 1, 0), ("rendue", 2, 0), ("rendue", 3, 120), ("rien", 3, ATTENTE_S), ("rendue", 4, 240), ("recu", 0, 0), ("rendue", 1, 0)):
+            passage(aider=lambda n, resultat=resultat: resultat)
+            etat = lire_etat(d)
+            assert etat["echecs"] == echecs and abs(etat["prochain"] - time.time() - repos) < 20, (resultat, etat["echecs"], etat["prochain"] - time.time())
+        assert [repos_apres_echecs(n) for n in (0, 2, 3, 7, 8, 5000)] == [0, 0, 120, 1920, 3600, 3600]
+        assert [repos_apres_echecs(n, "page") for n in (3, 9, 10)] == [0, 0, 120]
         passage(aider=lambda n: "recu")
         assert lire_etat(d)["version_publiee"] == "9.9.2"  # et à un PC qui aide, à la fin de son passage
         # traduction sur le PC : seulement l'anglais, une fois, l'original gardé ; une traduction qui change un chiffre est refusée ; rien si la fenêtre est en anglais

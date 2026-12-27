@@ -10,6 +10,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 - **Retirer un sujet ne met plus de côté les faits qui attendaient leur vérification.** Avec la base commune, ils sont vérifiés comme les autres. Ceux mis de côté avant cette version ne sont pas repris.
 - **« ChatGPT seul » sans carte graphique aide enfin aux faits confiés par tes autres machines.** Avant, le serveur ne les proposait pas à un PC réglé ainsi.
 - **Partager ses faits ne réduit plus l’aide aux autres.** Un PC inscrit depuis moins de 7 jours peut faire 200 vérifications par jour. Les faits qu’il partageait étaient comptés dedans, il recevait donc moins de faits à vérifier. Ils ne comptent plus.
+- **Un PC en panne ne tourne plus en boucle.** Si une seule page est illisible, Argoveil passe tout de suite au fait suivant. Si la recherche web ou le serveur ne répond plus trois fois de suite, il fait autre chose et réessaie après 2 minutes, puis de moins en moins souvent, au moins une fois par heure. Il signale aussi le type de panne à la base commune, sans rien dire de tes faits, pour qu’elle puisse être corrigée.
 
 ## 0.9.76 — 27/12/2026
 
