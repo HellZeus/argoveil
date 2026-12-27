@@ -5,8 +5,11 @@ Français | [English](CHANGELOG.en.md)
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
 ## À venir
-- **Un vrai compteur pour la base commune.** Argoveil affiche « 1 sur 20 vérifiés », puis « 2 sur 20 », dès qu’un fait est terminé. Le total est le nombre de faits prévus pour ce passage : 5 au plus sur la plupart des PC. Les faits qui n’ont pas pu être vérifiés sont comptés à part. Ce compteur remplace celui des faits vérifiés dans la journée.
+
+- **Un écran de suivi plus simple.** « En ce moment » montre une seule tâche, avec un seul compteur et une seule barre. Ce qui attend est rangé à part, sous « Attend son tour », avec le nombre de faits, de pages ou de vidéos. Les cases numérotées ont disparu, et les dernières tâches finies sont repliées dans « Détails du travail ».
+- **Un vrai compteur pour la base commune.** Argoveil affiche « 1 sur 20 faits vérifiés », puis « 2 sur 20 », dès qu’un fait est terminé. Le total est le nombre de faits prévus pour ce passage : 5 au plus sur la plupart des PC. Les faits qui n’ont pas pu être vérifiés sont comptés à part. Ce compteur remplace celui des faits vérifiés dans la journée.
 - **L’étape de chaque fait est écrite.** Tu vois si Argoveil cherche sur le web, lit une page, choisit les passages utiles, attend la réponse de l’IA ou fait contrôler la preuve par le serveur. Dans « Détails du travail », chaque fait en cours a sa ligne.
+- **Les anciens faits et les traductions avancent enfin.** La recherche poussée des anciens faits et la traduction des faits communs attendaient qu’il n’y ait plus aucune vidéo. Sur un PC bien rempli, leur tour ne venait presque jamais. Argoveil fait maintenant un paquet de chacun entre deux paquets de vidéos. Une vidéo que tu demandes passe toujours devant.
 - **Un message clair quand ChatGPT ne répond pas.** Argoveil écrit « ChatGPT n’a pas répondu à temps », au lieu d’un long texte technique avec des noms de dossiers.
 
 ## 0.9.78 — 27/12/2026

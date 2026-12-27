@@ -188,8 +188,9 @@ def _faire(client, serveur, modele, t):
             client.envoyer("/rendre", id=t["id"], jeton=t["jeton"], panne=raison["panne"])
             return "rendue"
         m["cle"] = "fait vérifié"
-        raison["note"] = f"[{reponse['code']}] {t['fait'].get('texte', '')}"
-        return client.envoyer("/reponse", id=t["id"], jeton=t["jeton"], modele=modele, **reponse)["resultat"]
+        resultat = client.envoyer("/reponse", id=t["id"], jeton=t["jeton"], modele=modele, **reponse)["resultat"]
+        raison["note"] = f"[{reponse['code']}] {t['fait'].get('texte', '')}"  # après l'envoi : jamais « confirmé » à l'écran si le serveur n'a rien reçu
+        return resultat
 
 
 def relire(client, serveur):
@@ -380,6 +381,7 @@ def faire(nombre, suivre=lambda regardes, resultat="", total=0: None, montrer=la
                 arret = r
         return arret or r
     finally:
+        raison["attente"] = max(0, int(raison["attente"]) - avance.fait)  # sinon l'écran dit encore « 5 faits attendent » quand les 5 sont faits
         proc.kill()
         proc.wait()
         if leger:

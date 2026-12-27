@@ -1462,6 +1462,7 @@ def test():
         (d / "base" / "commune.jsonl").write_bytes(avant)
         # liste de vidéos commune : seulement case cochée et file vide ; rendue une fois finie ; triée avec son but à elle
         import qwen_tri
+        vrai_demarrer, qwen_tri.demarrer = qwen_tri.demarrer, lambda *a, **k: (_ for _ in ()).throw(RuntimeError("jamais la vraie IA dans un test"))  # chercher_manques la chargeait sur la carte graphique
         file = d / "file"
         for e in ("a_faire", "fini", "erreurs"):
             (file / e).mkdir(parents=True, exist_ok=True)

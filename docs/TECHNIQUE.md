@@ -196,7 +196,7 @@ Voir `installateur/README.md`.
 - **Annuler** : effacer `Argoveil_moteur` et vider « Dossier du moteur d'analyse » dans Réglages.
 
 ## Étapes, coupure et dossier du moteur (16/12/2026, version 0.4.1)
-- **Étapes** : l'Accueil montre 1. Analyse, 2. Tri, 3. Vérification, 4. Pages web, 5. Recherche. Le grand chiffre est tout ce qui attend, compté au début de chaque passage (`restes` dans `/etat`) ; « ce passage » est le paquet en cours.
+- **Suivi** (0.9.79) : « En ce moment » montre une seule tâche, un seul compteur (le paquet en cours, textes `un.*` et `et.aide*`) et une seule barre. « Attend son tour » (`#tour`, textes `at.*`) liste ce qui attend, compté au début de chaque passage (`restes` et `aide.attente` dans `/etat`), sans la tâche en cours. Après chaque paquet de vidéos, `travailleur.dus` fait passer un paquet d'anciens faits puis un de traductions.
 - **Coupure pendant une mise à jour** : `reparation.exe` (copie de l'installateur) et une entrée `RunOnce` de la personne finissent le travail à la prochaine ouverture de Windows. Les deux sont retirées à la fin.
 - **Dossier du moteur** : la personne peut écrire un autre dossier. Il doit être vide ou porter la marque d'Argoveil (`etapes.json`), sans accent, de 60 caractères au plus, hors du logiciel et de la base.
 - **Annuler** : réinstaller la version d'avant.

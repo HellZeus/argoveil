@@ -242,8 +242,9 @@ def _repondre(client, serveur, t, m):
         return "rendue"
     r = {k: r[k] for k in ("approfondi", "statut", "preuve", "note") if k in r}
     m["cle"] = "fait vérifié"
+    resultat = client.envoyer("/prives", action="repondre", id=t["id"], jeton=t["jeton"], reponse=r)["resultat"]
     volontaire.raison["note"] = f"[{r.get('statut', 'non_verifie')}] {t['fait'].get('texte', '')}"
-    return client.envoyer("/prives", action="repondre", id=t["id"], jeton=t["jeton"], reponse=r)["resultat"]
+    return resultat
 
 
 def test():

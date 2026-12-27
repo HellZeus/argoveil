@@ -57,13 +57,8 @@
   .lignes { font-size:16px; color:var(--gris); margin-top:8px; }
   .lignes div { margin-bottom:6px; overflow-wrap:anywhere; }
   .grille { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; }
-  .etapes { display:grid; grid-template-columns:repeat(5,1fr); gap:10px; }
-  .etape { background:#ffffff0d; border:2px solid transparent; border-radius:var(--rayon); padding:10px 12px; }
-  .etape.actif { border-color:var(--accent); } .etape h3 { font-size:15px; margin:0; } .etape.actif h3::after { content:" ●"; color:var(--vert); }
-  .etape b { display:block; font-size:24px; line-height:1.3; color:var(--texte); } .etape small { display:block; color:var(--gris); font-size:14px; }
-  #autres { margin-top:12px; } #autres summary { cursor:pointer; color:var(--gris); min-height:32px; } #autres .etapes { margin-top:8px; }
-  @media (max-width:900px) { .etapes { grid-template-columns:1fr; } .etape { display:grid; grid-template-columns:1fr auto; column-gap:12px; align-items:baseline; }
-    .etape b { font-size:19px; text-align:right; } .etape small, .etape .barre { grid-column:1 / -1; } }
+  #avanceMaintenant { font-size:20px; font-weight:600; color:var(--texte); } #passees details { margin:0 0 8px; } #passees summary { cursor:pointer; min-height:32px; }
+  #tour { list-style:none; margin:0 0 12px; padding:0; display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:6px 32px; color:var(--gris); } #tour li { display:flex; justify-content:space-between; gap:12px; } #tour b { color:var(--texte); }
   .chiffre { background:#ffffff0d; border-radius:var(--rayon); padding:10px 14px; }
   .chiffre b { display:block; font-size:26px; line-height:1.2; color:var(--texte); } .chiffre small { color:var(--gris); font-size:14px; }
   textarea, input[type=text], input[type=password], input[type=number], input[type=time], select { background:var(--carte2); color:var(--texte);
@@ -352,11 +347,18 @@
           <section aria-labelledby="titreMaintenant">
             <h2 id="titreMaintenant" data-t="a.maintenant">En ce moment</h2>
             <p id="maintenant" role="status">…</p>
+            <p class="cache" id="avanceMaintenant"></p>
             <div class="barre cache" id="barreMaintenant"><i></i></div>
-            <p class="detail cache" id="avanceMaintenant"></p>
+            <p class="detail cache" id="pasMaintenant"></p>
+            <p class="detail cache" id="raisonMaintenant"></p>
             <div id="pourquoi"></div>
             <div id="pannesTexte" style="margin-top:16px"></div>
             <div id="arretes" style="margin-top:16px"></div>
+          </section>
+          <section class="cache" id="blocTour" aria-labelledby="titreTour">
+            <h2 id="titreTour" data-t="at.titre">Attend son tour</h2>
+            <ul id="tour"></ul>
+            <p class="detail cache" id="tourNote" data-t="at.note">Les anciens faits et les traductions avancent par petits paquets, entre deux paquets de vidéos.</p>
           </section>
         </div>
         <section aria-labelledby="titreTonCiel">
@@ -369,9 +371,8 @@
       <details class="carte"><summary><h2 data-t="a.details">Détails du travail</h2></summary>
         <p class="detail" data-t="a.fenetre">Argoveil travaille quand sa fenêtre est ouverte, ou réduit près de l'horloge.</p>
         <div id="enCours"></div>
-        <div class="etapes" id="cycle"></div>
         <h3 data-t="sv.dernieres">Dernières tâches finies</h3><div id="passees"></div>
-        <details id="autres"><summary data-t="a.autres">Autres tâches</summary><div class="etapes" id="cycle2"></div></details>
+        <p class="detail" id="bilanVideos"></p>
         <h3 data-t="a.maBase">Ma base</h3><div class="grille" id="base"></div>
         <details><summary data-t="a.journal">Journal</summary><div class="lignes" id="journal"></div>
           <button type="button" class="second" id="journalEnvoyer" data-t="a.envoyerJournal">Envoyer mon journal à l’équipe</button></details>
@@ -666,7 +667,6 @@ const TEXTES = {fr: {
   "savoir.voirA": "Voir à {m}",
   "savoir.traduit": "Traduit par l’IA de ton PC, un détail peut être faux. Phrase d’origine :",
   "a.aide": "Réponse immédiate, dans tes {n} faits vérifiés.",
-  "a.autres": "Autres tâches",
   "a.bonjour": "Que veux-tu savoir ?",
   "a.colleYoutube": "Colle un lien YouTube",
   "a.contredit": "Attention, contredit",
@@ -689,9 +689,44 @@ const TEXTES = {fr: {
   "v.raison.moteur": "L’analyse s’est arrêtée plusieurs fois sur cette vidéo.",
   "v.raison.inconnue": "La cause n’est pas connue. Réessaie une fois ; si ça recommence, laisse-la de côté.",
   "an.iaPC": "l’IA du PC",
-  "et.lot": "{f} sur {n} pour cette étape",
-  "et.aide": "{f} sur {n} vérifiés",
-  "et.rendus": "pas pu être vérifiés : {n}",
+  "et.aide": "{f} sur {n} faits vérifiés",
+  "et.aideRendus": "{f} sur {n} faits traités (vérifiés : {v}, pas pu l’être : {r})",
+  "et.videoDuPaquet": "vidéo {f} sur {n}",
+  "un.sur": "{f} sur {n}",
+  "un.tri": "{f} sur {n} vidéos triées",
+  "un.verif": "{f} sur {n} faits contrôlés",
+  "un.pages": "{f} sur {n} pages lues",
+  "un.approfondir": "{f} sur {n} faits recherchés",
+  "un.revoir": "{f} sur {n} faits revus",
+  "un.traduire": "{f} sur {n} faits traduits",
+  "un.depots": "{f} sur {n} logiciels regardés",
+  "un.comptes": "{f} sur {n} comptes regardés",
+  "un.recherche": "{f} sur {n} recherches faites",
+  "un.veille": "{f} sur {n} sujets regardés",
+  "un.idees": "{f} sur {n} sujets regardés",
+  "un.conseils": "Étape {f} sur {n}",
+  "at.titre": "Attend son tour",
+  "et.pourCommune": "Vérification pour la base commune",
+  "at.note": "Les anciens faits et les traductions avancent par petits paquets, entre deux paquets de vidéos.",
+  "at.videos": "Vidéos à analyser",
+  "at.tri": "Vidéos à trier",
+  "at.verif": "Tes faits à vérifier",
+  "at.pages": "Pages à lire",
+  "at.documents": "Documents à lire",
+  "at.questions": "Demandes de ton IA",
+  "at.approfondir": "Faits à chercher plus loin",
+  "at.relire": "Anciens faits à rechercher",
+  "at.revoir": "Vieux faits à revérifier",
+  "at.traduire": "Faits à traduire",
+  "at.depots": "Logiciels à suivre",
+  "at.comptes": "Comptes à regarder",
+  "at.recherche": "Recherches de vidéos",
+  "at.veille": "Sujets d’actualité",
+  "at.idees": "Sujets où chercher des idées",
+  "at.ciel": "Faits à placer dans le ciel",
+  "at.commune": "Faits des autres à vérifier",
+  "sv.maintenant": "En ce moment, ligne par ligne",
+  "sv.videos": "Vidéos analysées : {n}",
   "co.envoi": "partage tes faits prouvés",
   "co.reception": "reçoit les faits validés",
   "co.carte": "met la carte à jour",
@@ -705,11 +740,10 @@ const TEXTES = {fr: {
   "ef.passages": "choisit les passages utiles",
   "ef.ia": "attend la réponse de l’IA",
   "ef.controle": "fait contrôler la preuve par le serveur",
-  "et.partie": "Partie {f} sur {n}",
+  "et.partie": "Morceau {f} sur {n} de la vidéo",
   "et.trouves": "faits trouvés : {n}",
   "et.encore": "encore {d} environ",
   "et.passe": "Relit les écrans difficiles, passage {p} : {f} sur {n}",
-  "et.dernierFait": "dernier fait gardé : {x}",
   "cs.vide": "Aucune vidéo trouvée sur cette page. Vérifie que c’est la bonne adresse.",
   "cs.lien": "Lien d’une chaîne YouTube ou d’un compte TikTok",
   "cs.insta": "Instagram n’autorise pas le suivi automatique. Beaucoup de créateurs publient les mêmes vidéos sur TikTok ou YouTube.",
@@ -853,40 +887,14 @@ const TEXTES = {fr: {
   "sv.arretee": "arrêtée sur une erreur",
   "sv.coupee": "interrompue, elle reprendra",
   "sv.duree": "durée {d}",
-  "cy.faitsAttendent": "faits attendent ton PC",
-  "cy.aTraduire": "faits à traduire",
-  "cy.comptes": "comptes à regarder",
-  "cy.aRanger": "faits à ranger",
   "etape.skills": "Explication d’un skill",
   "lg.confirme": "confirmé",
   "lg.contredit": "contredit",
   "lg.introuvable": "aucune preuve trouvée",
   "lg.preuve_non_publique": "preuve pas utilisable",
   "lg.rendue": "pas pu être vérifié, rendu",
-  "cy.aJour": "à jour",
-  "cy.aRegarder": "vidéos à regarder",
-  "cy.aRevoir": "informations à revoir",
-  "cy.aTrier": "vidéos à trier",
-  "cy.aVerifier": "informations à vérifier",
-  "cy.analyse": "1. Analyse",
-  "cy.apresVideos": "après les vidéos en attente",
-  "cy.creuser": "informations à creuser",
-  "cy.docsALire": "documents privés à lire",
-  "cy.documents": "Documents",
+  "cy.analyse": "Analyse des vidéos",
   "cy.echecs": ", {n} en échec",
-  "cy.finies": "{n} finies",
-  "cy.logiciels": "logiciels à suivre",
-  "cy.pages": "4. Pages web",
-  "cy.pagesALire": "pages à lire",
-  "cy.pasCompte": "pas encore compté",
-  "cy.passage": "ce passage : {f} sur {n}",
-  "cy.questions": "questions à traiter",
-  "cy.recherche": "5. Recherche",
-  "cy.recherches": "recherches de vidéos",
-  "cy.sujets": "sujets à regarder",
-  "cy.tri": "2. Tri",
-  "cy.verif": "3. Vérification",
-  "cy.vieux": "Vieux faits",
   "d.cherchePourMoi": "Cherche pour moi",
   "d.ex1": "Une recette de mousse au chocolat",
   "d.ex2": "Quelle peinture prendre pour ma salle de bain ?",
@@ -985,7 +993,6 @@ const TEXTES = {fr: {
   "et.demarrage": "démarrage",
   "et.ecoule": "écoulé {e}",
   "et.ecouleEstime": "écoulé {e}, estimé {s}",
-  "et.enAttente": "en attente ({x})",
   "et.fenetreFermee": "en pause : la fenêtre d'Argoveil est fermée",
   "et.horsSujets": "Hors de tes sujets",
   "et.iaLocale": "l’IA du PC",
@@ -998,9 +1005,6 @@ const TEXTES = {fr: {
   "et.reprise": "reprise dans {a} min {b} s",
   "et.rien": "Rien à faire pour le moment",
   "et.transcription": "Transcription",
-  "et.video": "Vidéo : {titre}",
-  "et.videoFile": "{n} vidéo dans la file",
-  "et.videosFile": "{n} vidéos dans la file",
   "etape.approfondir": "Recherche poussée",
   "etape.ciel": "Ciel du savoir",
   "etape.commune": "Base commune",
@@ -1308,11 +1312,6 @@ const TEXTES = {fr: {
   "reessayer": "Réessayer",
   "reprendre": "Reprendre",
   "reseau": "Argoveil ne répond pas. Rouvre-le depuis le menu Démarrer.",
-  "reste.documents": "{n} documents à lire",
-  "reste.pages": "{n} pages à lire",
-  "reste.questions": "{n} demandes de ton IA",
-  "reste.tri": "{n} à trier",
-  "reste.verif": "{n} à vérifier",
   "retour": "Retour",
   "rg.a": "À",
   "rg.de": "De",
@@ -1616,7 +1615,6 @@ en: {
   "savoir.voirA": "Watch at {m}",
   "savoir.traduit": "Translated by your PC's AI, a detail may be wrong. Original sentence:",
   "a.aide": "Instant answer, from your {n} verified facts.",
-  "a.autres": "Other tasks",
   "a.bonjour": "What do you want to know?",
   "a.colleYoutube": "Paste a YouTube link",
   "a.contredit": "Careful, contradicted",
@@ -1639,9 +1637,44 @@ en: {
   "v.raison.moteur": "The analysis stopped several times on this video.",
   "v.raison.inconnue": "The cause isn’t known. Try once more; if it fails again, leave it aside.",
   "an.iaPC": "the AI on your PC",
-  "et.lot": "{f} of {n} for this step",
-  "et.aide": "{f} of {n} checked",
-  "et.rendus": "could not be checked: {n}",
+  "et.aide": "{f} of {n} facts checked",
+  "et.aideRendus": "{f} of {n} facts handled (checked: {v}, could not be: {r})",
+  "et.videoDuPaquet": "video {f} of {n}",
+  "un.sur": "{f} of {n}",
+  "un.tri": "{f} of {n} videos sorted",
+  "un.verif": "{f} of {n} facts checked",
+  "un.pages": "{f} of {n} pages read",
+  "un.approfondir": "{f} of {n} facts searched",
+  "un.revoir": "{f} of {n} facts rechecked",
+  "un.traduire": "{f} of {n} facts translated",
+  "un.depots": "{f} of {n} programs looked at",
+  "un.comptes": "{f} of {n} accounts looked at",
+  "un.recherche": "{f} of {n} searches done",
+  "un.veille": "{f} of {n} topics looked at",
+  "un.idees": "{f} of {n} topics looked at",
+  "un.conseils": "Step {f} of {n}",
+  "at.titre": "Waiting for their turn",
+  "et.pourCommune": "Checking for the shared base",
+  "at.note": "Old facts and translations move forward in small batches, between two batches of videos.",
+  "at.videos": "Videos to analyze",
+  "at.tri": "Videos to sort",
+  "at.verif": "Your facts to check",
+  "at.pages": "Pages to read",
+  "at.documents": "Documents to read",
+  "at.questions": "Requests from your AI",
+  "at.approfondir": "Facts to search deeper",
+  "at.relire": "Old facts to search again",
+  "at.revoir": "Old facts to recheck",
+  "at.traduire": "Facts to translate",
+  "at.depots": "Programs to track",
+  "at.comptes": "Accounts to look at",
+  "at.recherche": "Video searches",
+  "at.veille": "News topics",
+  "at.idees": "Topics to find ideas for",
+  "at.ciel": "Facts to place in the sky",
+  "at.commune": "Facts from others to check",
+  "sv.maintenant": "Right now, line by line",
+  "sv.videos": "Videos analyzed: {n}",
   "co.envoi": "sharing your proven facts",
   "co.reception": "receiving the approved facts",
   "co.carte": "updating the map",
@@ -1655,11 +1688,10 @@ en: {
   "ef.passages": "choosing the useful passages",
   "ef.ia": "waiting for the AI’s answer",
   "ef.controle": "having the server check the proof",
-  "et.partie": "Part {f} of {n}",
+  "et.partie": "Part {f} of {n} of the video",
   "et.trouves": "facts found: {n}",
   "et.encore": "about {d} left",
   "et.passe": "Rereading difficult screens, pass {p}: {f} of {n}",
-  "et.dernierFait": "last fact kept: {x}",
   "cs.vide": "No video found on this page. Check that it is the right address.",
   "cs.lien": "Link to a YouTube channel or a TikTok account",
   "cs.insta": "Instagram doesn’t allow automatic following. Many creators post the same videos on TikTok or YouTube.",
@@ -1803,40 +1835,14 @@ en: {
   "sv.arretee": "stopped on an error",
   "sv.coupee": "interrupted, it will resume",
   "sv.duree": "took {d}",
-  "cy.faitsAttendent": "facts waiting for your PC",
-  "cy.aTraduire": "facts to translate",
-  "cy.comptes": "accounts to look at",
-  "cy.aRanger": "facts to sort",
   "etape.skills": "Explaining a skill",
   "lg.confirme": "confirmed",
   "lg.contredit": "contradicted",
   "lg.introuvable": "no proof found",
   "lg.preuve_non_publique": "proof not usable",
   "lg.rendue": "could not be checked, returned",
-  "cy.aJour": "up to date",
-  "cy.aRegarder": "videos to watch",
-  "cy.aRevoir": "items to recheck",
-  "cy.aTrier": "videos to sort",
-  "cy.aVerifier": "items to check",
-  "cy.analyse": "1. Analysis",
-  "cy.apresVideos": "after the waiting videos",
-  "cy.creuser": "items to dig into",
-  "cy.docsALire": "private documents to read",
-  "cy.documents": "Documents",
+  "cy.analyse": "Video analysis",
   "cy.echecs": ", {n} failed",
-  "cy.finies": "{n} done",
-  "cy.logiciels": "software to track",
-  "cy.pages": "4. Web pages",
-  "cy.pagesALire": "pages to read",
-  "cy.pasCompte": "not counted yet",
-  "cy.passage": "this round: {f} of {n}",
-  "cy.questions": "questions to handle",
-  "cy.recherche": "5. Search",
-  "cy.recherches": "video searches",
-  "cy.sujets": "topics to look at",
-  "cy.tri": "2. Sorting",
-  "cy.verif": "3. Checking",
-  "cy.vieux": "Old facts",
   "d.cherchePourMoi": "Search for me",
   "d.ex1": "A chocolate mousse recipe",
   "d.ex2": "Which paint should I use for my bathroom?",
@@ -1935,7 +1941,6 @@ en: {
   "et.demarrage": "starting",
   "et.ecoule": "elapsed {e}",
   "et.ecouleEstime": "elapsed {e}, estimated {s}",
-  "et.enAttente": "waiting ({x})",
   "et.fenetreFermee": "paused: the Argoveil window is closed",
   "et.horsSujets": "Outside your topics",
   "et.iaLocale": "the AI on your PC",
@@ -1948,9 +1953,6 @@ en: {
   "et.reprise": "resuming in {a} min {b} s",
   "et.rien": "Nothing to do right now",
   "et.transcription": "Transcription",
-  "et.video": "Video: {titre}",
-  "et.videoFile": "{n} video in the queue",
-  "et.videosFile": "{n} videos in the queue",
   "etape.approfondir": "In-depth search",
   "etape.ciel": "Sky of knowledge",
   "etape.commune": "Shared base",
@@ -2258,11 +2260,6 @@ en: {
   "reessayer": "Try again",
   "reprendre": "Resume",
   "reseau": "Argoveil isn't responding. Reopen it from the Start menu.",
-  "reste.documents": "{n} documents to read",
-  "reste.pages": "{n} pages to read",
-  "reste.questions": "{n} requests from your AI",
-  "reste.tri": "{n} to sort",
-  "reste.verif": "{n} to check",
   "retour": "Back",
   "rg.a": "To",
   "rg.de": "From",
@@ -3213,7 +3210,7 @@ $('arretes').addEventListener('click', e => {  // le sujet sans but qui bloque l
 const attente = (lignes, bouton, action) => lignes.length ? lignes.map(l => `<p class="detail">${l}</p>`).join('') + `<button type="button" class="second" data-action="${action}">${t(bouton)}</button>` : '';
 function dessinerAttentes(e) {
   poser('arretes', attente([['sans_but', 'w.sansBut'], ['en_pause', 'w.sujetPause']].filter(([k]) => e.restes[k]).map(([k, cle]) => t(cle, {n: fr(e.restes[k])}) + ' ' + (e.restes['sujets_' + k] || []).map(([nom, n]) => `${esc(nom)} (${fr(n)})`).join(', ')), 'w.b.sujets', 'reglages#formButs'));
-  const nomPanne = n => { const c = Object.keys(ETAPES).find(k => ETAPES[k] === n); return esc(c ? nomEtape(c) : n.startsWith('Analyse') ? t('cy.analyse').replace(/^\d+\. /, '') : n.startsWith('Explication') ? t('w.skill') : n); };
+  const nomPanne = n => { const c = Object.keys(ETAPES).find(k => ETAPES[k] === n); return esc(c ? nomEtape(c) : n.startsWith('Analyse') ? t('cy.analyse') : n.startsWith('Explication') ? t('w.skill') : n); };
   const pannes = e.etat === 'travail' ? Object.entries(e.pannes || {}) : [];  // sinon « En ce moment » le dit déjà
   poser('pannesTexte', attente(pannes.map(([n, a]) => t('w.misDeCote', {x: nomPanne(n), a})), 'w.b.reessayer', '/reprendre'));
   poser('gardesTexte', attente(e.reglages.commune_choix === 'commune' && e.gardes ? [t('w.gardes', {n: fr(e.gardes)})] : [], 'w.b.gardes', 'reglages#communeBloc'));
@@ -3728,11 +3725,9 @@ function dessinerIA() {
 }
 
 /* « Base commune » : où en est chaque fait du passage (volontaire.Avance), sinon ce que fait l'étape. */
-const compteAide = a => [a.total ? t('et.aide', {f: a.fait, n: a.total}) : '', a.rendus ? t('et.rendus', {n: a.rendus}) : ''].filter(Boolean).join(' · ');
 const etapesAide = a => { const n = {}; for (const [k] of a.cours || []) n[k] = (n[k] || 0) + 1;
   return Object.entries(n).map(([k, v]) => t('ef.' + k) + (v > 1 ? ` (${v})` : '')).join(', '); };
 const partAide = a => a?.total ? 100 * (a.fait + (a.rendus || 0)) / a.total : null;
-const texteCommune = x => x.aide ? [compteAide(x.aide), etapesAide(x.aide)].filter(Boolean).join(' · ') : x.quoi ? t('co.' + x.quoi) : '';
 const CODES_FAIT = ['confirme', 'contredit', 'introuvable', 'preuve_non_publique', 'rendue'];
 const ligneClaire = l => l.replace(/\[([a-z_]+)\]/, (_, c) => `[${c === 'hors_but' ? t('et.horsSujets') : Object.hasOwn(STATUTS, c) ? STATUTS[c] : CODES_FAIT.includes(c) ? t('lg.' + c) : c.replaceAll('_', ' ')}]`);
 // noms d'étapes envoyés par le serveur (protocole, en français) ; l'affichage passe par t('etape.<cle>')
@@ -3821,72 +3816,49 @@ function dessiner() {
   const v = e.video, a = e.avancement || {};
   const analyse = e.etat === 'travail' && e.etape.startsWith('Analyse');
   const travail = e.etat === 'travail'
-    ? (analyse && v.vivante && v.titre ? t('et.analyseDe', {titre: v.titre}) : cle ? nomEtape(cle) : e.etape)
+    ? (analyse && v.vivante && v.titre ? t('et.analyseDe', {titre: v.titre}) : cle === 'commune' && a.commune?.aide?.total ? t('et.pourCommune') : cle ? nomEtape(cle) : e.etape)
     : etatAffiche(e.etat);
-  const videos = Math.max(0, e.file.a_faire - (analyse && v.vivante && v.id && e.videos?.some(x => x.id === v.id && x.etat === 'a_faire') ? 1 : 0));
-  const reste = [
-    videos ? t(videos > 1 ? 'et.videosFile' : 'et.videoFile', {n: fr(videos)}) : '',
-    ...['tri', 'verif', 'pages', 'documents', 'questions'].map(k => e.restes[k] ? t('reste.' + k, {n: fr(e.restes[k])}) : '')
-  ].filter(Boolean);
-  const resume = [travail.charAt(0).toUpperCase() + travail.slice(1), e.raison && nomIALocale(e.raison),
-    attenteAstra(e), chatgptSeul() && t('an.arret', {f: e.reglages.quota_fond, v: e.reglages.quota_videos}), reste.length && t('et.enAttente', {x: reste.join(', ')})].filter(Boolean).join(' · ');
-  if ($('maintenant').textContent !== resume) $('maintenant').textContent = resume;
+  const titre = travail.charAt(0).toUpperCase() + travail.slice(1);
+  if ($('maintenant').textContent !== titre) $('maintenant').textContent = titre;
+  const ecrire = (id, texte) => { $(id).classList.toggle('cache', !texte); if ($(id).textContent !== texte) $(id).textContent = texte; };
+  ecrire('raisonMaintenant', [e.raison && nomIALocale(e.raison), attenteAstra(e), chatgptSeul() && t('an.arret', {f: e.reglages.quota_fond, v: e.reglages.quota_videos})].filter(Boolean).join(' · '));
   const [phrase, bouton, action] = pourquoi(e);
   poser('pourquoi', (phrase ? `<p class="detail">${t(phrase, {h: heure(e.pause_jusqua)})}</p>` : '') + (bouton ? `<button type="button" data-action="${action}">${t(bouton)}</button>` : ''));
   dessinerTonCiel(e);
   dessinerAttentes(e);
   dessinerVideos(e);
   dessinerComptes(e);
-  let html = '';
-  if (v.vivante && e.etape.startsWith('Analyse')) {
-    const pc = v.total ? 100 * v.fait / v.total : 0;
-    html = `<div class="detail">${t('et.video', {titre: esc(v.titre)})} · ${esc(etatAffiche(v.phase || ''))} ${v.fait ?? 0}/${v.total ?? '?'} · ${t('et.ecouleEstime', {e: duree(v.ecoule_s), s: duree(v.estime_s)})}</div>
-      <div class="barre"><i style="width:${pc}%"></i></div><div class="lignes">${[...v.images, ...v.transcription].slice(-3).reverse().map(l => `<div>${esc(l)}</div>`).join('')}</div>`;
-  } else {
-    const x = cle ? {...a[cle], ...a[cle]?.parties} : {}, com = cle === 'commune' && texteCommune(x), pc = com ? partAide(x.aide) ?? 0 : x.total ? 100 * x.fait / x.total : 0;
-    if (cle && e.etat === 'travail') html = `<h3>${esc(nomEtape(cle))}</h3><div class="detail">${com ? esc((x.aide?.cours || []).some(([, f]) => f) && compteAide(x.aide) || com) : `${x.fait ?? 0} / ${x.total ?? '?'}`} · ${t('et.ecoule', {e: duree(x.ecoule_s)})}${x.en_cours ? ' · ' + esc(nomIALocale(x.en_cours)) : ''}</div>
-      <div class="barre"><i style="width:${pc}%"></i></div>
-      <div class="lignes">${(x.aide?.cours || []).filter(([, f]) => f).map(([k, f]) => `<div><b>${t('ef.' + k)}</b> · ${esc(f)}</div>`).join('')}${(x.derniers || []).slice(-8).reverse().map(l => `<div>${esc(nomIALocale(ligneClaire(l)))}</div>`).join('')}</div>`;
-  }
-  $('enCours').innerHTML = html;
-  const ici = e.etat === 'travail' && (analyse ? v.vivante && v : a[cle] && {...a[cle], ...a[cle].parties}), com = cle === 'commune' && ici && texteCommune(ici), part = com ? partAide(ici.aide) : ici && ici.total ? 100 * ici.fait / ici.total : null;
+  // « En ce moment » : une tâche, un compteur avec son unité, une barre. Rien de ce qui attend ne s'y mêle.
+  const enTravail = e.etat === 'travail', ici = enTravail && (analyse ? v.vivante && v : a[cle] && {...a[cle], ...a[cle].parties});
+  const aide = cle === 'commune' && ici ? ici.aide : null, lot = ici && a[cle], total = aide ? aide.total : cle === 'commune' ? 0 : ici?.total;
+  const part = !total ? null : aide ? partAide(aide) : 100 * (ici.fait || 0) / total;
   $('barreMaintenant').classList.toggle('cache', part === null);
   $('barreMaintenant').firstChild.style.width = `${part || 0}%`;
-  // le dernier fait contrôlé : « 22:04  [probable]  Le texte. » → le texte seul ; les autres étapes ont des lignes techniques
-  const dernier = ['verif', 'approfondir', 'revoir'].includes(cle) && ici && (/\[(?:verifie|probable|montre)\]\s+(.+)$/.exec((ici.derniers || []).at(-1) || '') || [])[1];
   const resteS = ici?.parties && (ici.fait > 4 || ici.fait * 3 >= ici.total) && ici.fait < ici.total && ici.ecoule_s > 60 ? ici.ecoule_s * (ici.total - ici.fait) / ici.fait : 0;  // trop tôt, l'estimation serait fausse
-  const avance = com ? com : part === null ? '' : ici.parties ? [ici.titre && `« ${ici.titre} »`, t('et.partie', {f: ici.fait, n: ici.total}), t('et.trouves', {n: fr(ici.trouves)}),
-    resteS && t('et.encore', {d: resteS < 3600 ? `${Math.ceil(resteS / 60)} min` : duree(resteS)})].filter(Boolean).join(' · ')
-    : ici.passe ? t('et.passe', {p: ici.passe, f: ici.fait, n: ici.total}) : t('et.lot', {f: ici.fait ?? 0, n: ici.total}) + (dernier ? ' · ' + t('et.dernierFait', {x: dernier}) : '');
-  $('avanceMaintenant').classList.toggle('cache', !avance);
-  if ($('avanceMaintenant').textContent !== avance) $('avanceMaintenant').textContent = avance;
+  const n = {f: fr(ici?.fait ?? 0), n: fr(total || 0)};
+  ecrire('avanceMaintenant', !total ? '' : aide ? (aide.rendus ? t('et.aideRendus', {f: aide.fait + aide.rendus, n: total, v: aide.fait, r: aide.rendus}) : t('et.aide', {f: aide.fait, n: total}))
+    : analyse ? `${etatAffiche(v.phase || '')} : ${t('un.sur', n)}` : ici.parties ? t('et.partie', n) : ici.passe ? t('et.passe', {p: ici.passe, ...n}) : TEXTES.fr['un.' + cle] ? t('un.' + cle, n) : total > 1 ? t('un.sur', n) : '');
+  ecrire('pasMaintenant', !ici ? '' : [ici.titre && !analyse && `« ${ici.titre} »`, ici.parties && lot.total > 1 && t('et.videoDuPaquet', {f: Math.min(lot.fait + 1, lot.total), n: lot.total}), ici.parties && t('et.trouves', {n: fr(ici.trouves)}),
+    aide ? etapesAide(aide) : cle === 'commune' && ici.quoi && t('co.' + ici.quoi), ici.en_cours && nomIALocale(ici.en_cours),
+    analyse ? t('et.ecouleEstime', {e: duree(v.ecoule_s), s: duree(v.estime_s)}) : t('et.ecoule', {e: duree(ici.ecoule_s)}), resteS && t('et.encore', {d: resteS < 3600 ? `${Math.ceil(resteS / 60)} min` : duree(resteS)})].filter(Boolean).join(' · '));
+  // ce qui attend : compté au début du passage, sans la tâche en cours
+  const videos = Math.max(0, e.file.a_faire - (analyse && v.vivante && v.id && e.videos?.some(x => x.id === v.id && x.etat === 'a_faire') ? 1 : 0));
+  const attendent = [['videos', videos], ...['tri', 'verif', 'pages', 'documents', 'questions', 'approfondir', 'relire', 'revoir', 'traduire', 'depots', 'comptes', 'recherche', 'veille', 'idees', 'ciel'].filter(k => k !== cle && !(k === 'relire' && cle === 'approfondir')).map(k => [k, e.restes[k]]),
+    ['commune', cle === 'commune' || e.reglages.commune_choix !== 'commune' ? 0 : e.aide.attente]].filter(([, n]) => n > 0);
+  poser('tour', attendent.map(([k, n]) => `<li>${t('at.' + k)} <b>${fr(n)}</b></li>`).join(''));
+  $('blocTour').classList.toggle('cache', !attendent.length);
+  $('tourNote').classList.toggle('cache', !videos || !attendent.some(([k]) => k === 'relire' || k === 'traduire'));
+  // « Détails du travail » : les lignes seulement, le compteur est au-dessus
+  const lignes = l => l.map(x => `<div>${esc(nomIALocale(ligneClaire(x)))}</div>`).join('');
+  poser('enCours', !ici ? '' : `<h3>${t('sv.maintenant')}</h3><div class="lignes">` + (analyse ? [...v.images, ...v.transcription].slice(-6).reverse().map(l => `<div>${esc(l)}</div>`).join('')
+    : (aide?.cours || []).filter(([, f]) => f).map(([k, f]) => `<div><b>${t('ef.' + k)}</b> · ${esc(f)}</div>`).join('') + lignes((ici.derniers || []).slice(-8).reverse())) + '</div>');
   const f = e.file;
   $('premiereVideo').classList.toggle('cache', !pret || !!(f.fini || f.a_faire) && !$('etatPremiereVideo').textContent);
   poser('titrePremiereVideo', t('a.premiereVideo'));
-  const tuile = (nom, actif, gros, dessous, pc) => `<div class="etape ${actif ? 'actif' : ''}"><h3>${nom}</h3><b>${gros}</b><small>${dessous}</small>
-    ${pc === null ? '' : `<div class="barre"><i style="width:${pc}%"></i></div>`}</div>`;
-  // « reste » = tout ce qui attend, compté au début du passage ; « ce passage » = le paquet en cours
-  const aJour = t('cy.aJour');
-  const petit = e.reglages.profil === 'potato' && !chatgptSeul();  // ce PC ne fait pas ces tâches : pas de case « pas encore compté » pour toujours
-  const etape = (nom, k, quoi, vide = aJour) => { const x = a[k] || {}, n = k === 'approfondir' && e.restes.relire ? (e.restes[k] || 0) + e.restes.relire : e.restes[k], actif = e.etat === 'travail' && cle === k;
-    if (petit && n === undefined && !actif) return '';
-    return tuile(nom, actif, n === undefined ? '…' : n || (actif ? '1' : vide === aJour ? '✓' : '–'), (n || actif ? quoi : n === undefined ? t('cy.pasCompte') : vide) + (actif && x.total ? '<br>' + t('cy.passage', {f: x.fait ?? 0, n: x.total}) : ''),
-      actif ? (x.total ? 100 * x.fait / x.total : 0) : null); };
-  poser('cycle', tuile(t('cy.analyse'), e.etat === 'travail' && e.etape.startsWith('Analyse'), f.a_faire || '✓', `${f.a_faire ? t('cy.aRegarder') : aJour}<br>${t('cy.finies', {n: f.fini})}${f.erreurs ? t('cy.echecs', {n: f.erreurs}) : ''}`, f.fini + f.a_faire ? 100 * f.fini / (f.fini + f.a_faire) : null)
-    + etape(t('cy.tri'), 'tri', t('cy.aTrier')) + etape(t('cy.verif'), 'verif', t('cy.aVerifier')) + etape(t('cy.pages'), 'pages', t('cy.pagesALire'))
-    + etape(t('cy.recherche'), 'recherche', t('cy.recherches'), f.a_faire ? t('cy.apresVideos') : aJour)
-    + (e.reglages.commune_choix === 'commune' ? (() => { const x = a.commune?.aide, actif = e.etat === 'travail' && cle === 'commune';
-      return tuile(t('etape.commune'), actif, actif && x?.total ? `${x.fait} / ${x.total}` : e.aide.attente ? fr(e.aide.attente) : '✓', actif && a.commune ? x?.total && etapesAide(x) || texteCommune(a.commune) : e.aide.attente ? t('cy.faitsAttendent') : aJour,
-        actif ? partAide(x) : null); })() : ''));
-  poser('passees', e.passees.slice(0, 6).map(p => { const k = Object.keys(ETAPES).find(k => ETAPES[k] === p.etape);
-    return `<p><b>${esc(k ? nomEtape(k) : p.etape.startsWith('Analyse') ? t('cy.analyse').replace(/^\d+\. /, '') : p.etape)}</b> · ${heure(p.debut)} · ${t('sv.duree', {d: duree(p.duree_s)})}${p.code ? ` · ${t(p.code === -1 ? 'sv.coupee' : 'sv.arretee')}` : ''}</p>
-      <div class="lignes">${p.lignes.slice(-6).reverse().map(l => `<div>${esc(nomIALocale(ligneClaire(l)))}</div>`).join('')}</div>`; }).join('') || `<p class="detail">${t('sv.rienFini')}</p>`);
-  poser('cycle2', etape(t('cy.documents'), 'documents', t('cy.docsALire')) + etape(t('etape.questions'), 'questions', t('cy.questions'))
-    + etape(t('etape.veille'), 'veille', t('cy.sujets')) + etape(t('etape.approfondir'), 'approfondir', t('cy.creuser'))
-    + etape(t('etape.depots'), 'depots', t('cy.logiciels')) + etape(t('idees.titre'), 'idees', t('cy.sujets')) + etape(t('cy.vieux'), 'revoir', t('cy.aRevoir'))
-    + etape(t('etape.comptes'), 'comptes', t('cy.comptes')) + etape(t('etape.traduire'), 'traduire', t('cy.aTraduire')) + etape(t('etape.ciel'), 'ciel', t('cy.aRanger'))
-    + ['prives', 'conseils', 'skills'].filter(k => e.etat === 'travail' && cle === k).map(k => tuile(t('etape.' + k), true, '1', t('etat.travaille'), null)).join(''));
-  $('autres').classList.toggle('cache', !$('cycle2').textContent.trim());
+  $('bilanVideos').textContent = f.fini || f.erreurs ? t('sv.videos', {n: fr(f.fini)}) + (f.erreurs ? t('cy.echecs', {n: f.erreurs}) : '') : '';
+  poser('passees', e.passees.slice(0, 8).map(p => { const k = Object.keys(ETAPES).find(k => ETAPES[k] === p.etape);
+    const tete = `<b>${esc(k ? nomEtape(k) : p.etape.startsWith('Analyse') ? t('cy.analyse') : p.etape)}</b> · ${heure(p.debut)} · ${t('sv.duree', {d: duree(p.duree_s)})}${p.code ? ` · ${t(p.code === -1 ? 'sv.coupee' : 'sv.arretee')}` : ''}`;
+    return p.lignes.length ? `<details><summary>${tete}</summary><div class="lignes">${lignes(p.lignes.slice(-6).reverse())}</div></details>` : `<p>${tete}</p>`; }).join('') || `<p class="detail">${t('sv.rienFini')}</p>`);
   const autre = e.etat === 'travail' && !['tri', 'verif', 'pages', 'recherche', 'commune'].includes(cle) && cle;
   if (autre && memo.autre !== autre) $('autres').open = true;
   memo.autre = autre;
