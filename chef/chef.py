@@ -3214,7 +3214,7 @@ def test_migration():
     """Base de la 0.8.9 : sans rôle, sans numéro de publication, sans groupe sur les prises."""
     import tempfile
     d = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-    vieux = SCHEMA.replace(", role TEXT", "").replace("  pub INTEGER,\n", "").replace("groupe TEXT, rendu INTEGER NOT NULL DEFAULT 0, PRIMARY KEY", "PRIMARY KEY")
+    vieux = SCHEMA.replace(", role TEXT", "").replace("  pub INTEGER,\n", "").replace("groupe TEXT, rendu INTEGER NOT NULL DEFAULT 0, pas_avant REAL, PRIMARY KEY", "PRIMARY KEY")
     db = sqlite3.connect(Path(d.name) / "chef.sqlite")
     db.executescript(vieux)
     for nom in ("ana", "vps", "pc", "m-aa11"):
@@ -3236,7 +3236,7 @@ def test_migration():
         assert [c.role(n) for n in ("ana", "vps", "pc", "m-aa11")] == ["verifier", "verifier", "tout", "membre"]
         assert "« ana »" in journal.getvalue() and "role ana tout" in journal.getvalue() and "« pc »" not in journal.getvalue() and "m-aa11" not in journal.getvalue()
         assert [x["pub"] for x in c.db.execute("SELECT pub FROM taches ORDER BY id")] == [1, None, 2]  # numéros donnés dans l'ordre des anciens faits validés
-        assert tuple(c.db.execute("SELECT groupe, rendu FROM prises").fetchone()) == ("k:ana", 1)
+        assert tuple(c.db.execute("SELECT groupe, rendu, pas_avant FROM prises").fetchone()) == ("k:ana", 1, None)
         (Path(d.name) / "roles.json").write_text("{", encoding="utf-8")  # plus lu : les rôles sont dans la base
         c.db.close()
         c = Chef(d.name)
@@ -5122,7 +5122,7 @@ def test_audit15():
         c.proposer(m1, [{"texte": ph(3), "type": "chiffre", "source": {"url": wiki}, "preuves": [{"url": wiki, "citation": ph(3)}]}], [])
         t3 = c.db.execute("SELECT MAX(id) FROM taches").fetchone()[0]
         c.db.execute("UPDATE taches SET etat='expire', essais=5 WHERE id=?", (t3,))
-        c.db.execute("INSERT INTO prises VALUES(?, 'ana', 'k:ana', 1)", (t3,))
+        c.db.execute("INSERT INTO prises VALUES(?, 'ana', 'k:ana', 1, NULL)", (t3,))
         c.db.execute("INSERT INTO refus VALUES(?, 'ana', 'phrase absente', ?)", (t3, time.time()))
         c.db.execute("INSERT INTO refus VALUES(?, ?, 'citation absente|exemple.org', ?)", (t3, m1, time.time()))
         r = []
