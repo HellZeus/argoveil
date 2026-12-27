@@ -465,6 +465,7 @@ _SUIVI = {
     "[à revoir dans 7 jours]  {}": "[to check again in 7 days]  {}",
     "[remplacé]  {}": "[replaced]  {}",
     "[vide]  {}": "[empty]  {}",
+    "[doublon de même lot]  {}": "[duplicate in the same batch]  {}",
     "[doublon de {}]  {}": "[duplicate of {}]  {}",
     "{} faits rangés": "{} facts sorted",
     "Étoiles placées": "Stars placed",
