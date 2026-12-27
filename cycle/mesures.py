@@ -22,7 +22,8 @@ CLES = OPERATIONS + TACHES  # contrôlées aussi par le chef
 JOURS_GARDES, JOURS_ENVOYES = 30, 3
 # Ce qui a cassé, en une signature : jamais le texte de l'erreur, qui peut nommer un dossier ou un fait. Contrôlé aussi par le chef.
 ALERTES_MAX = 100  # par envoi
-ALERTE = re.compile(r"(?:erreur (?=[A-Z])[A-Za-z]{0,30}(?:Error|Exception|Erreur|Expired|Exit|Interrupt|Iteration) (?:app|cycle|moteur)/[a-z0-9_]{1,40}\.py:[0-9]{1,6}|page [A-Z][A-Za-z]{2,30}Error [0-9]{1,6}|vidéo (?:moteur|chatgpt|site|inconnue)"  # vidéo privée, effacée… : ne regarde que la personne, jamais compté
+NOTRES = ("AdressePrivee", "Arret", "BadZipFile", "ErreurTelechargement", "Illisible", "Invalide", "LectureImpossible", "LimiteWeb", "ModeleAbsent", "Occupe", "ProjetTropGros", "RedirectionRefusee")  # nos classes d'erreur dont le nom ne finit pas par Error… : par leur nom exact (test)
+ALERTE = re.compile(r"(?:erreur (?:(?=[A-Z])[A-Za-z]{0,30}(?:Error|Exception|Erreur|Expired|Exit|Interrupt|Iteration)|" + "|".join(NOTRES) + r") (?:app|cycle|moteur)/[a-z0-9_]{1,40}\.py:[0-9]{1,6}|page [A-Z][A-Za-z]{2,30}Error [0-9]{1,6}|vidéo (?:moteur|chatgpt|site|inconnue)"  # vidéo privée, effacée… : ne regarde que la personne, jamais compté
                     r"|(?:arrêt -?[0-9]{1,10}|sans avancer) (?:" + "|".join(map(re.escape, TACHES)) + "))")
 VERSION = re.compile(r"[0-9]{1,4}(?:\.[0-9]{1,4}){2}")
 RACINE = Path(__file__).resolve().parents[1]
@@ -92,7 +93,7 @@ def alertes():
     with _base() as db:
         jour = lambda n: time.strftime("%Y-%m-%d", time.localtime(time.time() - n * 86400))  # noqa: E731
         db.execute("DELETE FROM alertes WHERE jour<?", (jour(JOURS_GARDES),))
-        return [list(x) for x in db.execute("SELECT * FROM alertes WHERE jour>=? ORDER BY n DESC, jour, cle LIMIT ?", (jour(JOURS_ENVOYES), ALERTES_MAX))]
+        return [list(x) for x in db.execute("SELECT * FROM alertes WHERE jour>=? ORDER BY n DESC, jour, cle", (jour(JOURS_ENVOYES),)) if ALERTE.fullmatch(x[2])][:ALERTES_MAX]  # une forme d'une autre version ferait refuser tout l'envoi
 
 
 def noter_pc(mesure):
@@ -222,6 +223,8 @@ json.decoder.JSONDecodeError: D:/Secret/fait.txt
         ligne = f'Traceback (most recent call last):\n  File "{RACINE / "cycle" / "commune.py"}", line 5, in x\n    y()\n    ~^^\n'
         assert signature(ligne + "ValueError: ligne 1\nMartinDupont: secret\nMartinError: secret\nMarseille\n") == "erreur ValueError cycle/commune.py:5"
         assert signature(ligne + "MartinDupont: secret\nKeyError: x\n") == "" and signature(ligne + "app.astra_texte.Erreur: secret") == "erreur Erreur cycle/commune.py:5"
+        definies = {c for p in (*RACINE.glob("app/*.py"), *RACINE.glob("cycle/*.py"), *RACINE.glob("moteur/*.py")) for c in re.findall(r"^ *class ([A-Z]\w*)\((?:\w+\.)?(?:\w*Error|Exception)\)", p.read_text(encoding="utf-8"), re.M)}
+        assert len(definies) > 9 and not (oubliees := [c for c in definies if not ALERTE.fullmatch(f"erreur {c} cycle/a.py:1")]), oubliees
         for a in ("vidéo privee", "vidéo age", "page Martin 3", signature(trace), signature(trace), "arrêt 3221225477 Base commune", "sans avancer Tri par Qwen", "page TypeError 2600", "vidéo moteur", "", "mon secret", "arrêt 1 Mon secret", "page <b> 3", "vidéo moteur\n"):
             alerter(a)
         assert [x[2:] for x in alertes()] == [["erreur JSONDecodeError cycle/commune.py:512", 2], *[[x, 1] for x in ("arrêt 3221225477 Base commune", "page TypeError 2600", "sans avancer Tri par Qwen", "vidéo moteur")]], alertes()
@@ -230,6 +233,9 @@ json.decoder.JSONDecodeError: D:/Secret/fait.txt
         noter_pc({})
         assert pc()["carte"] == "aucune" and pc_valide(pc())
         n = len(alertes())
+        with _base() as db:
+            db.execute("INSERT INTO alertes VALUES(?, '0.9.80', 'vidéo privee', 9)", (time.strftime("%Y-%m-%d"),))
+        assert len(alertes()) == n  # forme d'une autre version : jamais envoyée
         alerter("vidéo moteur", {"commune_choix": "commune", "mesures": False})
         assert len(alertes()) == n  # case décochée : rien
         with _base() as db:

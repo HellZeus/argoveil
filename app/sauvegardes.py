@@ -562,7 +562,10 @@ def restaurer(d, choix):
                 r = objet(d / REGLAGES) if mode(d / REGLAGES) else {}
             except ValueError:  # réglages abîmés : ceux du ZIP suffisent
                 r = {}
+            refus = r.get("mesures") is False
             r.update(objet(neuf / REGLAGES))
+            if refus:  # durées et erreurs : un refus d'aujourd'hui gagne sur l'accord d'une vieille sauvegarde
+                r["mesures"] = False
             ecrire(neuf / REGLAGES, json.dumps(r, ensure_ascii=False, indent=1).encode("utf-8"))
             deplacer(preparation, actif)
             try:
@@ -669,7 +672,7 @@ def test():
         (d / "questions_a_ajouter" / "1.json").write_text('{"question":"exemple"}', encoding="utf-8")
         (d / "analyses" / "abcdefghijk.md").write_text("ancienne analyse", encoding="utf-8")
         (d / "file" / "a_faire" / "abcdefghijk.txt").write_text("https://youtu.be/abcdefghijk", encoding="utf-8")
-        (d / REGLAGES).write_text('{"yt2md":"ancien moteur","disque":"D","buts":{"a":"ancien but"}}', encoding="utf-8")
+        (d / REGLAGES).write_text('{"yt2md":"ancien moteur","disque":"D","mesures":true,"buts":{"a":"ancien but"}}', encoding="utf-8")
         (d / "cle.bin").write_bytes(b"cle-test")
         (d / "base" / "ciel_places.json").write_text("{}", encoding="utf-8")
         doc = D.ajouter(d, "note.txt", "a", {"a": "ancien but"}, b"Une note privee.")
@@ -704,7 +707,7 @@ def test():
                 assert json.loads(z.read("base/categories.json")) == classement
                 assert z.testzip() is None and b"ancien moteur" not in z.read(REGLAGES)
                 assert {n: z.read(f"{DOCUMENTS}/{doc.name}/{n}") for n in contenu_document} == contenu_document
-            (d / REGLAGES).write_text('{"yt2md":"moteur actuel","disque":"E","banc":{"fait":true},"buts":{"b":"but actuel"}}', encoding="utf-8")
+            (d / REGLAGES).write_text('{"yt2md":"moteur actuel","disque":"E","mesures":false,"banc":{"fait":true},"buts":{"b":"but actuel"}}', encoding="utf-8")
             analyse = d / "analyses" / "abcdefghijk.md"
             analyse.write_text("analyse actuelle", encoding="utf-8")
             shutil.rmtree(doc)
@@ -745,6 +748,7 @@ def test():
             assert not actuel.exists() and D.faits(d) == [fait]
             assert {p.name: p.read_bytes() for p in doc.iterdir()} == contenu_document
             r = objet(d / REGLAGES)
+            assert r["mesures"] is False
             assert r["yt2md"] == "moteur actuel" and r["disque"] == "E" and r["banc"]["fait"]
             assert r["buts"] == {"a": "ancien but"} and (d / "cle.bin").read_bytes() == b"cle-test"
             assert (d / "questions_a_ajouter" / "1.json").exists()
