@@ -12,7 +12,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 - **The work details are translated in the English version.** Lines such as “3 videos to look at” were still in French there. The text of your facts is not changed.
 - **A GitHub outage is no longer called a “limit”.** When GitHub is down, Argoveil says so and tries again an hour later, as before.
 - **More verified facts reach the shared base.** A fact from TikTok, Instagram or a small site stayed on your PC, even once a known page such as the Minecraft wiki had proven it. It is now shared with that proof page. Its original link is never sent. Your documents, private links and private data stay on your PC, as before.
-- **Your other machines look into those facts too.** If you ticked “My other machines help verify”, they receive the text of the fact without its original link.
+- **Your other machines look into those facts too.** If you ticked “My other machines help verify”, they receive the fact without its original link.
 
 ## 0.9.81 — 2026-12-27
 
