@@ -1597,6 +1597,7 @@ const TEXTES = {fr: {
   "v.ajouterFile": "Ajouter à la file",
   "v.attente": "En attente",
   "v.aucunFait": "Aucun fait disponible pour cette vidéo pour le moment.",
+  "v.sansTitre": "Vidéo sans titre connu ({id})",
   "v.aucune": "Aucune vidéo dans le suivi.",
   "v.chargementFaits": "Chargement des faits…",
   "v.colle": "Colle un ou plusieurs liens (YouTube, TikTok…), un par ligne",
@@ -2561,6 +2562,7 @@ en: {
   "v.ajouterFile": "Add to the queue",
   "v.attente": "Waiting",
   "v.aucunFait": "No facts available for this video yet.",
+  "v.sansTitre": "Video with no known title ({id})",
   "v.aucune": "No videos being tracked.",
   "v.chargementFaits": "Loading facts…",
   "v.colle": "Paste one or more links (YouTube, TikTok…), one per line",
@@ -3345,7 +3347,7 @@ function dessinerVideos(e) {
   const noms = {a_faire: t('v.attente'), fini: t('v.terminee'), erreurs: t('v.echec')};
   const idFocus = document.activeElement?.closest('#suiviVideos [data-video]')?.dataset.video;
   poser('suiviVideos', (e.astra?.pour === 'video' ? `<p class="detail" role="status">${esc(attenteAstra(e))}</p>` : '') + (e.videos.length ? '<ul>' + e.videos.map(v => `
-    <li class="fait" data-video="${esc(v.id)}">${lien(v.url, v.titre || v.url)}
+    <li class="fait" data-video="${esc(v.id)}">${lien(v.url, v.titre || t('v.sansTitre', {id: v.id}))}
       <p class="detail">${v.etat === 'a_faire' && v.id === actif ? t('v.enCours') : noms[v.etat]}${v.etat === 'fini' ? ' · ' + t('an.par', {ia: v.astra ? 'ChatGPT' : t('an.iaPC')}) : ''}</p>
       ${v.etat === 'erreurs' ? `<p class="detail">${t('v.raison.' + v.raison)}</p>` : ''}
       ${v.etat === 'fini' ? `<a href="#faitsVideo" data-faits-video>${t('v.voirFaits')}</a>` : ''}
@@ -3365,7 +3367,7 @@ $('suiviVideos').onclick = async e => {
   if (action.hasAttribute('data-reessayer-video')) {
     action.disabled = true;
     try {
-      const r = await api('/ajouter', {liens: ligne.querySelector('a').textContent, suivi: true});
+      const r = await api('/ajouter', {liens: E.videos.find(v => v.id === ligne.dataset.video).url, suivi: true});
       if (r.erreur) { $('ajoutOk').textContent = r.erreur; return; }
       const avaitFocus = document.activeElement === action || document.activeElement === document.body;
       dessinerVideos(r);
@@ -3797,7 +3799,9 @@ const etapesAide = a => { const n = {}; for (const [k] of a.cours || []) n[k] = 
   return Object.entries(n).map(([k, v]) => t('ef.' + k) + (v > 1 ? ` (${v})` : '')).join(', '); };
 const partAide = a => a?.total ? 100 * (a.fait + (a.rendus || 0)) / a.total : null;
 const CODES_FAIT = ['confirme', 'contredit', 'introuvable', 'preuve_non_publique', 'rendue'];
-const ligneClaire = l => l.replace(/\[([a-z_]+)\]/, (_, c) => `[${c === 'hors_but' ? t('et.horsSujets') : Object.hasOwn(STATUTS, c) ? STATUTS[c] : CODES_FAIT.includes(c) ? t('lg.' + c) : c.replaceAll('_', ' ')}]`);
+// le code d'une vidéo devient son titre (« titres » vient du serveur) ; jamais dans une adresse
+const avecTitres = l => String(l ?? '').replace(/(?<![\w\/=.-])[\w-]{11}(?![\w-])/g, id => !Object.hasOwn(E?.titres || {}, id) ? id : E.titres[id] ? `« ${E.titres[id]} »` : t('v.sansTitre', {id}));
+const ligneClaire = l => avecTitres(l).replace(/\[([a-z_]+)\]/, (_, c) => `[${c === 'hors_but' ? t('et.horsSujets') : Object.hasOwn(STATUTS, c) ? STATUTS[c] : CODES_FAIT.includes(c) ? t('lg.' + c) : c.replaceAll('_', ' ')}]`);
 // noms d'étapes envoyés par le serveur (protocole, en français) ; l'affichage passe par t('etape.<cle>')
 const ETAPES = {conseils: 'Je cherche ta réponse', tri: 'Tri par Qwen', verif: 'Vérification par Qwen', pages: 'Pages web', documents: 'Lecture des documents', questions: 'Demandes de ton IA', veille: 'Actualité du jour', comptes: 'Comptes suivis', approfondir: 'Recherche poussée', recherche: 'Recherche de vidéos', depots: 'Suivi des projets GitHub', idees: 'Idées à essayer', revoir: 'Revérification des vieux faits', ciel: 'Ciel du savoir', commune: 'Base commune', prives: 'Tes autres machines', traduire: 'Traduction des faits communs', skills: "Explication d'un skill"};
 const NOMS = {tri: 'Tri par l’IA du PC', verif: 'Vérification par l’IA du PC', depots: 'Suivi de logiciels'};
@@ -3907,8 +3911,8 @@ function dessiner() {
   const n = {f: fr(ici?.fait ?? 0), n: fr(total || 0)};
   ecrire('avanceMaintenant', !total ? '' : aide ? (aide.rendus ? t('et.aideRendus', {f: aide.fait + aide.rendus, n: total, v: aide.fait, r: aide.rendus}) : t('et.aide', {f: aide.fait, n: total}))
     : analyse ? `${etatAffiche(v.phase || '')} : ${t('un.sur', n)}` : ici.parties ? t('et.partie', n) : ici.passe ? t('et.passe', {p: ici.passe, ...n}) : TEXTES.fr['un.' + cle] ? t('un.' + cle, n) : total > 1 ? t('un.sur', n) : '');
-  ecrire('pasMaintenant', !ici ? '' : [ici.titre && !analyse && `« ${ici.titre} »`, ici.parties && lot.total > 1 && t('et.videoDuPaquet', {f: Math.min(lot.fait + 1, lot.total), n: lot.total}), ici.parties && t('et.trouves', {n: fr(ici.trouves)}),
-    aide ? etapesAide(aide) : cle === 'commune' && ici.quoi && t('co.' + ici.quoi), ici.en_cours && nomIALocale(ici.en_cours),
+  ecrire('pasMaintenant', !ici ? '' : [ici.parties && lot.total > 1 && t('et.videoDuPaquet', {f: Math.min(lot.fait + 1, lot.total), n: lot.total}), ici.parties && t('et.trouves', {n: fr(ici.trouves)}),
+    aide ? etapesAide(aide) : cle === 'commune' && ici.quoi && t('co.' + ici.quoi), ici.en_cours && nomIALocale(avecTitres(ici.en_cours)),
     analyse ? t('et.ecouleEstime', {e: duree(v.ecoule_s), s: duree(v.estime_s)}) : t('et.ecoule', {e: duree(ici.ecoule_s)}), resteS && t('et.encore', {d: resteS < 3600 ? `${Math.ceil(resteS / 60)} min` : duree(resteS)})].filter(Boolean).join(' · '));
   // ce qui attend : compté au début du passage. La tâche en cours avance par paquets : ce qui vient après son paquet attend encore (0 si elle prend tout)
   const enPaquet = cle === 'approfondir' && lot?.anciens ? 'relire' : cle;  // « Recherche poussée » : un paquet sur deux est pour les anciens faits

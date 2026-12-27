@@ -7,6 +7,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 ## 0.9.82 — 27/12/2026
 
 - **Une longue vidéo n’est plus signalée comme bloquée.** Argoveil prévient la base commune quand une tâche n’avance plus depuis 45 minutes. Il comptait à tort une vidéo dont l’analyse dure plus longtemps, alors qu’elle avançait image par image.
+- **Le titre des vidéos remplace leur code.** Pendant le tri et la vérification, l’accueil affichait un code comme « dQw4w9WgXcQ ». Il montre maintenant le titre de la vidéo, et la liste des vidéos aussi. Si Argoveil ne connaît pas le titre, il le dit et garde le code à côté.
 
 ## 0.9.81 — 27/12/2026
 

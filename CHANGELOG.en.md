@@ -7,6 +7,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 ## 0.9.82 — 2026-12-27
 
 - **A long video is no longer reported as stuck.** Argoveil tells the shared base when a task has not moved for 45 minutes. It wrongly counted a video whose analysis takes longer, even though it was moving forward frame by frame.
+- **Video titles replace their codes.** During sorting and checking, the home page showed a code such as “dQw4w9WgXcQ”. It now shows the title of the video, and so does the video list. When Argoveil does not know the title, it says so and keeps the code next to it.
 
 ## 0.9.81 — 2026-12-27
 

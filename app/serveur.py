@@ -1217,18 +1217,49 @@ def faite_par_astra(fichier, vus={}):  # noqa: B006 — mémoire voulue : une an
 
 
 _TITRES = {}
+_TITRES_MOTEUR = {}
+ID_VIDEO = re.compile(r"(?<![\w/=.-])[\w-]{11}(?![\w-])")
+
+
+def titres_moteur(t):
+    """Titres écrits par le moteur au téléchargement (<id>.titre.txt). Un titre lu n'est plus relu ; les dossiers voisins, une seule fois."""
+    travail = t.dossier_travail(t.reglages())
+    connus = _TITRES_MOTEUR.get(travail)
+    fichiers = list(travail.glob("*.titre.txt"))
+    if connus is None:
+        connus = _TITRES_MOTEUR[travail] = {}
+        fichiers = [*travail.parent.glob("*/*.titre.txt"), *fichiers]
+    for p in fichiers:
+        id_ = p.name.removesuffix(".titre.txt")
+        if id_ not in connus:
+            try:
+                if titre := p.read_text(encoding="utf-8").strip():
+                    connus[id_] = titre
+            except (OSError, ValueError):
+                pass
+    return connus
+
+
+def titres_affiches(t, *textes):
+    """{identifiant: titre, ou ""} des vidéos citées dans ces textes : l'accueil montre le titre à la place du code."""
+    cites = {i for i in ID_VIDEO.findall(json.dumps(textes, ensure_ascii=False).replace("\\n", " ")) if any((t.donnees / "file" / e / f"{i}.txt").exists() for e in ("a_faire", "fini", "erreurs"))}
+    if not cites:
+        return {}
+    titres = titres_videos(t)
+    return {i: titres.get(i, "") for i in cites}
 
 
 def titres_videos(t):
-    """Titres des vidéos trouvées par Argoveil (recherche, comptes suivis) ; relus seulement si le fichier a changé."""
+    """Titres connus des vidéos : écrits par le moteur, ou trouvés par Argoveil (recherche, comptes suivis ; relus seulement si le fichier a changé)."""
+    moteur = titres_moteur(t)
     p = t.donnees / "base" / "recherche_ajoutees.jsonl"
     try:
         date = p.stat().st_mtime
     except OSError:
-        return {}
+        return moteur
     if _TITRES.get(p, (0,))[0] != date:
         _TITRES[p] = date, {a.get("id"): a["titre"] for a in T.commune.C.lire(p) if a.get("titre")}
-    return _TITRES[p][1]
+    return {**moteur, **_TITRES[p][1]}
 
 
 def action_compte(t, corps):
@@ -1278,11 +1309,6 @@ def etat(t, avec_videos=False):
     tri = av.get("tri") or {}
     if tri and (d / "avancement" / "tri.json").stat().st_mtime < t.debut_etape:  # l'IA se charge encore : c'est l'avancement d'avant la pause
         av["tri"] = tri = {}
-    if tri.get("total") == 1 and tri.get("en_cours"):
-        try:
-            tri["titre"] = suivi.with_name(f"{tri['en_cours']}.titre.txt").read_text(encoding="utf-8").strip()  # écrit par le moteur au téléchargement
-        except (OSError, ValueError):
-            pass
     try:
         date_video = suivi.stat().st_mtime
     except FileNotFoundError:
@@ -1299,7 +1325,8 @@ def etat(t, avec_videos=False):
                     faits[f.get("statut", "?")] = faits.get(f.get("statut", "?"), 0) + 1
                     if f.get("statut") == "verifie":
                         verifies.append(f)
-    return {**t.etat_public(), "reglages": t.reglages(), "avancement": av, "faits": faits,
+    public = t.etat_public()
+    return {**public, "reglages": t.reglages(), "avancement": av, "faits": faits, "titres": titres_affiches(t, av, public.get("passees")),
             "base_commune": {"faits": lignes(d / "base" / "commune.jsonl"), "chez_toi": nombre_chez_toi(d, verifies)},
             **({"videos": suivi_videos(t), "comptes": suivis.public(d / "base", t.reglages())} if avec_videos else {}),
             "video": {**{k: video.get(k) for k in ("titre", "url", "phase", "fait", "total", "passe", "ecoule_s", "estime_s")},
@@ -2279,10 +2306,14 @@ def test():
         for p in (suivi.parent, travail):
             p.mkdir(parents=True, exist_ok=True)
         suivi.write_text('{"total": 1, "fait": 0, "en_cours": "abcdefghijk"}', encoding="utf-8")
-        trie = lambda: json.loads(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/etat").read())["avancement"]["tri"].get("titre")  # noqa: E731
-        assert trie() is None
+        trie = lambda: json.loads(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/etat").read())["titres"]  # noqa: E731
+        assert trie() == {"abcdefghijk": ""}  # vidéo connue, titre pas encore écrit
+        assert ID_VIDEO.findall("https://youtu.be/abcdefghijk ?v=abcdefghijk abcdefghijk : Four") == ["abcdefghijk"]  # jamais dans une adresse
         (travail / "abcdefghijk.titre.txt").write_text("Le pain\n", encoding="utf-8")
-        assert trie() == "Le pain"
+        assert trie() == {"abcdefghijk": "Le pain"}
+        suivi.write_text('{"total": 1, "fait": 0, "en_cours": "aujourdhuis"}', encoding="utf-8")
+        assert trie() == {}  # un mot de onze lettres n'est pas une vidéo
+        suivi.write_text('{"total": 1, "fait": 0, "en_cours": "abcdefghijk"}', encoding="utf-8")
         faux = T.Travailleur(d)
         assert etat(faux)["avancement"]["tri"]["fait"] == 0
         faux.debut_etape = time.time() + 5  # étape relancée après une pause : l'ancien avancement ne revient pas
