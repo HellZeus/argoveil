@@ -8,6 +8,9 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 
 - **Une longue vidéo n’est plus signalée comme bloquée.** Argoveil prévient la base commune quand une tâche n’avance plus depuis 45 minutes. Il comptait à tort une vidéo dont l’analyse dure plus longtemps, alors qu’elle avançait image par image.
 - **Le titre des vidéos remplace leur code.** Pendant le tri et la vérification, l’accueil affichait un code comme « dQw4w9WgXcQ ». Il montre maintenant le titre de la vidéo, et la liste des vidéos aussi. Si Argoveil ne connaît pas le titre, il le dit et garde le code à côté.
+- **Un message clair quand Codex manque.** Si tu as choisi ChatGPT sans avoir Codex sur ton PC, Argoveil écrivait seulement « Codex introuvable ». Il dit maintenant quoi faire : installer l’application Codex d’OpenAI et te connecter, ou choisir une autre IA dans les Réglages.
+- **Les détails du travail sont traduits dans la version anglaise.** Des lignes comme « 3 vidéos à regarder » y restaient en français. Le texte de tes faits, lui, n’est pas modifié.
+- **Une panne de GitHub n’est plus appelée « limite ».** Quand GitHub ne marche pas, Argoveil le dit et réessaie une heure plus tard, comme avant.
 
 ## 0.9.81 — 27/12/2026
 

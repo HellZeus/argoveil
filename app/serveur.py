@@ -205,8 +205,8 @@ TRADUCTIONS = {
         "no ChatGPT quota left for now",
     "quota ChatGPT illisible (ouvre Codex et vérifie que tu es connecté)":
         "ChatGPT quota can't be read (open Codex and check that you're signed in)",
-    "Codex introuvable sur ce PC":
-        "Codex not found on this PC",
+    astra.ABSENT:
+        "Codex not found on this PC. Install OpenAI's Codex app and sign in, or choose another AI in the Settings",
     "Codex n'est pas connecté à ton compte ChatGPT (ouvre Codex et connecte-toi)":
         "Codex isn't signed in to your ChatGPT account (open Codex and sign in)",
     "erreur de Codex ({})":
@@ -454,6 +454,86 @@ TRADUCTIONS = {
 }
 _MODELES = [(re.compile("".join("(.+?)" if p == "{}" else re.escape(p) for p in re.split(r"(\{\})", fr)) + r"\Z", re.S), en)
             for fr, en in TRADUCTIONS.items() if "{}" in fr]
+# lignes de « Détails du travail » : à part, pour ne jamais toucher aux autres messages. Le modèle le plus précis d'abord
+_SUIVI = {
+    **{f"[{fr}]  {{}}{v}{n}": f"[{en}]  {{}}{ve}{ne}"
+       for fr, en in (("suivi", "followed"), ("renomme", "renamed"), ("archive", "archived"), ("introuvable", "not found"), ("remplace", "replaced"), ("illisible", "unreadable"))
+       for v, ve in ((" sans version", " no version"), ("", "")) for n, ne in ((" · nouveau", " · new"), ("", "")) if fr != "introuvable" or v},
+    "GitHub ne répond pas : {} logiciel(s) à regarder dans une heure": "GitHub isn't responding: {} program(s) to look at in an hour",
+    "GitHub est en panne : {} logiciel(s) à regarder dans une heure": "GitHub is down: {} program(s) to look at in an hour",
+    "limite de GitHub atteinte : {} logiciel(s) à regarder dans une heure": "GitHub limit reached: {} program(s) to look at in an hour",
+    "[à revoir dans 7 jours]  {}": "[to check again in 7 days]  {}",
+    "[remplacé]  {}": "[replaced]  {}",
+    "{} faits rangés": "{} facts sorted",
+    "Étoiles placées": "Stars placed",
+    "Noms mis à jour": "Names updated",
+    "Range les faits par catégorie": "Sorting facts by category",
+    "Place les étoiles": "Placing the stars",
+    "Met à jour les noms d'après les faits publics": "Updating names from public facts",
+    "Nomme les sous-sujets": "Naming the subtopics",
+    "inscription à la base commune faite": "signed up to the shared base",
+    "{} fait(s) partagé(s)": "{} fact(s) shared",
+    "envoi : les faits restés en file attendent avant un nouvel essai": "sending: the facts still queued are waiting before a new try",
+    "{} fait(s) validé(s) reçu(s)": "{} approved fact(s) received",
+    "carte de la base commune : à jour": "shared base map: up to date",
+    "carte de la base commune : l'ancienne est gardée": "shared base map: the old one is kept",
+    "aide à la vérification : confirme": "help with checking: confirmed",
+    "aide à la vérification : contredit": "help with checking: contradicted",
+    "aide à la vérification : introuvable": "help with checking: no proof found",
+    "aide à la vérification : preuve_non_publique": "help with checking: proof not usable",
+    "aide à la vérification : rendue": "help with checking: returned",
+    "aide à la vérification : rien": "help with checking: nothing to do",
+    "aide à la vérification : pause": "help with checking: paused",
+    "vidéo commune : plus demandée": "shared video: no longer requested",
+    "vidéo commune : analyse en attente ou en cours": "shared video: analysis waiting or running",
+    "vidéo commune : pas maintenant, tes vidéos passent d'abord": "shared video: not now, your videos come first",
+    "vidéo commune : aucune à analyser": "shared video: none to analyze",
+    "vidéo commune : déjà analysée ici": "shared video: already analyzed here",
+    "vidéo commune : pas visible par tout le monde, rendue": "shared video: not visible to everyone, returned",
+    "vidéo commune : {} ajoutée à la file": "shared video: {} added to the queue",
+    "vidéo commune : {} notion(s) qui manquent à « {} » : le serveur cherche des vidéos": "shared video: {} notion(s) missing from “{}”: the server is looking for videos",
+    "vidéo commune : pas possible pour l'instant ({})": "shared video: not possible for now ({})",
+    "outils vidéo (210 Mo, une seule fois)": "video tools (210 MB, only once)",
+    "{} échecs de suite (cause inconnue) : nouvel essai dans {} min": "{} failures in a row (unknown cause): new try in {} min",
+    "{} échecs de suite ({}) : nouvel essai dans {} min": "{} failures in a row ({}): new try in {} min",
+    "{} : page illisible, nouvel essai dans une heure": "{}: page unreadable, new try in an hour",
+    "{} : {} vidéo(s) à regarder": "{}: {} video(s) to look at",
+    "{} : {} page(s) à lire, {} recherche(s) en panne": "{}: {} page(s) to read, {} failed search(es)",
+    "{} : {} page(s) à lire": "{}: {} page(s) to read",
+    "{} : réponse illisible": "{}: unreadable answer",
+    "{} : {} idée(s)": "{}: {} idea(s)",
+    "tes autres machines : {} réponse(s), {} fait(s) confié(s)": "your other machines: {} answer(s), {} fact(s) handed over",
+    "nouvel essai dans 30 min ({})": "new try in 30 min ({})",
+    "{} : vidéo choisie": "{}: video chosen",
+    "{} : finie": "{}: finished",
+    "Lecture sur ton ordinateur": "Reading on your computer",
+    "{} information(s) tirée(s) du document": "{} piece(s) of information taken from the document",
+    "Document lu, aucun passage retenu": "Document read, no passage kept",
+    "erreur réseau : {}": "network error: {}",
+    "aucune page : {}": "no page: {}",
+    "page hors sujet : {}": "off-topic page: {}",
+    "{} faits gardés : {}": "{} facts kept: {}",
+    "{}  {} faits, {} notions": "{}  {} facts, {} notions",
+    "Argoveil réessaiera la chaîne « {} » au prochain tour.": "Argoveil will try the channel “{}” again on the next round.",
+    "Argoveil réessaiera le sujet « {} » au prochain tour.": "Argoveil will try the topic “{}” again on the next round.",
+    "Argoveil réessaiera « {} » au prochain tour.": "Argoveil will try “{}” again on the next round.",
+    "chaîne {} : {} vidéos": "channel {}: {} videos",
+    "sujet {} : 1 vidéo": "topic {}: 1 video",
+    "sujet {} : rien de neuf": "topic {}: nothing new",
+    "video_en_file : {}": "video queued: {}",
+    "rien_trouve : {}": "nothing found: {}",
+    "J’ai compris ta demande.": "I understood your request.",
+    "J’ai relevé les informations utiles.": "I noted the useful information.",
+    "J’ai comparé les solutions.": "I compared the solutions.",
+    "J’examine les preuves pour te conseiller.": "I'm looking at the evidence to advise you.",
+    "Ton conseil est prêt.": "Your advice is ready.",
+    "vidéo finie : {}": "video finished: {}",
+    "vidéo en échec : {} (Astra a échoué {} fois dessus)": "failed video: {} (Astra failed on it {} times)",
+    "vidéo en échec : {} (le moteur s'est arrêté {} fois dessus)": "failed video: {} (the engine stopped on it {} times)",
+    "vidéo en échec : {} ({})": "failed video: {} ({})",
+}
+_MODELES_SUIVI = [(re.compile(r"(\d\d:\d\d  )?" + "".join("(.+?)" if p == "{}" else re.escape(p) for p in re.split(r"(\{\})", fr)) + r"\Z", re.S), en) for fr, en in _SUIVI.items()]
+_CLES_SUIVI = ("derniers", "lignes", "en_cours")
 _CLES_TEXTE = ("erreur", "message", "message_gpu", "raison", "raisons", "texte", "libelle", "categorie_nom", "mode", "pourquoi")
 _SANS_TRADUIRE = ("faits", "idees", "questions", "conseils", "videos", "resultats", "documents", "fichiers", "rapport")  # données, jamais des messages
 
@@ -470,6 +550,16 @@ def tr(texte, langue="en"):
     return texte
 
 
+def tr_suivi(ligne, langue="en"):
+    """Une ligne de suivi, avec ou sans son heure. Le texte d'un fait n'a pas de modèle : il reste tel quel."""
+    if langue != "en" or not isinstance(ligne, str):
+        return ligne
+    for modele, en in _MODELES_SUIVI:
+        if m := modele.match(ligne):
+            return (m[1] or "") + en.format(*m.groups()[1:])
+    return tr(ligne, langue)
+
+
 def traduire(valeur, langue, cle=""):
     """Traduit les messages d'une réponse JSON ; les protocoles (etat, etape, phase…) et les données ne sont jamais touchés."""
     if isinstance(valeur, dict):
@@ -478,6 +568,8 @@ def traduire(valeur, langue, cle=""):
                 else traduire(v, langue, "libelle" if cle == "categories" else k) for k, v in valeur.items()}
     if isinstance(valeur, list):
         return [traduire(v, langue, cle) for v in valeur]
+    if cle in _CLES_SUIVI:
+        return tr_suivi(valeur, langue)
     return tr(valeur, langue) if cle in _CLES_TEXTE else valeur
 
 
@@ -2430,6 +2522,22 @@ def test():
         assert all(tr(v) != v for v in R.A.NOMS.values())
         assert traduire({"categories": {"cuisine": "Cuisine"}, "faits": [{"texte": "Divers", "categorie_nom": "Cuisine"}], "raisons": [["lien pas public", 2]]}, "en") == {
             "categories": {"cuisine": "Cooking"}, "faits": [{"texte": "Divers", "categorie_nom": "Cooking"}], "raisons": [["link not public", 2]]}
+        suivi_ = {"depots": {"derniers": ["10:00  [suivi]  a/b sans version · nouveau", "10:01  GitHub est en panne : 3 logiciel(s) à regarder dans une heure", "10:02  [verifie]  Le port 25565 est ouvert."], "en_cours": "sujet minecraft"}}
+        assert traduire(suivi_, "fr") == suivi_ and traduire(suivi_, "en")["depots"] == {
+            "derniers": ["10:00  [followed]  a/b no version · new", "10:01  GitHub is down: 3 program(s) to look at in an hour", "10:02  [verifie]  Le port 25565 est ouvert."], "en_cours": "sujet minecraft"}
+        assert traduire({"passees": [{"lignes": ["09:00  vidéo finie : abc"]}]}, "en") == {"passees": [{"lignes": ["09:00  video finished: abc"]}]}
+        # toute ligne de suivi écrite dans cycle\\ a sa traduction (une nouvelle phrase oubliée resterait en français)
+        for source in sorted((ICI.parent / "cycle").glob("*.py")):
+            arbre = ast.parse(source.read_text(encoding="utf-8"))
+            for n in (n for f in arbre.body if not getattr(f, "name", "").startswith("test") for n in ast.walk(f)):
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in ("fait", "ligne") and n.args and "suivi" in ast.unparse(n.func.value):
+                    a = n.args[0]
+                    if isinstance(a, ast.JoinedStr):
+                        exemple = "".join(str(p.value) if isinstance(p, ast.Constant) else "7" for p in a.values)
+                        assert exemple.startswith("[") or not re.search(r"[a-zà-ÿ]{3}", exemple) or exemple in ("7 : 7",) or tr_suivi(exemple) != exemple \
+                            or any(x in exemple for x in ("carte de la base commune", "aide à la vérification", "vidéo commune", "sujet 7", "7 : 7 logiciel")), (source.name, exemple)
+                    elif isinstance(a, ast.Constant):
+                        assert tr_suivi(a.value) != a.value, (source.name, a.value)
         garde = {"sujet": "Réseau", "texte": "Si le routeur ne répond plus", "raison": "donnée privée"}
         assert traduire({"gardes": [garde]}, "en") == {"gardes": [{**garde, "raison": "private data"}]}  # le fait de la personne reste tel quel
         assert traduire({"resultats": {"modeles": [{"raison": "lecture des images réelles 0.50 sous 0.6"}], "choix": {"pourquoi": "Choisi par toi dans la liste."}}}, "en") == {

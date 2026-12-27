@@ -139,7 +139,7 @@ def suivre_paquet(maxi=None, api=api, etiquettes=etiquettes, derniere=derniere):
     maxi = maxi or (PAQUET_CLE if cles.lire("github") else PAQUET)
     choix, suivis, recherche, par_api = a_suivre(), connus(), True, 0
     jour, semaine = date.today().isoformat(), (date.today() - timedelta(days=API_JOURS)).isoformat()
-    suivi, attente, faits, muets = C.Suivi("depots", len(choix)), False, 0, 0
+    suivi, attente, panne, faits, muets = C.Suivi("depots", len(choix)), False, False, 0, 0
     for nom in choix:
         avant = suivis.get(nom, {})
         attente = attente or par_api >= maxi or RESTE.get("core", RESERVE) < RESERVE
@@ -170,7 +170,7 @@ def suivre_paquet(maxi=None, api=api, etiquettes=etiquettes, derniere=derniere):
                 d.update(etiquettes="", pousse=None)  # étiquette posée, version pas encore publiée : redemandée demain, une fois
         except urllib.error.HTTPError as e:
             if limite_github(e) or e.code >= 500:
-                attente = True
+                attente, panne = True, not limite_github(e)
                 continue
             d = {"etat": "illisible", **avant, "depot": nom, "vu_le": jour}  # refus propre à ce projet : demain, sans bloquer les autres
         except (OSError, ValueError, KeyError):  # plus d'internet : inutile d'essayer les autres
@@ -186,7 +186,7 @@ def suivre_paquet(maxi=None, api=api, etiquettes=etiquettes, derniere=derniere):
     if attente:  # le reste dans une heure : jamais plus de 60 demandes par heure
         C.ecrire_atomique(C.base() / "depots_pause.txt", "attente\n")
         if faits < len(choix):
-            suivi.ligne(f"{'GitHub ne répond pas' if muets >= MUETS else 'limite de GitHub atteinte'} : {len(choix) - faits} logiciel(s) à regarder dans une heure")
+            suivi.ligne(f"{'GitHub ne répond pas' if muets >= MUETS else 'GitHub est en panne' if panne else 'limite de GitHub atteinte'} : {len(choix) - faits} logiciel(s) à regarder dans une heure")
     confirmer_officiel()
     suivi.fin()
     return faits
@@ -357,6 +357,15 @@ def test():
         C.ecrire_jsonl(fichier(), [d])
         suivre_paquet(api=refuse)
         assert connus()["bon/outil"] == d and a_suivre() == []
+        ligne_ = lambda: (C.donnees() / "avancement" / "depots.json").read_text(encoding="utf-8")  # noqa: E731
+        assert "limite de GitHub atteinte : 1 " in ligne_()
+
+        # GitHub en panne (erreur 5xx) : l'écran ne parle pas de limite
+        def en_panne(c):
+            raise urllib.error.HTTPError("u", 503, "panne", {}, None)
+        (C.base() / "depots_pause.txt").unlink()
+        suivre_paquet(api=en_panne)
+        assert connus()["bon/outil"] == d and "GitHub est en panne : 1 " in ligne_() and "limite" not in ligne_()
 
         # un seul projet refusé : les suivants passent quand même, et il sera redemandé demain
         def un_refus(c):

@@ -8,6 +8,9 @@ The most recent version is at the top. The installer is on the [releases](../../
 
 - **A long video is no longer reported as stuck.** Argoveil tells the shared base when a task has not moved for 45 minutes. It wrongly counted a video whose analysis takes longer, even though it was moving forward frame by frame.
 - **Video titles replace their codes.** During sorting and checking, the home page showed a code such as “dQw4w9WgXcQ”. It now shows the title of the video, and so does the video list. When Argoveil does not know the title, it says so and keeps the code next to it.
+- **A clear message when Codex is missing.** If you chose ChatGPT without having Codex on your PC, Argoveil only wrote “Codex not found”. It now says what to do: install OpenAI’s Codex app and sign in, or choose another AI in the Settings.
+- **The work details are translated in the English version.** Lines such as “3 videos to look at” were still in French there. The text of your facts is not changed.
+- **A GitHub outage is no longer called a “limit”.** When GitHub is down, Argoveil says so and tries again an hour later, as before.
 
 ## 0.9.81 — 2026-12-27
 

@@ -124,7 +124,7 @@ def demande(lot):
 def appeler(texte, modele, delai=DELAI_S, lancer=subprocess.run, codex=None):
     codex = codex or astra.trouver_codex()
     if not codex:
-        raise Erreur("Codex introuvable sur ce PC", "attendre")
+        raise Erreur(astra.ABSENT, "attendre")
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         vide, forme, reponse = Path(d) / "vide", Path(d) / "forme.json", Path(d) / "reponse.json"
         vide.mkdir()  # Codex ne voit qu'un dossier vide

@@ -51,6 +51,9 @@ class Erreur(Exception):
         self.cause, self.retour = cause, retour
 
 
+ABSENT = "Codex introuvable sur ce PC. Installe l'application Codex d'OpenAI et connecte-toi, ou choisis une autre IA dans les Réglages"
+
+
 def trouver_codex():
     """codex.exe de l'application Microsoft Store (son dossier change à chaque mise à jour : relu à chaque appel), sinon codex.exe du PATH.
     Jamais le dossier courant ni un .cmd/.bat : un faux codex ou powershell posé là serait lancé."""
@@ -118,7 +121,7 @@ def verifier_pret(codex=None, lire=quota, part=GARDE):
     """« astra_seul » : lève Erreur (cause « attendre ») si Codex manque ou si le quota entame la part gardée. Quota illisible = on attend, jamais au hasard."""
     codex = codex or trouver_codex()
     if not codex:
-        raise Erreur("Codex introuvable sur ce PC", "attendre")
+        raise Erreur(ABSENT, "attendre")
     limites = lire(codex)
     if not limites:
         raise Erreur("quota ChatGPT illisible (ouvre Codex et vérifie que tu es connecté)", "attendre")
@@ -188,7 +191,7 @@ def analyser(video, travail, buts, lancer=subprocess.run, codex=None):
     """(faits, notions) d'Astra pour video (mp4). travail : dossier de travail du lot. Lève Erreur (message clair) en cas d'échec."""
     codex = codex or trouver_codex()
     if not codex:
-        raise Erreur("Codex introuvable sur ce PC", "attendre")
+        raise Erreur(ABSENT, "attendre")
     dossier = Path(travail) / "astra"
     shutil.rmtree(dossier, ignore_errors=True)  # dossier vide : Codex ne voit que la vidéo
     (dossier / "video").mkdir(parents=True)
