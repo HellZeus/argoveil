@@ -3868,9 +3868,10 @@ function dessiner() {
   ecrire('pasMaintenant', !ici ? '' : [ici.titre && !analyse && `« ${ici.titre} »`, ici.parties && lot.total > 1 && t('et.videoDuPaquet', {f: Math.min(lot.fait + 1, lot.total), n: lot.total}), ici.parties && t('et.trouves', {n: fr(ici.trouves)}),
     aide ? etapesAide(aide) : cle === 'commune' && ici.quoi && t('co.' + ici.quoi), ici.en_cours && nomIALocale(ici.en_cours),
     analyse ? t('et.ecouleEstime', {e: duree(v.ecoule_s), s: duree(v.estime_s)}) : t('et.ecoule', {e: duree(ici.ecoule_s)}), resteS && t('et.encore', {d: resteS < 3600 ? `${Math.ceil(resteS / 60)} min` : duree(resteS)})].filter(Boolean).join(' · '));
-  // ce qui attend : compté au début du passage, sans la tâche en cours
+  // ce qui attend : compté au début du passage. La tâche en cours avance par paquets : ce qui vient après son paquet attend encore (0 si elle prend tout)
+  const apresPaquet = k => k !== cle ? e.restes[k] : ['tri', 'verif', 'pages', 'documents', 'approfondir', 'revoir', 'traduire'].includes(k) ? e.restes[k] - (lot?.total || 0) : 0;
   const videos = Math.max(0, e.file.a_faire - (analyse && v.vivante && v.id && e.videos?.some(x => x.id === v.id && x.etat === 'a_faire') ? 1 : 0));
-  const attendent = [['videos', videos], ...['tri', 'verif', 'pages', 'documents', 'questions', 'approfondir', 'relire', 'revoir', 'traduire', 'depots', 'comptes', 'recherche', 'veille', 'idees', 'ciel'].filter(k => k !== cle).map(k => [k, e.restes[k]]),
+  const attendent = [['videos', videos], ...['tri', 'verif', 'pages', 'documents', 'questions', 'approfondir', 'relire', 'revoir', 'traduire', 'depots', 'comptes', 'recherche', 'veille', 'idees', 'ciel'].map(k => [k, apresPaquet(k)]),
     ['commune', cle === 'commune' || e.reglages.commune_choix !== 'commune' ? 0 : e.aide.attente]].filter(([, n]) => n > 0);
   poser('tour', attendent.map(([k, n]) => `<li>${t('at.' + k)} <b>${fr(n)}</b></li>`).join(''));
   $('blocTour').classList.toggle('cache', !attendent.length);

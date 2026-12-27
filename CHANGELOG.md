@@ -4,6 +4,10 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## 0.9.81 — 27/12/2026
+
+- **« Attend son tour » compte aussi la suite de la tâche en cours.** Argoveil traduit les faits par paquets de 100. Pendant un paquet, la ligne « Faits à traduire » disparaissait, même s’il en restait des milliers. Elle reste maintenant affichée avec le nombre de faits qui attendent après ce paquet. C’est pareil pour les vérifications, les pages, les documents, le tri et la recherche poussée.
+
 ## 0.9.80 — 27/12/2026
 
 - **Le suivi des logiciels ne s’arrête plus au bout d’une vingtaine.** Sans clé, GitHub accepte 60 demandes par heure, et Argoveil attendait ensuite une heure. Les logiciels déjà connus sont maintenant contrôlés par leurs pages GitHub, qui ne comptent pas dans cette limite. Sur une vraie liste, 202 logiciels sur 214 sont passés d’un coup, en moins de deux minutes. Les nouveaux et ceux qui ont changé passent encore par la limite : ils peuvent attendre une heure ou plus.
