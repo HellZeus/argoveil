@@ -35,7 +35,7 @@ ECHEANCE_S = 120         # durée totale d'un échange, pas seulement d'une lect
 class Raison(threading.local):
     """Une par fil : plusieurs faits peuvent être vérifiés à la fois."""
     code = panne = note = ""  # note : « [code] texte du fait », pour le suivi à l'écran de ce PC
-    attente = 0  # faits que le chef peut confier à ce PC
+    attente = None  # faits que le chef peut confier à ce PC ; None = pas demandé
 
     def __getitem__(self, nom):
         return getattr(self, nom)
@@ -262,6 +262,7 @@ def faire(nombre, suivre=lambda regardes, resultat="", total=0: None):
         print(f"pause : {pause}")
         return "pause"
     etat = client.envoyer("/etat")
+    raison["attente"] = etat["pour_toi"]
     prives_ici = not leger and bool(etat.get("prives"))
     if not du_travail(etat, r):
         raison["code"] = "rien"
@@ -270,7 +271,6 @@ def faire(nombre, suivre=lambda regardes, resultat="", total=0: None):
     ensemble = seul and etat.get("ensemble") is True and nombre > 1
     if ensemble:
         nombre = TOURS * qwen_tri.paralleles()
-    raison["attente"] = etat["pour_toi"]
     suivre(0, "", nombre)
     try:
         proc, serveur = qwen_tri.demarrer(processeur=leger)
@@ -281,6 +281,7 @@ def faire(nombre, suivre=lambda regardes, resultat="", total=0: None):
     if leger:  # pas avec ChatGPT : il lit plus de passages (qwen_verif.passages_mots)
         sens_cpu()
     r, fin = "rien", threading.Event()
+    muettes_max = 1 if commune.lire_etat(C.donnees()).get("echecs_ia") else MUETTES_MAX  # déjà ratée au passage d'avant : un seul fait pour voir si ChatGPT est revenu
     muettes = []  # erreurs de ChatGPT, une par demande (tous les faits du paquet reçoivent la même)
     tenus, tenus_prives = (set(), set()) if ensemble else (None, None)
 
@@ -307,7 +308,7 @@ def faire(nombre, suivre=lambda regardes, resultat="", total=0: None):
             with _prise:
                 if not any(x is e for x in muettes):
                     muettes.append(e)
-                trop = len(muettes) >= MUETTES_MAX
+                trop = len(muettes) >= muettes_max
             if e.cause != "codex" or trop:
                 raise
             r, raison["panne"] = "rendue", "ia"
@@ -331,8 +332,8 @@ def faire(nombre, suivre=lambda regardes, resultat="", total=0: None):
             faits += 1
             print(r, flush=True)
             suivre(faits, r, nombre)
-            if r == "rien" and not arret and not client.envoyer("/etat")["pour_toi"]:  # vraiment plus rien (et pas la limite du jour) : commune.a_faire regarde chaque minute
-                raison["code"] = "rien"
+            if r == "rien" and not arret and not (reste := client.envoyer("/etat")["pour_toi"]):  # vraiment plus rien (et pas la limite du jour) : commune.a_faire regarde chaque minute
+                raison["code"], raison["attente"] = "rien", reste
             if not arret and (r == "rien" or r == "rendue" and raison["panne"] not in CE_FAIT_SEUL):
                 arret = r
         return arret or r
@@ -612,7 +613,7 @@ def test():
                         pass
                 # une demande muette : son fait est rendu, le passage continue ; à la troisième, il s'arrête
                 import collections
-                for rates, attendu in ((2, 5), (9, 3)):
+                for rates, attendu, avant in ((2, 5, 0), (9, 3, 0), (9, 1, 2)):  # avant : passages déjà ratés de suite
                     n, faits_vus = collections.Counter(), []
 
                     def une(chemin, **k):
@@ -624,13 +625,13 @@ def test():
                             raise qwen_tri.astra_texte.Erreur("erreur de Codex (timed out)", "codex")
                         return {"code": "introuvable", "preuves": [], "preuves_contre": []}
                     with patch.object(commune, "origine_ok", lambda *a: True), patch.object(garde, "raison_pause", lambda *a: ""), patch.object(C, "reglages", lambda: {"profil": "potato", "analyse": "astra_seul"}), \
-                            patch(f"{__name__}.Client") as cl, patch.object(qwen_tri, "demarrer", lambda **k: (MagicMock(), "astra")), patch(f"{__name__}.verifier", muette):
+                            patch(f"{__name__}.Client") as cl, patch.object(qwen_tri, "demarrer", lambda **k: (MagicMock(), "astra")), patch(f"{__name__}.verifier", muette), patch.object(commune, "lire_etat", lambda *a: {"echecs_ia": avant}):
                         cl.return_value.envoyer = une
                         try:
                             assert faire(5, lambda x, r="", total=0: faits_vus.append(r)) == "recu" and rates == 2
                         except qwen_tri.astra_texte.Erreur:
                             assert rates == 9
-                    assert n["/tache"] == attendu and n["/rendre"] == min(rates, 3) and n["/reponse"] == attendu - min(rates, 3), (rates, n)
+                    assert n["/tache"] == attendu and n["/rendre"] == min(rates, attendu, 3) and n["/reponse"] == attendu - min(rates, attendu, 3), (rates, n)
                 assert 4 <= len(pris) <= 7 and sorted(i for _, i in sortis) == pris and [c for c, _ in sortis].count("/reponse") == 1, (pris, sortis)
                 essais = iter([""] * 5)
                 fini, vus, _ = passe(True, ["recu"] * 99, lambda: next(essais, "jeu lancé"))

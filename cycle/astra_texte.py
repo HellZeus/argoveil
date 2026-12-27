@@ -145,20 +145,20 @@ def appeler(texte, modele, delai=DELAI_S, lancer=subprocess.run, codex=None):
             return {}
 
 
-def delai():
-    """Secondes laissées à une demande : deux fois la plus longue réussie parmi les 100 dernières de ce PC.
+def delai(signes=0):
+    """Secondes laissées à une demande : deux fois la plus longue réussie parmi les 100 dernières de ce PC, plus une seconde par 500 signes : un gros paquet n'est pas jugé sur les petits.
     Codex reste parfois muet. Mesuré le 27/12/2026 sur 500 demandes : 10 muettes jusqu'à la coupure (900 s), 490 réussies, médiane 6 s, la plus longue 55 s."""
     try:
         reussies = [int(x[-3]) for x in map(str.split, (C.donnees() / "astra_durees.txt").read_text(encoding="utf-8").splitlines()[-100:]) if x[-1:] == ["ok"]]
     except (OSError, ValueError, IndexError, KeyError, RuntimeError):
         reussies = []
-    return min(max(2 * max(reussies), DELAI_MIN_S), DELAI_MAX_S) if len(reussies) >= 5 else DELAI_S
+    return min((max(2 * max(reussies), DELAI_MIN_S) if len(reussies) >= 5 else DELAI_S) + signes // 500, DELAI_MAX_S)
 
 
 def demander(texte, modele):
     """Un appel, avec le modèle plus fort si le compte n'a pas celui-là, et un seul nouvel essai après une coupure ou un silence, avec deux fois plus de temps :
     une demande vraiment longue finit par passer, et sa durée compte pour les suivantes."""
-    essais, temps = 2, delai()
+    essais, temps = 2, delai(len(texte))
     while True:
         while modele in _absents:
             modele = SECOURS[modele]
@@ -329,7 +329,7 @@ def test():
             assert [ligne.split()[-1] for ligne in durees.read_text(encoding="utf-8").splitlines()] == ["rien", "ok"]
             for longue, attendu in ((20, DELAI_MIN_S), (60, 120), (800, DELAI_MAX_S)):  # les demandes ratées ne comptent pas
                 durees.write_text(f"2026-12-27 03:00:00 m 9 signes {longue} s ok\n" * 5 + "2026-12-27 03:35:00 m 9 signes 900 s rien\n", encoding="utf-8")
-                assert delai() == attendu
+                assert delai() == attendu and delai(50_000) == min(attendu + 100, DELAI_MAX_S)
             durees.write_text("abîmé\n\nx y ok\n", encoding="utf-8")
             assert delai() == DELAI_S
 

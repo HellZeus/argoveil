@@ -419,7 +419,7 @@ class Travailleur:
         f.unlink(missing_ok=True)
         if isinstance(a, dict) and a.get("texte"):
             self.attendre_astra(a, "texte" if a.get("pour") == "texte" else "video")
-        elif self.etape != "Analyse des vidéos":  # celle-là le dit dans son bilan (noter_astra)
+        elif self.etape in AVEC_IA - {"Analyse des vidéos"} | {"Base commune"}:  # l'analyse le dit dans son bilan (noter_astra) ; une tâche sans IA ne prouve rien
             self.rates_astra = 0
 
     def noter_astra(self, bilan):

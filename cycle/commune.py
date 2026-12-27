@@ -72,6 +72,7 @@ APPORTS = ("valides", "attente", "refuses")  # faits partagés par ce PC, compt�
 JOURNAL_MAX = 200  # derniers faits envoyés gardés pour « Voir ce qui a été partagé »
 GARDES_MAX = 5000   # faits gardés chez la personne, montrés avec leur raison
 ATTENTE_S = 600   # rien à faire chez le chef : passage complet dans 10 minutes
+ATTENTES_IA_S = (60, 120, 300, 600)  # ChatGPT muet ou en erreur : avant le prochain passage, après chaque passage raté de suite
 REGARD_S = 60     # entre-temps, une petite question au chef chaque minute : dès qu'un fait attend, on repasse
 REPRISE_S = 86_400  # les faits gardés faute de page confirmée sont retentés une fois par jour
 RAISONS_REPRISES = ("pas lisible depuis internet", "source pas publique")
@@ -1209,7 +1210,7 @@ def passage(aider=None):
         elif lire_etat(d).get("mode"):
             noter_etat(d, mode="")  # phrase d'un ancien réglage
 
-        reussi, rendues = [], []
+        reussi, rendues, ia = [], [], False
 
         def suivre(regardes, resultat="", total=TACHES):
             if resultat == "rendue":
@@ -1219,8 +1220,6 @@ def passage(aider=None):
             try:
                 if resultat not in ("", "rien") and V.raison["note"]:
                     suivi.ligne(V.raison["note"][:300])
-                elif not regardes:
-                    noter_etat(d, aide_attente=V.raison["attente"])
                 suivi.aide({"fait": regardes, "total": total, "jour": verifies_du_jour(d, resultat == "recu")})
             except OSError:  # un raté d'affichage (fichier bloqué un instant) n'arrête pas la vérification
                 pass
@@ -1231,7 +1230,7 @@ def passage(aider=None):
         except astra_texte.Erreur as e:  # « Astra seul » sans quota : le partage est fait, l'aide attend
             astra_texte.noter_attente(e)
             V.raison["code"] = V.raison_attente(str(e))
-            r = "rien"
+            r, ia = "rien", e.cause == "codex"
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
             if not isinstance(e, urllib.error.URLError):  # l'IA de ce PC est en panne, pas le réseau
                 dire_raison(client, "panne")
@@ -1257,8 +1256,12 @@ def passage(aider=None):
         repos = repos_apres_echecs(echecs) if r == "rendue" else 0
         if repos:
             suivi.fait(f"{echecs} échecs de suite ({rendues[-1] if rendues else 'cause inconnue'}) : nouvel essai dans {repos // 60} min")
+        rates = lire_etat(d).get("echecs_ia")
+        rates = (rates if isinstance(rates, int) and not reussi else 0) + 1 if ia else 0 if reussi else rates or 0
+        if V.raison["attente"] is not None:
+            noter_etat(d, aide_attente=V.raison["attente"])
         fin = time.time()  # « pause » : le travailleur ne relance rien tant qu'elle dure, puis on repasse vite
-        noter_etat(d, prochain=fin + {"rien": ATTENTE_S, None: ATTENTE_S, "pause": REGARD_S, "rendue": repos}.get(r, 0), echecs=echecs, attend=V.raison["code"] if V.raison["code"] == "rien" else "",
+        noter_etat(d, echecs_ia=rates, prochain=fin + ATTENTES_IA_S[min(rates, len(ATTENTES_IA_S)) - 1] if ia else fin + {"rien": ATTENTE_S, None: ATTENTE_S, "pause": REGARD_S, "rendue": repos}.get(r, 0), echecs=echecs, attend=V.raison["code"] if V.raison["code"] == "rien" else "",
                    regard=fin + REGARD_S, erreur="", dernier=fin)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:  # chef éteint ou réseau coupé : on réessaie plus tard, rien n'est perdu
         if isinstance(e, urllib.error.HTTPError) and e.code == 401 and jeter_cle_membre(d, e):
@@ -1393,6 +1396,25 @@ def test():
             etat = lire_etat(d)
             assert etat["echecs"] == echecs and abs(etat["prochain"] - time.time() - repos) < 20, (resultat, etat["echecs"], etat["prochain"] - time.time())
         assert [repos_apres_echecs(n) for n in (0, 2, 3, 7, 8, 5000)] == [0, 0, 120, 600, 600, 600]
+        # ChatGPT muet : passages rapprochés, puis 10 min ; ce passage raté n'efface pas le compte, un fait réussi si
+        def muet(n):
+            raise V.qwen_tri.astra_texte.Erreur("erreur de Codex (timed out)", "codex")
+        V.raison["attente"] = 0
+        for n, repos in enumerate((60, 120, 300, 600, 600), 1):
+            passage(aider=muet)
+            etat = lire_etat(d)
+            assert etat["echecs_ia"] == n and abs(etat["prochain"] - time.time() - repos) < 20 and etat["aide_attente"] == 0, etat
+        (d / "astra_attente.json").unlink(missing_ok=True)
+
+        def repond(n, suivre):
+            suivre(1, "recu")
+            return "recu"
+        vrai_faire, V.faire = V.faire, repond
+        try:
+            passage()
+        finally:
+            V.faire = vrai_faire
+        assert lire_etat(d)["echecs_ia"] == 0
         passage(aider=lambda n: "recu")
         assert lire_etat(d)["version_publiee"] == "9.9.2"  # et à un PC qui aide, à la fin de son passage
         # traduction sur le PC : seulement l'anglais, une fois, l'original gardé ; une traduction qui change un chiffre est refusée ; rien si la fenêtre est en anglais
