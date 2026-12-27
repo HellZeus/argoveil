@@ -738,15 +738,17 @@ def test_page_affichee():
 
 def test():
     from unittest.mock import MagicMock, patch
+    import lire_skill
     import liens
     test_page_affichee()
     for panne in (http.client.HTTPException("got more than 100 headers"), http.client.BadStatusLine("x"), http.client.LineTooLong("header line")):
         coupee = MagicMock()  # la page s'ouvre, puis sa lecture échoue
-        coupee.__enter__.return_value.url, coupee.__enter__.return_value.read.side_effect = "https://a.invalid/page", panne
+        coupee.__enter__.return_value, coupee.url, coupee.read.side_effect = coupee, "https://a.invalid/page", panne
         for web in ({"side_effect": panne}, {"return_value": coupee}):
             with patch.object(urllib.request, "urlopen", **web), patch.object(time, "sleep"):
                 for lire in (lambda: telecharger("https://a.invalid/page"), lambda: lire_page("https://a.invalid/page"), lambda: telecharger("https://modrinth.com/plugin/exemple"),
-                             lambda: chercher_page("x", ("minecraft.wiki",)), lambda: chercher_page("x", ("modrinth.com",)), lambda: liens.api("repos/a/b")):
+                             lambda: chercher_page("x", ("minecraft.wiki",)), lambda: chercher_page("x", ("modrinth.com",)), lambda: liens.api("repos/a/b"),
+                             lambda: lire_skill.prendre("a/b", ".", "inutile")):
                     try:
                         lire()
                     except OSError as e:

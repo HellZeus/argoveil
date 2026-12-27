@@ -6,6 +6,7 @@ Lit le skill comme du texte : n'exécute rien, n'ouvre aucun lien trouvé dedans
   lire_skill.py test"""
 import base64, hashlib, html, json, re, sys, tempfile, unicodedata, urllib.parse, urllib.request
 from pathlib import Path
+from connaissances import reponse_du_site
 
 MAXI_FICHIERS, MAXI_OCTETS = 200, 400_000  # au-delà : « pas tout lu », jamais un résumé silencieux
 CONNUS = ("ponytail", "humanizer", "skill-creator", "find-skills", "frontend-design", "webapp-testing", "mcp-builder", "superpowers", "caveman")
@@ -215,6 +216,7 @@ def fiche(s, q=None):
     return "\n".join(f) + "\n"
 
 
+@reponse_du_site()
 def prendre(depot, chemin, dossier, *, version="", fichiers=()):
     if version:
         from liens import NOM, ProjetTropGros, octets_github
