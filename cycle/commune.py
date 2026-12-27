@@ -1186,6 +1186,7 @@ def passage(aider=None):
         return suivi.fin()
     try:
         client = V.Client(inv["adresse"], inv["cle"])  # dans le try : une adresse refusée n'arrête pas le passage
+        mesures.envoyer(client)  # d'abord : un passage qui casse plus loin est justement ce qu'il faut signaler
         propres = C.lire(Path(d) / "base" / "faits.jsonl")
         dispo = verificateur_visibilite(d)
         partir, gardes = triage(d, propres, dispo)
@@ -1257,7 +1258,6 @@ def passage(aider=None):
                 dire_raison(client, "panne")
             raise
         dire_raison(client, V.raison["code"] or (r if r in ("rien", "rendue") else "aide"), rendues[-1] if rendues else "")  # même si le passage a fini sur un succès
-        mesures.envoyer(client)
         suivi.etat["aide"] = None
         suivi.fait(f"aide à la vérification : {r}")
         if videos and not voulues(C.reglages()):  # décochée pendant l'aide, qui peut durer

@@ -820,7 +820,7 @@ const TEXTES = {fr: {
   "b.chezMoiP": "Tu fais grandir ta propre base. Rien n’est partagé. Tu n’as pas accès à la base commune.",
   "b.commune": "Base commune",
   "b.mesures": "Envoyer les durées de travail et les erreurs de ce PC",
-  "b.mesuresP": "Aide à trouver ce qui bloque ou ralentit Argoveil, et à le corriger. Partent seulement, avec le numéro de ton PC sur la base commune : pour chaque tâche, le nombre de fois, le temps et les échecs par jour ; pour chaque erreur, son type et l’endroit dans le code d’Argoveil ; la marque et la mémoire de ta carte graphique, la mémoire de ton PC et l’IA choisie. Jamais un fait, un sujet, une question, une adresse, un nom ni le texte de l’erreur. Gardé 30 jours. Il faut « Base commune ».",
+  "b.mesuresP": "Aide à trouver ce qui bloque ou ralentit Argoveil, et à le corriger. Partent seulement, avec le numéro de ton PC sur la base commune : pour chaque tâche, le nombre de fois, le temps, les échecs et les blocages par jour ; pour chaque erreur, son type et l’endroit dans le code d’Argoveil ; le nombre de vidéos qu’Argoveil n’a pas su analyser ; la marque et la mémoire de ta carte graphique, la mémoire de ton PC et l’IA choisie. Jamais un fait, un sujet, une question, une adresse, un nom ni le texte de l’erreur. Gardé 30 jours. Il faut « Base commune ».",
   "dm.titre": "Argoveil envoie maintenant ses durées de travail et ses erreurs",
   "ar.titre": "La base commune signale {n} chose(s) à regarder",
   "dm.ok": "D’accord",
@@ -1784,7 +1784,7 @@ en: {
   "b.chezMoiP": "You grow your own base. Nothing is shared. You don't have access to the shared base.",
   "b.commune": "Shared base",
   "b.mesures": "Send this PC's work times and errors",
-  "b.mesuresP": "Helps find what blocks or slows Argoveil down, and fix it. Only this is sent, with your PC's number on the shared base: for each task, the count, time and failures per day; for each error, its type and where it is in Argoveil's code; the brand and memory of your graphics card, your PC's memory and the AI you chose. Never a fact, a topic, a question, an address, a name or the text of the error. Kept for 30 days. It needs “Shared base”.",
+  "b.mesuresP": "Helps find what blocks or slows Argoveil down, and fix it. Only this is sent, with your PC's number on the shared base: for each task, the count, time, failures and stalls per day; for each error, its type and where it is in Argoveil's code; how many videos Argoveil could not analyze; the brand and memory of your graphics card, your PC's memory and the AI you chose. Never a fact, a topic, a question, an address, a name or the text of the error. Kept for 30 days. It needs “Shared base”.",
   "dm.titre": "Argoveil now sends its work times and errors",
   "ar.titre": "The shared base reports {n} thing(s) to look at",
   "dm.ok": "OK",
@@ -2757,7 +2757,7 @@ function montrerUsage() {
 }
 async function choisirUsage() {
   // partage seulement si la case « Aider la base commune » est cochée ; sinon « chez_moi »
-  const corps = {profil: $('uVideos').checked ? 'complet' : 'potato', commune_choix: $('uCommune').checked ? 'commune' : 'chez_moi', commune_videos: $('uCommuneVideos').checked, mesures: $('uMesures').checked,
+  const corps = {profil: $('uVideos').checked ? 'complet' : 'potato', commune_choix: $('uCommune').checked ? 'commune' : 'chez_moi', commune_videos: $('uCommuneVideos').checked, ...(($('uCommune').checked || !$('uMesures').checked) && {mesures: $('uMesures').checked}),
     analyse: coche1('analyse') || 'qwen', ...lireQuota(), reprise: coche1('reprise') || 'auto'};
   try { const x = await api('/reglages', corps); if (x.erreur) { $('tUsageErreur').textContent = x.erreur; return; } }
   catch { $('tUsageErreur').textContent = t('reseau'); return; }
@@ -3911,7 +3911,8 @@ function dessiner() {
     aide ? etapesAide(aide) : cle === 'commune' && ici.quoi && t('co.' + ici.quoi), ici.en_cours && nomIALocale(ici.en_cours),
     analyse ? t('et.ecouleEstime', {e: duree(v.ecoule_s), s: duree(v.estime_s)}) : t('et.ecoule', {e: duree(ici.ecoule_s)}), resteS && t('et.encore', {d: resteS < 3600 ? `${Math.ceil(resteS / 60)} min` : duree(resteS)})].filter(Boolean).join(' · '));
   // ce qui attend : compté au début du passage. La tâche en cours avance par paquets : ce qui vient après son paquet attend encore (0 si elle prend tout)
-  const apresPaquet = k => k !== cle ? e.restes[k] : ['tri', 'verif', 'pages', 'documents', 'approfondir', 'revoir', 'traduire'].includes(k) ? e.restes[k] - (lot?.total || 0) : 0;
+  const enPaquet = cle === 'approfondir' && lot?.anciens ? 'relire' : cle;  // « Recherche poussée » : un paquet sur deux est pour les anciens faits
+  const apresPaquet = k => k !== enPaquet ? e.restes[k] : ['tri', 'verif', 'pages', 'documents', 'approfondir', 'relire', 'revoir', 'traduire'].includes(k) ? e.restes[k] - (lot?.total || 0) : 0;
   const videos = Math.max(0, e.file.a_faire - (analyse && v.vivante && v.id && e.videos?.some(x => x.id === v.id && x.etat === 'a_faire') ? 1 : 0));
   const attendent = [['videos', videos], ...['tri', 'verif', 'pages', 'documents', 'questions', 'approfondir', 'relire', 'revoir', 'traduire', 'depots', 'comptes', 'recherche', 'veille', 'idees', 'ciel'].map(k => [k, apresPaquet(k)]),
     ['commune', cle === 'commune' || e.reglages.commune_choix !== 'commune' ? 0 : e.aide.attente]].filter(([, n]) => n > 0);

@@ -911,6 +911,7 @@ def approfondir_paquet(serveur, maxi=20, anciens=False):
     choix = a_approfondir(faits)
     choix = ([f for f in choix if apres(f) == anciens] or choix)[:maxi]  # jamais mélangés : une recherche sur deux est pour les anciens (travailleur.prochaine_etape)
     suivi = C.Suivi("approfondir", len(choix))
+    suivi.etat["anciens"] = bool(choix) and apres(choix[0])  # la page retire ce paquet du bon compteur
 
     def un(f):
         return relire_absent(serveur, f) if f.get("note") == A_RELIRE else pousser_un(serveur, f)

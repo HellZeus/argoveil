@@ -644,8 +644,9 @@ class Travailleur:
         besoin_avant, self.besoin_avant = self.besoin_avant, besoin
         r, neuves, self.neuves = self.reglages(), self.neuves + self.nouveautes(), []
         regarder = commune.lire_etat(self.donnees).get("a_regarder") or []
-        neufs = [] if self.regarder_avant is None else [x for x in regarder if x.split(" : ")[0] not in self.regarder_avant]
-        self.regarder_avant = {x.split(" : ")[0] for x in regarder}
+        sujets = {re.split(r" » | : ", x)[0]: x for x in regarder}  # sans les nombres, qui bougent : une notification par problème, pas par mesure
+        neufs = [] if self.regarder_avant is None else [x for k, x in sujets.items() if k not in self.regarder_avant]
+        self.regarder_avant = set(sujets)
         if not r["notifications"]:
             return
         en = r.get("langue") == "en"
@@ -1219,6 +1220,17 @@ def test():
         t.etape = "Base commune"
         t.noter_echec(0)
         assert not t.pannes and not t.besoin()  # réussie : plus rien à signaler
+        # la base commune signale un problème : une notification, pas une de plus quand ses nombres changent, aucune au démarrage
+        dites, vrai_lire, vrai_prevenir = [], commune.lire_etat, t.prevenir
+        try:
+            t.prevenir, t.regarder_avant = lambda titre, texte: dites.append(texte), None
+            for liste, n in ((["erreur KeyError cycle/a.py:1 : 2 fois"], 0), (["erreur KeyError cycle/a.py:1 : 5 fois", "« lecture de page » échoue 25 % du temps (10 sur 40)"], 1),
+                             (["« lecture de page » échoue 27 % du temps (12 sur 44)"], 1), (["« recherche web » échoue 27 % du temps (12 sur 44)"], 2)):
+                commune.lire_etat = lambda d, l=liste: {**vrai_lire(d), "a_regarder": l}
+                t.annoncer()
+                assert len([x for x in dites if "échoue" in x or "erreur" in x]) == n, dites
+        finally:
+            commune.lire_etat, t.prevenir = vrai_lire, vrai_prevenir
         # une étape muette est signalée une seule fois, jamais arrêtée ; un PC sorti de veille ne l'est pas
         dites, vrai_alerter, mesures.alerter = [], mesures.alerter, lambda cle, r=None: dites.append(cle)
         try:

@@ -179,7 +179,7 @@ CREATE TABLE IF NOT EXISTS meta(cle TEXT PRIMARY KEY, valeur TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS pannes(jour TEXT, nom TEXT, code TEXT, n INTEGER NOT NULL, PRIMARY KEY(jour, nom, code));  -- pour trouver et corriger la cause
 CREATE TABLE IF NOT EXISTS mesures(jour TEXT, nom TEXT, cle TEXT, n INTEGER NOT NULL, s REAL NOT NULL, echecs INTEGER NOT NULL, PRIMARY KEY(jour, nom, cle));  -- temps passé, PC dont la case « mesures » est cochée
 CREATE TABLE IF NOT EXISTS alertes(jour TEXT, nom TEXT, version TEXT, cle TEXT, n INTEGER NOT NULL, PRIMARY KEY(jour, nom, version, cle));  -- signatures d'erreurs (mesures.ALERTE), même case
-CREATE TABLE IF NOT EXISTS pcs(nom TEXT PRIMARY KEY, pc TEXT NOT NULL);  -- genre de PC : marque et mémoire de la carte, mémoire vive, IA choisie
+CREATE TABLE IF NOT EXISTS pcs(nom TEXT PRIMARY KEY, pc TEXT NOT NULL, quand REAL NOT NULL);  -- genre de PC : marque et mémoire de la carte, mémoire vive, IA choisie
 CREATE TABLE IF NOT EXISTS situations(nom TEXT PRIMARY KEY, code TEXT NOT NULL, version TEXT NOT NULL, quand REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS prives(auteur TEXT NOT NULL, id TEXT NOT NULL, fait TEXT NOT NULL, etat TEXT NOT NULL DEFAULT 'a_faire', volontaire TEXT, jeton TEXT, echeance REAL,
   essais INTEGER NOT NULL DEFAULT 0, reponse TEXT, quand REAL NOT NULL, PRIMARY KEY(auteur, id));  -- /prives : faits pas prouvés d'une machine de l'équipe, pour ses autres machines seulement ; jamais publiés, effacés dès que l'auteur a la réponse
@@ -1211,6 +1211,10 @@ class Chef:
                 return self.expirer(db, maintenant)
         t0 = maintenant or time.time()
         db.execute("DELETE FROM rapports WHERE quand<?", (t0 - RAPPORT_VIE_JOURS * 86400,))
+        vieux_jour = time.strftime("%Y-%m-%d", time.localtime(t0 - mesures.JOURS_GARDES * 86400))
+        db.execute("DELETE FROM mesures WHERE jour<?", (vieux_jour,))
+        db.execute("DELETE FROM alertes WHERE jour<?", (vieux_jour,))
+        db.execute("DELETE FROM pcs WHERE quand<?", (t0 - mesures.JOURS_GARDES * 86400,))
         jour = lambda jours: time.strftime("%Y-%m-%d", time.gmtime(t0 - jours * 86400))  # noqa: E731
         # seul l'avis d'une clé DE CONFIANCE (pas inscrite) autre que l'auteur retarde l'expiration : deux clés membres ne se protègent pas l'une l'autre ;
         # « sans_preuve » (personne n'a trouvé de preuve) expire toujours : sinon ces faits occuperaient les places des membres pour toujours
@@ -2581,13 +2585,11 @@ class Chef:
             if not (isinstance(a, list) and len(a) == 4 and all(isinstance(x, str) for x in a[:3]) and a[0] in jours and mesures.VERSION.fullmatch(a[1]) and mesures.ALERTE.fullmatch(a[2]) and type(a[3]) is int and 0 < a[3] < 10**7):
                 raise ValueError("alerte")
         with self.ecrire() as db:
-            db.execute("DELETE FROM mesures WHERE jour<?", (time.strftime("%Y-%m-%d", time.localtime(time.time() - mesures.JOURS_GARDES * 86400)),))
             db.executemany("INSERT OR REPLACE INTO mesures VALUES(?,?,?,?,?,?)", [(j, nom, c, n, s, e) for j, c, n, s, e in lignes])
-            db.execute("DELETE FROM alertes WHERE jour<?", (time.strftime("%Y-%m-%d", time.localtime(time.time() - mesures.JOURS_GARDES * 86400)),))
             if db.execute("SELECT COUNT(*) FROM alertes WHERE nom=?", (nom,)).fetchone()[0] < ALERTES_PAR_PC:
                 db.executemany("INSERT OR REPLACE INTO alertes VALUES(?,?,?,?,?)", [(j, nom, v, c, n) for j, v, c, n in alertes])
             if pc:
-                db.execute("INSERT OR REPLACE INTO pcs VALUES(?,?)", (nom, json.dumps(pc)))
+                db.execute("INSERT OR REPLACE INTO pcs VALUES(?,?,?)", (nom, json.dumps(pc), time.time()))
 
     def a_regarder(self, vu=False, maintenant=None):
         """Ce que le propriétaire devrait regarder, une phrase par problème, le plus répandu d'abord. vu=True : tout est noté comme traité ;
@@ -2600,10 +2602,12 @@ class Chef:
                 return self.regarde[1]
             ligne = self.db.execute("SELECT valeur FROM meta WHERE cle='alertes_vues'").fetchone()
             vues = json.loads(ligne["valeur"]) if ligne else {}
+            publiee = self.db.execute("SELECT valeur FROM meta WHERE cle='version_publiee'").fetchone()
+            derniere = num(publiee["valeur"]) if publiee and publiee["valeur"] else (9999,) * 3
             trouves = {}
             for a in self.db.execute("SELECT nom, version, cle, n FROM alertes WHERE jour>=?", (jour(7),)):
-                if a["cle"].startswith("vidéo ") and a["cle"] not in ("vidéo moteur", "vidéo chatgpt", "vidéo site", "vidéo inconnue") or num(a["version"]) <= num(vues.get(a["cle"], "0.0.0")):
-                    continue  # vidéo privée, effacée… : rien à corriger
+                if not num(vues.get(a["cle"], "0.0.0")) < num(a["version"]) <= derniere:  # déjà traitée, ou version inventée : elle cacherait les vraies après « vu »
+                    continue
                 x = trouves.setdefault(a["cle"], [0, set(), "0.0.0"])
                 x[0], x[2] = x[0] + a["n"], max(x[2], a["version"], key=num)
                 x[1].add(a["nom"])

@@ -22,7 +22,7 @@ CLES = OPERATIONS + TACHES  # contrôlées aussi par le chef
 JOURS_GARDES, JOURS_ENVOYES = 30, 3
 # Ce qui a cassé, en une signature : jamais le texte de l'erreur, qui peut nommer un dossier ou un fait. Contrôlé aussi par le chef.
 ALERTES_MAX = 100  # par envoi
-ALERTE = re.compile(r"(?:erreur [A-Z][A-Za-z]{2,40} (?:app|cycle|moteur)/[a-z0-9_]{1,40}\.py:[0-9]{1,6}|page [A-Z][A-Za-z]{2,30} [0-9]{1,6}|vidéo [a-z_]{3,12}"
+ALERTE = re.compile(r"(?:erreur (?=[A-Z])[A-Za-z]{0,30}(?:Error|Exception|Erreur|Expired|Exit|Interrupt|Iteration) (?:app|cycle|moteur)/[a-z0-9_]{1,40}\.py:[0-9]{1,6}|page [A-Z][A-Za-z]{2,30}Error [0-9]{1,6}|vidéo (?:moteur|chatgpt|site|inconnue)"  # vidéo privée, effacée… : ne regarde que la personne, jamais compté
                     r"|(?:arrêt -?[0-9]{1,10}|sans avancer) (?:" + "|".join(map(re.escape, TACHES)) + "))")
 VERSION = re.compile(r"[0-9]{1,4}(?:\.[0-9]{1,4}){2}")
 RACINE = Path(__file__).resolve().parents[1]
@@ -69,8 +69,10 @@ def signature(texte):
         elif f := re.match(r'\s+File "[^"]*[\\/](app|cycle|moteur)[\\/](\w+\.py)", line (\d+)', l):
             if (RACINE / f[1] / f[2]).is_file():
                 lieu = f"{f[1]}/{f[2]}:{f[3]}"
-        elif lieu and (e := re.match(r"(?:\w+\.)*([A-Z]\w+)(?::|$)", l)) and ALERTE.fullmatch(cle := f"erreur {e[1]} {lieu}"):
-            trouve = cle
+        elif lieu and l[:1].strip():  # la première ligne sans retrait nomme l'erreur ; les suivantes sont son texte : jamais lues
+            if (e := re.match(r"(?:\w+\.)*([A-Z]\w+)(?::|$)", l)) and ALERTE.fullmatch(cle := f"erreur {e[1]} {lieu}"):
+                trouve = cle
+            lieu = ""
     return trouve
 
 
@@ -217,7 +219,10 @@ Traceback (most recent call last):
 json.decoder.JSONDecodeError: D:/Secret/fait.txt
 '''
         assert signature(trace) == "erreur JSONDecodeError cycle/commune.py:512" and signature("") == signature("KeyError: x") == signature(trace.replace("commune.py", "mon_secret.py")) == ""
-        for a in (signature(trace), signature(trace), "arrêt 3221225477 Base commune", "sans avancer Tri par Qwen", "page TypeError 2600", "vidéo moteur", "", "mon secret", "arrêt 1 Mon secret", "page <b> 3", "vidéo moteur\n"):
+        ligne = f'Traceback (most recent call last):\n  File "{RACINE / "cycle" / "commune.py"}", line 5, in x\n    y()\n    ~^^\n'
+        assert signature(ligne + "ValueError: ligne 1\nMartinDupont: secret\nMartinError: secret\nMarseille\n") == "erreur ValueError cycle/commune.py:5"
+        assert signature(ligne + "MartinDupont: secret\nKeyError: x\n") == "" and signature(ligne + "app.astra_texte.Erreur: secret") == "erreur Erreur cycle/commune.py:5"
+        for a in ("vidéo privee", "vidéo age", "page Martin 3", signature(trace), signature(trace), "arrêt 3221225477 Base commune", "sans avancer Tri par Qwen", "page TypeError 2600", "vidéo moteur", "", "mon secret", "arrêt 1 Mon secret", "page <b> 3", "vidéo moteur\n"):
             alerter(a)
         assert [x[2:] for x in alertes()] == [["erreur JSONDecodeError cycle/commune.py:512", 2], *[[x, 1] for x in ("arrêt 3221225477 Base commune", "page TypeError 2600", "sans avancer Tri par Qwen", "vidéo moteur")]], alertes()
         noter_pc({"gpu": [{"vram_go": 7.98, "nom": "secret", "marque": "amd"}], "ram_go": 31.9})
@@ -225,7 +230,7 @@ json.decoder.JSONDecodeError: D:/Secret/fait.txt
         noter_pc({})
         assert pc()["carte"] == "aucune" and pc_valide(pc())
         n = len(alertes())
-        alerter("vidéo age", {"commune_choix": "commune", "mesures": False})
+        alerter("vidéo moteur", {"commune_choix": "commune", "mesures": False})
         assert len(alertes()) == n  # case décochée : rien
         with _base() as db:
             db.execute("INSERT INTO mesures VALUES('2020-01-01', 'fait vérifié', 1, 1, 0)")

@@ -47,7 +47,7 @@ MAX_TOTAL = 2**31
 MAX_FICHIERS = 20_000
 MAX_NOM = 500
 PORTABLES = {
-    "premier_lancement_fait": bool, "base": str, "commune_lire": bool, "commune_demandee": str, "commune_choix": str, "commune_videos": bool, "prives_partir": bool, "commune_d_abord": bool, "chercher_videos": bool,
+    "premier_lancement_fait": bool, "base": str, "commune_lire": bool, "commune_demandee": str, "commune_choix": str, "commune_videos": bool, "mesures": bool, "prives_partir": bool, "commune_d_abord": bool, "chercher_videos": bool,
     "buts": dict, "pauses": list, "priorites": list, "veille": dict, "comptes": list,
     "reprise": str, "delai_reprise_min": (int, float), "pause_programmes": list,
     "heures": dict, "maj": bool, "maj_auto": bool, "notifications": bool, "videos_par_jour": int,
@@ -390,7 +390,7 @@ def sauver(d, automatique=False):
             raise Invalide("Les réglages d’Argoveil sont illisibles.")
         try:
             r = objet(p_reglages) if genre else {}
-            r = portables({k: r[k] for k in PORTABLES.keys() & r.keys()})
+            r = portables({k: r[k] for k in PORTABLES.keys() & r.keys() if r[k] is not None})
         except (ValueError, TypeError):
             if not automatique:
                 raise

@@ -30,7 +30,7 @@ CLASSEMENT, DOSSIER_CLASSEMENT = "bge-reranker-v2-m3-Q8_0.gguf", "bge-reranker-v
 CLASSES = 20  # mesuré sur 62 questions : bonne réponse en 1er 43 fois au lieu de 32 ; 30 faits n'apportent rien de plus
 CONSIGNE = "Instruct: Trouve les passages de notre documentation qui répondent à la question\nQuery: "
 PAQUET = 32
-GARDES_PAGES = 50_000  # morceaux de pages gardés, 4 Ko chacun : environ 210 Mo au plus
+GARDES_PAGES = 50_000  # morceaux de pages gardés, 4 Ko chacun : environ 240 Mo au plus
 SEUIL_QUESTION = 0.5  # mesuré sur 62 questions : en dessous, seulement des faits sans rapport
 _etat = {"essai": False, "url": None, "proc": None, "processeur": False}
 CLES = {}  # adresse d'un moteur lancé par nous -> sa clé API aléatoire : seuls nos appels la connaissent
@@ -177,7 +177,7 @@ def empreintes_gardees(url, textes):
     """Comme empreintes(), pour les morceaux de pages web : chacun n'est calculé qu'une fois, puis relu dans pages_sens.sqlite (8 preuves sur 10 viennent
     d'une page déjà lue). La clé est le texte lui-même : une page modifiée est recalculée là où elle a changé. Fichier effaçable, borné à GARDES_PAGES morceaux."""
     cles = [hashlib.sha256(f"{MODELE}\n{t}".encode("utf-8", "surrogatepass")).digest() for t in textes]
-    jour, connus = int(time.time() // 86400), {}
+    jour, connus, abime = int(time.time() // 86400), {}, False
     try:
         db = sqlite3.connect(C.donnees() / "pages_sens.sqlite", timeout=5, isolation_level=None)
     except (sqlite3.Error, RuntimeError):
@@ -191,7 +191,8 @@ def empreintes_gardees(url, textes):
                     connus[c] = array("f", r[0])
                     if r[1] != jour:
                         db.execute("UPDATE v SET jour=? WHERE cle=?", (jour, c))
-        except (sqlite3.Error, ValueError):
+        except (sqlite3.Error, ValueError) as e:
+            abime = type(e) is sqlite3.DatabaseError  # occupé : OperationalError
             connus = {}  # fichier abîmé ou occupé : tout est calculé, comme avant
         neufs = {c: t for c, t in zip(cles, textes) if c not in connus}
         if neufs:
@@ -208,6 +209,11 @@ def empreintes_gardees(url, textes):
         return [connus[c] for c in cles]
     finally:
         db.close()
+        if abime:
+            try:
+                (C.donnees() / "pages_sens.sqlite").unlink(missing_ok=True)  # refait au prochain passage
+            except OSError:
+                pass
 
 
 def _unite(v):
@@ -421,6 +427,9 @@ def test():
                 db.close()
                 (Path(d) / "pages_sens.sqlite").write_bytes(b"abime" * 1000)
                 assert empreintes_gardees("u", ["a"]) == [un[0]], "fichier abîmé : calculé"
+                empreintes_gardees("u", ["a"])
+                demandes.clear()
+                assert empreintes_gardees("u", ["a"]) == [un[0]] and not demandes, "puis refait"
                 (Path(d) / "pages_sens.sqlite").unlink()
             cle, f = cle_fichier()
             assert f.parent == Path(d) / "moteur_cles" and f.read_text(encoding="ascii").strip() == cle and len(cle) >= 32
