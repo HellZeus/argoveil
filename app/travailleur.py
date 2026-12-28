@@ -375,7 +375,10 @@ class Travailleur:
 
     def noter_alerte(self, code):
         """Étape arrêtée sur une erreur : sa signature (mesures.signature), ou seulement son code si elle n'a rien écrit."""
-        mesures.alerter(mesures.signature(self.erreurs_de_l_etape()) or f"arrêt {code} {self.etape}", self.reglages())
+        cle = mesures.signature(self.erreurs_de_l_etape())
+        if cle.startswith("erreur Blocage "):  # relevé d'un long silence dont l'étape est repartie : ce n'est pas la cause de l'arrêt
+            cle = ""
+        mesures.alerter(cle or f"arrêt {code} {self.etape}", self.reglages())
 
     def veiller(self):
         """Chaque minute : l'étape en cours écrit-elle encore son avancement ? Sinon, signalée une fois."""

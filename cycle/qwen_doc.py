@@ -158,7 +158,7 @@ def titre_de_partie(html, citation):
     voulu = C.passage_normal(citation or "")
     for titre, texte in zip(morceaux[1::2], morceaux[2::2]):
         if voulu and voulu in C.passage_normal(texte):
-            return re.sub(r"\[(?:modifier|edit)[^\]]*\]|[¶\u200b\ufeff]|^\s*#+|#\s*$", "", titre, flags=re.I).strip()[:80]  # « [modifier] », ancres
+            return re.sub(r"\[(?:modifier|edit)[^\]]*\]|[¶\u200b\ufeff]|^\s*#+|\s#\s*$", "", titre, flags=re.I).strip()[:80]  # « [modifier] », ancres
     return ""
 
 
@@ -271,7 +271,13 @@ def lire_borne(r, maxi):
     if not isinstance(r, io.BufferedIOBase):  # pas une vraie réponse du réseau (http.client.HTTPResponse en est une)
         return r.read(maxi)
     fin, morceaux, reste = time.monotonic() + LECTURE_S, [], maxi
-    while reste and (m := r.read1(min(reste, 1 << 16))):
+    while reste:
+        try:
+            m = r.read1(min(reste, 1 << 16))
+        except http.client.IncompleteRead as e:  # coupée avant la fin : l'appelant garde ce qui est reçu
+            raise http.client.IncompleteRead(b"".join(morceaux) + e.partial) from None
+        if not m:
+            break
         morceaux.append(m)
         reste -= len(m)
         if time.monotonic() > fin:
@@ -814,9 +820,22 @@ def test():
             assert False, "une page au compte-gouttes doit être abandonnée"
         except TimeoutError:
             pass
+    class Coupee(Goutte):
+        n = 0
+
+        def read1(self, n):
+            self.n += 1
+            if self.n > 2:
+                raise http.client.IncompleteRead(b"")
+            return b"ab"
+    try:
+        lire_borne(Coupee(), 100)
+        assert False, "la coupure doit être dite"
+    except http.client.IncompleteRead as e:
+        assert e.partial == b"abab"
     assert lire_borne(io.BytesIO(b"a" * 200_000), 150_000) == b"a" * 150_000 and lire_borne(io.BytesIO(b"ab"), 10) == b"ab"
     html = "<h1>Réglages</h1><p>Rien ici.</p><h2 id=a><a href=#a>\u200b</a><span>Port réseau</span><span>[modifier]</span></h2><table><tr><td>Le port vaut 25565 partout.</td></tr></table>"
-    assert [titre_de_partie(f"<h2>{t}</h2><p>Une phrase ici.</p>", "Une phrase ici.") for t in ("Port #", "[2.1.0] - 2026", "En C# 12")] == ["Port", "[2.1.0] - 2026", "En C# 12"]
+    assert [titre_de_partie(f"<h2>{t}</h2><p>Une phrase ici.</p>", "Une phrase ici.") for t in ("Port #", "[2.1.0] - 2026", "Coder en C#")] == ["Port", "[2.1.0] - 2026", "Coder en C#"]
     assert titre_de_partie(html, "Le port vaut 25565 partout.") == "Port réseau" and titre_de_partie(html, "Absent de la page.") == "" == titre_de_partie("<p>Sans titre ici.</p>", "Sans titre ici.")
     doc = "Run claude --resume with MAX_TOKENS=25000 in settings.json, port 8080, version 2.1.30. "
     pages = {"https://a.invalid/docs/en/x": doc * 9, "https://docs.a.invalid/3/y": doc * 9, "https://a.invalid/docs/en/accueil": "Welcome to the docs. " * 60}
