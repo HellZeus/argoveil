@@ -7,6 +7,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 ## 0.9.83 — 2026-12-27
 
 - **A site that answers badly no longer stops the task.** When a site sent a malformed response, the current task stopped. Argoveil now treats it like a site that is down and carries on with the rest.
+- **The shared base and your own work now take turns.** If you take part in the shared base, Argoveil does one task for it, then one for you. Before, the shared base often waited 30 minutes, and on a PC reserved for it, translations and older facts no longer moved forward. Your own tasks may therefore take longer. A PC without a suitable graphics card and without ChatGPT still only helps the shared base.
 
 ## 0.9.82 — 2026-12-27
 

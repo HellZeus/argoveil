@@ -7,6 +7,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 ## 0.9.83 — 27/12/2026
 
 - **Un site qui répond mal n’arrête plus la tâche.** Quand un site envoyait une réponse mal formée, la tâche en cours s’arrêtait. Argoveil le traite maintenant comme un site en panne et continue avec le reste.
+- **La base commune et ton propre travail passent chacun leur tour.** Si tu participes à la base commune, Argoveil fait une tâche pour elle, puis une pour toi. Avant, elle attendait souvent 30 minutes, et sur un PC qui lui était réservé, les traductions et les anciens faits n’avançaient plus. Tes propres tâches peuvent donc prendre plus de temps. Un PC sans carte graphique adaptée et sans ChatGPT continue d’aider seulement la base commune.
 
 ## 0.9.82 — 27/12/2026
 

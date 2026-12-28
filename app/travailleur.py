@@ -34,7 +34,7 @@ ESSAIS_MAX = 3          # arrêts anormaux de suite d'une même étape avant de 
 ATTENTE_PANNE_S = 600  # puis un nouvel essai toutes les 10 min
 ATTENTES_CHATGPT_S = (60, 120, 300, 600)  # ChatGPT ne répond pas, sans date de retour connue : attente après chaque échec de suite
 ECHEC_VIDEO_S = 1800  # deux échecs de ChatGPT sur une vidéo comptent pour un s'ils sont plus proches : une panne courte ne jette pas de vidéo
-COMMUNE_S = 1800  # « Base commune » passe au moins toutes les 30 min quand il reste du travail
+COMPTE_S = 1800  # comptage du travail avant « Base commune » : au plus toutes les 30 min
 SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 FENETRE_S = 90  # sans signe de vie d'une fenêtre depuis ce temps : pause (une fenêtre réduite ne donne signe qu'une fois par minute)
 def langue_windows():
@@ -49,7 +49,6 @@ DEFAUT = {"langue": langue_windows(), "premier_lancement_fait": False, "base": "
           "buts": {}, "pauses": [], "priorites": [], "veille": {}, "comptes": [], "reprise": "auto", "delai_reprise_min": 5,
           "commune_choix": "",  # « commune » (accès en échange du partage et de l'aide) ou « chez_moi » ; vide = pas encore répondu = chez moi
           "chercher_videos": False,  # version légère + « ChatGPT seul » : chercher aussi des vidéos sur les sujets de la personne (la version complète le fait toujours)
-          "commune_d_abord": False,  # la base commune avant tout le reste, tant qu'elle a du travail : pour un PC qui lui est réservé (reglages.json seulement)
           "prives_partir": False,  # case « mes autres machines aident » : les faits pas prouvés passent par le serveur, pour les machines de la même personne seulement
           "mesures": None,  # case « durées de travail », cochée au départ : None = pas encore annoncée (rien ne part), True dès que la page l'a montrée, False = refusée
           "commune_videos": False,  # case « analyser aussi des vidéos de la liste commune » (carte graphique) : jamais sans l'accord de la personne
@@ -158,7 +157,6 @@ class Travailleur:
         self.banc_en_cours = False   # le banc ou le téléchargement du modèle prend la carte graphique et le disque
         self.maj_avant = lambda: False  # posé par le serveur : vrai si une mise à jour sans clic s'installe avant la tâche
         self.installation = False    # le moteur vidéo s'installe : rien d'autre ne tourne
-        self.tour_commune = False    # sans aucun sujet : la dernière étape cherchait ses anciens faits, la suivante est pour la base commune
         self.dus = []  # tâches qui passent avant le prochain paquet de vidéos : « relire », « traduire »
         self.tour_anciens = False    # vrai : la dernière recherche poussée était pour des faits neufs, la suivante est pour les anciens
         self.accord = False          # la personne a cliqué « Reprendre » (mode « demander »)
@@ -176,7 +174,7 @@ class Travailleur:
         self.acces = threading.Lock()  # requêtes de la fenêtre
         self.verrou_tour = threading.Lock()  # lancement ou arrêt d'une étape
         self.profil_mesure = None
-        self.commune_a = 0.0         # dernier passage de « Base commune » lancé depuis ce démarrage
+        self.tour_perso = False      # vrai : la base commune vient de passer, l'étape suivante est pour le travail de ce PC
         self.restes = None           # reste à faire par étape, au dernier comptage
         self.compte_a = 0.0          # quand
         self.passees = []            # tâches finies depuis ce démarrage, la dernière d'abord : le suivi de la fenêtre
@@ -391,12 +389,13 @@ class Travailleur:
             return None
         if video_permise and not self.en_panne("Explication d'un skill") and self.skills.en_attente():
             return "Explication d'un skill", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "skills"]
-        # base commune : à son tour toutes les 30 min, même avec du travail en attente (sinon un PC bien rempli ne partage et n'aide jamais)
-        if (r.get("commune_d_abord") is True or time.time() - self.commune_a >= COMMUNE_S) and not self.en_panne("Base commune") and commune.a_faire(self.donnees, r):
-            self.commune_a = time.time()
-            if r.get("commune_d_abord") is True and time.time() - self.compte_a >= COMMUNE_S:  # ce PC n'arrive presque jamais au comptage plus bas : sans cela, l'écran dit « pas encore compté »
+        # une étape pour la base commune, une pour le travail de ce PC : aucun des deux n'attend la fin de l'autre
+        if not self.tour_perso and not self.en_panne("Base commune") and commune.a_faire(self.donnees, r):
+            self.tour_perso = True
+            if time.time() - self.compte_a >= COMPTE_S:  # au démarrage, le comptage plus bas n'a pas encore eu lieu : sans cela, l'écran dit « pas encore compté »
                 self.compte_a, self.restes = time.time(), {**self.restes, **self.a_faire_cycle(r)}
             return "Base commune", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "commune"]
+        self.tour_perso = False
         # Tout le savoir déjà là est fini d'abord (vérifié, approfondi, revu, rangé dans le ciel) ;
         # une nouvelle vidéo, même demandée en premier, seulement ensuite.
         restes = self.restes = self.a_faire_cycle(r)
@@ -432,13 +431,10 @@ class Travailleur:
             return analyse
         if restes.get("traduire") and not leger and not self.en_panne("Traduction des faits communs"):  # faits communs en anglais, pour la lecture : après les vidéos
             return "Traduction des faits communs", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "traduire"]
-        commune_prete = not self.en_panne("Base commune") and commune.a_faire(self.donnees, r)
-        if restes.get("relire") and fond_permis and not self.en_panne("Recherche poussée") and not (self.tour_commune and commune_prete):  # anciens faits dits absents de la vidéo : après toutes les vidéos
-            self.tour_commune = not r.get("buts")  # personne sans sujet : une fois sur deux, les vidéos communes et l'aide aux autres
+        if restes.get("relire") and fond_permis and not self.en_panne("Recherche poussée"):  # anciens faits dits absents de la vidéo : après toutes les vidéos
             return "Recherche poussée", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "approfondir"]
-        self.tour_commune = False
-        # plus rien d'autre à faire : la base commune passe sans attendre ses 30 min
-        if commune_prete:
+        # plus rien d'autre à faire : la base commune passe même deux fois de suite
+        if not self.en_panne("Base commune") and commune.a_faire(self.donnees, r):
             return "Base commune", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "commune"]
         return None
 
@@ -607,7 +603,7 @@ class Travailleur:
             self.etape = ""
         if self.en_panne("Base commune") or not commune.a_faire(self.donnees, r):
             return False
-        self.commune_a = time.time()
+        self.tour_perso = True
         self.lancer("Base commune", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "commune"], r)
         self.etat = "travail"
         return True
@@ -821,20 +817,20 @@ def test():
         assert t.dus == []  # une vidéo collée passe avant les anciens faits et les traductions
         commune.a_faire, vrai_reste = lambda *a: True, t.a_faire_cycle
         t.a_faire_cycle = lambda r: {"tri": 5}
-        assert [t.prochaine_etape({"yt2md": d, "profil": "complet"})[0] for _ in range(2)] == ["Base commune", "Tri par Qwen"]  # chacun son tour
-        assert [t.prochaine_etape({"yt2md": d, "profil": "complet", "commune_d_abord": True})[0] for _ in range(2)] == ["Base commune"] * 2  # PC réservé à la base commune
+        assert [t.prochaine_etape({"yt2md": d, "profil": "complet"})[0] for _ in range(4)] == ["Base commune", "Tri par Qwen"] * 2  # chacun son tour
         t.restes, t.compte_a = None, 0.0
-        assert t.prochaine_etape({"yt2md": d, "profil": "complet", "commune_d_abord": True})[0] == "Base commune" and t.restes["tri"] == 5  # le reste est compté quand même
+        assert t.prochaine_etape({"yt2md": d, "profil": "complet"})[0] == "Base commune" and t.restes["tri"] == 5  # le reste est compté quand même
         vrai_prives, commune.prives.a_passer = commune.prives.a_passer, lambda *a: True
-        assert t.prochaine_etape({"yt2md": d, "profil": "complet"})[1][-1] == "prives"  # sans attendre les 30 min
+        assert t.prochaine_etape({"yt2md": d, "profil": "complet"})[1][-1] == "prives"  # sans prendre le tour de personne
         commune.prives.a_passer = vrai_prives
-        t.commune_a -= COMMUNE_S
-        assert t.prochaine_etape({"yt2md": d, "profil": "complet"})[0] == "Base commune"
-        # sans aucun sujet, plus de vidéo : une étape pour ses anciens faits, une pour la base commune ; avec des sujets, ses anciens faits d'abord
+        assert t.prochaine_etape({"yt2md": d, "profil": "complet"})[0] == "Tri par Qwen"
+        # plus de vidéo : une étape pour ses anciens faits, une pour la base commune, avec ou sans sujet
         t.a_faire_cycle, permis, t.preparer_lot = lambda r: {"relire": 2800}, t.preparer_lot, lambda *a: False
         t.dus = []
-        for buts, attendu in (({}, ["Recherche poussée", "Base commune"] * 2), ({"x": "y"}, ["Recherche poussée"] * 4)):
-            assert (vu := [t.prochaine_etape({"yt2md": d, "profil": "complet", "buts": buts})[0] for _ in range(4)]) == attendu, vu
+        for buts in ({}, {"x": "y"}):
+            assert (vu := [t.prochaine_etape({"yt2md": d, "profil": "complet", "buts": buts})[0] for _ in range(4)]) == ["Base commune", "Recherche poussée"] * 2, vu
+        t.a_faire_cycle = lambda r: {}
+        assert [t.prochaine_etape({"yt2md": d, "profil": "complet"})[0] for _ in range(3)] == ["Base commune"] * 3  # plus rien à elle : la base commune sans arrêt
         t.preparer_lot = permis
         commune.a_faire, t.a_faire_cycle = vraie_commune, vrai_reste
         vrai_reste, t.a_faire_cycle = t.a_faire_cycle, lambda r: {"video_question": "bbbbbbbbbbb", "recherche": 3}
