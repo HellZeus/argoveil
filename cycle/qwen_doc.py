@@ -734,7 +734,8 @@ def lire_paquet(demarrer, maxi=15, choisir=a_lire):
     n = 0
     try:
         for m in choix:  # les objets de choix sont ceux de tous : on réécrit tous après chaque manque
-            suivi.en_cours(f"{m['notion'][:80]}")
+            titre = m["pourquoi"] if m.get("source") == PAUVRE else m["notion"]  # la notion d'une catégorie pauvre est une recherche en anglais
+            suivi.en_cours(f"{titre[:80]}")
             try:
                 url = page_officielle(m, tous) if m.get("source") == PAUVRE else m.get("url") or chercher_page(m["notion"], sites_du_theme(m["theme"]), C.but_pour(m["theme"], m.get("source", "")))
                 texte = telecharger(url) if url else ""
@@ -745,13 +746,13 @@ def lire_paquet(demarrer, maxi=15, choisir=a_lire):
                 journal(f"{m['notion']} : erreur réseau {e}")
                 m["doc_essai"] = datetime.now().date().isoformat()  # pas de nouvel essai avant demain
                 C.ecrire_jsonl(C.manques_fichier(), tous)
-                suivi.fait(f"erreur réseau : {m['notion'][:70]}")
+                suivi.fait(f"erreur réseau : {titre[:70]}")
                 continue
             if not texte:
                 m["statut"] = "doc_introuvable"
                 journal(f"{m['notion']} : aucune page trouvée")
                 C.ecrire_jsonl(C.manques_fichier(), tous)
-                suivi.fait(f"aucune page : {m['notion'][:70]}")
+                suivi.fait(f"aucune page : {titre[:70]}")
                 continue
             # la même notion peut être demandée par deux sujets : sans l'empreinte, le second fichier effacerait le premier
             nom = f"{nom_fichier(m['notion'])}_{hashlib.sha256((m['theme'] + '|' + m['notion']).encode()).hexdigest()[:8]}"
@@ -762,7 +763,7 @@ def lire_paquet(demarrer, maxi=15, choisir=a_lire):
                 m["statut"] = "doc_introuvable"
                 journal(f"{nom} : page hors sujet ({sujet}) : {url}")
                 C.ecrire_jsonl(C.manques_fichier(), tous)
-                suivi.fait(f"page hors sujet : {m['notion'][:70]}")
+                suivi.fait(f"page hors sujet : {titre[:70]}")
                 continue
             C.ecrire_atomique(C.base() / "docs" / f"{nom}.txt", url + "\n" + texte)
             faits, vus, phrase = [], 0, ""
@@ -798,7 +799,7 @@ def lire_paquet(demarrer, maxi=15, choisir=a_lire):
                 m["statut"] = "doc_introuvable"
             journal(f"{m['notion']} : {url} -> {len(faits)} gardés, {lus - len(faits)} répétés, {vus - lus} rejetés")
             C.ecrire_jsonl(C.manques_fichier(), tous)  # en dernier : un arrêt avant refait seulement ce manque
-            suivi.fait(f"{len(faits)} faits gardés : {m['notion'][:70]}")
+            suivi.fait(f"{len(faits)} faits gardés : {titre[:70]}")
     finally:
         if proc is not None:
             proc.kill()
@@ -863,7 +864,7 @@ def test_pauvres():
         regler(commune_choix="commune")
         assert pauvres(C.lire(C.manques_fichier())) == []  # pas de carte reçue
         faits = [{"statut": "verifie", "categorie": c} for c, n in (("ia", 900), ("jeux-video", 900), ("creation-3d", 262), ("informatique", 128), ("video-photo", 5), ("musique-son", 1)) for _ in range(n)]
-        (C.base() / carte.FICHIER).write_text(json.dumps({"faits": faits + [{"statut": "en_attente", "categorie": "dessin-graphisme", "preuve": "https://docs.krita.org/en/2.html"}] * 999}), encoding="utf-8")
+        (C.base() / carte.FICHIER).write_text(json.dumps({"faits": faits + [{"statut": "en_attente", "categorie": "dessin-graphisme"}] * 999 + [{"statut": "verifie", "categorie": "ia", "preuve": "https://docs.krita.org/en/2.html"}]}), encoding="utf-8")
         assert [m["categorie"] for m in pauvres(C.lire(C.manques_fichier()))[:5]] == ["dessin-graphisme", "musique-son", "video-photo", "dessin-graphisme", "musique-son"]
         assert a_lire() == [habituel] and {m["categorie"] for m in pauvres([])} == {"dessin-graphisme", "musique-son", "video-photo"}
         for r in ({"commune_choix": "commune", "buts": {"cuisine": "x"}}, {"commune_choix": "chez_moi"}):
