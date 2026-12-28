@@ -3209,10 +3209,15 @@ $('reponseA').onclick = e => {
   if (e.target.closest('[data-apprendre]')) {  // rien n'est enregistré : la personne relit son sujet, puis « Enregistrer »
     const q = $('aQ').value.trim();
     ouvrir('reglages'); ouvrirLigne('sujets');
-    $('ajouterSujet').click();
-    const l = $('mesSujets').lastElementChild, champ = l.querySelector('.sNom');
-    champ.value = q.length > 40 ? q.slice(0, 41).replace(/\s+\S*$/, '').slice(0, 40) : q; champ.dispatchEvent(new Event('input', {bubbles: true}));
-    l.querySelector('.sBut').value = q;
+    const nom = q.length > 40 ? q.slice(0, 41).replace(/\s+\S*$/, '').slice(0, 40) : q;
+    let l = [...document.querySelectorAll('#mesSujets .sujet')].find(x => cleSujet(x.querySelector('.sNom').value) === cleSujet(nom));  // déjà un sujet : son but reste
+    if (!l) {
+      $('ajouterSujet').click();
+      l = $('mesSujets').lastElementChild;
+      l.querySelector('.sNom').value = nom; l.querySelector('.sNom').dispatchEvent(new Event('input', {bubbles: true}));
+      l.querySelector('.sBut').value = q;
+    }
+    const champ = l.querySelector('.sNom');
     l.scrollIntoView({block: 'center'}); champ.focus({preventScroll: true});
   }
   if (e.target.closest('[data-lancer]')) { $('conseilQuestion').value = $('aQ').value; ouvrir('demander'); $('conseilForm').requestSubmit(); }

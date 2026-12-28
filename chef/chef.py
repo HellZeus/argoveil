@@ -561,8 +561,9 @@ def conclusion(fait, source, avis):
 
 
 def texte_nu(t):
-    """Le texte sans ce qui change d'une machine à l'autre : majuscules, forme des guillemets, puce ou « // » du début, ponctuation du bout."""
-    return re.sub(r"^(//|#+|[-*•])\s*", "", qwen_doc.norm(str(t or ""))).strip(" .;:!'\"")
+    """Le texte sans ce qui change d'une machine à l'autre : majuscules, forme des guillemets, puce ou « // » suivi d'un espace au début, ponctuation de la fin.
+    Sans espace, le signe fait partie du fait : « -demo », « #minecraft:logs », « .minecraft », « //set »."""
+    return re.sub(r"^(//|#+|[-*•])\s+", "", qwen_doc.norm(str(t or ""))).rstrip(" .;:!'\"")
 
 
 def source_propre(source):
@@ -1098,10 +1099,11 @@ class Chef:
 
     def meme_fait(self, db, fait, url):
         """La même phrase de la même page est déjà là, avec un sujet (ancien import : les PC n'en envoient plus) ou une autre ponctuation.
-        Une phrase courte peut servir à deux réglages (« Valeur par défaut : 8 ») : le sujet compte alors, comme avant."""
+        Une phrase courte peut servir à deux réglages (« Valeur par défaut : 8 ») : le sujet compte alors, comme avant.
+        Un fait encore à vérifier ne bloque pas : la nouvelle proposition apporte sa preuve."""
         nu = texte_nu(fait["texte"])
         return len(nu) >= MEME_TEXTE_MIN and bool(url) and any(texte_nu(json.loads(t["fait"]).get("texte")) == nu for t in db.execute(
-            "SELECT fait FROM taches WHERE json_extract(source, '$.url')=? AND etat NOT IN ('refuse', 'expire', 'sans_preuve')", (url,)))
+            "SELECT fait FROM taches WHERE json_extract(source, '$.url')=? AND etat IN ('valide', 'recu', 'a_relire_source', 'equipe')", (url,)))
 
     def importer_relu(self, faits, publier=None):
         """Importation de la commande « importer » (propriétaire) : chaque fait passe le contrôle de /proposer (fait_importable), puis entre en QUARANTAINE (« a_relire_source », auteur « import ») :
@@ -2133,9 +2135,10 @@ class Chef:
         if not choix:
             return False
         _, id_, resultat = choix[0]
-        url = json.loads(resultat or "{}").get("preuve") or ""
+        fait = json.loads(resultat or "{}")
+        url = fait.get("preuve") or ""
         phrases = [citation_de(c) for a in self.avis(id_) if a["sens"] == "pour" for c in a["confs"] if c[0] == url]
-        phrases = [p for p in phrases if p]
+        phrases = [p for p in phrases if p and elements_cles_ok(fait, p)]  # une phrase vague, sans le chiffre du fait, ne prouve pas qu'il est encore vrai
 
         def noter(jours, motif):
             with self.ecrire() as db:
@@ -2146,10 +2149,13 @@ class Chef:
             noter(qwen_verif.REVOIR_JOURS, "aucune phrase de preuve à relire")
             return True
         try:
-            if publication(url) != "public":
-                return True
-            texte = page(url)  # hors verrou : le web est lent
-        except (OSError, ValueError):
+            etat = publication(url)
+            texte = page(url) if etat == "public" else None  # hors verrou : le web est lent
+        except (OSError, ValueError) as e:
+            etat = "refus" if echec_definitif(e) else None
+        if etat == "refus":
+            noter(qwen_verif.REVOIR_JOURS, "page supprimée ou fermée")
+        if etat != "public":
             return True
         if any(citation_exacte(p, texte) for p in phrases):
             with self.ecrire() as db:
@@ -6386,10 +6392,13 @@ def test_meme_fait():
         c.proposer("bob", [{"texte": texte, "type": "astuce", "source": {"url": page}, "preuves": [{"url": page, "citation": texte}]}], res)
         return res[0]
     assert ancien("Attente", long) and ancien("Port A", "Valeur par défaut : 8")
+    c.db.execute("UPDATE taches SET etat='valide', resultat='{}' WHERE id=1")
     assert envoi("// " + long.replace("'", "’").rstrip(".")) == "doublon"  # sans sujet, même phrase, même page
     assert envoi(long.replace("1", "0")) == "ajoute"  # un chiffre change : un autre fait
     assert envoi(long, url + "-servers") == "ajoute"  # une autre page
     assert envoi("Valeur par défaut : 8") == "ajoute"  # court : peut servir à un autre réglage
+    for a, b in (("-demo", "demo"), ("#minecraft:logs", "minecraft:logs"), (".minecraft", "minecraft"), ("//set", "set"), ("!ban", "ban")):
+        assert [envoi(x + " fait partie du nom, ce n'est pas une puce de liste") for x in (a, b)] == ["ajoute", "ajoute"]
     c.db.execute("UPDATE taches SET etat='sans_preuve' WHERE id=1")
     assert envoi("// " + long) == "ajoute"  # l'ancien n'a pas trouvé sa preuve : la nouvelle a sa chance
     c.db.close()
@@ -6423,6 +6432,15 @@ def test_recontrole():
     assert c.recontroler(lambda u: "Page refaite, tout autre texte.", t1) and ligne() == avant and len(c.validee_apres(0)[0]) == 1  # absente : toujours servi
     assert "phrase absente de la page" in cli() and not c.recontroler(panne, t1 + 86400)
     t2 = t1 + 91 * 86400
+
+    def supprimee(u):
+        raise urllib.error.HTTPError(u, 404, "", {}, None)
+    assert c.recontroler(supprimee, t2) and "page supprimée ou fermée" in cli() and ligne() == avant
+    t2 += 91 * 86400
+    vague = "Le port est réglé dans un fichier."
+    c.db.execute("INSERT INTO avis VALUES(1,'bob','pour',?,'',?)", (json.dumps([[url, "officielle", f"Citation : « {vague} »"]]), 1))
+    assert c.recontroler(lambda u: vague + " Le port par défaut est 30000 partout.", t2) and "phrase absente de la page" in cli() and ligne() == avant  # le chiffre a changé
+    t2 += 91 * 86400
     assert c.recontroler(lambda u: phrase, t2) and ligne()[:2] == avant[:2] and not c.etat_recontrole(t2)["a_recontroler"]
     assert c.validee_apres(0)[0][0]["verifie_le"] == time.strftime("%Y-%m-%d", time.localtime(t2))
     assert not c.recontroler(panne, t2 + 89 * 86400) and c.a_recontroler(t2 + 91 * 86400)

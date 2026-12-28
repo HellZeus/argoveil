@@ -10,7 +10,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 - **The home page puts the most useful answers first.** If search by meaning is installed, a small model rereads the first results and reorders them a few seconds after your question, as the knowledge page already does.
 - **Search by meaning no longer stops at 50 facts.** On the knowledge page, the others are now in the list, after the closest ones. If you take part in the shared base, it also searches your documents. This runs on your PC, nothing is sent.
 - **A button to learn what is missing.** Under each answer on the home page, “Keep learning about this topic” opens “My topics” with your question already filled in. Nothing changes until you click “Save”.
-- **The shared base no longer keeps the same sentence twice.** A sentence that had already been shared from the same page was sometimes added and checked a second time. The server now recognizes it, even if the punctuation differs slightly.
+- **The shared base better recognizes a sentence it has already checked.** A long sentence from the same page could be added a second time, for example when its final period was missing. The server now rejects it as a duplicate. Duplicates already there remain.
 
 ## 0.9.83 — 2026-12-28
 

@@ -10,7 +10,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 - **L’accueil met les réponses les plus utiles en tête.** Si la recherche par le sens est installée, un petit modèle relit les premiers résultats et les remet en ordre quelques secondes après ta question, comme dans « Savoir ».
 - **La recherche par le sens ne s’arrête plus à 50 faits.** Dans « Savoir », les suivants sont maintenant dans la liste, après les plus proches. Si tu participes à la base commune, elle cherche aussi dans tes documents. Ce calcul se fait sur ton PC, rien n’est envoyé.
 - **Un bouton pour apprendre ce qui manque.** Sous chaque réponse de l’accueil, « Apprendre ce sujet en continu » ouvre « Mes sujets » avec ta question déjà écrite. Rien ne change tant que tu n’as pas cliqué sur « Enregistrer ».
-- **La base commune ne garde plus deux fois la même phrase.** Une phrase déjà partagée, prise sur la même page, était parfois ajoutée et vérifiée une seconde fois. Le serveur la reconnaît maintenant, même si la ponctuation change un peu.
+- **La base commune reconnaît mieux une phrase déjà vérifiée.** Une longue phrase prise sur la même page pouvait être ajoutée une seconde fois, par exemple quand il manquait le point final. Le serveur la refuse maintenant comme doublon. Les doublons déjà présents restent.
 
 ## 0.9.83 — 28/12/2026
 
