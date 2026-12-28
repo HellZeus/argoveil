@@ -161,6 +161,7 @@ class Travailleur:
         self.maj_avant = lambda: False  # posé par le serveur : vrai si une mise à jour sans clic s'installe avant la tâche
         self.installation = False    # le moteur vidéo s'installe : rien d'autre ne tourne
         self.dus = []  # tâches qui passent avant le prochain paquet de vidéos : « relire », « traduire »
+        self.tour_pauvres = False    # vrai : un paquet de catégories presque vides vient de passer, le reste passe une fois avant le suivant
         self.tour_anciens = False    # vrai : la dernière recherche poussée était pour des faits neufs, la suivante est pour les anciens
         self.accord = False          # la personne a cliqué « Reprendre » (mode « demander »)
         self.raison, self.libre_depuis, self.etat = "", None, "démarrage"
@@ -465,7 +466,7 @@ class Travailleur:
                 restes.pop("recherche", None)
         analyse = "Analyse des vidéos", [sys.executable if leger else self.python_moteur(r), "-I", str(RACINE / "moteur" / ("leger.py" if leger else "lot.py"))]
         for cle, nom in (ETAPE_CONSEILS, ("comptes", "Comptes suivis"), ("tri", "Tri par Qwen"), ("verif", "Vérification par Qwen"), ("ciel", "Ciel du savoir"), ("veille", "Actualité du jour"),
-                         ("documents", "Lecture des documents"), ("pages", "Pages web"), ("questions", "Demandes de ton IA"),
+                         ("documents", "Lecture des documents"), ("pages", "Pages web"), ("questions", "Demandes de ton IA"), ("pauvres", "Pages web"),
                          ("approfondir", "Recherche poussée"), ("depots", "Suivi des projets GitHub"), ("idees", "Idées à essayer"),
                          ("bouge", "Revérification des vieux faits"), ("revoir", "Revérification des vieux faits"),
                          ("video_question", ""), ("recherche", "Recherche de vidéos")):
@@ -474,6 +475,10 @@ class Travailleur:
                     return analyse
             elif self.en_panne(nom):
                 continue
+            elif cle == "pauvres":  # un tour sur deux, jamais avant une vidéo demandée
+                self.tour_pauvres = bool(not self.tour_pauvres and restes.get(cle) and fond_permis and not (self.premiers() or restes.get("video_question")))
+                if self.tour_pauvres:
+                    return nom, [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), cle]
             elif cle == "approfondir" and self.tour_anciens and restes.get("relire") and fond_permis and not (self.premiers() or restes.get("video_question")):  # une recherche sur deux, jamais avant une vidéo demandée : après toutes les vidéos, les anciens ne passaient jamais
                 self.tour_anciens = False
                 return nom, [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "anciens"]
@@ -963,7 +968,12 @@ def test():
         assert (t.dossier_travail(t.reglages()) / "ids_actifs.txt").read_text(encoding="utf-8").split() == ["ccccccccccc", "abcdefghijk"]
         (t.file / "a_faire" / "ccccccccccc.txt").unlink()
         (t.file / "en_premier.txt").unlink()
-        t.a_faire_cycle = lambda r: {"documents": 1, "pages": 2}
+        t.premiers, t.a_faire_cycle = lambda: [], lambda r: {"pauvres": 9, "approfondir": 9}
+        assert [t.prochaine_etape({"yt2md": d})[1][-1] for _ in range(4)] == ["pauvres", "approfondir"] * 2  # chacun son tour
+        t.premiers, t.tour_pauvres = lambda: ["abcdefghijk"], False
+        t.a_faire_cycle = lambda r: {"pauvres": 9}
+        assert t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos"  # vidéo demandée : d'abord
+        t.premiers, t.a_faire_cycle = demandees, lambda r: {"documents": 1, "pages": 2}
         nom, cmd = t.prochaine_etape({"yt2md": d})
         assert nom == "Lecture des documents" and cmd[-1] == "documents"
         t.a_faire_cycle, t.dus = lambda r: {"approfondir": 0, "relire": 1506}, []

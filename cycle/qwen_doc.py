@@ -598,7 +598,7 @@ PAUVRE = "pauvre"  # « source » d'une notion choisie par pauvres()
 
 
 def pauvres(tous):
-    """Pour un PC sans sujet : quoi lire dans les catégories où la base commune a le moins de faits vérifiés (sous la moyenne), la plus vide d'abord.
+    """Pour un PC sans sujet : quoi lire dans les catégories où la base commune n'a presque pas de faits vérifiés (moins d'un sur cent), la plus vide d'abord.
     Chaque notion croise un site officiel de la catégorie et un rayon de categories.SOUS, dans le désordre pour que deux PC ne lisent pas la même chose.
     Vide sans carte reçue, sans site officiel, ou quand tout est lu : le travail habituel continue.
     shortcut: une page par couple site et rayon (16 en musique, 8 en dessin), à élargir ou compléter par d'autres sites officiels si ces catégories restent vides."""
@@ -608,7 +608,7 @@ def pauvres(tous):
     deja = {m["notion"]: m for m in tous if m.get("source") == PAUVRE}
     jour, rangs = datetime.now().date().isoformat(), []
     for c, rayons in A.SOUS.items():
-        if compte[c] >= compte.total() / len(A.NOMS):
+        if compte[c] >= compte.total() / 100:
             continue
         neuves = [{"theme": "divers", "notion": f"{anglais} · {debut}", "pourquoi": f"{A.NOMS[c]} : {nom}", "source": PAUVRE, "statut": "ouvert",
                    "videos": [], "date": jour, "categorie": c, "site": debut}
@@ -622,22 +622,23 @@ def pauvres(tous):
 
 
 def page_officielle(m, tous):
-    """La première page du site officiel de cette notion (pauvres) pas encore lue ; "" sinon. Seuls le nom public du rayon et le site partent."""
-    lues = {x.get("page") for x in tous}
+    """Une page du site officiel de cette notion (pauvres), pas encore lue ici ni déjà preuve d'un fait commun ; "" sinon. Seuls le nom public du rayon et le site partent."""
+    lues, neuves = {x.get("page") for x in tous} | {f.get("preuve") for f in carte.lire(C.base()).get("faits", [])}, []
     for r in C.recherche_web(f"{m['notion'].split(' · ')[0]} documentation", site=m["site"].split("/")[0], maxi=10):
         url = re.split(r"[?#]", str(r.get("url", "")))[0]  # comme au partage : une même page, une seule adresse
         if url not in lues and C.niveau(url, {"source": {"doc": url}}) == "officielle":
-            m["page"] = url
-            return url
-    return ""
+            neuves.append(url)
+    if neuves:
+        m["page"] = random.choice(neuves[:3])  # pas toujours la première : tous les PC liraient la même
+    return m.get("page", "")
 
 
 def a_lire(tous=None):
-    """Manques à lire : thème avec un but, pas déjà essayés aujourd'hui (erreur réseau). Sans sujet, les catégories pauvres d'abord."""
+    """Manques à lire : thème avec un but, pas déjà essayés aujourd'hui (erreur réseau). Les catégories pauvres ont leur propre tour (pauvres)."""
     aujourdhui = datetime.now().date().isoformat()
     tous = C.lire(C.manques_fichier()) if tous is None else tous
-    return pauvres(tous) + sorted((m for m in tous
-                   if m["statut"] in ("ouvert", "doc_a_lire") and m.get("doc_essai") != aujourdhui and C.actif(m["theme"], m.get("source", ""))), key=lambda m: C.rang(m["theme"]))
+    return sorted((m for m in tous
+                   if m["statut"] in ("ouvert", "doc_a_lire") and m.get("source") != PAUVRE and m.get("doc_essai") != aujourdhui and C.actif(m["theme"], m.get("source", ""))), key=lambda m: C.rang(m["theme"]))
 
 
 # code de langue (pas l'anglais), seulement quand il fait un morceau entier de l'adresse : /fr/, /ja/, /pt-br/…
@@ -722,11 +723,11 @@ def lire_document(serveur, dossier, doc):
     return len(faits)
 
 
-def lire_paquet(demarrer, maxi=15):
+def lire_paquet(demarrer, maxi=15, choisir=a_lire):
     """Lit au plus maxi manques. demarrer() lance Qwen (seulement si une page est trouvée) et renvoie (processus, url).
     Renvoie le nombre de pages qui ont donné des faits."""
     tous = C.lire(C.manques_fichier())
-    choix = a_lire(tous)[:maxi]
+    choix = choisir(tous)[:maxi]
     tous += [m for m in choix if m not in tous]  # notions neuves de pauvres()
     suivi = C.Suivi("pages", len(choix))
     proc = url_qwen = None
@@ -850,7 +851,7 @@ def test_page_affichee():
 
 
 def test_pauvres():
-    """PC sans sujet : les catégories les plus vides d'abord, puis le travail habituel ; avec un sujet, rien ne change."""
+    """PC sans sujet : les catégories les plus vides d'abord ; avec un sujet, rien."""
     import tempfile
     from unittest.mock import MagicMock, patch
     with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, CYCLE_DONNEES=d, CYCLE_REGLAGES=str(Path(d, "reglages.json"))):
@@ -860,28 +861,28 @@ def test_pauvres():
         Path(d, "commune_videos.json").write_text(json.dumps({"vc": {"theme": "ia", "but": "b"}}), encoding="utf-8")
         C.ecrire_jsonl(C.manques_fichier(), [habituel])
         regler(commune_choix="commune")
-        assert a_lire() == [habituel]  # pas de carte reçue : comme avant
-        faits = [{"statut": "verifie", "categorie": c} for c, n in (("ia", 900), ("jeux-video", 900), ("creation-3d", 300), ("informatique", 300), ("video-photo", 25), ("musique-son", 1)) for _ in range(n)]
-        (C.base() / carte.FICHIER).write_text(json.dumps({"faits": faits + [{"statut": "en_attente", "categorie": "dessin-graphisme"}] * 999}), encoding="utf-8")
-        assert [m["categorie"] for m in a_lire()[:5]] == ["dessin-graphisme", "musique-son", "video-photo", "dessin-graphisme", "musique-son"]
-        assert a_lire()[-1] == habituel and {m.get("categorie") for m in a_lire()[:-1]} == {"dessin-graphisme", "musique-son", "video-photo"}
+        assert pauvres(C.lire(C.manques_fichier())) == []  # pas de carte reçue
+        faits = [{"statut": "verifie", "categorie": c} for c, n in (("ia", 900), ("jeux-video", 900), ("creation-3d", 262), ("informatique", 128), ("video-photo", 5), ("musique-son", 1)) for _ in range(n)]
+        (C.base() / carte.FICHIER).write_text(json.dumps({"faits": faits + [{"statut": "en_attente", "categorie": "dessin-graphisme", "preuve": "https://docs.krita.org/en/2.html"}] * 999}), encoding="utf-8")
+        assert [m["categorie"] for m in pauvres(C.lire(C.manques_fichier()))[:5]] == ["dessin-graphisme", "musique-son", "video-photo", "dessin-graphisme", "musique-son"]
+        assert a_lire() == [habituel] and {m["categorie"] for m in pauvres([])} == {"dessin-graphisme", "musique-son", "video-photo"}
         for r in ({"commune_choix": "commune", "buts": {"cuisine": "x"}}, {"commune_choix": "chez_moi"}):
             regler(**r)
-            assert a_lire() == [habituel]
+            assert pauvres(C.lire(C.manques_fichier())) == []
         regler(commune_choix="commune")
-        # une page par notion, jamais deux fois la même, jamais hors du site officiel ; une panne attend demain ; à la fin, le travail habituel
+        # une page par notion, jamais deux fois la même, jamais hors du site officiel ; une panne attend demain 
         pages, vues = [f"https://docs.krita.org/en/{i}.html" for i in range(3)], []
         chercher = lambda q, site="krita", **k: vues.append((q, site)) or [{"url": u} for u in ("https://blog.invalid/krita", *pages) if "krita" in site]  # noqa: E731
         citation = "The perspective ruler draws a grid on the canvas."
         with patch.object(C, "recherche_web", chercher), patch.dict(globals(), telecharger=lambda u: citation, bon_sujet=lambda *a: (True, "")), \
                 patch.object(qwen_tri, "demander", lambda *a: ([{"sujet": "s", "texte": "La règle dessine une grille.", "type": "astuce", "citation": citation}], [])):
-            assert lire_paquet(lambda: (MagicMock(), "u"), 200) == 4  # trois pages de Krita, puis la notion habituelle
-            assert {m.get("page") for m in C.lire(C.manques_fichier())} == {None, *pages} and a_lire() == []
+            assert lire_paquet(lambda: (MagicMock(), "u"), 200, pauvres) == 2  # deux pages de Krita, la troisième est déjà une preuve commune
+            assert {m.get("page") for m in C.lire(C.manques_fichier())} == {None, *pages[:2]} and pauvres(C.lire(C.manques_fichier())) == []
             assert all(re.fullmatch(r"[\w ,'&()-]+ documentation", q) and "/" not in s for q, s in vues), vues
         C.ecrire_jsonl(C.manques_fichier(), [habituel])
         with patch.object(C, "recherche_web", MagicMock(side_effect=OSError("coupé"))):
-            assert lire_paquet(None, 2) == 0 and len(C.lire(C.manques_fichier())) == 3
-        assert not {m["notion"] for m in C.lire(C.manques_fichier()) if m.get("doc_essai")} & {m["notion"] for m in a_lire()}
+            assert lire_paquet(None, 2, pauvres) == 0 and len(C.lire(C.manques_fichier())) == 3
+        assert not {m["notion"] for m in C.lire(C.manques_fichier()) if m.get("doc_essai")} & {m["notion"] for m in pauvres(C.lire(C.manques_fichier()))}
 
 
 def test():

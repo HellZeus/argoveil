@@ -6,7 +6,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 
 ## À venir
 
-- **Un PC sans sujet remplit d’abord les catégories presque vides.** Il regarde où la base commune a le moins de faits vérifiés (aujourd’hui le dessin, la musique et la vidéo), puis lit la documentation officielle de ces domaines. Quatre documentations de logiciels gratuits s’ajoutent pour cela : Kdenlive, Audacity, Ardour et Krita. Quand il n’y a plus rien à lire là, il reprend son travail habituel. Si tu as choisi des sujets, rien ne change. La cuisine attend encore : aucun site de cuisine ne fait partie des sources de confiance.
+- **Un PC sans sujet aide à remplir les catégories presque vides.** Il regarde où la base commune a le moins de faits vérifiés (aujourd’hui le dessin, la musique et la vidéo), puis lit la documentation officielle de ces domaines. Quatre documentations de logiciels gratuits s’ajoutent pour cela : Kdenlive, Audacity, Ardour et Krita. Il le fait un tour sur deux : tes vidéos et le reste avancent entre deux. Si tu as choisi des sujets, rien ne change. La cuisine attend encore : aucun site de cuisine ne fait partie des sources de confiance.
 
 ## 0.9.85 — 28/12/2026
 

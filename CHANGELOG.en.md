@@ -6,7 +6,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 
 ## Upcoming
 
-- **A PC with no topic fills the nearly empty categories first.** It looks at where the shared base has the fewest verified facts (today drawing, music and video), then reads the official documentation for those fields. The documentation of four free programs is added for this: Kdenlive, Audacity, Ardour and Krita. When nothing is left to read there, it goes back to its usual work. If you have chosen topics, nothing changes. Cooking still has to wait: no cooking site is among the trusted sources.
+- **A PC with no topic helps fill the nearly empty categories.** It looks at where the shared base has the fewest verified facts (today drawing, music and video), then reads the official documentation for those fields. The documentation of four free programs is added for this: Kdenlive, Audacity, Ardour and Krita. It does this every other turn: your videos and the rest move forward in between. If you have chosen topics, nothing changes. Cooking still has to wait: no cooking site is among the trusted sources.
 
 ## 0.9.85 — 2026-12-28
 

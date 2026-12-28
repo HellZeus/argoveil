@@ -50,6 +50,7 @@ import sens  # noqa: E402
 import veille  # noqa: E402
 import comptes  # noqa: E402
 
+PAQUET_PAUVRES = 5  # petit : les vidéos et le reste attendent derrière
 PAQUET_TRI, PAQUET_PAGES, PAQUET_POUSSE, PAQUET_REVOIR, PAQUET_TRADUIRE = 40, 15, 20, 10, 100
 
 
@@ -72,7 +73,7 @@ def a_faire():
         qwen_verif.reprendre_absents()  # pareil
     except OSError:  # fichier occupé : au prochain passage
         pass
-    return {"tri": len(qwen_tri.a_trier()), "verif": qwen_verif.reste(), "pages": len(qwen_doc.a_lire()),
+    return {"tri": len(qwen_tri.a_trier()), "verif": qwen_verif.reste(), "pages": len(qwen_doc.a_lire()), "pauvres": len(qwen_doc.pauvres(C.lire(C.manques_fichier()))),
             "documents": len(documents.a_lire(C.donnees())),
             "questions": questions.reste(), "conseils": conseil.reste(), "video_question": questions.video_attendue(),
             "veille": len(veille.a_faire()), "comptes": len(comptes.a_faire()), **pousser(), "recherche": recherche.reste(), "depots": len(depots.a_suivre()), "idees": len(idees.faits_neufs()), **revoir(), "ciel": ciel.reste(), "traduire": len(commune.a_traduire(C.donnees())), **qwen_verif.arretes()}
@@ -130,6 +131,8 @@ def lancer(etape):
         return avec_qwen(qwen_verif.verifier_paquet) if reste["verif"] else C.Suivi("verif", 0).fin()
     if etape == "pages":  # Qwen ne démarre que si une page est trouvée
         return qwen_doc.lire_paquet(qwen_tri.demarrer, PAQUET_PAGES) if reste["pages"] else C.Suivi("pages", 0).fin()
+    if etape == "pauvres":
+        return qwen_doc.lire_paquet(qwen_tri.demarrer, PAQUET_PAUVRES, qwen_doc.pauvres) if reste["pauvres"] else C.Suivi("pages", 0).fin()
     if etape in ("approfondir", "anciens"):
         return avec_qwen(lambda u: qwen_verif.approfondir_paquet(u, PAQUET_POUSSE, etape == "anciens")) if reste["approfondir"] or reste["relire"] else C.Suivi("approfondir", 0).fin()
     if etape == "revoir":
