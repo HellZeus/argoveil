@@ -289,14 +289,15 @@ PAS_UN_NOM = ("a an another any same required optional new following first last 
 A_RECOPIER = [re.compile(m) for m in (
     r"(?<![\w.$/-])[A-Za-z]\w+(?=\((?!s\)))", r"(?:(?<=[Ss]et )|(?<=[Ww]ith )|(?<=[Ww]ithout )|(?<=\bno )|(?<=\] ))[a-z][\w-]*(?=: [\w\"'-]+(?:[,.;)]|$| (?:in|for|is|to)\b))", r"(?<![\w-])(?!defaults?\b)[a-z][\w-]*(?=: (?:true|false|fork)(?:[,.;)]|$| (?:in|for|is)\b))",
     rf"(?:(?<=\bthe )|(?<=\ba )|(?<=\bno )|(?<=[Ww]ithout ))(?!(?:{PAS_UN_NOM})\b)[a-z][\w-]*(?= (?:field|key|parameter|property|frontmatter)\b)",
-    r"^[a-z][\w-]*(?= \|)", r"(?<![\w/])/[a-z][\w-]* (?:all|on|off)(?=[.,;:)]|$| (?:in|to|or|when|again|and)\b)", r"\binherit(?=[.,;)]|$)")]
+    r"^[a-z][\w-]*(?= \|)", r"(?<![\w/])/[a-z][\w-]* (?:all|on|off)(?=[.,;:)]|$| (?:in|to|or|when|again|and)\b)", r"(?<=\bor )inherit(?=[.,;)]|$)")]
+INFORMATIQUE = re.compile(r"[a-z][A-Z]|\w_\w|\.(?:json|md|ya?ml|toml|py|js)\b|\b(?:settings?|config\w*|frontmatter|plugins?|subagents?|agents?|Claude|JSON|YAML|API)\b")  # « in a minor key », « the visual field » : pas un réglage
 FAUX_AMIS = [(re.compile(a, re.I), re.compile(b, re.I)) for a, b in ((r"\bcommit", r"\bengag"), (r"(?:^|[.;:] )(?:save|reserve) \S+ for\b", r"\benregistr"))]
 
 
 def a_recopier(en):
     """{mot à taper: nombre de fois} d'une phrase anglaise, à garder tels quels en français.
     shortcut: seulement les tournures sûres ; un nom de réglage au milieu d'une phrase, sans signe autour, n'est pas reconnu."""
-    return Counter(en[a:b] for a, b in sorted({m.span() for x in A_RECOPIER for m in x.finditer(en)}))
+    return Counter(en[a:b] for a, b in sorted({m.span() for x in A_RECOPIER for m in x.finditer(en) if "field|key" not in x.pattern or INFORMATIQUE.search(en)}))
 
 
 def suite(motifs, t):
@@ -317,7 +318,12 @@ def meme_sens(en, fr):
             and all(bool(m.search(en)) == bool(m.search(fr)) for m in MONNAIES))
 
 
-MILLIERS = re.compile(r"(?<![\d,.])\d{1,3}(?:,\d{3})+(?!\d)")  # « 1,000 » se lit « un » en français
+MILLIERS = re.compile(r"(?<!\S)-?[1-9]\d{0,2}(?:,\d{3})*,000(?=[.;:]?(?:\s|$))")  # « 1,000 appels » se lit « un » en français
+
+
+def milliers(t):
+    """Espace au lieu de la virgule dans un nombre rond écrit seul. Jamais dans une suite de valeurs (« [100,200] ») ni après une option (« --ports 1,000 »)."""
+    return MILLIERS.sub(lambda m: m.group() if re.search(r"(?<!\S)--?[a-z][\w-]*\s$", t[:m.start()]) else m.group().replace(",", "\u00a0"), t)
 
 
 def en_francais(url, texte):
@@ -327,7 +333,7 @@ def en_francais(url, texte):
         t = " ".join(str(json.loads(brut(url, texte, EN_FRANCAIS + (f"\nÀ recopier exactement, sans traduire : {' ; '.join(mots)}" if mots else "")))["texte"]).split())
     except (ValueError, KeyError, TypeError):
         return ""
-    t = MILLIERS.sub(lambda m: m.group().replace(",", "\u00a0"), t)
+    t = milliers(t)
     return t if traduction_sure(texte, t) else ""
 
 
@@ -336,7 +342,7 @@ CONTROLE_TRADUCTIONS = 1  # à augmenter quand traduction_sure devient plus stri
 
 def traduction_sure(texte, t):
     """Même contrôle partout : ici, au serveur commun et sur le PC qui la reçoit."""
-    return bool(t) and not anglais(t) and not MAL_TRADUIT.search(t) and not MILLIERS.search(t) and meme_sens(texte, t) and not any(a.search(texte) and b.search(t) for a, b in FAUX_AMIS) and all(
+    return bool(t) and not anglais(t) and not MAL_TRADUIT.search(t) and milliers(t) == t and meme_sens(texte, t) and not any(a.search(texte) and b.search(t) for a, b in FAUX_AMIS) and all(
         len(re.findall(rf"(?<![\w-]){re.escape(m)}(?![\w-])", t)) >= n for m, n in a_recopier(texte).items()) and len(texte) * 0.5 < len(t) < len(texte) * 2.2 + 40
 
 
@@ -640,9 +646,14 @@ def test():
                 ("Add the entry and commit it to the project.", "Ajouter l'entrée et la commiter dans le projet.", "Ajouter l'entrée et l'engager dans le projet.")):
             assert (traduction_sure(en_, bon), traduction_sure(en_, faux)) == (True, False), en_
         assert not a_recopier("The default value is set by the same key, in two ways: ask (or not) the option(s).")
+        for x in ("The song is in a minor key and uses the visual field.", "The classes inherit, as in the parent.", "Press the space key."):
+            assert not a_recopier(x), x
+        for x in ("Mettre [100,200,300] ou rgb(255,255,255) dans le fichier.", "Lancer avec --ports 1,000 pour le serveur.", "Les points 100,200 et 300,400."):
+            assert milliers(x) == x
+        assert milliers("De -20,000,000 à 1,000.") == "De -20\u00a0000\u00a0000 à 1\u00a0000."
         demandes = []
-        with patch.object(sys.modules[__name__], "brut", lambda u, t, c: demandes.append(c) or json.dumps({"texte": "La limite du champ runs est de 1,000 appels par exécution."})):
-            assert en_francais("u", "The limit of the runs field is 1,000 calls per execution.") == "La limite du champ runs est de 1\u00a0000 appels par exécution."
+        with patch.object(sys.modules[__name__], "brut", lambda u, t, c: demandes.append(c) or json.dumps({"texte": "La limite du champ runs de l'agent est de 1,000 appels par exécution."})):
+            assert en_francais("u", "The limit of the runs field of the agent is 1,000 calls per execution.") == "La limite du champ runs de l'agent est de 1\u00a0000 appels par exécution."
         assert demandes[0].endswith("À recopier exactement, sans traduire : runs")
         with patch.object(sys.modules[__name__], "brut", lambda *a: json.dumps({"texte": "L'option ne écrit pas dans le fichier."})):
             assert en_francais("u", "The option does not write to the file.") == ""  # faute de français : l'original reste

@@ -3880,7 +3880,7 @@ def test_limites():
         assert poster("ana", "/traductions", {"traductions": {"900": "Le port par défaut du serveur est 25565."}}) == (200, {"notes": 1})
         fr_ = lambda: [f.get("fr") for f in c.pour_site() if f["id"] == "C900"]
         assert fr_() == ["Le port par défaut du serveur est 25565."]
-        c.db.execute("UPDATE traductions SET texte='Le port par défaut du serveur est 25,565.' WHERE tache=900")  # gardée par un ancien contrôle
+        c.db.execute("UPDATE traductions SET texte='Le port par défaut du serveur est 25,000.' WHERE tache=900")  # gardée par un ancien contrôle
         c.db.execute("DELETE FROM meta WHERE cle='controle_traductions'")
         assert c.revoir_traductions() == 1 and fr_() == [None] and c.revoir_traductions() == 0
         assert poster("ana", "/traductions", {"traductions": {"900": "Le port par défaut du serveur est 25565."}}) == (200, {"notes": 1}) and c.revoir_traductions() == 0 and fr_()[0]

@@ -6,7 +6,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 
 ## À venir
 
-- **Les mots à taper restent en anglais dans les traductions.** Une traduction pouvait changer un nom de réglage : « model: haiku » devenait « modèle : haiku », et la recopier ne marchait pas. L’IA reçoit maintenant la liste des mots à garder, et une traduction qui en perd un est refusée. Environ 1 traduction commune sur 100 est concernée : elles sont oubliées puis refaites, et la phrase anglaise s’affiche en attendant. Seules les tournures faciles à reconnaître sont contrôlées ; la phrase d’origine reste toujours visible.
+- **Les mots à taper restent en anglais dans les traductions.** Une traduction pouvait changer un nom de réglage : « model: haiku » devenait « modèle : haiku », et la recopier ne marchait pas. L’IA reçoit maintenant la liste des mots à garder, et une traduction qui en perd un est refusée. Environ 1 traduction commune sur 100 est concernée : elles sont oubliées et l’IA les refait ; si elle se trompe encore, la phrase reste en anglais. Un nombre rond comme « 1,000 » s’écrit maintenant « 1 000 ». Seules les tournures faciles à reconnaître sont contrôlées ; la phrase d’origine reste toujours visible.
 
 ## 0.9.86 — 28/12/2026
 
