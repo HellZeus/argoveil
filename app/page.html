@@ -780,6 +780,7 @@ const TEXTES = {fr: {
   "a.envoyerJournal": "Envoyer mon journal à l’équipe",
   "a.journal": "Journal",
   "a.lancer": "Lancer une recherche",
+  "a.apprendre": "Apprendre ce sujet en continu",
   "a.lancerGroupe": "Lancer une recherche pour le groupe",
   "a.maBase": "Ma base",
   "a.maintenant": "En ce moment",
@@ -1745,6 +1746,7 @@ en: {
   "a.envoyerJournal": "Send my log to the team",
   "a.journal": "Log",
   "a.lancer": "Start a search",
+  "a.apprendre": "Keep learning about this topic",
   "a.lancerGroupe": "Start a search for the group",
   "a.maBase": "My base",
   "a.maintenant": "Right now",
@@ -3193,7 +3195,8 @@ function montrerReponse(r) {
     + (contredits.length ? `<section class="contredit"><h2>${t('a.contredit')}</h2><p class="detail">${t('a.contreditP')}</p>` + contredits.map(f => `
       <div class="detail">${esc(PROVENANCE(f))}</div>${carteFait(f)}`).join('') + '</section>' : '')
     + `<div class="actions">${bons.length ? `<button type="button" class="second" data-voir="${ouRange(bons[0])}">${t('a.voirTout')}</button>` : ''}
-      <button type="button" ${bons.length ? 'class="second"' : ''} data-lancer>${commune ? t('a.lancerGroupe') : t('a.lancer')}</button></div>
+      <button type="button" ${bons.length ? 'class="second"' : ''} data-lancer>${commune ? t('a.lancerGroupe') : t('a.lancer')}</button>
+      <button type="button" class="second" data-apprendre>${t('a.apprendre')}</button></div>
     <p class="detail">${commune ? t('a.webCommune') : t('a.webSeul')}</p>`;
 }
 $('reponseA').onclick = e => {
@@ -3203,6 +3206,15 @@ $('reponseA').onclick = e => {
     return;
   }
   if (e.target.closest('[data-voir]')) { CIEL.base = e.target.closest('[data-voir]').dataset.voir; $('rQ').value = $('aQ').value; $('rStatut').value = $('rTheme').value = $('rCategorie').value = ''; CIEL.sous = null; ouvrir('savoir'); }
+  if (e.target.closest('[data-apprendre]')) {  // rien n'est enregistré : la personne relit son sujet, puis « Enregistrer »
+    const q = $('aQ').value.trim();
+    ouvrir('reglages'); ouvrirLigne('sujets');
+    $('ajouterSujet').click();
+    const l = $('mesSujets').lastElementChild, champ = l.querySelector('.sNom');
+    champ.value = q.length > 40 ? q.slice(0, 41).replace(/\s+\S*$/, '').slice(0, 40) : q; champ.dispatchEvent(new Event('input', {bubbles: true}));
+    l.querySelector('.sBut').value = q;
+    l.scrollIntoView({block: 'center'}); champ.focus({preventScroll: true});
+  }
   if (e.target.closest('[data-lancer]')) { $('conseilQuestion').value = $('aQ').value; ouvrir('demander'); $('conseilForm').requestSubmit(); }
 };
 $('bPause').onclick = () => agir($('bPause').dataset.action || '/pause');

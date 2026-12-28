@@ -6,6 +6,7 @@ Lit le skill comme du texte : n'exécute rien, n'ouvre aucun lien trouvé dedans
   lire_skill.py test"""
 import base64, hashlib, html, json, re, sys, tempfile, unicodedata, urllib.parse, urllib.request
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # lancé seul avec -I : Python n'ajoute pas ce dossier
 from connaissances import reponse_du_site
 
 MAXI_FICHIERS, MAXI_OCTETS = 200, 400_000  # au-delà : « pas tout lu », jamais un résumé silencieux
