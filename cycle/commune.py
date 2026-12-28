@@ -534,17 +534,15 @@ def echanger_traductions(client, donnees):
     version, etat = str(recue.get("version") or "-"), lire_etat(donnees)
     if etat.get("traductions_carte") == version:
         return 0, 0
-    neuves, lot, servies = {}, {}, False
+    neuves, lot = {}, {}
     for f in recue.get("faits", []):
         texte, fr, ici = f.get("texte") or "", f.get("fr"), fait.get(cle_texte(f.get("texte") or ""))
-        servies = servies or bool(fr)
         if fr and not (isinstance(ici, str) and ici) and qwen_tri.traduction_sure(texte, fr):
             neuves[cle_texte(texte)] = fr
         elif not fr and isinstance(ici, str) and ici:
             lot[f["id"][1:]] = ici
     if neuves:
         C.ecrire_atomique(base / "commune_fr.json", json.dumps({**fait, **neuves}, ensure_ascii=False))
-    noter_etat(donnees, traductions_servies=servies)
     lot = list(lot.items()) if etat.get("equipe") is True else []
     for i in range(0, len(lot), TRADUCTIONS_PAR_ENVOI):
         client.envoyer("/traductions", traductions=dict(lot[i:i + TRADUCTIONS_PAR_ENVOI]))
@@ -554,11 +552,8 @@ def echanger_traductions(client, donnees):
 
 def a_traduire(donnees):
     """Textes communs en anglais pas encore traduits, si la fenêtre est en français. Jamais avec ChatGPT : ce serait pris sur le quota de la personne.
-    Quand la carte apporte des traductions, seules les machines de l'équipe traduisent encore : les autres PC les reçoivent."""
+    Celles reçues avec la carte (echanger_traductions) sont déjà faites : seules celles qui manquent encore se traduisent ici."""
     import qwen_tri
-    etat = lire_etat(donnees)
-    if etat.get("traductions_servies") and etat.get("equipe") is not True:
-        return []
     if not en_francais(donnees) or astra_texte.choisi() or not lire_commune(donnees):
         return []
     fait = traductions(donnees)
@@ -1399,13 +1394,11 @@ def test():
         cl = type("Client", (), {"envoyer": lambda self, chemin, **x: partis.append((chemin, x))})()
         poser("v1", {"id": "C1", "texte": en, "fr": fr}, {"id": "C2", "texte": autre, "fr": "La distance de vue du serveur est de 12 chunks."})
         assert echanger_traductions(cl, r) == (1, 0) and echanger_traductions(cl, r) == (0, 0) and traductions(r) == {cle_texte(en): fr} and not partis
-        assert lire_etat(r)["traductions_servies"] is True and a_traduire(r) == []
         poser("v2", {"id": "C1", "texte": en}, {"id": "C2", "texte": autre})
         assert echanger_traductions(cl, r) == (0, 0) and not partis  # pas de l'équipe : rien ne part
         noter_etat(r, equipe=True)
         poser("v3", {"id": "C1", "texte": en}, {"id": "C2", "texte": autre})
         assert echanger_traductions(cl, r) == (0, 1) and echanger_traductions(cl, r) == (0, 0) and partis == [("/traductions", {"traductions": {"1": fr}})]
-        assert lire_etat(r)["traductions_servies"] is False
     with tempfile.TemporaryDirectory() as r:  # rayons : envoyés une fois ; un ancien serveur refuse, ils restent à envoyer
         (Path(r) / "base").mkdir()
         C.ecrire_atomique(Path(r) / "base" / A.RAYONS, json.dumps({"C1": "cu-pain", "C2": "cu-pain", "C9": "cu-pain", "F1": "cu-pain"}))

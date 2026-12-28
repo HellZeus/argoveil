@@ -499,7 +499,7 @@ def prive(f):
 # Mesurée le 28/12/2026 sur la carte commune : elle écarte environ 1 fait sur 20.
 MOT = re.compile(r"(?<![\w./$<=-])[^\W\d_]+(?:['’-][^\W\d_]+)*(?![\w/(=]|[.-]\w)")
 LIAISON = frozenset(("the a an of to is are was be been for in on and or but with without when if that this these it its your you can will may must should not no as by from at into under over than before after during between "
-                     "does has have each all any only now more most use uses used their "
+                     "does has have per each all any only now more most use uses used their "
                      "le la les l un une des du de d à au aux est sont pour dans sur et ou mais avec sans qui que ne pas se ce cette ces son sa ses vos votre tes ton mes nos plus par en vous peut peuvent doit").split())
 CODE = re.compile(r"[;{}\[\]=_]|\w\(|(?:^|\s)--?[A-Za-z]|^\s*(?:[$>/.#]|(?:claude|npm|npx|pnpm|pip|uv|docker|git|cmake|curl|sudo|export|kill|cd|blender|python)\s)")
 
@@ -510,6 +510,8 @@ COMMANDE = re.compile(r"^\s*(?:\([\w-]+\)\s*)?(?:[$>/.#{-]|(?:claude|npm|npx|pnp
 def _explique(morceau, court=False):
     """Une phrase : trois mots dont un mot de liaison, ou une phrase finie par un point. court (case d'un tableau) : trois mots ordinaires suffisent."""
     mots = MOT.findall(morceau)
+    if len(mots) == 2 and mots[0].islower() and re.match(r"[ldLD]['’]", mots[1]):  # « keepInventory=true conserve l'inventaire »
+        return True
     if len(mots) < 3:
         return False
     liaison = any(w.lower() in LIAISON or w[:2].lower() in ("l'", "l’", "d'", "d’") for w in mots)
@@ -531,6 +533,8 @@ def fragment_seul(texte):
     if not COMMANDE.search(t) and re.search(r"(?<![\w./=-])(?:[a-zà-ÿ]{3,} ){2}[a-zà-ÿ]{3,}(?![\w/(=])", t):  # « nom_du_reglage Minimum page orientation confidence »
         return False
     if t[:1].isupper() and t.endswith(".") and len(t.split()) >= 3 and not COMMANDE.search(t):  # « Added random_sequence field. »
+        return False
+    if re.fullmatch(r"\d[\d.,]* [^\W\d_]+(?: [^\W\d_]+)? = \d[\d.,]* [^\W\d_]+(?: [^\W\d_]+)?\.?", t):  # « 1 ingot = 9 nuggets »
         return False
     if CODE.search(t):
         return True

@@ -3260,7 +3260,7 @@ def test():
         assert C.fragment_seul(t), t
     for t in ("claude auth status | Afficher l’état d’authentification en JSON.", "Cmd Shift D | Toggle diff pane", "Lister vos worktrees : git worktree list",
               "item.reset(); // remet la valeur d’origine", "/browser status # Check current connection", "Run claude --permission-mode auto through the gateway.", "Added random_sequence field.",
-              "Drinking milk now clears all effects.", "Valeur par défaut : 8", "Sniffers can now enter minecarts.", "Структурный блок можно поставить командой /setblock"):
+              "Drinking milk now clears all effects.", "Valeur par défaut : 8", "keepInventory=true conserve l’inventaire", "1 ingot = 9 nuggets", "$150-250 per developer per month", "Sniffers can now enter minecarts.", "Структурный блок можно поставить командой /setblock"):
         assert not C.fragment_seul(t), t
     c = Chef(d.name)
     for nom in ("bob", "zoe"):

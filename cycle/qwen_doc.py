@@ -18,6 +18,7 @@ import re
 import socket
 import ssl
 import sys
+import io
 import threading
 import time
 import urllib.error
@@ -157,7 +158,7 @@ def titre_de_partie(html, citation):
     voulu = C.passage_normal(citation or "")
     for titre, texte in zip(morceaux[1::2], morceaux[2::2]):
         if voulu and voulu in C.passage_normal(texte):
-            return re.sub(r"\[[^\]]*\]|[¶#\u200b\ufeff]", "", titre).strip()[:80]  # « [modifier] », ancres
+            return re.sub(r"\[(?:modifier|edit)[^\]]*\]|[¶\u200b\ufeff]|^\s*#+|#\s*$", "", titre, flags=re.I).strip()[:80]  # « [modifier] », ancres
     return ""
 
 
@@ -267,8 +268,10 @@ LECTURE_S = 90  # en tout : « timeout » ne limite que le silence, une page env
 
 def lire_borne(r, maxi):
     """r.read(maxi), en LECTURE_S au plus ; sinon TimeoutError, comme un site qui ne répond pas."""
-    fin, morceaux, reste, lire = time.monotonic() + LECTURE_S, [], maxi, getattr(r, "read1", r.read)
-    while reste and (m := lire(min(reste, 1 << 16))):
+    if not isinstance(r, io.BufferedIOBase):  # pas une vraie réponse du réseau (http.client.HTTPResponse en est une)
+        return r.read(maxi)
+    fin, morceaux, reste = time.monotonic() + LECTURE_S, [], maxi
+    while reste and (m := r.read1(min(reste, 1 << 16))):
         morceaux.append(m)
         reste -= len(m)
         if time.monotonic() > fin:
@@ -612,7 +615,7 @@ def en_anglais(url, texte):
         except (OSError, ValueError):
             continue
         # même document : assez long, avec les mêmes commandes et chiffres (pas l'accueil ni une page « introuvable »)
-        if len(anglais or "") >= len(texte) / 2 and (len(jetons) < 5 or len(jetons & set(JETONS.findall(anglais))) >= len(jetons) / 2):
+        if len(anglais or "") >= len(texte) / 2 and (len(jetons) >= 5 and len(jetons & set(JETONS.findall(anglais))) >= len(jetons) / 2):
             journal(f"Page traduite remplacée par l'anglais : {url[:150]}")
             return arrivee(essai), anglais
     return url, texte
@@ -801,12 +804,9 @@ def test():
     import lire_skill
     import liens
     test_page_affichee()
-    import io
-
-    class Goutte:
+    class Goutte(io.BufferedIOBase):
         def read1(self, n):
             return b"x"
-        read = read1
     horloge = iter(range(0, 10_000, 10))
     with patch.object(time, "monotonic", lambda: next(horloge)):
         try:
@@ -816,6 +816,7 @@ def test():
             pass
     assert lire_borne(io.BytesIO(b"a" * 200_000), 150_000) == b"a" * 150_000 and lire_borne(io.BytesIO(b"ab"), 10) == b"ab"
     html = "<h1>Réglages</h1><p>Rien ici.</p><h2 id=a><a href=#a>\u200b</a><span>Port réseau</span><span>[modifier]</span></h2><table><tr><td>Le port vaut 25565 partout.</td></tr></table>"
+    assert [titre_de_partie(f"<h2>{t}</h2><p>Une phrase ici.</p>", "Une phrase ici.") for t in ("Port #", "[2.1.0] - 2026", "En C# 12")] == ["Port", "[2.1.0] - 2026", "En C# 12"]
     assert titre_de_partie(html, "Le port vaut 25565 partout.") == "Port réseau" and titre_de_partie(html, "Absent de la page.") == "" == titre_de_partie("<p>Sans titre ici.</p>", "Sans titre ici.")
     doc = "Run claude --resume with MAX_TOKENS=25000 in settings.json, port 8080, version 2.1.30. "
     pages = {"https://a.invalid/docs/en/x": doc * 9, "https://docs.a.invalid/3/y": doc * 9, "https://a.invalid/docs/en/accueil": "Welcome to the docs. " * 60}
@@ -873,7 +874,6 @@ def test():
         raise AssertionError(url)
     # tâche de la base commune : un PDF (en-tête, adresse ou contenu) n'est jamais ouvert ; pour la base personnelle, il l'est comme avant
     import email.message
-    import io
     import tempfile
 
     class Reponse(io.BytesIO):
