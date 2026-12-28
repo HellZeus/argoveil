@@ -7,8 +7,8 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 ## À venir
 
 - **Un PC sans sujet aide à remplir les catégories presque vides.** Il regarde où la base commune a le moins de faits vérifiés (aujourd’hui le dessin, la musique et la vidéo), puis lit la documentation officielle de ces domaines. Quatre documentations de logiciels gratuits s’ajoutent pour cela : Kdenlive, Audacity, Ardour et Krita. Il le fait un tour sur deux : tes vidéos et le reste avancent entre deux. Si tu as choisi des sujets, rien ne change. La cuisine attend encore : aucun site de cuisine ne fait partie des sources de confiance.
-- **La base commune avance plus à chaque tour.** Ton PC vérifie maintenant jusqu’à 10 faits à chaque tour au lieu de 5 : préparer l’IA prenait souvent plus de temps que les vérifications. Un PC sans carte graphique avec le petit Qwen reste à 5.
-- **Les échanges continuent pendant que tu travailles dans Blender.** Quand un logiciel de 3D, de montage ou de dessin prend la carte graphique, Argoveil envoie encore tes faits prouvés et reçoit ceux des autres, une fois toutes les dix minutes, sans lancer l’IA. Pendant un jeu, tout s’arrête comme avant.
+- **La base commune avance plus à chaque tour.** Ton PC vérifie maintenant jusqu’à 10 faits à chaque tour au lieu de 5 : sur un PC mesuré, préparer l’IA et échanger prenait plus de temps que les vérifications. Un PC sans carte graphique avec le petit Qwen reste à 5.
+- **Les échanges continuent pendant que tu travailles dans Blender.** Quand Blender ou un autre logiciel connu de 3D, de montage ou de dessin prend la carte graphique, Argoveil envoie encore tes faits prouvés et reçoit ceux des autres, toutes les dix minutes au plus, sans lancer l’IA. Pendant un jeu ou en plein écran, tout s’arrête comme avant. La version légère n’est pas concernée.
 
 ## 0.9.85 — 28/12/2026
 

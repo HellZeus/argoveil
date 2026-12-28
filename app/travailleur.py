@@ -738,13 +738,18 @@ class Travailleur:
         if self.proc:
             if self.proc.poll() is None:
                 return self.veiller()
-            code = self.proc.returncode
-            self.arreter("")
-            self.noter(f"fin : {self.etape}, échanges seulement (code {code})")
-            self.etape = ""
+            self.finir_echange("")
         if self.profil(r) != "potato" and time.time() - self.echanges_a >= commune.ATTENTE_S and commune.a_faire(self.donnees, r):
             self.echanges_a = time.time()  # une panne ne relance donc rien avant dix minutes
             self.lancer("Base commune", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "echanges"], r, echanges=True)
+
+    def finir_echange(self, pourquoi):
+        """Relevé tout de suite, même si la reprise attend un accord : sinon sa durée compterait cette attente."""
+        code = self.proc.poll()
+        self.arreter(pourquoi)
+        if code is not None:
+            self.noter(f"fin : {self.etape}, échanges seulement (code {code})")
+        self.etape, self.echanges = "", False
 
     def tour(self):
         r = self.reglages()
@@ -773,8 +778,10 @@ class Travailleur:
             self.noter("fin de la pause choisie")
             self.reprendre()
         raison = garde.raison_pause(r, self.pause_main)
+        creation = garde.creation(raison)
+        if self.echanges and self.proc and not creation:
+            self.finir_echange(raison or "carte graphique libre")
         if raison:
-            creation = garde.creation(raison)
             if self.proc and not (self.echanges and creation):
                 self.arreter(raison)
             if fin_choisie or not self.raison:  # ni la fin d'une pause minutée, ni un clic d'avant cette pause ne valent accord ; un clic pendant la pause est gardé jusqu'à la reprise
@@ -1238,6 +1245,11 @@ def test():
             t.echanges_a = 0.0
             t.tour()
             assert len(lances) == 2  # un jeu : rien
+            prise[0] = "carte graphique prise par : blender"
+            t.tour()
+            prise[0] = ""
+            t.tour()  # Blender fermé : l'échange est relevé avant l'accord
+            assert t.proc is None and arrets[-1] == "carte graphique libre" and not t.echanges and t.etat.startswith("attente de ton accord")
             t.raison, t.etape, t.echanges, t.echanges_a = "", "", False, 0.0
         # « Reprendre » cliqué pendant que la carte est encore prise : on attend qu'elle soit libre, puis on repart sans second clic ; une nouvelle pause redemande
         ecrire_json(t.chemin_reglages, {"premier_lancement_fait": True, "reprise": "demander"})

@@ -97,7 +97,7 @@ def gpu_autres(seuil=40):
 
 
 # Logiciels de 3D, de montage et de dessin : pas des jeux, un petit échange avec le serveur ne les gêne pas
-CREATION = {"blender", "resolve", "adobe premiere pro", "afterfx", "photoshop", "maya", "3dsmax", "cinema 4d", "houdini", "krita", "kdenlive"}
+CREATION = {"blender", "resolve", "adobe premiere pro", "afterfx", "photoshop", "maya", "3dsmax", "cinema 4d", "houdini", "houdinifx", "krita", "kdenlive"}
 
 
 def creation(raison):
