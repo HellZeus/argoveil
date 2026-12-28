@@ -192,8 +192,5 @@ sudo systemctl start argoveil-site
 ## Vérifier
 `systemctl status argoveil-chef argoveil-site caddy`. `curl -sI https://NOM/` doit répondre 200, `curl -s -o /dev/null -w '%{http_code}' -X POST https://NOM/chef/etat` doit répondre 401, et `curl -s -o /dev/null -w '%{http_code}' https://NOM/ciel` aussi 401. `curl -s -o /dev/null -w '%{http_code}' -X POST -d '{}' https://NOM/chef/lecture` doit répondre 401 (plus de lecture sans clé). Depuis un autre réseau que `ADMIN_IP`, `ssh NOM_DU_SERVEUR` ne doit pas répondre.
 
-## Chiffres en direct
-Le site est refait chaque heure. Entre-temps, `argoveil-site-compte.timer` copie chaque minute le nombre de faits et de faits vérifiés dans `donnees_site/compte.json`, et la page les relit seule. Pour l'arrêter : `sudo systemctl disable --now argoveil-site-compte.timer` ; dix minutes après, la page garde les chiffres de l'heure.
-
 ## Annuler
-`sudo systemctl disable --now argoveil-chef argoveil-site argoveil-site-maj.timer argoveil-site-compte.timer`, puis supprimer les fichiers `/etc/systemd/system/argoveil-*` et remettre `/etc/caddy/Caddyfile.avant_installation` à la place de `/etc/caddy/Caddyfile` (de même pour les services : `….avant_installation`). `/var/lib/argoveil` contient la base : la sauvegarder avant de l'effacer.
+`sudo systemctl disable --now argoveil-chef argoveil-site argoveil-site-maj.timer`, puis supprimer les quatre fichiers `/etc/systemd/system/argoveil-*` et remettre `/etc/caddy/Caddyfile.avant_installation` à la place de `/etc/caddy/Caddyfile` (de même pour les services : `….avant_installation`). `/var/lib/argoveil` contient la base : la sauvegarder avant de l'effacer.

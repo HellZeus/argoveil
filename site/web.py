@@ -166,15 +166,6 @@ class Base:
             return self.faits, self.places
 
 
-def compte(dossier):
-    """Les chiffres de la minute (chef/compte.py) ; vide s'ils manquent ou datent : la page garde alors ceux de l'heure."""
-    f = Path(dossier) / COMPTE
-    try:
-        return json.loads(f.read_text(encoding="utf-8")) if time.time() - f.stat().st_mtime < 600 else {}
-    except (OSError, ValueError):
-        return {}
-
-
 def script_ciel():
     """savoir.js précédé des textes et de t(), pris dans la page du logiciel (il ne marche pas sans eux)."""
     textes = re.search(r"^const TEXTES = .*?(?=^</script>)", (RACINE / "app" / "page.html").read_text(encoding="utf-8"), re.S | re.M).group()
@@ -249,17 +240,6 @@ def contenu_profil(p, message, but, minimum, raisons, limite):
 
 SITE_JS = r"""document.querySelector('#rStatut option[value=perdu]').remove();
 chargerCiel(); chercher();
-/* Compteurs en direct : relus chaque minute. La liste et la carte, elles, sont refaites chaque heure. */
-let direct = null;
-const bilanHeure = bilanCiel;
-bilanCiel = () => { if (direct && CIEL.stats) Object.assign(CIEL.stats, direct); bilanHeure(); };
-async function compter() {
-  if (document.hidden) return;
-  const d = await fetch('/compte', {cache: 'no-store'}).then(r => r.ok ? r.json() : {}).catch(() => ({}));
-  if (d.n) { direct = d; bilanCiel(); }
-}
-compter(); setInterval(compter, 60000);
-document.addEventListener('visibilitychange', compter);
 /* Base commune : chaque personne invitée peut dire si un fait en attente est juste, après avoir ouvert sa preuve. */
 let mesAvis = new Set();
 fetch('/mes_avis', {cache: 'no-store'}).then(r => r.ok ? r.json() : []).then(l => { mesAvis = new Set(l); boutonsAvis(); });
@@ -287,7 +267,6 @@ document.addEventListener('click', async e => {
 """
 VOTES = "votes.jsonl"  # lot d'avis envoyé au chef (une indication pour l'équipe : il ne s'en sert jamais pour valider ou rejeter un fait)
 ACCUSE = "votes_recus.json"  # accusé de réception : écrit par le chef dans donnees_site, {"seq": N, "journal": J} = tous les avis du journal J jusqu'à N sont reçus
-COMPTE = "compte.json"  # écrit chaque minute par chef/compte.py
 LOT_VOTES = 1000  # avis au plus par lot
 ID_COMMUNE = re.compile(r"C[0-9]{1,9}")
 
@@ -525,10 +504,6 @@ def fabrique(dossier, maison=False, profils=None, etat=None, sortie=None):
                 return self.json(votes.de(nom) if votes else [])
             if u.path in ("/savoir.js", "/site.js"):
                 return self.envoyer(savoir_js if u.path == "/savoir.js" else SITE_JS.encode(), "text/javascript; charset=utf-8")
-            if u.path == "/compte":
-                if trop(nom):
-                    return self.envoyer(b"{}", code=429)
-                return self.json(compte(dossier))
             if u.path not in ("/ciel", "/chercher", "/fait"):
                 return self.envoyer(b"{}", code=404)
             if trop(nom):
@@ -768,11 +743,6 @@ def test():
         assert aller("/categories.json", cookie=c)[0] == 404
         assert "constellation" in aller("/", cookie=c)[1].lower() and "frame-ancestors 'none'" in aller("/", cookie=c)[2]["Content-Security-Policy"]
         assert "onclick=" not in aller("/", cookie=c)[1] and aller("/codes.json", cookie=c)[0] == 404
-        assert aller("/compte")[0] == 401 and json.loads(aller("/compte", cookie=c)[1]) == {}
-        (d / COMPTE).write_text('{"n": 3, "verifies": 1}', encoding="utf-8")
-        assert json.loads(aller("/compte", cookie=c)[1]) == {"n": 3, "verifies": 1}
-        os.utime(d / COMPTE, (1, 1))
-        assert json.loads(aller("/compte", cookie=c)[1]) == {}  # trop vieux : jamais montré
         # avis à la main sur un fait en attente de la base commune
         ecrire(d / "faits.jsonl", (d / "faits.jsonl").read_text(encoding="utf-8") + json.dumps({"id": "C1", "sujet": "x", "texte": "En attente.", "statut": "en_attente"}) + "\n")
         js, envoi = {"Content-Type": "application/json"}, lambda x: json.dumps(x).encode()  # noqa: E731
