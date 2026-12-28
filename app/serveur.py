@@ -908,6 +908,8 @@ def manque_moteur(r, rafraichir=False):
 QUOTA_FAUX = "Le quota où ChatGPT s'arrête va de 0 (sans limite) à 95 %."
 PAS_RELIE = "Ce PC n’est pas inscrit à la base commune : copie le rapport et envoie-le toi-même."
 PAS_PARTI = "Le rapport n’a pas pu partir. Copie-le et envoie-le toi-même."
+CHATGPT_RELAIS = ("ChatGPT travaille déjà sans rien installer. Pour que l'IA du PC prenne le relais quand ton quota est fini, il faut 1,3 Go de plus, "
+                  "puis 2,5 Go si tu choisis la base commune. Tu pourras aussi chercher par le sens.")
 CHATGPT_SUFFIT = "ChatGPT travaille déjà sans rien installer. Avec 1,3 Go de plus, tu peux aussi chercher par le sens dans la base commune."
 
 
@@ -922,8 +924,8 @@ def etat_moteur(r):
                            "et ton IA peut s'en servir ; tu ne peux pas analyser tes propres vidéos. "
                            + ("1,3 Go à télécharger, plus 2,5 Go pour l'IA qui vérifie des faits sur le processeur (lent) si tu choisis la base commune."
                               if MODS["machine"].peut_verifier_cpu() else "1,3 Go à télécharger.")), False
-        if r.get("analyse") == "astra_seul":
-            message = CHATGPT_SUFFIT
+        if r.get("analyse") in ("astra", "astra_seul"):
+            message = CHATGPT_SUFFIT if r["analyse"] == "astra_seul" else CHATGPT_RELAIS
     mo = None if potato else modeles_moteur(r, mesure) if mesure is not None else None
     manque = m["etat"] != "en_cours" and manque_moteur(r)
     leger = bool(r["yt2md"]) and (V.lire(Path(r["yt2md"]) / V.MARQUE, {}) or {}).get("profil") == "potato"  # il suffit à la version légère, pas à la complète
@@ -932,7 +934,7 @@ def etat_moteur(r):
             "carte": carte, "message_gpu": message if mesure is not None else "", "bloque_gpu": bloque,
             "ia": mo["vue"]["nom"] if mo else "", "place_go": V.place_go(mo) if mo else 0,
             "telechargement_go": V.telechargement_go(mo) if mo else 0, "dossier": str(Path(r["yt2md"]).parent) if r["yt2md"] else S.get("dossier_moteur") or "",
-            "repli": str(V.dossier_repli()), "potato": potato, "facultatif": potato and r.get("analyse") == "astra_seul"}
+            "repli": str(V.dossier_repli()), "potato": potato, "facultatif": potato and r.get("analyse") in ("astra", "astra_seul")}
 
 
 def fil_moteur(t, dossier, modeles, note=""):
@@ -2934,6 +2936,8 @@ def test_moteur(d):
         assert faux.r["profil"] == "potato"
         seul = etat_moteur({"profil": "potato", "analyse": "astra_seul", "yt2md": "", "modele_gguf": ""})
         assert seul["facultatif"] and not seul["bloque_gpu"] and seul["message_gpu"] == CHATGPT_SUFFIT
+        deux = etat_moteur({"profil": "potato", "analyse": "astra", "yt2md": "", "modele_gguf": ""})
+        assert deux["facultatif"] and deux["message_gpu"] == CHATGPT_RELAIS
         assert not etat_moteur({"profil": "potato", "analyse": "qwen", "yt2md": "", "modele_gguf": ""})["facultatif"]
         faux.r.update(profil="complet", yt2md="D:/moteur a la main")
         corriger_profil(faux)

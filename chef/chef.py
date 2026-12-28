@@ -2700,6 +2700,11 @@ class Chef:
                 x[1].add(a["nom"])
             dits = [(len(pcs), n, f"{cle} : {n} fois sur {len(pcs)} PC, version {v}", cle, v) for cle, (n, pcs, v) in trouves.items()]
             for r in self.db.execute("SELECT cle, SUM(n) n, SUM(echecs) e, COUNT(DISTINCT nom) p FROM mesures WHERE jour>=? GROUP BY cle HAVING SUM(n)>=20 AND SUM(echecs)*5>=SUM(n)", (jour(2),)):
+                if r["cle"] == "fait rendu":  # ce nom ne sert qu'aux faits rendus : comparés à tous les faits pris, sinon c'est toujours presque 100 %
+                    pris = r["n"] + self.db.execute("SELECT COALESCE(SUM(n), 0) FROM mesures WHERE jour>=? AND cle='fait vérifié'", (jour(2),)).fetchone()[0]
+                    if r["e"] * 5 < pris:
+                        continue
+                    r = {**dict(r), "n": pris}
                 if t0 - vues.get("échecs " + r["cle"], 0) > 7 * 86400:
                     dits.append((r["p"], r["e"], f"« {r['cle']} » échoue {100 * r['e'] // r['n']} % du temps ({r['e']} sur {r['n']} en 3 jours)", "échecs " + r["cle"], t0))
             n, dernier = self.db.execute("SELECT COUNT(*), MAX(id) FROM rapports WHERE id>?", (vues.get("rapports", 0),)).fetchone()
@@ -6379,6 +6384,21 @@ def test_videos():
         c.db.close()
 
 
+def test_faits_rendus():
+    import tempfile
+    d = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+    c, jour = Chef(d.name), time.strftime("%Y-%m-%d")
+
+    def dit(rendus, verifies):
+        c.db.execute("DELETE FROM mesures")
+        c.db.executemany("INSERT INTO mesures VALUES(?,'pc1',?,?,1,?)", [(jour, "fait rendu", rendus, rendus), (jour, "fait vérifié", verifies, 0)])
+        c.regarde = (0.0, [])
+        return c.a_regarder()
+    assert dit(26, 1500) == []  # vu le 28/12/2026 : « échoue 96 % », alors que 2 % seulement étaient rendus
+    assert dit(30, 70) == ["« fait rendu » échoue 30 % du temps (30 sur 100 en 3 jours)"]
+    c.db.close()
+
+
 def test_meme_fait():
     import tempfile
     d = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
@@ -6501,6 +6521,7 @@ def main(args):
         test_preuves_en_attente()
         test_inscription()
         test_meme_fait()
+        test_faits_rendus()
         test_recontrole()
         return test()
     if len(args) < 2:

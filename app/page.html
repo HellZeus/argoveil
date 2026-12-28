@@ -72,7 +72,7 @@
   .barreSauver { position:sticky; bottom:0; display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-top:12px; padding:10px 0; background:var(--carte); border-top:1px solid var(--bord); }
   .quotaSeul { display:none; border:2px solid var(--bord); border-radius:var(--rayon); margin:12px 0 0; padding:12px 16px; }
   .choix:has(input[value^=astra]:checked) + .quotaSeul { display:block; }
-  .choix:has(input[value=astra]:checked) + .quotaSeul .seulementSeul { display:none; }
+  body:not(:has(input[name=version][value=potato]:checked)) .choix:has(input[value=astra]:checked) + .quotaSeul:not(.leger) .seulementSeul { display:none; }
   .choix small, .disque small { display:block; color:var(--gris); font-size:14px; margin-top:4px; }
   /* tuto */
   #tuto { max-width:780px; margin:40px auto; }
@@ -794,6 +794,8 @@ const TEXTES = {fr: {
   "a.webSeul": "Argoveil cherche sur le web et te répond en 1 à 3 minutes. La base commune répondrait peut-être : elle s’ouvre si tu choisis de la faire grandir (<a href=\"#reglages\">Réglages</a>).",
   "aide": "Aide",
   "an.astra": "ChatGPT et l’IA du PC",
+  "an.astraLegerP": "Sans carte graphique, ChatGPT fait tout tant qu’il a du quota : tes vidéos, les recherches et la base commune. Quand ton quota est fini, l’IA du PC prend le relais : elle vérifie des faits de la base commune, lentement, jusqu’à son retour. Tes vidéos attendent ChatGPT. Le relais demande « Base commune » et la version légère installée. Envoyés à OpenAI : les vidéos, tes buts, les faits et les pages lues.",
+  "an.relais": "En attendant, l’IA du PC vérifie des faits de la base commune.",
   "an.astraP": "ChatGPT regarde tes vidéos et choisit tes idées, avec ton abonnement et l’application Codex d’OpenAI ; l’IA du PC fait le reste. Envoyés à OpenAI : la vidéo, tes buts et, pour les idées, des faits tirés de tes vidéos. Environ 4 % de ton quota de 5 h par vidéo de 7 min, jusqu’à la limite que tu choisis. Ensuite, ou sans Codex, l’IA du PC prend le relais.",
   "an.astraSeul": "ChatGPT seul",
   "an.chercher": "Chercher aussi des vidéos sur mes sujets",
@@ -1611,13 +1613,13 @@ const TEXTES = {fr: {
   "v.enCours": "En cours",
   "v.faits": "Faits de la vidéo",
   "v.legere": "Légère : recherche et vérification, sans analyse de vidéos",
-  "v.legereP": "Tu cherches dans ta base, par les mots et par le sens. Ton PC peut vérifier des faits au processeur, lentement. Pas d’analyse de vidéos, sauf avec « ChatGPT seul ». Télécharge 1,3 Go, plus 2,5 Go pour vérifier si tu choisis la base commune. Demande peu à la machine.",
+  "v.legereP": "Tu cherches dans ta base, par les mots et par le sens. Ton PC peut vérifier des faits au processeur, lentement. Pas d’analyse de vidéos, sauf avec ChatGPT. Télécharge 1,3 Go, plus 2,5 Go pour vérifier si tu choisis la base commune. Demande peu à la machine.",
   "v.parti": "C'est parti : la première analyse prend 10 à 15 minutes.",
   "v.pasPuAjouter": "Je n'ai pas pu ajouter ta vidéo. Réessaie.",
   "v.quelle": "Quelle version ?",
   "v.recus": "Liens reçus. Retrouve leur état dans le suivi.",
   "v.remise": "Vidéo remise dans la file.",
-  "v.seulLegere": "Seulement la version légère : {raison} Pour analyser des vidéos, choisis « ChatGPT seul » ; le reste marche.",
+  "v.seulLegere": "Seulement la version légère : {raison} Pour analyser des vidéos, choisis « ChatGPT seul » ou « ChatGPT et l’IA du PC » ; le reste marche.",
   "v.suivi": "Suivi des vidéos",
   "v.terminee": "Terminée",
   "v.toutSeul": "Le logiciel cherche aussi des vidéos tout seul pour tes sujets.",
@@ -1760,6 +1762,8 @@ en: {
   "a.webSeul": "Argoveil searches the web and answers you in 1 to 3 minutes. The shared base might have the answer: it opens if you choose to help it grow (<a href=\"#reglages\">Settings</a>).",
   "aide": "Help",
   "an.astra": "ChatGPT and the AI on your PC",
+  "an.astraLegerP": "Without a graphics card, ChatGPT does everything while it has quota: your videos, the research and the shared base. When your quota runs out, the AI on your PC takes over: it checks facts for the shared base, slowly, until the quota is back. Your videos wait for ChatGPT. This needs “Shared base” and the light version installed. Sent to OpenAI: the videos, your goals, the facts and the pages read.",
+  "an.relais": "In the meantime, the AI on your PC checks facts for the shared base.",
   "an.astraP": "ChatGPT watches your videos and picks your ideas, with your subscription and OpenAI’s Codex app; the AI on your PC does the rest. Sent to OpenAI: the video, your goals and, for the ideas, facts taken from your videos. About 4% of your 5-hour quota per 7-minute video, up to the limit you choose. After that, or without Codex, the AI on your PC takes over.",
   "an.astraSeul": "ChatGPT only",
   "an.chercher": "Also look for videos on my topics",
@@ -2577,13 +2581,13 @@ en: {
   "v.enCours": "In progress",
   "v.faits": "Facts from the video",
   "v.legere": "Light: search and checking, without video analysis",
-  "v.legereP": "You search your base, by words and by meaning. Your PC can check facts on the processor, slowly. No video analysis, except with “ChatGPT only”. Downloads 1.3 GB, plus 2.5 GB to check facts if you choose the shared base. Light on the machine.",
+  "v.legereP": "You search your base, by words and by meaning. Your PC can check facts on the processor, slowly. No video analysis, except with ChatGPT. Downloads 1.3 GB, plus 2.5 GB to check facts if you choose the shared base. Light on the machine.",
   "v.parti": "Here we go: the first analysis takes 10 to 15 minutes.",
   "v.pasPuAjouter": "I couldn't add your video. Try again.",
   "v.quelle": "Which version?",
   "v.recus": "Links received. Find their status in the tracking list.",
   "v.remise": "Video put back in the queue.",
-  "v.seulLegere": "Light version only: {raison} To analyze videos, choose “ChatGPT only”; everything else works.",
+  "v.seulLegere": "Light version only: {raison} To analyze videos, choose “ChatGPT only” or “ChatGPT and the AI on your PC”; everything else works.",
   "v.suivi": "Video tracking",
   "v.terminee": "Done",
   "v.toutSeul": "The software also finds videos on its own for your topics.",
@@ -2701,13 +2705,13 @@ function formVersion(p, r) {
     ${opt('potato', t('v.legere'), t('v.legereP'))}</div>
     ${capable ? '' : `<p class="detail">${t('v.seulLegere', {raison: esc(p.raison)})}</p>`}`;
 }
-function formAnalyse(r, off = '') {  // off : raison (ce PC ne peut pas analyser de vidéos) ; ChatGPT seul reste possible : il vérifie les faits sans IA locale
-  const choisi = off && r.analyse === 'astra' ? 'qwen' : r.analyse || 'qwen';
-  const opt = (v, titre, texte) => `<label${off && v === 'astra' ? ' class="grise"' : ''}><input type="radio" name="analyse" value="${v}" ${choisi === v ? 'checked' : ''} ${off && v === 'astra' ? 'disabled' : ''}> <b>${titre}</b><small>${texte}${off && v === 'astra' ? ' ' + t('pasPossible', {raison: esc(off)}) : ''}</small></label>`;
+function formAnalyse(r, leger = r.profil === 'potato') {  // leger : sans carte graphique, ChatGPT fait tout et l'IA du PC prend seulement le relais
+  const choisi = r.analyse || 'qwen';
+  const opt = (v, titre, texte) => `<label><input type="radio" name="analyse" value="${v}" ${choisi === v ? 'checked' : ''}> <b>${titre}</b><small>${texte}</small></label>`;
   return `<label>${t('an.titre')}</label><div class="choix">${opt('qwen', t('an.qwen'), t('an.qwenP'))}
-    ${opt('astra', t('an.astra'), t('an.astraP'))}
+    ${opt('astra', t('an.astra'), t(leger ? 'an.astraLegerP' : 'an.astraP'))}
     ${opt('astra_seul', t('an.astraSeul'), t('an.astraSeulP'))}</div>
-    <fieldset class="quotaSeul"><legend>${t('an.quotaTitre')}</legend><div class="ligneS">
+    <fieldset class="quotaSeul${leger ? ' leger' : ''}"><legend>${t('an.quotaTitre')}</legend><div class="ligneS">
       <label for="qFond" class="seulementSeul">${t('an.quotaFond')}<input id="qFond" type="number" min="0" max="95" onkeydown="if('-+eE.,'.includes(event.key))event.preventDefault()" oninput="if(this.value!==''&&(this.value<0||this.value>95))this.value=this.value<0?0:95" value="${r.quota_fond}"></label>
       <label for="qVideos">${t('an.quotaVideos')}<span class="seulementSeul"> ${t('an.quotaDemandes')}</span><input id="qVideos" type="number" min="0" max="95" onkeydown="if('-+eE.,'.includes(event.key))event.preventDefault()" oninput="if(this.value!==''&&(this.value<0||this.value>95))this.value=this.value<0?0:95" value="${r.quota_videos}"></label></div>
       <p class="detail">${t('an.quotaAide')}</p>
@@ -2715,7 +2719,7 @@ function formAnalyse(r, off = '') {  // off : raison (ce PC ne peut pas analyser
 }
 // « Astra + Qwen » : une seule limite, Qwen fait le travail de fond ; le logiciel contrôle les bornes et répond clairement (un champ caché ne bloque jamais le bouton)
 const pourcent = id => $(id).value === '' ? null : Math.round(+$(id).value);  // case vide : refusée, jamais prise pour 0 (sans limite)
-const lireQuota = () => ({...(coche1('analyse') === 'astra_seul' && {quota_fond: pourcent('qFond'), chercher_videos: $('chercherVideos').checked}), ...((coche1('analyse') || '').startsWith('astra') && {quota_videos: pourcent('qVideos')})});
+const lireQuota = () => ({...((coche1('analyse') || '').startsWith('astra') && getComputedStyle($('qFond').parentElement).display !== 'none' && {quota_fond: pourcent('qFond'), chercher_videos: $('chercherVideos').checked}), ...((coche1('analyse') || '').startsWith('astra') && {quota_videos: pourcent('qVideos')})});
 function formBase(r) {
   return `<div class="choix">
     <label><input type="radio" name="communeChoix" value="chez_moi" ${r.commune_choix === 'chez_moi' ? 'checked' : ''}> <b>${t('b.chezMoi')}</b>
@@ -2753,7 +2757,7 @@ function montrerUsage() {
     ${caseU('uCommune', r.commune_choix === 'commune', t('u.commune'), t('u.communeP'))}
     ${caseU('uCommuneVideos', r.commune_videos, t('b.communeV'), t('b.communeVP'))}
     ${caseU('uMesures', r.mesures !== false, t('b.mesures'), t('b.mesuresP'))}</div>
-    <details ${raison || (r.analyse || 'qwen') !== 'qwen' ? 'open' : ''} style="margin-top:18px"><summary>${t('u.comment')}</summary>${formAnalyse(r, raison)}${formReprise(r, true)}</details>
+    <details ${raison || (r.analyse || 'qwen') !== 'qwen' ? 'open' : ''} style="margin-top:18px"><summary>${t('u.comment')}</summary>${formAnalyse(r, !!raison)}${formReprise(r, true)}</details>
     <p class="detail">${t('u.fenetre')}</p>
     <p class="detail">${t('u.toutSeChange')}</p><p id="tUsageErreur" class="erreur" role="alert"></p>
     <div class="boutons"><button class="second" onclick="montrerTuto(0)">${t('retour')}</button><button onclick="choisirUsage()">${t('suivant')}</button></div>`;
@@ -2783,7 +2787,7 @@ function montrerMoteur() {
     if ($('tMoteur')) dessinerMoteur('tMoteur');
   }, 1000);
 }
-const chatgptSeul = () => E.reglages.analyse === 'astra_seul';
+const chatgptSeul = () => E.reglages.analyse === 'astra_seul' || E.reglages.analyse === 'astra' && E.reglages.profil === 'potato';  // sans carte graphique, ChatGPT fait tout
 function dessinerMoteur(id) {
   const m = E.moteur, pret = m.installe && m.a_jour && !m.a_reparer;
   if (id === 'tMoteur') {
@@ -3835,7 +3839,7 @@ const ligneClaire = l => avecTitres(nomIALocale(l).replace(/\[([a-z_]+)\]/, (_, 
 // noms d'étapes envoyés par le serveur (protocole, en français) ; l'affichage passe par t('etape.<cle>')
 const ETAPES = {conseils: 'Je cherche ta réponse', tri: 'Tri par Qwen', verif: 'Vérification par Qwen', pages: 'Pages web', documents: 'Lecture des documents', questions: 'Demandes de ton IA', veille: 'Actualité du jour', comptes: 'Comptes suivis', approfondir: 'Recherche poussée', recherche: 'Recherche de vidéos', depots: 'Suivi des projets GitHub', idees: 'Idées à essayer', revoir: 'Revérification des vieux faits', ciel: 'Ciel du savoir', commune: 'Base commune', prives: 'Tes autres machines', traduire: 'Traduction des faits communs', skills: "Explication d'un skill"};
 const NOMS = {tri: 'Tri par l’IA du PC', verif: 'Vérification par l’IA du PC', depots: 'Suivi de logiciels'};
-const toutAstra = () => E?.reglages?.analyse === 'astra_seul';
+const toutAstra = () => !!E?.reglages && chatgptSeul() && !E.relais;
 const nomEtape = cle => toutAstra() ? t('etape.' + cle).replace(t('et.iaLocale'), 'ChatGPT') : t('etape.' + cle);
 const nomIALocale = texte => String(texte ?? '').replace(/\bQwen\b(?![\d.-])/gi, toutAstra() ? 'ChatGPT' : t('et.iaLocale')).replace(/\bAstra( seul)?\b/g, 'ChatGPT$1');
 /* États du travailleur (protocole, en français) → texte affiché dans la langue choisie ; inconnu : tel quel. */
@@ -3924,7 +3928,7 @@ function dessiner() {
   const titre = travail.charAt(0).toUpperCase() + travail.slice(1);
   if ($('maintenant').textContent !== titre) $('maintenant').textContent = titre;
   const ecrire = (id, texte) => { $(id).classList.toggle('cache', !texte); if ($(id).textContent !== texte) $(id).textContent = texte; };
-  ecrire('raisonMaintenant', [e.raison && nomIALocale(e.raison), attenteAstra(e), chatgptSeul() && t('an.arret', {f: e.reglages.quota_fond, v: e.reglages.quota_videos})].filter(Boolean).join(' · '));
+  ecrire('raisonMaintenant', [e.raison && nomIALocale(e.raison), attenteAstra(e), e.relais && e.reglages.commune_choix === 'commune' && t('an.relais'), chatgptSeul() && t('an.arret', {f: e.reglages.quota_fond, v: e.reglages.quota_videos})].filter(Boolean).join(' · '));
   const [phrase, bouton, action] = pourquoi(e);
   poser('pourquoi', (phrase ? `<p class="detail">${t(phrase, {h: heure(e.pause_jusqua)})}</p>` : '') + (bouton ? `<button type="button" data-action="${action}">${t(bouton)}</button>` : ''));
   dessinerTonCiel(e);

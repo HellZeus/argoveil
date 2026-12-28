@@ -136,9 +136,9 @@ def choix(reglages, profil, etat, relie, commune_erreur, chatgpt):
     """Ce qui explique le plus souvent « il ne fait rien » : la version, l'IA choisie, son quota, la base commune."""
     analyse = reglages.get("analyse")
     lignes = [f"Version : {'légère' if profil == 'potato' else 'complète'}", f"IA choisie : {ANALYSES.get(analyse, 'inconnue')}"]
-    if analyse == "astra":
+    if analyse == "astra" and profil != "potato":
         lignes.append(f"Astra s’arrête à : {nombre(reglages.get('quota_videos'))} %")
-    if analyse == "astra_seul":
+    elif analyse in ("astra", "astra_seul"):
         lignes.append(f"ChatGPT s’arrête à : {nombre(reglages.get('quota_fond'))} % (fond), {nombre(reglages.get('quota_videos'))} % (vidéos et demandes)")
     if chatgpt:
         lignes.append(f"ChatGPT : {description(chatgpt)}")
