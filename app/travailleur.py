@@ -974,6 +974,7 @@ def test():
         t.a_faire_cycle = lambda r: {"pauvres": 9}
         assert t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos"  # vidéo demandée : d'abord
         t.premiers, t.a_faire_cycle = demandees, lambda r: {"documents": 1, "pages": 2}
+        t.tour_anciens = False
         nom, cmd = t.prochaine_etape({"yt2md": d})
         assert nom == "Lecture des documents" and cmd[-1] == "documents"
         t.a_faire_cycle, t.dus = lambda r: {"approfondir": 0, "relire": 1506}, []
