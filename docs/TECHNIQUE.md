@@ -443,6 +443,7 @@ Depuis, Argoveil peut aussi travailler réduit : voir « Réduit près de l'horl
 
 - **0.9.27** : réglage `chercher_videos` (faux au départ) : `recherche` s'ouvre en version légère, et `recherche.sujets_du_jour` cherche une vidéo par sujet et par jour (`base/sujets_cherches.json`).
 - **0.9.27** : `sujet_a_completer` compte la réserve par sujet ; `/video` accepte `manques: true` (la demande « que manque-t-il ? » accompagne alors la vidéo) ; `donner_video` alterne les sujets d'après les prises des 24 h.
+- **0.9.84** : profil `potato` + `analyse = astra` = ChatGPT d'abord (`connaissances.ia_du_moment` rend « astra_seul » aux étapes, sans rien enregistrer). Quota de fond épuisé : `travailleur.relais` lance l'étape « Base commune » avec `CYCLE_RELAIS=1`, où les réglages lus disent « qwen » : Qwen3-4B au processeur, avis « petit ». Rien d'autre ne tourne en relais.
 - **0.9.26** : `travailleur.leger_chatgpt` (profil `potato` + `astra_seul`) ouvre les étapes du cycle, sauf `ciel` et `recherche`. Les vidéos passent par `moteur/leger.py` (yt-dlp, sous-titres YouTube comme preuve indépendante, Astra), jamais par `lot.py`. `moteur_video.installer_outils` pose yt-dlp, node et ffmpeg à côté du moteur léger, ou dans `donnees/outils_video` si rien n'est installé.
 
 - `commune.passage` et `volontaire.faire` : `analyse = astra_seul` avec le profil `potato` aide par Codex, sans Qwen3-4B ni contrôle de mémoire ; le profil envoyé au chef reste « potato » (tâches de texte).

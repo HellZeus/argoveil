@@ -163,6 +163,7 @@ class Travailleur:
         self.raison, self.libre_depuis, self.etat = "", None, "démarrage"
         self.erreurs_a, self.veille_a, self.veille_depuis = 0, 0.0, 0.0  # début de cette étape dans erreurs.log ; dernier regard sur elle (inf = déjà signalée), et début de ces regards
         self.regarder_avant = None  # ce que la base commune demande au propriétaire de regarder
+        self.en_relais = False       # l'étape en cours est faite par le petit Qwen, faute de quota ChatGPT
         self.choix_lance = None      # choix de l'IA au lancement de l'étape en cours
         self.echecs, self.pannes, self.debut_etape = {}, {}, 0.0  # arrêts anormaux de suite et fin de mise de côté, par étape
         self.rates_astra, self.compte_astra = 0, {}  # échecs de suite de ChatGPT ; dernier échec compté, par vidéo
@@ -223,8 +224,15 @@ class Travailleur:
         return self.profil_mesure
 
     def leger_chatgpt(self, r):
-        """Version légère + « ChatGPT seul » : ChatGPT fait tout, vidéos comprises, sans carte graphique ni moteur installé."""
-        return r.get("analyse") == "astra_seul" and self.profil(r) == "potato"
+        """Version légère + ChatGPT (seul, ou avec l'IA du PC) : ChatGPT fait tout, vidéos comprises, sans carte graphique ni moteur installé."""
+        return r.get("analyse") in ("astra", "astra_seul") and self.profil(r) == "potato"
+
+    def relais(self, r):
+        """« ChatGPT et l'IA du PC » sans carte graphique, plus de quota pour le travail de fond : le petit Qwen aide la base commune en attendant."""
+        return bool(r.get("analyse") == "astra" and r.get("yt2md") and self.leger_chatgpt(r) and self.attente_astra(r, "texte"))
+
+    def commune_a_faire(self, r):
+        return commune.a_faire(self.donnees, commune.C.ia_du_moment(r, self.relais(r)))
 
     def attend(self, r):
         """Version complète : ce qui manque avant de travailler, « moteur », « banc », ou "". Le moteur de la version légère ne sait pas
@@ -384,13 +392,13 @@ class Travailleur:
             return "Tes autres machines", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "prives"]
         leger = self.leger_chatgpt(r)
         if self.profil(r) == "potato" and not leger:  # sans carte graphique : ni moteur vidéo, ni Qwen, ni ciel ; seulement lire la base commune
-            return ("Base commune", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "commune"]) if not self.en_panne("Base commune") and commune.a_faire(self.donnees, r) else None
+            return ("Base commune", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "commune"]) if not self.en_panne("Base commune") and self.commune_a_faire(r) else None
         if not leger and self.attend(r):
             return None
         if video_permise and not self.en_panne("Explication d'un skill") and self.skills.en_attente():
             return "Explication d'un skill", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "skills"]
         # une étape pour la base commune, une pour le travail de ce PC : aucun des deux n'attend la fin de l'autre
-        if not self.tour_perso and not self.en_panne("Base commune") and commune.a_faire(self.donnees, r):
+        if not self.tour_perso and not self.en_panne("Base commune") and self.commune_a_faire(r):
             self.tour_perso = True
             if time.time() - self.compte_a >= COMPTE_S:  # au démarrage, le comptage plus bas n'a pas encore eu lieu : sans cela, l'écran dit « pas encore compté »
                 self.compte_a, self.restes = time.time(), {**self.restes, **self.a_faire_cycle(r)}
@@ -434,7 +442,7 @@ class Travailleur:
         if restes.get("relire") and fond_permis and not self.en_panne("Recherche poussée"):  # anciens faits dits absents de la vidéo : après toutes les vidéos
             return "Recherche poussée", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "approfondir"]
         # plus rien d'autre à faire : la base commune passe même deux fois de suite
-        if not self.en_panne("Base commune") and commune.a_faire(self.donnees, r):
+        if not self.en_panne("Base commune") and self.commune_a_faire(r):
             self.tour_perso = True
             return "Base commune", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "commune"]
         return None
@@ -442,7 +450,7 @@ class Travailleur:
     def attente_astra(self, r, pour="video"):
         """{texte, reprise, pour} tant que « Astra seul » attend (quota, Codex absent…), sinon None. « video » : vidéos et demandes de la
         personne ; « texte » : travail de fond, qui lui laisse une plus grande part du quota. Les vidéos arrêtées arrêtent aussi le fond."""
-        if r.get("analyse") != "astra_seul":
+        if r.get("analyse") != "astra_seul" and not self.leger_chatgpt(r):
             return None
         return next((a for p in dict.fromkeys(("video", pour)) if (a := self.astra.get(p)) and time.time() < a["reprise"]), None)
 
@@ -461,7 +469,9 @@ class Travailleur:
         f.unlink(missing_ok=True)
         if isinstance(a, dict) and a.get("texte"):
             self.attendre_astra(a, "texte" if a.get("pour") == "texte" else "video")
-        elif self.etape in AVEC_IA - {"Analyse des vidéos"} | {"Base commune"}:  # l'analyse le dit dans son bilan (noter_astra) ; une tâche sans IA ne prouve rien
+            if self.relais(self.reglages()):  # le petit Qwen commence tout de suite, sans le délai donné à ChatGPT
+                commune.noter_etat(self.donnees, prochain=0)
+        elif not self.en_relais and self.etape in AVEC_IA - {"Analyse des vidéos"} | {"Base commune"}:  # l'analyse le dit dans son bilan (noter_astra) ; une tâche sans IA ne prouve rien
             self.rates_astra = 0
 
     def noter_astra(self, bilan):
@@ -543,10 +553,11 @@ class Travailleur:
             self.noter("mise à jour avant la prochaine tâche")
             return
         self.etape, self.debut_etape = nom, time.time()
+        self.en_relais = nom == "Base commune" and self.relais(r)
         cwd = RACINE / ("moteur" if cmd[-1].endswith(("lot.py", "leger.py")) else "cycle")
         commande = [cmd[0], "-I", "-c", ATTENDRE_GROUPE, *cmd[2:]]
         with open(self.donnees / "erreurs.log", "a", encoding="utf-8") as erreurs:
-            proc = subprocess.Popen(commande, cwd=cwd, env=self.env(r), creationflags=SANS_FENETRE,
+            proc = subprocess.Popen(commande, cwd=cwd, env=self.env(r) | ({"CYCLE_RELAIS": "1"} if self.en_relais else {}), creationflags=SANS_FENETRE,
                                     stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=erreurs)
             self.erreurs_a, self.veille_a = os.fstat(erreurs.fileno()).st_size, 0.0
         k = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -602,7 +613,7 @@ class Travailleur:
             self.lire_attente_astra()
             self.noter_echec(code)
             self.etape = ""
-        if self.en_panne("Base commune") or not commune.a_faire(self.donnees, r):
+        if self.en_panne("Base commune") or not self.commune_a_faire(r):
             return False
         self.tour_perso = True
         self.lancer("Base commune", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "commune"], r)
@@ -777,7 +788,7 @@ class Travailleur:
             self.arreter("logiciel fermé")
 
     def etat_public(self):
-        return {"etat": self.etat, "etape": self.etape, "raison": self.raison, "pause_main": self.pause_main, "accord": self.accord, "pause_jusqua": self.pause_jusqua if self.pause_main else 0, "restes": self.restes or {}, "astra": self.attente_astra(self.reglages(), "texte"),
+        return {"etat": self.etat, "etape": self.etape, "raison": self.raison, "pause_main": self.pause_main, "accord": self.accord, "pause_jusqua": self.pause_jusqua if self.pause_main else 0, "restes": self.restes or {}, "astra": self.attente_astra(r_ := self.reglages(), "texte"), "relais": self.relais(r_),
                 "file": {d: sum(1 for _ in (self.file / d).glob("*.txt")) for d in ("a_faire", "fini", "erreurs")},
                 "pannes": {nom: int((fin - time.time()) // 60) + 1 for nom, fin in list(self.pannes.items()) if time.time() < fin},
                 "passees": self.passees, "journal": self.journal[-15:]}
@@ -786,6 +797,7 @@ class Travailleur:
 def test():
     import tempfile
     from types import SimpleNamespace
+    from unittest.mock import patch
     with tempfile.TemporaryDirectory() as d:
         t = Travailleur(d)
         t.profil_mesure = "complet"  # le test ne mesure pas la vraie machine
@@ -810,6 +822,31 @@ def test():
         assert t.prochaine_etape({**seul_leger, "chercher_videos": True})[0] == "Recherche de vidéos"  # case cochée : il en cherche tout seul
         t.a_faire_cycle = lambda r: {"tri": 1}
         assert t.prochaine_etape(seul_leger)[0] == "Tri par Qwen"
+        # « ChatGPT et l'IA du PC » sans carte graphique : ChatGPT fait tout ; sans quota, le petit Qwen aide la base commune
+        duo = {**seul_leger, "analyse": "astra", "yt2md": d}
+        assert t.prochaine_etape(duo)[0] == "Tri par Qwen" and not t.relais(duo) and commune.C.ia_du_moment(duo)["analyse"] == "astra_seul" and duo["analyse"] == "astra"
+        assert commune.C.ia_du_moment({**duo, "profil": "complet"})["analyse"] == "astra" and not t.leger_chatgpt({**duo, "profil": "complet"})
+        attente, vus = {"texte": "il reste 0 %", "pour": "video", "reprise": time.time() + 900}, []
+        t.astra = {"video": attente}
+        commune.a_faire = lambda _, r: vus.append(r["analyse"]) or True
+        t.tour_perso = True
+        assert t.relais(duo) and t.prochaine_etape(duo)[0] == t.prochaine_etape(duo)[0] == "Base commune" and set(vus) == {"qwen"}  # le tri attend ChatGPT, la base commune avance
+        assert not t.relais({**duo, "yt2md": ""}) and not t.relais(seul_leger) and not t.relais({**duo, "profil": "complet"})
+        with patch.object(t, "reglages", lambda: {**DEFAUT, **duo}), patch.object(commune, "noter_etat") as note:
+            ecrire_json(t.donnees / "astra_attente.json", {"texte": "il reste 0 %", "retour": 0, "pour": "texte"})
+            t.lire_attente_astra()
+            assert note.call_args.kwargs == {"prochain": 0} and t.etat_public()["relais"]  # tout de suite, sans les 10 minutes données à ChatGPT
+            t.etape, t.en_relais, t.rates_astra = "Base commune", True, 3
+            t.lire_attente_astra()
+            assert t.rates_astra == 3  # le petit Qwen a travaillé : cela ne prouve pas que ChatGPT est revenu
+        for relais in (False, True):
+            with patch.object(t, "relais", lambda r, v=relais: v), patch.object(t, "maj_avant", lambda: False), patch.object(subprocess, "Popen", side_effect=OSError) as lance:
+                try:
+                    t.lancer("Base commune", ["python", "-I", "x.py"], {**DEFAUT, **duo})
+                except OSError:
+                    pass
+                assert ("CYCLE_RELAIS" in lance.call_args.kwargs["env"]) is relais
+        t.etape, t.en_relais, t.rates_astra, t.astra, t.tour_perso, commune.a_faire = "", False, 0, {}, False, lambda *a: False
         t.a_faire_cycle = vrai_reste
         commune.a_faire = vraie_commune
         assert t.preparer_lot() == ["abcdefghijk"]

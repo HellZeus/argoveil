@@ -102,13 +102,22 @@ def analyses():
 _REGLAGES = {}
 
 
+def ia_du_moment(r, relais=False):
+    """« ChatGPT et l'IA du PC » sans carte graphique : ChatGPT fait tout tant qu'il a du quota ; pendant le « relais », le petit Qwen vérifie des faits de la base commune.
+    Une copie pour les calculs, jamais à enregistrer : le choix de la personne reste « astra » (gardé dans « analyse_choisie »)."""
+    if r.get("profil") != "potato" or r.get("analyse") != "astra":
+        return r
+    return {**r, "analyse": "qwen" if relais else "astra_seul", "analyse_choisie": "astra"}
+
+
 def reglages():
     """Relu seulement si le fichier a changé : le comptage du travail l'appelait 15 000 fois (3 s). Ne pas modifier le résultat."""
     p = _env("CYCLE_REGLAGES")
     s = p.stat()
-    cle = (str(p), s.st_mtime_ns, s.st_size)
+    relais = os.environ.get("CYCLE_RELAIS") == "1"  # posé par travailleur.lancer pour une seule étape
+    cle = (str(p), s.st_mtime_ns, s.st_size, relais)
     if _REGLAGES.get("cle") != cle:
-        _REGLAGES.update(cle=cle, valeur=json.loads(p.read_text(encoding="utf-8")))
+        _REGLAGES.update(cle=cle, valeur=ia_du_moment(json.loads(p.read_text(encoding="utf-8")), relais))
     return _REGLAGES["valeur"]
 
 

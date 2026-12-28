@@ -111,7 +111,7 @@ def pc():
     import connaissances as C
     try:
         lu = json.loads((C.donnees() / "pc_mesure.json").read_text(encoding="utf-8"))
-        return {**{k: lu[k] for k in ("carte", "carte_go", "memoire_go")}, "ia": C.reglages().get("analyse") or "qwen"}
+        return {**{k: lu[k] for k in ("carte", "carte_go", "memoire_go")}, "ia": (r := C.reglages()).get("analyse_choisie") or r.get("analyse") or "qwen"}
     except (OSError, ValueError, KeyError, TypeError):
         return {}
 
