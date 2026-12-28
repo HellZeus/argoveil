@@ -292,6 +292,12 @@ Voir `installateur/README.md`.
 - `app/version.json` : « depot » donne l'adresse du dépôt public (propriétaire/nom) ; la fouille l'accepte à cet endroit seulement ; `maj.py` lit la dernière version publiée et ne propose qu'un `.exe` de ce dépôt, avec son empreinte.
 - **Annuler** : remettre « depot » à vide (plus aucune demande ne part) ; la licence d'une version déjà publiée ne se retire pas.
 
+## Phrase exacte de la documentation de l'éditeur (28/12/2026)
+- `chef.doc_exacte` : le fait est un morceau exact de la citation, page de `DOCS_EDITEUR` (liste fixe ; ni GitHub, ni wiki, ni forum, ni catalogue d'extensions), pas du code seul. Validé sans deuxième site, sauf contradiction prouvée.
+- Clé inscrite que personne ne connaît : le fait doit aussi être une phrase ENTIÈRE de la page (`phrase_entiere`, noté dans `phrases_entieres` par `controler`), sinon « Ne faites jamais X » coupé en « faites X » passerait.
+- `rejuger_docs` : une seule fois au démarrage du serveur (meta `docs_editeur`), les faits en attente ou « sans preuve » sont rejugés avec cette règle.
+- `donner` joint le titre de la page au fait sans sujet : la recherche web et l'IA savent de quel outil il parle. Rien ne change dans la base.
+
 ## Pendant un logiciel de création (28/12/2026)
 - `garde.creation` reconnaît Blender, Resolve, etc. : la pause reste (accord, reprise), mais `Travailleur.echanger` lance l'étape `echanges` = `commune.passage(echanges=True)`, au plus une fois par `ATTENTE_S`. Ni modèle, ni empreintes de sens, ni vidéo, ni mise à jour.
 - Un programme inconnu ou un jeu : arrêt complet, comme avant.
