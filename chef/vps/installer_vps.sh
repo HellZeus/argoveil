@@ -72,7 +72,8 @@ chown root:caddy "$PROXY"; chmod 640 "$PROXY"
 chown root:caddy /etc/caddy/argoveil_proxy.caddy; chmod 640 /etc/caddy/argoveil_proxy.caddy
 
 sauve /etc/systemd/system/argoveil-chef.service /etc/systemd/system/argoveil-site.service /etc/systemd/system/argoveil-site-maj.service \
-      /etc/systemd/system/argoveil-site-maj.timer /etc/systemd/system/argoveil-site-maj.path /etc/caddy/Caddyfile
+      /etc/systemd/system/argoveil-site-maj.timer /etc/systemd/system/argoveil-site-maj.path /etc/caddy/Caddyfile \
+      /etc/systemd/system/argoveil-site-compte.service /etc/systemd/system/argoveil-site-compte.timer
 cat > /etc/systemd/system/argoveil-chef.service <<UNITE
 [Unit]
 Description=Argoveil : chef de la base commune
@@ -159,6 +160,31 @@ Description=Argoveil : site remis à jour chaque heure
 [Timer]
 OnCalendar=hourly
 Persistent=true
+[Install]
+WantedBy=timers.target
+UNITE
+# chiffres du site en direct : deux nombres copiés chaque minute, le site ne lit jamais la base du chef
+cat > /etc/systemd/system/argoveil-site-compte.service <<UNITE
+[Unit]
+Description=Argoveil : chiffres du site
+[Service]
+Type=oneshot
+User=argoveil
+ExecStart=/usr/bin/python3 -I -X utf8 /opt/argoveil/code/chef/compte.py /var/lib/argoveil/chef /opt/argoveil/site_commune/donnees_site/compte.json
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateNetwork=true
+ReadWritePaths=/var/lib/argoveil/chef /opt/argoveil/site_commune/donnees_site
+InaccessiblePaths=/var/lib/argoveil-site
+UNITE
+cat > /etc/systemd/system/argoveil-site-compte.timer <<UNITE
+[Unit]
+Description=Argoveil : chiffres du site, chaque minute
+[Timer]
+OnCalendar=minutely
+AccuracySec=5s
 [Install]
 WantedBy=timers.target
 UNITE
@@ -267,7 +293,7 @@ else
 fi
 systemctl enable --now fail2ban
 systemctl daemon-reload
-systemctl enable argoveil-chef argoveil-site argoveil-site-maj.timer argoveil-site-maj.path
+systemctl enable argoveil-chef argoveil-site argoveil-site-maj.timer argoveil-site-maj.path argoveil-site-compte.timer
 systemctl start argoveil-site-maj.path
 systemctl restart argoveil-chef  # le service a pu changer (secret de Caddy)
 systemctl restart caddy  # pas « reload » : sans administration, Caddy ne se recharge que par un redémarrage
