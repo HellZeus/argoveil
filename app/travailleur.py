@@ -229,7 +229,13 @@ class Travailleur:
 
     def relais(self, r):
         """« ChatGPT et l'IA du PC » sans carte graphique, plus de quota pour le travail de fond : le petit Qwen aide la base commune en attendant."""
-        return bool(r.get("analyse") == "astra" and r.get("yt2md") and self.leger_chatgpt(r) and self.attente_astra(r, "texte"))
+        return bool(r.get("analyse") == "astra" and self.petit_qwen(r) and self.leger_chatgpt(r) and self.attente_astra(r, "texte"))
+
+    def petit_qwen(self, r):
+        """Le modèle qui vérifie au processeur est-il téléchargé ?"""
+        import qwen_tri as Q
+        modeles = Path(r.get("yt2md") or self.donnees / "aucun") / "models" / "native-vision" / "models"
+        return any((d / Q.MODELE_CPU).is_file() for d in (modeles / Q.DOSSIER_CPU, modeles))
 
     def commune_a_faire(self, r):
         return commune.a_faire(self.donnees, commune.C.ia_du_moment(r, self.relais(r)))
@@ -788,7 +794,7 @@ class Travailleur:
             self.arreter("logiciel fermé")
 
     def etat_public(self):
-        return {"etat": self.etat, "etape": self.etape, "raison": self.raison, "pause_main": self.pause_main, "accord": self.accord, "pause_jusqua": self.pause_jusqua if self.pause_main else 0, "restes": self.restes or {}, "astra": self.attente_astra(r_ := self.reglages(), "texte"), "relais": self.relais(r_),
+        return {"etat": self.etat, "etape": self.etape, "raison": self.raison, "pause_main": self.pause_main, "accord": self.accord, "pause_jusqua": self.pause_jusqua if self.pause_main else 0, "restes": self.restes or {}, "astra": self.attente_astra(r_ := self.reglages(), "texte"), "relais": self.relais(r_) and commune.lire_etat(self.donnees).get("mode") != commune.MODE_LECTURE,
                 "file": {d: sum(1 for _ in (self.file / d).glob("*.txt")) for d in ("a_faire", "fini", "erreurs")},
                 "pannes": {nom: int((fin - time.time()) // 60) + 1 for nom, fin in list(self.pannes.items()) if time.time() < fin},
                 "passees": self.passees, "journal": self.journal[-15:]}
@@ -830,6 +836,11 @@ def test():
         t.astra = {"video": attente}
         commune.a_faire = lambda _, r: vus.append(r["analyse"]) or True
         t.tour_perso = True
+        assert not t.relais(duo)  # petit modèle pas encore téléchargé : ChatGPT est attendu, rien n'est annoncé
+        import qwen_tri
+        petit = Path(d) / "models" / "native-vision" / "models" / qwen_tri.MODELE_CPU
+        petit.parent.mkdir(parents=True, exist_ok=True)
+        petit.write_bytes(b"x")
         assert t.relais(duo) and t.prochaine_etape(duo)[0] == t.prochaine_etape(duo)[0] == "Base commune" and set(vus) == {"qwen"}  # le tri attend ChatGPT, la base commune avance
         assert not t.relais({**duo, "yt2md": ""}) and not t.relais(seul_leger) and not t.relais({**duo, "profil": "complet"})
         with patch.object(t, "reglages", lambda: {**DEFAUT, **duo}), patch.object(commune, "noter_etat") as note:

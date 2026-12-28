@@ -122,6 +122,8 @@ TRADUCTIONS = {
     "Version légère pour ton PC. Pour analyser des vidéos, il faut une carte graphique NVIDIA d'au moins 6 Go, ou AMD d'au moins 8 Go, et ton PC n'en a pas. Avec la version légère, tu cherches dans la base commune (par mots et par le sens) et ton IA peut s'en servir ; tu ne peux pas analyser tes propres vidéos. 1,3 Go à télécharger, plus 2,5 Go pour l'IA qui vérifie des faits sur le processeur (lent) si tu choisis la base commune.":
         "Light version for your PC. To analyze videos you need an NVIDIA graphics card with at least 6 GB, or an AMD one with at least 8 GB, and your PC has none. With the light version you search the shared base (by words and by meaning) and your AI can use it; you cannot analyze your own videos. 1.3 GB to download, plus 2.5 GB for the AI that checks facts on the processor (slow) if you choose the shared base.",
     "Le quota où ChatGPT s'arrête va de 0 (sans limite) à 95 %.": "The quota where ChatGPT stops goes from 0 (no limit) to 95%.",
+    "ChatGPT travaille déjà sans rien installer. Pour que l'IA du PC prenne le relais quand ChatGPT s'arrête, il faut 1,3 Go de plus, puis 2,5 Go si tu choisis la base commune, et 4 Go de mémoire libre. Tu pourras aussi chercher par le sens.":
+        "ChatGPT already works without installing anything. For the AI on your PC to take over when ChatGPT stops, you need 1.3 GB more, then 2.5 GB if you choose the shared base, and 4 GB of free memory. You will also be able to search by meaning.",
     "ChatGPT travaille déjà sans rien installer. Avec 1,3 Go de plus, tu peux aussi chercher par le sens dans la base commune.":
         "ChatGPT already works without installing anything. With 1.3 GB more, you can also search the shared base by meaning.",
     "Version légère pour ton PC. Pour analyser des vidéos, il faut une carte graphique NVIDIA d'au moins 6 Go, ou AMD d'au moins 8 Go, et ton PC n'en a pas. Avec la version légère, tu cherches dans la base commune (par mots et par le sens) et ton IA peut s'en servir ; tu ne peux pas analyser tes propres vidéos. 1,3 Go à télécharger.":
@@ -912,8 +914,8 @@ def manque_moteur(r, rafraichir=False):
 QUOTA_FAUX = "Le quota où ChatGPT s'arrête va de 0 (sans limite) à 95 %."
 PAS_RELIE = "Ce PC n’est pas inscrit à la base commune : copie le rapport et envoie-le toi-même."
 PAS_PARTI = "Le rapport n’a pas pu partir. Copie-le et envoie-le toi-même."
-CHATGPT_RELAIS = ("ChatGPT travaille déjà sans rien installer. Pour que l'IA du PC prenne le relais quand ton quota est fini, il faut 1,3 Go de plus, "
-                  "puis 2,5 Go si tu choisis la base commune. Tu pourras aussi chercher par le sens.")
+CHATGPT_RELAIS = ("ChatGPT travaille déjà sans rien installer. Pour que l'IA du PC prenne le relais quand ChatGPT s'arrête, il faut 1,3 Go de plus, "
+                  "puis 2,5 Go si tu choisis la base commune, et 4 Go de mémoire libre. Tu pourras aussi chercher par le sens.")
 CHATGPT_SUFFIT = "ChatGPT travaille déjà sans rien installer. Avec 1,3 Go de plus, tu peux aussi chercher par le sens dans la base commune."
 
 
@@ -2942,7 +2944,7 @@ def test_moteur(d):
         seul = etat_moteur({"profil": "potato", "analyse": "astra_seul", "yt2md": "", "modele_gguf": ""})
         assert seul["facultatif"] and not seul["bloque_gpu"] and seul["message_gpu"] == CHATGPT_SUFFIT
         deux = etat_moteur({"profil": "potato", "analyse": "astra", "yt2md": "", "modele_gguf": ""})
-        assert deux["facultatif"] and deux["message_gpu"] == CHATGPT_RELAIS
+        assert deux["facultatif"] and deux["message_gpu"] == CHATGPT_RELAIS and {CHATGPT_RELAIS, CHATGPT_SUFFIT} <= set(TRADUCTIONS)
         assert not etat_moteur({"profil": "potato", "analyse": "qwen", "yt2md": "", "modele_gguf": ""})["facultatif"]
         faux.r.update(profil="complet", yt2md="D:/moteur a la main")
         corriger_profil(faux)
