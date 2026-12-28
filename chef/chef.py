@@ -1100,10 +1100,11 @@ class Chef:
     def meme_fait(self, db, fait, url):
         """La même phrase de la même page est déjà là, avec un sujet (ancien import : les PC n'en envoient plus) ou une autre ponctuation.
         Une phrase courte peut servir à deux réglages (« Valeur par défaut : 8 ») : le sujet compte alors, comme avant.
-        Un fait encore à vérifier ne bloque pas : la nouvelle proposition apporte sa preuve."""
+        Un fait encore à vérifier ne bloque que s'il a déjà un avis « pour » : sinon, la nouvelle proposition apporte sa preuve."""
         nu = texte_nu(fait["texte"])
         return len(nu) >= MEME_TEXTE_MIN and bool(url) and any(texte_nu(json.loads(t["fait"]).get("texte")) == nu for t in db.execute(
-            "SELECT fait FROM taches WHERE json_extract(source, '$.url')=? AND etat IN ('valide', 'recu', 'a_relire_source', 'equipe')", (url,)))
+            "SELECT fait FROM taches WHERE json_extract(source, '$.url')=? AND (etat IN ('valide', 'recu', 'a_relire_source', 'equipe') "
+            "OR etat IN ('a_faire', 'en_cours') AND EXISTS(SELECT 1 FROM avis WHERE tache=taches.id AND sens='pour'))", (url,)))
 
     def importer_relu(self, faits, publier=None):
         """Importation de la commande « importer » (propriétaire) : chaque fait passe le contrôle de /proposer (fait_importable), puis entre en QUARANTAINE (« a_relire_source », auteur « import ») :
@@ -2154,7 +2155,7 @@ class Chef:
         except (OSError, ValueError) as e:
             etat = "refus" if echec_definitif(e) else None
         if etat == "refus":
-            noter(qwen_verif.REVOIR_JOURS, "page supprimée ou fermée")
+            noter(qwen_verif.REVOIR_JOURS, "page supprimée, fermée ou illisible")
         if etat != "public":
             return True
         if any(citation_exacte(p, texte) for p in phrases):
@@ -6392,6 +6393,9 @@ def test_meme_fait():
         c.proposer("bob", [{"texte": texte, "type": "astuce", "source": {"url": page}, "preuves": [{"url": page, "citation": texte}]}], res)
         return res[0]
     assert ancien("Attente", long) and ancien("Port A", "Valeur par défaut : 8")
+    sans_point = "// " + long.rstrip(".")
+    c.db.execute("INSERT INTO avis VALUES(1,'bob','pour','[]','',1)")  # une preuve déjà acceptée, un second avis attendu
+    assert [c.db.execute("UPDATE taches SET etat=? WHERE id=1", (e,)) and envoi(sans_point) for e in ("a_faire", "en_cours")] == ["doublon"] * 2
     c.db.execute("UPDATE taches SET etat='valide', resultat='{}' WHERE id=1")
     assert envoi("// " + long.replace("'", "’").rstrip(".")) == "doublon"  # sans sujet, même phrase, même page
     assert envoi(long.replace("1", "0")) == "ajoute"  # un chiffre change : un autre fait
@@ -6435,7 +6439,7 @@ def test_recontrole():
 
     def supprimee(u):
         raise urllib.error.HTTPError(u, 404, "", {}, None)
-    assert c.recontroler(supprimee, t2) and "page supprimée ou fermée" in cli() and ligne() == avant
+    assert c.recontroler(supprimee, t2) and "page supprimée, fermée ou illisible" in cli() and ligne() == avant
     t2 += 91 * 86400
     vague = "Le port est réglé dans un fichier."
     c.db.execute("INSERT INTO avis VALUES(1,'bob','pour',?,'',?)", (json.dumps([[url, "officielle", f"Citation : « {vague} »"]]), 1))
