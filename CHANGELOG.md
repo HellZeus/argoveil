@@ -4,7 +4,7 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
-## À venir
+## 0.9.85 — 28/12/2026
 
 - **Une documentation traduite n’est plus lue deux fois.** Quand une page existe aussi en anglais, Argoveil lit maintenant la version anglaise. Avant, la même page pouvait être lue en français puis en anglais, et vérifiée deux fois. Les faits déjà là ne sont pas retirés, et un lien que tu donnes toi-même reste lu.
 - **Les faits communs en anglais sont traduits une seule fois.** Chaque PC traduisait les mêmes phrases de son côté, et un PC réglé sur « ChatGPT seul » n’en traduisait aucune. Quand une phrase validée a déjà été traduite, tu reçois maintenant le français avec la base commune, et la phrase d’origine reste visible. Les autres arrivent en anglais ; ton PC les traduit s’il a le modèle local. Une traduction qui change un chiffre ou une commande est refusée.

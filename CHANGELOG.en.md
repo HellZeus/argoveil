@@ -4,7 +4,7 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
-## Upcoming
+## 0.9.85 — 2026-12-28
 
 - **Translated documentation is no longer read twice.** When a page also exists in English, Argoveil now reads the English version. Before, the same page could be read in French and again in English, and checked twice. Facts already there are not removed, and a link you give yourself is still read.
 - **Shared facts in English are translated into French only once.** Each PC used to translate the same sentences on its own, and a PC set to “ChatGPT only” translated none. When a verified sentence has already been translated, the French now comes with the shared base, and the original stays visible. The others arrive in English; your PC translates them if it has the local model. A translation that changes a number or a command is refused.
