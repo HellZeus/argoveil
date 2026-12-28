@@ -1111,7 +1111,8 @@ class Chef:
     def meme_fait(self, db, fait, url):
         """La même phrase de la même page est déjà là, avec un sujet (ancien import : les PC n'en envoient plus) ou une autre ponctuation.
         Une phrase courte peut servir à deux réglages (« Valeur par défaut : 8 ») : le sujet compte alors, comme avant.
-        Un fait encore à vérifier ne bloque que s'il a déjà un avis « pour » : sinon, la nouvelle proposition apporte sa preuve."""
+        Un fait encore à vérifier ne bloque que s'il a déjà un avis « pour » : sinon, la nouvelle proposition apporte sa preuve.
+        « recu » et « a_relire_source » : sa preuve est déjà là, le chef va la relire."""
         nu = texte_nu(fait["texte"])
         return len(nu) >= MEME_TEXTE_MIN and bool(url) and any(texte_nu(json.loads(t["fait"]).get("texte")) == nu for t in db.execute(
             "SELECT fait FROM taches WHERE json_extract(source, '$.url')=? AND (etat IN ('valide', 'recu', 'a_relire_source', 'equipe') "
@@ -1357,7 +1358,8 @@ class Chef:
         """Index des requêtes critiques (IF NOT EXISTS : la première ouverture les crée, les suivantes ne font rien). /validee (état + numéro de publication) et MAX(pub) n'ont plus de tri ni de parcours complet ;
         le numéro de publication est UNIQUE si les données le permettent (deux faits avec le même numéro : l'index unique est sauté et signalé, le reste est créé)."""
         for ligne in ("taches_etat_pub ON taches(etat, pub)", "taches_etat_echeance ON taches(etat, echeance)", "taches_etat_volontaire ON taches(etat, volontaire)",
-                      "prises_volontaire ON prises(volontaire)", "avis_volontaire ON avis(volontaire)", "proposes_auteur ON proposes(auteur, jour)", "refus_volontaire ON refus(volontaire)"):
+                      "prises_volontaire ON prises(volontaire)", "avis_volontaire ON avis(volontaire)", "proposes_auteur ON proposes(auteur, jour)", "refus_volontaire ON refus(volontaire)",
+                      "taches_page ON taches(json_extract(source, '$.url'))"):  # meme_fait : une page, pas toute la base
             db.execute(f"CREATE INDEX IF NOT EXISTS {ligne}")
         if db.execute("SELECT 1 FROM taches WHERE pub IS NOT NULL GROUP BY pub HAVING COUNT(*)>1 LIMIT 1").fetchone():
             print("ATTENTION : deux faits portent le même numéro de publication, index unique non créé", file=sys.stderr)
@@ -6492,6 +6494,7 @@ def test_meme_fait():
     assert [c.db.execute("UPDATE taches SET etat=? WHERE id=1", (e,)) and envoi(sans_point) for e in ("a_faire", "en_cours")] == ["doublon"] * 2
     c.db.execute("UPDATE taches SET etat='valide', resultat='{}' WHERE id=1")
     assert envoi("// " + long.replace("'", "’").rstrip(".")) == "doublon"  # sans sujet, même phrase, même page
+    assert "taches_page" in str([tuple(x) for x in c.db.execute("EXPLAIN QUERY PLAN SELECT fait FROM taches WHERE json_extract(source, '$.url')=? AND etat='valide'", ("u",))])
     assert envoi(long.replace("1", "0")) == "ajoute"  # un chiffre change : un autre fait
     assert envoi(long, url + "-servers") == "ajoute"  # une autre page
     assert envoi("Valeur par défaut : 8") == "ajoute"  # court : peut servir à un autre réglage

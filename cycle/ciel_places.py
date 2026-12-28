@@ -35,6 +35,7 @@ ATTRAIT_CATEGORIE, ATTRAIT_GROUPE = .015, .03
 TOURS = 220
 GROUPE = 45         # faits par sous-sujet, environ
 MAX_GROUPES = 24
+PART_RANGEE_DEJA = .5  # une catégorie déjà passée aux rayons les garde jusque-là
 PART_RANGEE = .8    # à partir de cette part de faits rangés, les rayons de la catégorie remplacent les groupes par ressemblance
 MARQUE_NOMS, EXEMPLES_MIN = C.MARQUE_NOMS, C.EXEMPLES_MIN   # voir rafraichir_sous
 EXEMPLES = 14
@@ -227,13 +228,14 @@ def nombre_groupes(nombre):
     return max(1, min(MAX_GROUPES, round(nombre / GROUPE)))
 
 
-def par_rayon(faits, rayons):
-    """{catégorie: {id du fait: rayon}} pour les catégories assez rangées ; un fait pas encore rangé va avec « autre »."""
+def par_rayon(faits, rayons, deja=()):
+    """{catégorie: {id du fait: rayon}} pour les catégories assez rangées ; un fait pas encore rangé va avec « autre ».
+    « deja » : catégories qui ont leurs rayons ; elles les gardent jusqu'à la moitié, sinon quelques faits nouveaux feraient bouger tout le ciel, puis revenir."""
     res = {}
     for t in A.SOUS:
         ici = [f["id"] for f in faits if f["categorie"] == t]
         ok = {i: rayons[i] for i in ici if A.rayon_valide(t, rayons.get(i))}
-        if ici and len(ok) >= PART_RANGEE * len(ici):
+        if ici and len(ok) >= (PART_RANGEE_DEJA if t in deja else PART_RANGEE) * len(ici):
             res[t] = {i: ok.get(i, A.AUTRE) for i in ici}
     return res
 
@@ -401,8 +403,8 @@ def calculer(base):
     rang = {f["id"]: i for i, f in enumerate(faits)}
     nouveaux = {i for i, f in enumerate(faits) if A.position(ancien, f["id"], f["categorie"]) is None}
     rayons = A.lire_rayons(base)
-    voulus = par_rayon(faits, rayons)
     deja = {t["nom"] for t in ancien.get("themes", []) if any("rayon" in s for s in t["sous"])}  # « deja - voulus » : une catégorie quitte les rayons, ses groupes sont à refaire
+    voulus = par_rayon(faits, rayons, deja)
     if (ancien.get("par") != par or deja - set(voulus) or len(faits) > ancien.get("n", 0) * 1.2
             or {f["categorie"] for f in faits} - sujets.keys()):  # sinon, rien de ce qui est déjà placé ne bouge
         liens = proches(M, np.arange(len(faits)), SEUIL[par], cat)
@@ -431,6 +433,9 @@ def rafraichir(base):
 
 def test():
     import tempfile
+    dix = [{"id": f"F{i}", "categorie": "cuisine"} for i in range(10)]
+    sept = {f"F{i}": "cu-pain" for i in range(7)}
+    assert not par_rayon(dix, sept) and "cuisine" in par_rayon(dix, sept, {"cuisine"}) and not par_rayon(dix, {"F0": "cu-pain"}, {"cuisine"})
     with tempfile.TemporaryDirectory() as d:
         base = Path(d)
         lit = lambda: json.loads((base / "ciel_places.json").read_text(encoding="utf-8"))  # noqa: E731

@@ -1010,12 +1010,18 @@ def telecharger(client, donnees, chemin="/validee"):
 
 
 def envoyer_rayons(client, donnees):
-    """Machine de l'équipe : les rayons des faits communs, rangés ici (cycle\\ciel.py), partent au serveur une seule fois. Rend leur nombre."""
+    """Machine de l'équipe : les rayons des faits communs, rangés ici (cycle\\ciel.py), partent au serveur une fois par carte reçue :
+    si la carte suivante ne les porte toujours pas (fait sauté, serveur restauré), ils repartent. Rend leur nombre."""
     base = Path(donnees) / "base"
+    recue = carte.lire(base)
+    version = str(recue.get("version") or "-")
     vus = base / "rayons_envoyes.txt"
     deja = set(vus.read_text(encoding="utf-8").split()) if vus.is_file() else set()
+    if version not in deja:
+        vus.write_text(version + "\n", encoding="utf-8")
+        deja = set()
     rayons = A.lire_rayons(base)
-    lot = [(f["id"], rayons[f["id"]]) for f in carte.lire(base).get("faits", []) if f.get("id") in rayons and f["id"] not in deja and not f.get("rayon")]
+    lot = [(f["id"], rayons[f["id"]]) for f in recue.get("faits", []) if f.get("id") in rayons and f["id"] not in deja and not f.get("rayon")]
     for i in range(0, len(lot), RAYONS_PAR_ENVOI):
         paquet = lot[i:i + RAYONS_PAR_ENVOI]
         client.envoyer("/rayons", rayons={c[1:]: r for c, r in paquet})
@@ -1363,6 +1369,8 @@ def test():
             pass
         s.ancien = False
         assert envoyer_rayons(s, r) == 1 and envoyer_rayons(s, r) == 0 and s.recus == [("/rayons", {"rayons": {"1": "cu-pain"}})]
+        C.ecrire_atomique(Path(r) / "base" / carte.FICHIER, json.dumps({"version": "v2", "faits": [{"id": "C1"}]}))  # nouvelle carte, toujours sans son rayon : il repart
+        assert envoyer_rayons(s, r) == 1 and envoyer_rayons(s, r) == 0
     vraies_officielles, C.OFFICIELLES = C.OFFICIELLES, C.OFFICIELLES + ("exemple.org",)  # les essais utilisent exemple.org comme site « connu » ; restauré à la fin
     vraie, adresse_publique = adresse_publique, lambda: ""  # l'essai ne contacte jamais la vraie base commune
     vraie_visibilite, C.visibilite_video = C.visibilite_video, lambda u, delai=25: "public"  # ni YouTube ni aucun site : tout est « public » sauf là où un essai dit autre chose
