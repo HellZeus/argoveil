@@ -135,6 +135,9 @@ RAISONS_ECHEC = (("age", r"confirm your age|age.restricted"), ("robot", r"not a 
                  ("reseau", r"getaddrinfo|timed out|Connection|Unable to download|résolution"), ("site", r"Unable to extract"))
 
 
+ROBOT_ATTENTE_S = 6 * 3600  # « pris pour un robot » : pas de nouvel essai avant, ni après le dernier refus de ce genre
+
+
 def raison_echec(texte):
     """Code court d'un échec de vidéo ; la fenêtre en fait une phrase (v.raison.<code>)."""
     dite = str(texte).split(" | Command ", 1)[0]
@@ -325,7 +328,42 @@ class Travailleur:
         """Pourquoi une vidéo a échoué (code de RAISONS_ECHEC) : lu par la fenêtre."""
         p = self.donnees / "video_echecs.json"
         ecrire_json(p, dict(list({**(lire_json(p, {}) or {}), video: code}.items())[-500:]))
+        if code == "robot":
+            self.noter_robot(video)
         mesures.alerter(f"vidéo {code}", self.reglages())
+
+    def noter_robot(self, video, essai=False):
+        """Heure du refus « robot », et si le seul nouvel essai automatique est déjà parti (gardé après un redémarrage)."""
+        p = self.donnees / "video_robot.json"
+        tous = lire_json(p, {}) or {}
+        avant = tous.get(video) or {}
+        tous[video] = {"refus": avant["refus"] if essai else time.time(), "essai": essai or bool(avant.get("essai"))}
+        ecrire_json(p, tous)
+
+    def reprendre_robot(self):
+        """Remet UNE vidéo refusée « robot » en fin de file, une seule fois chacune, ROBOT_ATTENTE_S après le dernier refus :
+        pour ne pas insister auprès de YouTube. Un second échec reste dans « erreurs »."""
+        erreurs = [p for p in (self.file / "erreurs").glob("*.txt")]
+        if not erreurs:
+            return
+        raisons = lire_json(self.donnees / "video_echecs.json", {}) or {}
+        tous = lire_json(self.donnees / "video_robot.json", {}) or {}
+        if any(x.get("essai") and (self.file / "a_faire" / f"{i}.txt").exists() for i, x in tous.items()):
+            return  # l'essai précédent n'est pas fini : une à la fois
+        attendent = [p for p in erreurs if raisons.get(p.stem) == "robot" and not (tous.get(p.stem) or {}).get("essai")
+                     and not any((self.file / d / p.name).exists() for d in ("a_faire", "fini"))]  # déjà reprise à la main
+        for p in attendent:
+            if p.stem not in tous:  # refus d'avant cette version : son heure n'est pas connue, on compte à partir de maintenant
+                self.noter_robot(p.stem)
+                tous[p.stem] = {"refus": time.time()}
+        if not attendent or time.time() - max(x["refus"] for x in tous.values()) < ROBOT_ATTENTE_S:
+            return
+        p = min(attendent, key=lambda p: tous[p.stem]["refus"])
+        self.noter_robot(p.stem, essai=True)  # noté avant : un arrêt ici ne donne jamais un deuxième essai
+        os.replace(p, self.file / "a_faire" / p.name)
+        os.utime(self.file / "a_faire" / p.name)  # en fin de file
+        (self.file / "en_premier.txt").write_text("".join(i + "\n" for i in self.premiers() if i != p.stem), encoding="utf-8")
+        self.noter(f"vidéo remise dans la file pour un seul nouvel essai : {p.stem}")
 
     def noter_alerte(self, code):
         """Étape arrêtée sur une erreur : sa signature (mesures.signature), ou seulement son code si elle n'a rien écrit."""
@@ -759,6 +797,7 @@ class Travailleur:
             self.etat = "attente du banc d'essai" if attend == "banc" else "moteur vidéo à installer"
             return
         self.ranger_videos()
+        self.reprendre_robot()
         self.neuves += self.nouveautes()  # avant de choisir la suite : la nouvelle vidéo passe devant les autres, annoncer() le dit juste après
         suite = self.prochaine_etape(r)
         if suite:
@@ -1011,6 +1050,29 @@ def test():
         t.ranger_videos()
         assert not v.exists() and (t.file / "erreurs" / "abcdefghijk.txt").exists()
         os.replace(t.file / "erreurs" / "abcdefghijk.txt", v), b.unlink()
+        # « pris pour un robot » : un seul nouvel essai, 6 h après, une vidéo à la fois, en fin de file, retenu après un redémarrage
+        ids_r = ("rrrrrrrrrr1", "rrrrrrrrrr2")
+        for i in ids_r:
+            (t.file / "erreurs" / f"{i}.txt").write_text("https://youtu.be/" + i + "\n", encoding="utf-8")
+            t.noter_raison(i, "robot")
+        dans = lambda dossier: sorted(p.stem for p in (t.file / dossier).glob("rrr*.txt"))
+        avant_r = time.time()
+        t.reprendre_robot()
+        assert not dans("a_faire")
+        with simule.object(time, "time", lambda: avant_r + ROBOT_ATTENTE_S + 60):
+            t.reprendre_robot()
+            t.reprendre_robot()
+            assert dans("a_faire") == [ids_r[0]] and dans("erreurs") == [ids_r[1]]
+            t2 = Travailleur(t.donnees)  # redémarrage : l'essai est retenu
+            os.replace(t2.file / "a_faire" / f"{ids_r[0]}.txt", t2.file / "erreurs" / f"{ids_r[0]}.txt")
+            t2.noter_raison(ids_r[0], "robot")  # second refus : elle reste dans les erreurs, et l'autre attend encore 6 h
+            t2.reprendre_robot()
+            assert not dans("a_faire")
+        with simule.object(time, "time", lambda: avant_r + 3 * ROBOT_ATTENTE_S):
+            t2.reprendre_robot()
+            assert dans("a_faire") == [ids_r[1]] and dans("erreurs") == [ids_r[0]]
+        for p in [*t.file.glob("*/rrr*.txt"), t.donnees / "video_robot.json"]:
+            p.unlink()
         # fenêtre fermée depuis plus de FENETRE_S : pause, l'étape en cours est arrêtée ; une fenêtre revient : on repart
         from unittest.mock import Mock, patch
         t.vie = time.monotonic() - FENETRE_S - 1

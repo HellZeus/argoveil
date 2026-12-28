@@ -494,6 +494,49 @@ def prive(f):
                                     or (isinstance(source, dict) and source.get("document_prive")))
 
 
+# Faits qui ne veulent rien dire seuls : lignes de code seules et lignes de tableau sans phrase (règle simple, sans IA).
+# Mesurée le 28/12/2026 sur la carte commune : elle écarte environ 1 fait sur 20.
+MOT = re.compile(r"(?<![\w./$<=-])[^\W\d_]+(?:['’-][^\W\d_]+)*(?![\w/(=]|[.-]\w)")
+LIAISON = frozenset(("the a an of to is are was be been for in on and or but with without when if that this these it its your you can will may must should not no as by from at into under over than before after during between "
+                     "does has have each all any only now more most use uses used their "
+                     "le la les l un une des du de d à au aux est sont pour dans sur et ou mais avec sans qui que ne pas se ce cette ces son sa ses vos votre tes ton mes nos plus par en vous peut peuvent doit").split())
+CODE = re.compile(r"[;{}\[\]=_]|\w\(|(?:^|\s)--?[A-Za-z]|^\s*(?:[$>/.#]|(?:claude|npm|npx|pnpm|pip|uv|docker|git|cmake|curl|sudo|export|kill|cd|blender|python)\s)")
+
+
+COMMANDE = re.compile(r"^\s*(?:\([\w-]+\)\s*)?(?:[$>/.#{-]|(?:claude|npm|npx|pnpm|pip|python3?|uv|docker|git|cmake|curl|sudo|export|kill|cd|blender|auto-editor)\s)")
+
+
+def _explique(morceau, court=False):
+    """Une phrase : trois mots dont un mot de liaison, ou une phrase finie par un point. court (case d'un tableau) : trois mots ordinaires suffisent."""
+    mots = MOT.findall(morceau)
+    if len(mots) < 3:
+        return False
+    liaison = any(w.lower() in LIAISON or w[:2].lower() in ("l'", "l’", "d'", "d’") for w in mots)
+    bas = sum(w.islower() for w in mots)
+    return liaison or bas >= 2 and (court or morceau.rstrip().endswith("."))
+
+
+def fragment_seul(texte):
+    """Vrai pour du code seul ou des cases de tableau sans phrase. Dans le doute : faux, le fait est gardé."""
+    t = str(texte).strip()
+    if len(re.findall(r"[\u0400-\u04ff\u3040-\u30ff\u4e00-\u9fff]", t)) >= 6:  # langue que la règle ne sait pas juger
+        return False
+    if re.search(r"(?:#|//)\s+(?:[^\W\d_]+(?:\W+|$)){3,}", t):  # commande avec son explication en commentaire
+        return False
+    if re.search(r"\s\|(?:\s|$)|^\|", t):  # ligne de tableau : une case au moins doit dire quelque chose
+        return not any(_explique(c, court=True) for c in re.split(r"(?:^|\s)\|(?=\s|$)", t))
+    if _explique(t) or re.match(r"[A-ZÀ-Ý][^=(){};|]{4,60}?\s?:\s", t):  # « Lister les worktrees : git worktree list »
+        return False
+    if not COMMANDE.search(t) and re.search(r"(?<![\w./=-])(?:[a-zà-ÿ]{3,} ){2}[a-zà-ÿ]{3,}(?![\w/(=])", t):  # « nom_du_reglage Minimum page orientation confidence »
+        return False
+    if t[:1].isupper() and t.endswith(".") and len(t.split()) >= 3 and not COMMANDE.search(t):  # « Added random_sequence field. »
+        return False
+    if CODE.search(t):
+        return True
+    # suite de valeurs sorties d'un tableau : « 11.15 secondes (Java) / 1.15 secondes (Bedrock) », « §5 dark purple »
+    return not t.endswith(".") and (t[:1] == "§" or t[:1].isdigit() or len(re.findall(r"\S*\d\S*", t)) >= 3)
+
+
 def titre_page(url):
     """« Boss bar · minecraft.wiki », « Speculative · ggml-org/llama.cpp » : le titre d'un fait commun, qui arrive sans sujet, d'après l'adresse de sa preuve."""
     try:

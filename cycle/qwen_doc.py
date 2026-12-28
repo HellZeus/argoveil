@@ -147,6 +147,20 @@ def html_en_texte(html):
     return "\n".join(l for l in (re.sub(r"[ \t]+", " ", x).strip().removeprefix("| ") for x in texte.splitlines()) if l.strip("| "))
 
 
+TITRE_HTML = re.compile(r"(?is)<h([1-6])\b[^>]{0,500}>(.{0,1200}?)</h\1\s*>")  # bornes : une page piégée ne bloque pas le serveur
+
+
+def titre_de_partie(html, citation):
+    """Titre (h1 à h6) de la partie de la page où se trouve la citation, ou ""."""
+    marque = TITRE_HTML.sub(lambda m: "<p>\x02" + " ".join(re.sub(r"<[^>]*>", "", m[2]).split()) + "\x03</p>", html)
+    morceaux = re.split("\x02([^\x02\x03]*)\x03", html_en_texte(marque))  # [avant, titre, texte, titre, texte…]
+    voulu = C.passage_normal(citation or "")
+    for titre, texte in zip(morceaux[1::2], morceaux[2::2]):
+        if voulu and voulu in C.passage_normal(texte):
+            return re.sub(r"\[[^\]]*\]|[¶#\u200b\ufeff]", "", titre).strip()[:80]  # « [modifier] », ancres
+    return ""
+
+
 ARRIVEES = {}  # adresse demandée -> adresse lue, quand la page a renvoyé vers un autre site
 
 
@@ -560,6 +574,36 @@ def a_lire(tous=None):
                    if m["statut"] in ("ouvert", "doc_a_lire") and m.get("doc_essai") != aujourdhui and C.actif(m["theme"], m.get("source", ""))), key=lambda m: C.rang(m["theme"]))
 
 
+# code de langue (pas l'anglais), seulement quand il fait un morceau entier de l'adresse : /fr/, /ja/, /pt-br/…
+LANGUE = re.compile(r"(?:fr|de|es|it|pt|ja|ko|zh|ru|id|nl|pl|tr|vi|th|ar|cs|sv)(?:[-_](?:[a-z]{2}|hans|hant))?", re.I)
+JETONS = re.compile(r"--?[a-z][\w-]+|\w+[_./]\w[\w./-]*|\d+")  # commandes, réglages, chiffres : les mêmes dans une traduction
+
+
+def en_anglais(url, texte):
+    """(adresse, texte) de la version anglaise d'une page traduite, si elle existe : sinon la page telle quelle.
+    Sans cela, la même documentation était récoltée et vérifiée une fois par langue."""
+    p = urllib.parse.urlsplit(url)
+    morceaux = p.path.split("/")
+    i = next((i for i, m in enumerate(morceaux) if LANGUE.fullmatch(m)), None)
+    if i is None:
+        return url, texte
+    chemins = [[*morceaux[:i], en, *morceaux[i + 1:]] for en in ("en", "en-US")]
+    if i == 1 and (p.hostname or "").startswith("docs."):  # docs.python.org/fr/3/ : l'anglais est sans code de langue
+        chemins.append([*morceaux[:i], *morceaux[i + 1:]])
+    jetons = set(JETONS.findall(texte))
+    for chemin in chemins:
+        essai = urllib.parse.urlunsplit(p._replace(path="/".join(chemin)))
+        try:
+            anglais = telecharger(essai)
+        except (OSError, ValueError):
+            continue
+        # même document : assez long, avec les mêmes commandes et chiffres (pas l'accueil ni une page « introuvable »)
+        if len(anglais or "") >= len(texte) / 2 and (len(jetons) < 5 or len(jetons & set(JETONS.findall(anglais))) >= len(jetons) / 2):
+            journal(f"Page traduite remplacée par l'anglais : {url[:150]}")
+            return arrivee(essai), anglais
+    return url, texte
+
+
 def journal(msg):
     with open(C.base() / "doc_rejets.log", "a", encoding="utf-8") as f:
         f.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} {msg}\n")
@@ -627,6 +671,8 @@ def lire_paquet(demarrer, maxi=15):
                 url = m.get("url") or chercher_page(m["notion"], sites_du_theme(m["theme"]), C.but_pour(m["theme"], m.get("source", "")))
                 texte = telecharger(url) if url else ""
                 url = arrivee(url) if url else url
+                if texte and (not m.get("url") or m.get("source") == "veille"):  # un lien donné par la personne est lu tel quel
+                    url, texte = en_anglais(url, texte)
             except (OSError, ValueError, KeyError, IndexError) as e:  # réseau ou blocage : pas de conclusion
                 journal(f"{m['notion']} : erreur réseau {e}")
                 m["doc_essai"] = datetime.now().date().isoformat()  # pas de nouvel essai avant demain
@@ -741,6 +787,21 @@ def test():
     import lire_skill
     import liens
     test_page_affichee()
+    html = "<h1>Réglages</h1><p>Rien ici.</p><h2 id=a><a href=#a>\u200b</a><span>Port réseau</span><span>[modifier]</span></h2><table><tr><td>Le port vaut 25565 partout.</td></tr></table>"
+    assert titre_de_partie(html, "Le port vaut 25565 partout.") == "Port réseau" and titre_de_partie(html, "Absent de la page.") == "" == titre_de_partie("<p>Sans titre ici.</p>", "Sans titre ici.")
+    doc = "Run claude --resume with MAX_TOKENS=25000 in settings.json, port 8080, version 2.1.30. "
+    pages = {"https://a.invalid/docs/en/x": doc * 9, "https://docs.a.invalid/3/y": doc * 9, "https://a.invalid/docs/en/accueil": "Welcome to the docs. " * 60}
+
+    def faux(u):
+        if u not in pages:
+            raise OSError("404")
+        return pages[u]
+    with patch.dict(globals(), telecharger=faux, journal=lambda m: None):
+        fr = doc.replace("Run", "Lancez") * 9
+        assert en_anglais("https://a.invalid/docs/fr/x", fr) == ("https://a.invalid/docs/en/x", doc * 9)
+        assert en_anglais("https://docs.a.invalid/ja/3/y", fr)[0] == "https://docs.a.invalid/3/y"
+        for u in ("https://a.invalid/docs/fr/accueil", "https://a.invalid/docs/fr/absente", "https://a.invalid/docs/french/x", "https://a.invalid/docs/x-fr", "https://a.invalid/wiki/de/y"):
+            assert en_anglais(u, fr) == (u, fr), u
     for panne in (http.client.HTTPException("got more than 100 headers"), http.client.BadStatusLine("x"), http.client.LineTooLong("header line")):
         coupee = MagicMock()  # la page s'ouvre, puis sa lecture échoue
         coupee.__enter__.return_value, coupee.url, coupee.read.side_effect = coupee, "https://a.invalid/page", panne

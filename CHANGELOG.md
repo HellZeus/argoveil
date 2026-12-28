@@ -6,6 +6,13 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 
 ## À venir
 
+- **Une documentation traduite n’est plus lue deux fois.** Quand une page existe aussi en anglais, Argoveil lit maintenant la version anglaise. Avant, la même page pouvait être lue en français puis en anglais, et vérifiée deux fois. Les faits déjà là ne sont pas retirés, et un lien que tu donnes toi-même reste lu.
+- **Une vidéo refusée « pour un robot » est réessayée une fois.** Au moins 6 heures plus tard, Argoveil la remet à la fin de la file, une vidéo à la fois. Si elle échoue encore, elle reste dans les échecs.
+- **La base commune n’accepte plus de code seul.** Une ligne de commande sans explication, ou des cases de tableau sans phrase, ne voulaient rien dire une fois sorties de leur page. Le serveur les refuse maintenant. Les faits déjà là restent.
+- **Les nouveaux faits communs disent de quoi ils parlent.** Quand la page a des titres, le serveur prend celui de la partie citée, avec le titre de la page. Le texte du fait ne change pas.
+
+## À venir
+
 - **Des sous-sujets plus clairs dans le ciel.** Si ton PC a une carte graphique et le modèle local, Argoveil range les faits dans des sous-sujets livrés avec lui, comme « Redstone et mécanismes », au lieu de les grouper par ressemblance. Une catégorie change quand la plupart de ses faits sont rangés. La base commune en profite à mesure que ses faits sont rangés.
 - **La base commune se cherche aussi par le sens.** Dans « Savoir », la recherche dans la base commune ne trouvait que les faits contenant tes mots. Elle trouve maintenant aussi ceux qui parlent du même sujet avec d’autres mots, si la recherche par le sens est installée. Argoveil prépare ces faits peu à peu : au début, seule une partie est trouvée ainsi.
 - **L’accueil met les réponses les plus utiles en tête.** Si la recherche par le sens est installée, un petit modèle relit les premiers résultats et les remet en ordre quelques secondes après ta question, comme dans « Savoir ».

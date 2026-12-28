@@ -339,6 +339,11 @@ class _Redir(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+class Page(str):
+    """Texte d'une page lue ; « html » garde la page d'origine, pour y trouver le titre de la partie citée sans la relire."""
+    html = ""
+
+
 def _lire(url, lecture):
     """Lecture d'une page, dans le fil de lire_page. Lève OSError ou ValueError si elle n'est pas lisible ici."""
     ouvreur = urllib.request.OpenerDirector()  # monté à la main : ni fichier local, ni ftp, ni proxy
@@ -387,6 +392,8 @@ def _lire(url, lecture):
         raise ValueError("codage de page inconnu") from e
     if not texte or not qwen_doc.lisible(texte):
         raise ValueError("page vide ou illisible")
+    texte = Page(texte)
+    texte.html = html
     return texte
 
 
@@ -1094,7 +1101,8 @@ class Chef:
         return fait, cle
 
     def ajouter_fait(self, db, f):
-        if (prep := self.preparer_fait(f)) is None:
+        """Entrée d'un fait neuf : du code seul ou des cases de tableau sans phrase n'en font pas une tâche. Les faits déjà là ne sont pas retirés."""
+        if C.fragment_seul(f.get("texte") or "") or (prep := self.preparer_fait(f)) is None:
             return None
         fait, cle = prep
         return db.execute("INSERT OR IGNORE INTO taches(cle, fait, source) VALUES(?,?,?)",
@@ -1173,7 +1181,7 @@ class Chef:
                     continue
                 r = {**r, "petit": self.est_petit(db, nom, modele)}  # la preuve jointe vient-elle du petit modèle ? (son avis ne validera jamais seul, même celui du propriétaire)
                 neuf = {k: f.get(k) for k in ("theme", "sujet", "texte", "type", "categorie")} | {"source": src}
-                prep = self.preparer_fait(neuf)
+                prep = None if C.fragment_seul(f.get("texte") or "") else self.preparer_fait(neuf)
                 # un refus du chef (fait vidé) ne bloque pas pour toujours : la même proposition, avec sa preuve (relue ensuite par le chef), reprend sa place
                 ancien = prep and db.execute("SELECT id FROM taches WHERE cle=? AND ((etat='refuse' AND fait='{}') OR etat='expire')", (prep[1],)).fetchone()  # refus du chef ou fait expiré
                 if ancien:
@@ -1185,7 +1193,7 @@ class Chef:
                     db.execute("UPDATE taches SET etat='a_faire', fait=?, source=?, resultat=NULL, volontaire=NULL, jeton=NULL, echeance=NULL, essais=0, reponse=NULL, controles=0, controle_apres=0 WHERE id=?",
                                (json.dumps(prep[0], ensure_ascii=False), json.dumps(src, ensure_ascii=False), tid))
                 else:
-                    ajout = None if prep and not C.lien_youtube(src.get("url") or "") and self.meme_fait(db, prep[0], src.get("url")) else self.ajouter_fait(db, neuf)
+                    ajout = None if prep and not C.lien_youtube(src.get("url") or "") and self.meme_fait(db, prep[0], src.get("url")) else self.ajouter_fait(db, neuf) if prep else None
                     tid = ajout.lastrowid if ajout is not None and ajout.rowcount else None
                 res.append("refuse" if prep is None else "ajoute" if tid else "doublon")
                 if tid:
@@ -2031,6 +2039,7 @@ class Chef:
         page = page or (lire_page_membre if membre else lire_page)  # le choix se fait à l'appel : une clé de confiance garde ses places, un membre les siennes
         reponse = json.loads(t["reponse"]) if t["reponse"] else None
         motif = fautive = None
+        sujet = ""
         for url, citation in pages_a_relire(json.loads(t["source"]), reponse):
             if C.lien_youtube(url):
                 if citation:  # une vidéo n'est jamais une preuve : sa « citation » n'est jamais sautée, elle est refusée
@@ -2071,9 +2080,15 @@ class Chef:
             if not citation_exacte(citation, texte):
                 motif, fautive = "citation absente", url  # la page existe : candidate à la fraude (3 sites différents, voir ecarter_si_tricheur)
                 break
+            if not sujet and (partie := qwen_doc.titre_de_partie(getattr(texte, "html", ""), citation)) and not PRIVE.search(partie):
+                page_titre = C.titre_page(url)
+                sujet = (page_titre if page_titre.casefold().startswith(partie.casefold() + " · ") else f"{partie} · {page_titre}")[:120]
         with self.ecrire() as db:
             if not db.execute("SELECT 1 FROM taches WHERE id=? AND etat='a_relire_source' AND volontaire IS ?", (t["id"], t["volontaire"])).fetchone():
                 return True
+            if sujet and not motif and not (fait := json.loads(t["fait"])).get("sujet"):  # sans sujet, le fait ne se comprend pas sans sa page ; son texte ne change pas
+                t = {**t, "fait": json.dumps({**fait, "sujet": sujet}, ensure_ascii=False)}
+                db.execute("UPDATE taches SET fait=? WHERE id=?", (t["fait"], t["id"]))
             republier = bool(reponse and reponse.get("republier"))  # fait déjà publié, retiré le temps de relire ses pages (retirer_publiees)
             if republier:
                 if motif:  # la page a changé ou disparu : le fait ne revient pas ; son numéro n'est jamais réutilisé
@@ -3214,10 +3229,32 @@ def test():
     f2 = {**f1, "sujet": "Plugins", "texte": "La commande /plugins affiche la liste.", "type": "astuce"}
     bonne = lire_reponse({"preuves": [{"url": "https://minecraft.wiki/w/Server", "citation": "Le port par défaut est 25565 partout."}]})
     d = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)  # Windows garde parfois chef.sqlite un instant
+    for t in ("Iron Sword | iron_sword | 308 | Item", "conditional | false | false", "kill @e[type=chicken,limit=25]", "pip install claude-agent-sdk",
+              "boolean a = item.hasData(DataComponentTypes.CUSTOM_NAME);", "11.15 secondes (Java) / 1.15 secondes (Bedrock)", "§5 \\u00a75 dark purple"):
+        assert C.fragment_seul(t), t
+    for t in ("claude auth status | Afficher l’état d’authentification en JSON.", "Cmd Shift D | Toggle diff pane", "Lister vos worktrees : git worktree list",
+              "item.reset(); // remet la valeur d’origine", "/browser status # Check current connection", "Run claude --permission-mode auto through the gateway.", "Added random_sequence field.",
+              "Drinking milk now clears all effects.", "Valeur par défaut : 8", "Sniffers can now enter minecarts.", "Структурный блок можно поставить командой /setblock"):
+        assert not C.fragment_seul(t), t
     c = Chef(d.name)
     for nom in ("bob", "zoe"):
         c.inviter(nom)
     try:
+        res = []  # du code seul ne devient ni une tâche ni une proposition
+        assert c.importer([{**f1, "texte": "kill @e[type=chicken,limit=25]"}]) == 0 and c.proposer("bob", [{"texte": "conditional | false | false", "type": "astuce",
+                           "source": {"url": "https://minecraft.wiki/w/Server"}, "preuves": [{"url": "https://minecraft.wiki/w/Server", "citation": "conditional | false | false"}]}], res) == 0
+        assert res == ["refuse"], res
+        # le titre de la partie citée devient le sujet du fait proposé, avec le titre de la page ; le texte ne change pas
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d2:
+            c2, url, phrase = Chef(d2), "https://minecraft.wiki/w/Server", "Le port par défaut est 25565 partout."
+            c2.inviter("bob")
+            lue = Page(phrase)
+            lue.html = f"<h2>Réseau</h2><p>{phrase}</p>"
+            assert c2.proposer("bob", [{"texte": phrase, "type": "chiffre", "source": {"url": url}, "preuves": [{"url": url, "citation": phrase}]}]) == 1
+            assert c2.relire_source(lambda u: lue)
+            fait = json.loads(c2.db.execute("SELECT fait FROM taches").fetchone()[0])
+            assert fait["texte"] == phrase and fait["sujet"] == "Réseau · Server · minecraft.wiki", fait
+            c2.db.close()
         assert c.importer([f1, f1, {**f1, "texte": "LE PORT  par défaut est 25565."}, f2, {**f2, "type": "pub"}, {**f2, "texte": ""},
                            {**f2, "texte": "Tiré d'un document.", "source": {"document_prive": True}}]) == 2
         assert C.site("https://www.exemple.com:443/a") == C.site("https://exemple.com/b")
