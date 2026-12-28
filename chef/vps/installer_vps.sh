@@ -293,7 +293,8 @@ else
 fi
 systemctl enable --now fail2ban
 systemctl daemon-reload
-systemctl enable argoveil-chef argoveil-site argoveil-site-maj.timer argoveil-site-maj.path argoveil-site-compte.timer
+systemctl enable argoveil-chef argoveil-site argoveil-site-maj.timer argoveil-site-maj.path
+systemctl enable --now argoveil-site-compte.timer
 systemctl start argoveil-site-maj.path
 systemctl restart argoveil-chef  # le service a pu changer (secret de Caddy)
 systemctl restart caddy  # pas « reload » : sans administration, Caddy ne se recharge que par un redémarrage

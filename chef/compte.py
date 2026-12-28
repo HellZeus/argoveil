@@ -17,8 +17,9 @@ def compter(base):
 
 
 def ecrire(base, fichier):
-    tmp = Path(f"{fichier}.tmp")
-    tmp.write_text(json.dumps(compter(base)), encoding="utf-8")
+    tmp, ecartes = Path(f"{fichier}.tmp"), Path(fichier).with_name("ecartes.json")  # laissés de côté à la dernière mise à jour du site
+    moins = json.loads(ecartes.read_text(encoding="utf-8")) if ecartes.exists() else {}
+    tmp.write_text(json.dumps({k: v - moins.get(k, 0) for k, v in compter(base).items()}), encoding="utf-8")
     tmp.chmod(0o644)  # lu par le compte du site
     os.replace(tmp, fichier)
 
@@ -33,6 +34,9 @@ def test():
             db.commit()
         ecrire(base, f)
         assert json.loads(f.read_text(encoding="utf-8")) == {"n": 3, "verifies": 1}
+        (Path(d) / "ecartes.json").write_text('{"n": 1, "verifies": 1}', encoding="utf-8")
+        ecrire(base, f)
+        assert json.loads(f.read_text(encoding="utf-8")) == {"n": 2, "verifies": 0}
     print("compte.py : test ok")
 
 
