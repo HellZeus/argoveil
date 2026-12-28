@@ -252,15 +252,11 @@ chargerCiel(); chercher();
 /* Compteurs en direct : relus chaque minute. La liste et la carte, elles, sont refaites chaque heure. */
 let direct = null;
 const bilanHeure = bilanCiel;
-bilanCiel = () => {
-  const s = CIEL.stats;
-  if (s) { s.heure ??= {n: s.n, verifies: s.verifies}; Object.assign(s, direct || s.heure); }
-  bilanHeure();
-};
+bilanCiel = () => { if (direct && CIEL.stats) Object.assign(CIEL.stats, direct); bilanHeure(); };
 async function compter() {
   if (document.hidden) return;
-  const d = await fetch('/compte', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).catch(() => null);
-  if (d) { direct = d.n ? d : null; bilanCiel(); }  // chiffres trop vieux : retour à ceux de l'heure
+  const d = await fetch('/compte', {cache: 'no-store'}).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+  if (d.n) { direct = d; bilanCiel(); }
 }
 compter(); setInterval(compter, 60000);
 document.addEventListener('visibilitychange', compter);
@@ -291,7 +287,6 @@ document.addEventListener('click', async e => {
 """
 VOTES = "votes.jsonl"  # lot d'avis envoyé au chef (une indication pour l'équipe : il ne s'en sert jamais pour valider ou rejeter un fait)
 ACCUSE = "votes_recus.json"  # accusé de réception : écrit par le chef dans donnees_site, {"seq": N, "journal": J} = tous les avis du journal J jusqu'à N sont reçus
-ECARTES = "ecartes.json"  # combien de faits publics() laisse de côté : chef/compte.py les retire du compte
 COMPTE = "compte.json"  # écrit chaque minute par chef/compte.py
 LOT_VOTES = 1000  # avis au plus par lot
 ID_COMMUNE = re.compile(r"C[0-9]{1,9}")
@@ -703,8 +698,6 @@ def preparer(faits, dossier):
     ecrire(base_publique / "faits.jsonl", "".join(json.dumps(f, ensure_ascii=False) + "\n" for f in bons))
     classement, places = categories_publiques(A.lire(base_locale), bons), places_publiques(R.places(base_locale), bons, fouille.fouiller, mots)
     ecrire(base_publique / A.FICHIER, json.dumps(classement))
-    etats = lambda l: {"n": len(l), "verifies": sum(f.get("statut") == "verifie" for f in l)}  # noqa: E731
-    ecrire(base_publique / ECARTES, json.dumps({k: v - etats(bons)[k] for k, v in etats(tous).items()}))
     ecrire(base_publique / "ciel_places.json", json.dumps(places, ensure_ascii=False))
     ecrire(base_locale / "carte.json", json.dumps(carte.fabriquer(bons, places, classement)))  # même contenu contrôlé, pour les Argoveil (route /carte du chef)
     print(f"{len(bons)} faits prêts, {len(tous) - len(bons)} laissés de côté" + ("" if bons else " : le site est vidé (un fait retiré ne doit pas rester affiché)"))
