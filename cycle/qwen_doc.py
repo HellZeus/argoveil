@@ -801,6 +801,8 @@ def test():
     import lire_skill
     import liens
     test_page_affichee()
+    import io
+
     class Goutte:
         def read1(self, n):
             return b"x"
