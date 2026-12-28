@@ -4,7 +4,7 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
-## 0.9.83 — 27/12/2026
+## 0.9.83 — 28/12/2026
 
 - **Un site qui répond mal n’arrête plus la tâche.** Quand un site envoyait une réponse mal formée, la tâche en cours s’arrêtait. Argoveil le traite maintenant comme un site en panne et continue avec le reste.
 - **La base commune et ton propre travail passent chacun leur tour.** Si tu participes à la base commune, Argoveil fait une tâche pour elle, puis une pour toi. Avant, elle attendait souvent 30 minutes. Tes propres tâches peuvent donc prendre plus de temps. Un PC sans carte graphique adaptée et sans ChatGPT continue d’aider seulement la base commune. Le réglage caché qui réservait un PC à la base commune n’existe plus.
