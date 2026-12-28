@@ -4,15 +4,15 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
-## Upcoming
+## 0.9.84 — 2026-12-28
 
-- **Clearer subtopics in the sky.** If your PC has a graphics card and the local model, Argoveil sorts facts into subtopics shipped with it, such as “Redstone and mechanisms”, instead of grouping them by likeness. A category switches once most of its facts are sorted. The shared base benefits as its facts get sorted.
+- **Clearer subtopics in the sky.** If your PC has a graphics card and the local model, Argoveil sorts facts into subtopics shipped with it, such as “Redstone and mechanisms”, instead of grouping them by likeness. A category switches once most of its facts are sorted. The shared base benefits as its facts get sorted. The AI can pick the wrong subtopic for some facts, and the first sorting can take several minutes.
 - **The shared base can now be searched by meaning too.** In the knowledge page, searching the shared base only found facts containing your words. It now also finds facts on the same subject written in other words, if search by meaning is installed. Argoveil prepares these facts bit by bit: at first, only some are found this way.
 - **The home page puts the most useful answers first.** If search by meaning is installed, a small model rereads the first results and reorders them a few seconds after your question, as the knowledge page already does.
 - **Search by meaning no longer stops at 50 facts.** On the knowledge page, the others are now in the list, after the closest ones. If you take part in the shared base, it also searches your documents. This runs on your PC, nothing is sent.
 - **A button to learn what is missing.** Under each answer on the home page, “Keep learning about this topic” opens “My topics” with your question already filled in. Nothing changes until you click “Save”.
 - **The shared base better recognizes a sentence it has already checked.** A long sentence from the same page could be added a second time, for example when its final period was missing. The server now rejects it as a duplicate. Duplicates already there remain.
-- **Without a graphics card, the AI on your PC takes over from ChatGPT.** With the light version and “ChatGPT and the AI on your PC”, ChatGPT now does everything, videos included, up to the quota limit chosen in Settings. After that, the AI on your PC checks facts for the shared base, slowly, until the quota is back. You need to have chosen “Shared base” and installed the light version. If you already had this choice with the light version, Argoveil will now use your ChatGPT quota there.
+- **Without a graphics card, the AI on your PC takes over from ChatGPT.** With the light version and “ChatGPT and the AI on your PC”, ChatGPT now does everything, videos included, up to the quota limit chosen in Settings. After that, the AI on your PC checks facts for the shared base, slowly, until ChatGPT is back. You need to have chosen “Shared base” and installed the light version. If you already had this choice with the light version, Argoveil will now use your ChatGPT quota there.
 
 ## 0.9.83 — 2026-12-28
 
