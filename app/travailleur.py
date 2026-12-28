@@ -1227,7 +1227,7 @@ def test():
             arrets.append(pourquoi)
             t.proc = None
         with simule.object(garde, "raison_pause", lambda r, p=False: prise[0]), simule.object(t, "lancer", lancer_), simule.object(t, "arreter", arreter_), \
-                simule.object(t, "veiller", lambda: None), simule.object(commune, "a_faire", lambda *a: True), simule.object(commune, "noter_etat", lambda d_, **x: etats.append(x)):
+                simule.object(t, "veiller", lambda: None), simule.object(t, "commune_d_abord", lambda r_: False), simule.object(commune, "a_faire", lambda *a: True), simule.object(commune, "noter_etat", lambda d_, **x: etats.append(x)):
             t.proc, t.etape, t.echanges = Etape(), "Vérification par Qwen", False
             t.tour()
             assert lances == ["echanges"] and arrets == ["carte graphique prise par : blender"] and t.etat == "pause"  # l'étape lourde s'arrête d'abord
