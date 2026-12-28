@@ -12,9 +12,9 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 - **La base commune n’accepte plus de code seul.** Une ligne de commande sans explication, ou des cases de tableau sans phrase, ne voulaient rien dire une fois sorties de leur page. Le serveur les refuse maintenant. Les faits déjà là restent.
 - **Les nouveaux faits communs disent de quoi ils parlent.** Quand la page a des titres, le serveur prend celui de la partie citée, avec le titre de la page. Le texte du fait ne change pas.
 
-## À venir
+## 0.9.84 — 28/12/2026
 
-- **Des sous-sujets plus clairs dans le ciel.** Si ton PC a une carte graphique et le modèle local, Argoveil range les faits dans des sous-sujets livrés avec lui, comme « Redstone et mécanismes », au lieu de les grouper par ressemblance. Une catégorie change quand la plupart de ses faits sont rangés. La base commune en profite à mesure que ses faits sont rangés.
+- **Des sous-sujets plus clairs dans le ciel.** Si ton PC a une carte graphique et le modèle local, Argoveil range les faits dans des sous-sujets livrés avec lui, comme « Redstone et mécanismes », au lieu de les grouper par ressemblance. Une catégorie change quand la plupart de ses faits sont rangés. La base commune en profite à mesure que ses faits sont rangés. L’IA peut se tromper de sous-sujet pour certains faits, et le premier rangement peut durer plusieurs minutes.
 - **La base commune se cherche aussi par le sens.** Dans « Savoir », la recherche dans la base commune ne trouvait que les faits contenant tes mots. Elle trouve maintenant aussi ceux qui parlent du même sujet avec d’autres mots, si la recherche par le sens est installée. Argoveil prépare ces faits peu à peu : au début, seule une partie est trouvée ainsi.
 - **L’accueil met les réponses les plus utiles en tête.** Si la recherche par le sens est installée, un petit modèle relit les premiers résultats et les remet en ordre quelques secondes après ta question, comme dans « Savoir ».
 - **La recherche par le sens ne s’arrête plus à 50 faits.** Dans « Savoir », les suivants sont maintenant dans la liste, après les plus proches. Si tu participes à la base commune, elle cherche aussi dans tes documents. Ce calcul se fait sur ton PC, rien n’est envoyé.
