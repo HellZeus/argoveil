@@ -435,6 +435,7 @@ class Travailleur:
             return "Recherche poussée", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "approfondir"]
         # plus rien d'autre à faire : la base commune passe même deux fois de suite
         if not self.en_panne("Base commune") and commune.a_faire(self.donnees, r):
+            self.tour_perso = True
             return "Base commune", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "commune"]
         return None
 
@@ -830,7 +831,9 @@ def test():
         for buts in ({}, {"x": "y"}):
             assert (vu := [t.prochaine_etape({"yt2md": d, "profil": "complet", "buts": buts})[0] for _ in range(4)]) == ["Base commune", "Recherche poussée"] * 2, vu
         t.a_faire_cycle = lambda r: {}
-        assert [t.prochaine_etape({"yt2md": d, "profil": "complet"})[0] for _ in range(3)] == ["Base commune"] * 3  # plus rien à elle : la base commune sans arrêt
+        assert [t.prochaine_etape({"yt2md": d, "profil": "complet"})[0] for _ in range(3)] == ["Base commune"] * 3  # plus rien à lui : la base commune sans arrêt
+        t.a_faire_cycle = lambda r: {"tri": 5}
+        assert t.prochaine_etape({"yt2md": d, "profil": "complet"})[0] == "Tri par Qwen"  # du travail arrive pendant ce temps : c'est son tour
         t.preparer_lot = permis
         commune.a_faire, t.a_faire_cycle = vraie_commune, vrai_reste
         vrai_reste, t.a_faire_cycle = t.a_faire_cycle, lambda r: {"video_question": "bbbbbbbbbbb", "recherche": 3}
