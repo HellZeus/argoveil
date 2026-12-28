@@ -365,15 +365,17 @@ class Travailleur:
         (self.file / "en_premier.txt").write_text("".join(i + "\n" for i in self.premiers() if i != p.stem), encoding="utf-8")
         self.noter(f"vidéo remise dans la file pour un seul nouvel essai : {p.stem}")
 
-    def noter_alerte(self, code):
-        """Étape arrêtée sur une erreur : sa signature (mesures.signature), ou seulement son code si elle n'a rien écrit."""
+    def erreurs_de_l_etape(self):
         try:
             with open(self.donnees / "erreurs.log", "rb") as f:
                 f.seek(max(self.erreurs_a, f.seek(0, os.SEEK_END) - 65536))
-                texte = f.read().decode("utf-8", errors="replace")
+                return f.read().decode("utf-8", errors="replace")
         except OSError:
-            texte = ""
-        mesures.alerter(mesures.signature(texte) or f"arrêt {code} {self.etape}", self.reglages())
+            return ""
+
+    def noter_alerte(self, code):
+        """Étape arrêtée sur une erreur : sa signature (mesures.signature), ou seulement son code si elle n'a rien écrit."""
+        mesures.alerter(mesures.signature(self.erreurs_de_l_etape()) or f"arrêt {code} {self.etape}", self.reglages())
 
     def veiller(self):
         """Chaque minute : l'étape en cours écrit-elle encore son avancement ? Sinon, signalée une fois."""
@@ -392,6 +394,9 @@ class Travailleur:
             self.veille_a = float("inf")
             self.noter(f"sans avancer depuis {MUETTE_S // 60} min : {self.etape}")
             mesures.alerter(f"sans avancer {self.etape}", self.reglages())
+            if (lieu := mesures.signature(self.erreurs_de_l_etape())).startswith("erreur Blocage "):
+                self.noter(f"arrêtée à {lieu.split()[-1]}")
+                mesures.alerter(lieu, self.reglages())
 
     def preparer_lot(self, seulement=()):
         """Écrit la liste des vidéos à analyser pour le moteur (ids_actifs.txt + liens\\<id>.txt) : LOT_MAX au plus, pour qu'une

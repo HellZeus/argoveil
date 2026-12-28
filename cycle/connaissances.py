@@ -12,6 +12,7 @@ import os
 import re
 import subprocess
 import sys
+import faulthandler
 import threading
 import time
 from collections import defaultdict
@@ -694,6 +695,17 @@ def manques_fichier():
     return base() / "manques.jsonl"
 
 
+BLOCAGE_S = 40 * 60  # avant MUETTE_S (app\\travailleur.py)
+
+
+def guetter_blocage(actif=True):
+    """Étape muette depuis BLOCAGE_S : la ligne où elle est arrêtée s'écrit dans erreurs.log. Rien n'est coupé."""
+    try:
+        faulthandler.dump_traceback_later(BLOCAGE_S, file=sys.stderr) if actif else faulthandler.cancel_dump_traceback_later()
+    except (OSError, ValueError, RuntimeError, AttributeError):  # pas de sortie d'erreurs (fenêtre sans console)
+        pass
+
+
 class Suivi:
     """Avancement d'une étape, lu par la fenêtre : CYCLE_DONNEES\\avancement\\<etape>.json (écrit à chaque unité)."""
 
@@ -709,6 +721,7 @@ class Suivi:
         with self.verrou:
             self.etat["ecoule_s"] = int(datetime.now().timestamp() - self.debut)
             ecrire_atomique(self.chemin, json.dumps(self.etat, ensure_ascii=False))
+        guetter_blocage(not self.etat["fini"])
 
     def en_cours(self, texte):
         self.etat["en_cours"] = texte[:150]

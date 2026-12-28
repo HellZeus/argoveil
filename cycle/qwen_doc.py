@@ -262,6 +262,20 @@ def ouvrir(req, timeout=30):
     return ouvreur_sur().open(req, timeout=timeout)
 
 
+LECTURE_S = 90  # en tout : « timeout » ne limite que le silence, une page envoyée au compte-gouttes bloquait l'étape sans fin
+
+
+def lire_borne(r, maxi):
+    """r.read(maxi), en LECTURE_S au plus ; sinon TimeoutError, comme un site qui ne répond pas."""
+    fin, morceaux, reste, lire = time.monotonic() + LECTURE_S, [], maxi, getattr(r, "read1", r.read)
+    while reste and (m := lire(min(reste, 1 << 16))):
+        morceaux.append(m)
+        reste -= len(m)
+        if time.monotonic() > fin:
+            raise TimeoutError("page trop lente")
+    return b"".join(morceaux)
+
+
 CONNEXION = re.compile(r"/(?:log-?in|sign-?in|sign_in|auth|oauth2?|sso|session|accounts?|connexion|identification)(?:[/.?]|$)", re.I)
 
 
@@ -273,7 +287,7 @@ def lue_sans_session(url, delai=15, passage=""):
     requete.stricte = True  # chaque destination d'un site connu est contrôlée avant d'être suivie
     try:
         with ouvrir(requete, timeout=delai) as r:
-            arrivee, code, debut, charset = r.url, getattr(r, "status", 200), r.read(3_000_000 if passage else 200_000), r.headers.get_content_charset()
+            arrivee, code, debut, charset = r.url, getattr(r, "status", 200), lire_borne(r, 3_000_000 if passage else 200_000), r.headers.get_content_charset()
     except urllib.error.HTTPError as e:
         return "connexion" if e.code in (401, 403) else ""
     except RedirectionRefusee:
@@ -343,13 +357,13 @@ def telecharger(url):
         if not pdf_permis() and (r.headers.get_content_type() == "application/pdf" or urllib.parse.urlparse(r.url).path.lower().endswith(".pdf")):
             return ignorer_pdf(url)  # rien n'est lu de plus
         try:
-            brut = r.read(PAGE_MAX)
+            brut = lire_borne(r, PAGE_MAX)
         except http.client.IncompleteRead as e:  # connexion coupée avant la fin : la page reçue suffit (sinon toute l'étape tombait)
             brut = e.partial
         if brut[:1024].lstrip().startswith(b"%PDF-"):  # un PDF n'est pas une page web
             if not pdf_permis():
                 return ignorer_pdf(url)
-            brut += r.read(PDF_MAX)
+            brut += lire_borne(r, PDF_MAX)
             return pdf_en_texte(brut) if len(brut) < PDF_MAX else ""
         if len(brut) == PAGE_MAX and r.read(1):
             journal(f"Page de plus de {PAGE_MAX // 1_000_000} Mo, fin pas lue : {url[:200]}")
@@ -787,6 +801,18 @@ def test():
     import lire_skill
     import liens
     test_page_affichee()
+    class Goutte:
+        def read1(self, n):
+            return b"x"
+        read = read1
+    horloge = iter(range(0, 10_000, 10))
+    with patch.object(time, "monotonic", lambda: next(horloge)):
+        try:
+            lire_borne(Goutte(), 10**6)
+            assert False, "une page au compte-gouttes doit être abandonnée"
+        except TimeoutError:
+            pass
+    assert lire_borne(io.BytesIO(b"a" * 200_000), 150_000) == b"a" * 150_000 and lire_borne(io.BytesIO(b"ab"), 10) == b"ab"
     html = "<h1>Réglages</h1><p>Rien ici.</p><h2 id=a><a href=#a>\u200b</a><span>Port réseau</span><span>[modifier]</span></h2><table><tr><td>Le port vaut 25565 partout.</td></tr></table>"
     assert titre_de_partie(html, "Le port vaut 25565 partout.") == "Port réseau" and titre_de_partie(html, "Absent de la page.") == "" == titre_de_partie("<p>Sans titre ici.</p>", "Sans titre ici.")
     doc = "Run claude --resume with MAX_TOKENS=25000 in settings.json, port 8080, version 2.1.30. "

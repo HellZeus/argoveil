@@ -22,7 +22,7 @@ CLES = OPERATIONS + TACHES  # contrôlées aussi par le chef
 JOURS_GARDES, JOURS_ENVOYES = 30, 3
 # Ce qui a cassé, en une signature : jamais le texte de l'erreur, qui peut nommer un dossier ou un fait. Contrôlé aussi par le chef.
 ALERTES_MAX = 100  # par envoi
-NOTRES = ("AdressePrivee", "Arret", "BadZipFile", "ErreurTelechargement", "Illisible", "Invalide", "LectureImpossible", "LimiteWeb", "ModeleAbsent", "Occupe", "ProjetTropGros", "RedirectionRefusee")  # nos classes d'erreur dont le nom ne finit pas par Error… : par leur nom exact (test)
+NOTRES = ("AdressePrivee", "Arret", "BadZipFile", "Blocage", "ErreurTelechargement", "Illisible", "Invalide", "LectureImpossible", "LimiteWeb", "ModeleAbsent", "Occupe", "ProjetTropGros", "RedirectionRefusee")  # nos classes d'erreur dont le nom ne finit pas par Error… : par leur nom exact (test)
 ALERTE = re.compile(r"(?:erreur (?:(?=[A-Z])[A-Za-z]{0,30}(?:Error|Exception|Erreur|Expired|Exit|Interrupt|Iteration)|" + "|".join(NOTRES) + r") (?:app|cycle|moteur)/[a-z0-9_]{1,40}\.py:[0-9]{1,6}|page [A-Z][A-Za-z]{2,30}Error [0-9]{1,6}|vidéo (?:moteur|chatgpt|site|inconnue)"  # vidéo privée, effacée… : ne regarde que la personne, jamais compté
                     r"|(?:arrêt -?[0-9]{1,10}|sans avancer) (?:" + "|".join(map(re.escape, TACHES)) + "))")
 VERSION = re.compile(r"[0-9]{1,4}(?:\.[0-9]{1,4}){2}")
@@ -64,7 +64,13 @@ def ajouter(cle, secondes, echec=False, reglages=None):
 def signature(texte):
     """« erreur KeyError cycle/commune.py:512 » : la dernière erreur d'un journal, et la dernière ligne d'Argoveil qui y mène. "" si rien de sûr."""
     lieu = trouve = ""
+    fige = False  # « Timeout (0:40:00)! » de connaissances.guetter_blocage : l'endroit exact est la première ligne d'Argoveil, pas la dernière
     for l in texte.splitlines():
+        if l.startswith("Timeout ("):
+            fige, lieu = True, ""
+        elif fige and (f := re.match(r'\s+File "[^"]*[\\/](app|cycle|moteur)[\\/](\w+\.py)", line (\d+) in ', l)) and (RACINE / f[1] / f[2]).is_file():
+            fige, trouve = False, f"erreur Blocage {f[1]}/{f[2]}:{f[3]}"
+            continue
         if l.startswith("Traceback "):
             lieu = ""
         elif f := re.match(r'\s+File "[^"]*[\\/](app|cycle|moteur)[\\/](\w+\.py)", line (\d+)', l):
@@ -222,6 +228,8 @@ json.decoder.JSONDecodeError: D:/Secret/fait.txt
         assert signature(trace) == "erreur JSONDecodeError cycle/commune.py:512" and signature("") == signature("KeyError: x") == signature(trace.replace("commune.py", "mon_secret.py")) == ""
         ligne = f'Traceback (most recent call last):\n  File "{RACINE / "cycle" / "commune.py"}", line 5, in x\n    y()\n    ~^^\n'
         assert signature(ligne + "ValueError: ligne 1\nMartinDupont: secret\nMartinError: secret\nMarseille\n") == "erreur ValueError cycle/commune.py:5"
+        fige_ = 'Timeout (0:40:00)!\nThread 0x1 (most recent call first):\n  File "C:/py/socket.py", line 9 in recv\n  File "D:/x/cycle/commune.py", line 12 in lire\n  File "D:/x/cycle/commune.py", line 99 in passage\n'
+        assert signature(fige_) == "erreur Blocage cycle/commune.py:12" and ALERTE.fullmatch(signature(fige_))
         assert signature(ligne + "MartinDupont: secret\nKeyError: x\n") == "" and signature(ligne + "app.astra_texte.Erreur: secret") == "erreur Erreur cycle/commune.py:5"
         definies = {c for p in (*RACINE.glob("app/*.py"), *RACINE.glob("cycle/*.py"), *RACINE.glob("moteur/*.py")) for c in re.findall(r"^ *class ([A-Z]\w*)\((?:\w+\.)?(?:\w*Error|Exception)\)", p.read_text(encoding="utf-8"), re.M)}
         assert len(definies) > 9 and not (oubliees := [c for c in definies if not ALERTE.fullmatch(f"erreur {c} cycle/a.py:1")]), oubliees
