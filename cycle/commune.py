@@ -83,8 +83,9 @@ PAR_ENVOI = 100   # comme PROPOSES_PAR_ENVOI du chef
 LOTS_MAX = 20     # lots lus par passage : un chef fou ne nous fait pas écrire sans fin (20 × 500 faits, le reste au passage suivant)
 LOT_MAX = 500     # comme VALIDEE_PAR_ENVOI du chef
 OCTETS_MAX = 20_000_000  # écrits dans base/commune.jsonl par passage
-CHAMPS = {"theme": 60, "sujet": 120, "texte": 2000, "type": 20, "categorie": 60, "rayon": 40, "statut": 20, "preuve": 500, "note": 600, "date": 10}  # longueurs maximales
+CHAMPS = {"theme": 60, "sujet": 120, "texte": 2000, "type": 20, "categorie": 60, "rayon": 40, "fr": 2000, "statut": 20, "preuve": 500, "note": 600, "date": 10}  # longueurs maximales
 RAYONS_PAR_ENVOI = 500  # comme chef\\chef.py
+TRADUCTIONS_PAR_ENVOI = 100  # idem
 CITATION = re.compile(r"Citation(?: de la page)? : « (.*?) »", re.S)
 PHRASE_PAGE = re.compile(r"Citation de la page : « (.*?) »", re.S)
 PAGE_ET_PHRASE = re.compile(r"\[(?:officielle|reconnue|autre)\] (https?://\S+) : [^«\[]*?Citation(?: de la page)? : « (.*?) »", re.S)
@@ -504,12 +505,19 @@ def en_francais(donnees):
         return True
 
 
+def carte_en_francais(donnees, faits):
+    """Les faits de la carte tels qu'ils s'affichent : la phrase française devant, l'original gardé."""
+    fait = traductions(donnees) if en_francais(donnees) else {}
+    return [{**f, "texte": fr, "original": f["texte"]} if isinstance(fr := fait.get(cle_texte(f["texte"])), str) and fr else f for f in faits]
+
+
 def cle_texte(t):
     return hashlib.sha256(t.encode()).hexdigest()[:24]
 
 
 def traductions(donnees):
-    """{clé du texte d'origine: sa traduction, "" si elle a été refusée par le contrôle, ou le nombre d'essais en panne}. Faites sur ce PC, jamais envoyées."""
+    """{clé du texte d'origine: sa traduction, "" si elle a été refusée par le contrôle, ou le nombre d'essais en panne}. Reçues avec la carte ou faites sur ce PC ;
+    seule une machine de l'équipe envoie les siennes, et seulement celles de phrases déjà publiques."""
     try:
         d = json.loads((Path(donnees) / "base" / "commune_fr.json").read_text(encoding="utf-8"))
         return d if isinstance(d, dict) else {}
@@ -517,9 +525,40 @@ def traductions(donnees):
         return {}
 
 
-def a_traduire(donnees):
-    """Textes communs en anglais pas encore traduits, si la fenêtre est en français. Jamais avec ChatGPT : ce serait pris sur le quota de la personne."""
+def echanger_traductions(client, donnees):
+    """Une phrase commune n'est traduite qu'une fois : le PC prend les traductions de la carte, une machine de l'équipe envoie celles qui y manquent
+    (une fois par carte reçue, comme les rayons). Rend (reçues, envoyées)."""
     import qwen_tri
+    base = Path(donnees) / "base"
+    recue, fait = carte.lire(base), traductions(donnees)
+    version, etat = str(recue.get("version") or "-"), lire_etat(donnees)
+    if etat.get("traductions_carte") == version:
+        return 0, 0
+    neuves, lot, servies = {}, {}, False
+    for f in recue.get("faits", []):
+        texte, fr, ici = f.get("texte") or "", f.get("fr"), fait.get(cle_texte(f.get("texte") or ""))
+        servies = servies or bool(fr)
+        if fr and not (isinstance(ici, str) and ici) and qwen_tri.traduction_sure(texte, fr):
+            neuves[cle_texte(texte)] = fr
+        elif not fr and isinstance(ici, str) and ici:
+            lot[f["id"][1:]] = ici
+    if neuves:
+        C.ecrire_atomique(base / "commune_fr.json", json.dumps({**fait, **neuves}, ensure_ascii=False))
+    noter_etat(donnees, traductions_servies=servies)
+    lot = list(lot.items()) if etat.get("equipe") is True else []
+    for i in range(0, len(lot), TRADUCTIONS_PAR_ENVOI):
+        client.envoyer("/traductions", traductions=dict(lot[i:i + TRADUCTIONS_PAR_ENVOI]))
+    noter_etat(donnees, traductions_carte=version)  # après l'envoi : coupé au milieu, il repart en entier, sans dégât
+    return len(neuves), len(lot)
+
+
+def a_traduire(donnees):
+    """Textes communs en anglais pas encore traduits, si la fenêtre est en français. Jamais avec ChatGPT : ce serait pris sur le quota de la personne.
+    Quand la carte apporte des traductions, seules les machines de l'équipe traduisent encore : les autres PC les reçoivent."""
+    import qwen_tri
+    etat = lire_etat(donnees)
+    if etat.get("traductions_servies") and etat.get("equipe") is not True:
+        return []
     if not en_francais(donnees) or astra_texte.choisi() or not lire_commune(donnees):
         return []
     fait = traductions(donnees)
@@ -1254,10 +1293,12 @@ def passage(aider=None):
                 raise
             etat_carte = "l'ancienne est gardée"
         suivi.fait(f"carte de la base commune : {etat_carte}")
-        if lire_etat(d).get("equipe") is True:
+        for echange in (envoyer_rayons, echanger_traductions):
+            if echange is envoyer_rayons and lire_etat(d).get("equipe") is not True:
+                continue
             try:
-                envoyer_rayons(client, d)
-            except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:  # serveur d'avant les rayons (403) ou réseau coupé : au prochain passage
+                echange(client, d)
+            except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:  # serveur d'avant ces échanges (403) ou réseau coupé : au prochain passage
                 if isinstance(e, urllib.error.HTTPError) and e.code == 401:
                     raise
         sens_communs(d)
@@ -1350,6 +1391,21 @@ def test():
     import chef as K
     import volontaire as V
     global adresse_publique, visibilite_lien
+    with tempfile.TemporaryDirectory() as r:  # traductions : reçues avec la carte et contrôlées ; envoyées par l'équipe seulement, une fois par carte
+        (Path(r) / "base").mkdir()
+        en, fr, autre = "The default port of the server is 25565.", "Le port par défaut du serveur est 25565.", "The view distance of the server is 10 chunks."
+        poser = lambda v, *f: C.ecrire_atomique(Path(r) / "base" / carte.FICHIER, json.dumps({"version": v, "faits": f}))
+        partis = []
+        cl = type("Client", (), {"envoyer": lambda self, chemin, **x: partis.append((chemin, x))})()
+        poser("v1", {"id": "C1", "texte": en, "fr": fr}, {"id": "C2", "texte": autre, "fr": "La distance de vue du serveur est de 12 chunks."})
+        assert echanger_traductions(cl, r) == (1, 0) and echanger_traductions(cl, r) == (0, 0) and traductions(r) == {cle_texte(en): fr} and not partis
+        assert lire_etat(r)["traductions_servies"] is True and a_traduire(r) == []
+        poser("v2", {"id": "C1", "texte": en}, {"id": "C2", "texte": autre})
+        assert echanger_traductions(cl, r) == (0, 0) and not partis  # pas de l'équipe : rien ne part
+        noter_etat(r, equipe=True)
+        poser("v3", {"id": "C1", "texte": en}, {"id": "C2", "texte": autre})
+        assert echanger_traductions(cl, r) == (0, 1) and echanger_traductions(cl, r) == (0, 0) and partis == [("/traductions", {"traductions": {"1": fr}})]
+        assert lire_etat(r)["traductions_servies"] is False
     with tempfile.TemporaryDirectory() as r:  # rayons : envoyés une fois ; un ancien serveur refuse, ils restent à envoyer
         (Path(r) / "base").mkdir()
         C.ecrire_atomique(Path(r) / "base" / A.RAYONS, json.dumps({"C1": "cu-pain", "C2": "cu-pain", "C9": "cu-pain", "F1": "cu-pain"}))

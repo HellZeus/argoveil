@@ -7,6 +7,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 ## Upcoming
 
 - **Translated documentation is no longer read twice.** When a page also exists in English, Argoveil now reads the English version. Before, the same page could be read in French and again in English, and checked twice. Facts already there are not removed, and a link you give yourself is still read.
+- **Shared facts in English are translated into French only once.** Each PC used to translate the same sentences on its own, and a PC set to “ChatGPT only” translated none. The French now comes with the shared base, and the original sentence stays visible. A translation that changes a number or a command is refused.
 - **A video refused “as a robot” is retried once.** At least 6 hours later, Argoveil puts it back at the end of the queue, one video at a time. If it fails again, it stays in the failures.
 - **The shared base no longer accepts code on its own.** A command line with no explanation, or table cells with no sentence, meant nothing once taken out of their page. The server now refuses them. Facts already there stay.
 - **New shared facts say what they are about.** When the page has headings, the server takes the heading of the quoted section, with the page title. The text of the fact does not change.

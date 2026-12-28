@@ -185,6 +185,7 @@ CREATE TABLE IF NOT EXISTS situations(nom TEXT PRIMARY KEY, code TEXT NOT NULL, 
 CREATE TABLE IF NOT EXISTS prives(auteur TEXT NOT NULL, id TEXT NOT NULL, fait TEXT NOT NULL, etat TEXT NOT NULL DEFAULT 'a_faire', volontaire TEXT, jeton TEXT, echeance REAL,
   essais INTEGER NOT NULL DEFAULT 0, reponse TEXT, quand REAL NOT NULL, PRIMARY KEY(auteur, id));  -- /prives : faits pas prouvés d'une machine de l'équipe, pour ses autres machines seulement ; jamais publiés, effacés dès que l'auteur a la réponse
 CREATE TABLE IF NOT EXISTS rapports(id INTEGER PRIMARY KEY AUTOINCREMENT, nom TEXT NOT NULL, quand REAL NOT NULL, texte TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS traductions(tache INTEGER PRIMARY KEY, original TEXT NOT NULL, texte TEXT NOT NULL);  -- un fait commun en français, traduit une seule fois par une machine de l'équipe
 CREATE TABLE IF NOT EXISTS rayons(tache INTEGER PRIMARY KEY, rayon TEXT NOT NULL);  -- sous-sujet d'un fait commun (cycle\\categories.py), rangé par une machine de l'équipe
 CREATE TABLE IF NOT EXISTS recontroles(tache INTEGER PRIMARY KEY, apres REAL NOT NULL, motif TEXT NOT NULL DEFAULT '');  -- vieux fait validé : pas avant « apres » ; motif : à recontrôler (il reste servi)
 """
@@ -200,7 +201,7 @@ INACTIVITE_S = 30 * 86400
 PREAVIS_S = 7 * 86400
 REFUS_MAX, PIEGES_RATES_MAX = 3, 2  # au-delà, une clé inscrite est écartée (retirée) : ses avis ne comptent plus
 ROUTES_VERIF = ("/etat", "/tache", "/rendre", "/reponse", "/validee", "/source_publique")  # /source_publique : le vérificateur passe par l'empreinte avant toute citation
-TOUTES_ROUTES = (*ROUTES_VERIF, "/proposer", "/carte", "/rapport", "/video", "/video_finie", "/videos_manques", "/relire", "/prives", "/mesures", "/rayons")  # vidéos communes : jamais le vérificateur du serveur (pas de carte graphique)
+TOUTES_ROUTES = (*ROUTES_VERIF, "/proposer", "/carte", "/rapport", "/video", "/video_finie", "/videos_manques", "/relire", "/prives", "/mesures", "/rayons", "/traductions")  # vidéos communes : jamais le vérificateur du serveur (pas de carte graphique)
 # Pourquoi un PC n'aide pas, dit par lui à la fin de son passage (/etat) : liste fermée, jamais un texte libre
 RAISONS = ("aide", "rien", "rendue", "pause", "heures", "carte", "quota", "quota_illisible", "codex_absent", "codex_deconnecte", "codex_erreur",
            "moteur_absent", "modele_absent", "memoire", "panne", "autre")
@@ -231,6 +232,7 @@ DONNABLE = ("(etat='a_faire' OR etat='en_cours' AND (echeance<:t OR :conf=1 AND 
 PROPOSES_PAR_JOUR = 300  # par volontaire ; plus haut pour certains : limites.json, commande « limite NOM N »
 PROPOSES_PAR_ENVOI = 100
 RAYONS_PAR_ENVOI = 500  # /rayons, comme cycle\\commune.py
+TRADUCTIONS_PAR_ENVOI = 100  # /traductions, idem
 HORS_SITE = "('refuse','abandon','sans_preuve','expire','a_relire_source')"  # états des faits qui ne sortent ni sur le site ni sur la carte
 RELECTURE_ATTENTE_S = 3600  # un PC qui a pris un lot sans rien rendre (IA en panne, trop lente) : /etat ne lui parle plus de relecture pendant ce temps, sinon il chargerait son IA chaque minute
 RELECTURES_PAR_ENVOI = 20  # /relire : environ 2 s par fait sur une carte graphique
@@ -2626,13 +2628,16 @@ class Chef:
         with self.verrou:
             lignes = self.db.execute(f"SELECT id, etat, fait, source, resultat FROM taches WHERE etat NOT IN {HORS_SITE} ORDER BY id").fetchall()
             rayons = dict(self.db.execute("SELECT tache, rayon FROM rayons").fetchall())
+            francais = {t: (o, fr) for t, o, fr in self.db.execute("SELECT tache, original, texte FROM traductions").fetchall()}
             pages = {}
             for a in self.db.execute("SELECT a.tache, a.confs FROM avis a JOIN proposes p ON p.tache=a.tache AND p.auteur=a.volontaire WHERE a.sens='pour' ORDER BY a.quand"):  # le lien d'une réponse reçue ne se voit jamais avant validation
                 for c in json.loads(a["confs"]):
                     pages.setdefault(a["tache"], c[0])
         # rangé d'après l'adresse quand la catégorie manque ; un fait en attente, d'après sa seule source : la preuve reçue distinguerait un piège
         faits = [f if t["etat"] == "valide" else {**f, "preuve": pages.get(t["id"], "")} for t, f in zip(lignes, self.sorties(lignes))]
-        return [{**f, "rayon": r} if A.rayon_valide(f["categorie"], r := rayons.get(t["id"])) else f for t, f in zip(lignes, faits)]
+        faits = [{**f, "rayon": r} if A.rayon_valide(f["categorie"], r := rayons.get(t["id"])) else f for t, f in zip(lignes, faits)]
+        # la phrase a changé depuis la traduction : l'original seul
+        return [{**f, "fr": francais[t["id"]][1]} if t["id"] in francais and francais[t["id"]][0] == f["texte"] else f for t, f in zip(lignes, faits)]
 
     @staticmethod
     def sorties(lignes):
@@ -2653,6 +2658,21 @@ class Chef:
                 t = db.execute(f"SELECT id, etat, fait, source, resultat FROM taches WHERE id=? AND etat NOT IN {HORS_SITE}", (int(k),)).fetchone()
                 if t and A.rayon_valide(self.sorties([t])[0]["categorie"], r):
                     db.execute("INSERT OR REPLACE INTO rayons VALUES(?,?)", (t["id"], r))
+                    n += 1
+        return n
+
+    def noter_traductions(self, traductions):
+        """/traductions : {numéro du fait: sa phrase en français}. L'appelant a vérifié que la clé est de l'équipe. Une demande mal formée est refusée en entier ;
+        un fait retiré ou une traduction qui change un chiffre, une commande ou le sens est seulement sauté. Le fait lui-même ne change pas. Rend le nombre gardé."""
+        if (not isinstance(traductions, dict) or not 0 < len(traductions) <= TRADUCTIONS_PAR_ENVOI
+                or not all(re.fullmatch(r"[1-9][0-9]{0,17}", k) and isinstance(fr, str) and 0 < len(fr) <= 2000 for k, fr in traductions.items())):
+            raise ValueError("traductions")
+        n = 0
+        with self.ecrire() as db:
+            for k, fr in traductions.items():
+                t = db.execute(f"SELECT id, etat, fait, source, resultat FROM taches WHERE id=? AND etat NOT IN {HORS_SITE}", (int(k),)).fetchone()
+                if t and qwen_verif.qwen_tri.traduction_sure(texte := self.sorties([t])[0]["texte"], fr) and not PRIVE.search(fr):
+                    db.execute("INSERT OR REPLACE INTO traductions VALUES(?,?,?)", (t["id"], texte, fr))
                     n += 1
         return n
 
@@ -3090,6 +3110,10 @@ def serveur(chef, ip="127.0.0.1", port=PORT, secret_proxy=None):
                     if r.get("fait"):
                         r["fait"]["pages"] = index_docs.pour_fait(chef.dossier, r["fait"]["fait"])  # travail préparé, comme pour /tache
                     return self.repondre(200, r)
+                if self.path == "/traductions":
+                    if not chef.de_l_equipe(nom):
+                        return self.repondre(403, {"erreur": "réservé aux machines de la maison"})
+                    return self.repondre(200, {"notes": chef.noter_traductions(d["traductions"])})
                 if self.path == "/rayons":
                     if not chef.de_l_equipe(nom):
                         return self.repondre(403, {"erreur": "réservé aux machines de la maison"})
@@ -3647,8 +3671,21 @@ def test_limites():
         assert poster("ana", "/rayons", {"rayons": {"900": "jv-redstone", "901": "cu-pain"}}) == (200, {"notes": 0})
         assert poster("ana", "/rayons", {"rayons": {"900": "cu-pain"}}) == (200, {"notes": 1})
         assert [f.get("rayon") for f in c.pour_site() if f["id"] == "C900"] == ["cu-pain"]
+        # traductions : clé de l'équipe seulement, contrôlées, servies avec le fait, oubliées si la phrase change
+        anglais_ = "The default port of the server is 25565."
+        resultat_ = lambda t: c.db.execute("UPDATE taches SET resultat=? WHERE id=900", (json.dumps({"texte": t, "statut": "verifie", "categorie": "cuisine"}),))
+        resultat_(anglais_)
+        assert [poster("ana", "/traductions", x)[0] for x in ({}, {"traductions": {}}, {"traductions": {"C900": "x"}}, {"traductions": {"900": ""}}, {"traductions": {"900": "x" * 2001}},
+                                                               {"traductions": {str(i): "x" for i in range(1, TRADUCTIONS_PAR_ENVOI + 2)}})] == [400] * 6
+        assert poster("ana", "/traductions", {"traductions": {"900": "Le port par défaut du serveur est 25566.", "901": "x"}}) == (200, {"notes": 0})
+        assert poster("ana", "/traductions", {"traductions": {"900": "Le port par défaut du serveur est 25565."}}) == (200, {"notes": 1})
+        fr_ = lambda: [f.get("fr") for f in c.pour_site() if f["id"] == "C900"]
+        assert fr_() == ["Le port par défaut du serveur est 25565."]
+        resultat_("The default port of the server is 25570.")
+        assert fr_() == [None]
         c.db.execute("DELETE FROM taches WHERE id=900")
         c.equipe("ana", False)
+        assert poster("ana", "/traductions", {"traductions": {"900": "x"}})[0] == 403
         assert poster("ana", "/carte", {})[1] == {"version": "v1", "nombre": 2, "texte": "ab"} and poster("ana", "/carte", {"morceau": 1})[1]["texte"] == "cd"
         assert poster("ana", "/carte", {"version": "v1"})[1] == {"version": "v1"} == poster("ana", "/carte", {"morceau": 2})[1]
         assert [poster("bob", "/carte", x)[0] for x in ({"morceau": -1}, {"morceau": True}, {"version": 3})] == [400] * 3

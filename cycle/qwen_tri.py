@@ -306,7 +306,12 @@ def en_francais(url, texte):
         t = " ".join(str(json.loads(brut(url, texte, EN_FRANCAIS))["texte"]).split())
     except (ValueError, KeyError, TypeError):
         return ""
-    return t if t and not anglais(t) and not MAL_TRADUIT.search(t) and meme_sens(texte, t) and len(texte) * 0.5 < len(t) < len(texte) * 2.2 + 40 else ""
+    return t if traduction_sure(texte, t) else ""
+
+
+def traduction_sure(texte, t):
+    """Même contrôle partout : ici, au serveur commun et sur le PC qui la reçoit."""
+    return bool(t) and not anglais(t) and not MAL_TRADUIT.search(t) and meme_sens(texte, t) and len(texte) * 0.5 < len(t) < len(texte) * 2.2 + 40
 
 
 def demander(url, texte, consigne_=None):

@@ -1637,7 +1637,7 @@ def fabrique(t):
             u = urlparse(self.path)
             if u.path in ("/ciel", "/chercher", "/fait") and (q := {k: v[0][:300] for k, v in parse_qs(u.query).items()}).get("base") == "commune":
                 c = T.commune.carte.lire(t.donnees / "base") if T.commune.lire_commune(t.donnees) else {}  # sans le choix « Base commune », rien n'est montré
-                faits, places, question = c.get("faits", []), c.get("places") or {}, q.get("q", "")
+                faits, places, question = T.commune.carte_en_francais(t.donnees, c.get("faits", [])), c.get("places") or {}, q.get("q", "")
                 yt2md = t.reglages()["yt2md"]
                 proches = C.sens.proches(t.donnees, yt2md, faits, [question])[0] if u.path == "/chercher" and question.strip() else None
                 r = (R.ciel(faits, places) if u.path == "/ciel" else R.chercher([f for f in faits if f["id"] == q.get("id")], "") if u.path == "/fait"

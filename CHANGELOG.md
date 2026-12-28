@@ -7,6 +7,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 ## À venir
 
 - **Une documentation traduite n’est plus lue deux fois.** Quand une page existe aussi en anglais, Argoveil lit maintenant la version anglaise. Avant, la même page pouvait être lue en français puis en anglais, et vérifiée deux fois. Les faits déjà là ne sont pas retirés, et un lien que tu donnes toi-même reste lu.
+- **Les faits communs en anglais sont traduits une seule fois.** Chaque PC traduisait les mêmes phrases de son côté, et un PC réglé sur « ChatGPT seul » n’en traduisait aucune. Tu reçois maintenant le français avec la base commune, et la phrase d’origine reste visible. Une traduction qui change un chiffre ou une commande est refusée.
 - **Une vidéo refusée « pour un robot » est réessayée une fois.** Au moins 6 heures plus tard, Argoveil la remet à la fin de la file, une vidéo à la fois. Si elle échoue encore, elle reste dans les échecs.
 - **La base commune n’accepte plus de code seul.** Une ligne de commande sans explication, ou des cases de tableau sans phrase, ne voulaient rien dire une fois sorties de leur page. Le serveur les refuse maintenant. Les faits déjà là restent.
 - **Les nouveaux faits communs disent de quoi ils parlent.** Quand la page a des titres, le serveur prend celui de la partie citée, avec le titre de la page. Le texte du fait ne change pas.
