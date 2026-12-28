@@ -28,6 +28,7 @@ Pas d'IA ici, seulement SQLite et la bibliothèque standard.
   python chef.py <dossier> proprietaire <nom> oui|non         la preuve de cette personne, relue par le chef, compte pour ses propres faits : seule si la source est officielle, sinon pour une voix
   python chef.py <dossier> rejuger                            juge de nouveau, avec les avis déjà là, les faits en attente ; publie ceux qui passent
   python chef.py <dossier> regler inscription oui|non          ouvre ou coupe l'inscription automatique (/inscrire)
+  python chef.py <dossier> recontrole [oui|non]                relit les preuves des vieux faits validés (éteint par défaut) ; sans mot : état, nombre à revoir, faits à recontrôler
   python chef.py test                                          contrôle rapide, sans réseau ni IA
 
 Vie d'une tâche : a_faire -> en_cours -> recu -> un avis de plus, puis a_faire (il en faut d'autres) ou une fin :
@@ -184,6 +185,7 @@ CREATE TABLE IF NOT EXISTS situations(nom TEXT PRIMARY KEY, code TEXT NOT NULL, 
 CREATE TABLE IF NOT EXISTS prives(auteur TEXT NOT NULL, id TEXT NOT NULL, fait TEXT NOT NULL, etat TEXT NOT NULL DEFAULT 'a_faire', volontaire TEXT, jeton TEXT, echeance REAL,
   essais INTEGER NOT NULL DEFAULT 0, reponse TEXT, quand REAL NOT NULL, PRIMARY KEY(auteur, id));  -- /prives : faits pas prouvés d'une machine de l'équipe, pour ses autres machines seulement ; jamais publiés, effacés dès que l'auteur a la réponse
 CREATE TABLE IF NOT EXISTS rapports(id INTEGER PRIMARY KEY AUTOINCREMENT, nom TEXT NOT NULL, quand REAL NOT NULL, texte TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS recontroles(tache INTEGER PRIMARY KEY, apres REAL NOT NULL, motif TEXT NOT NULL DEFAULT '');  -- vieux fait validé : pas avant « apres » ; motif : à recontrôler (il reste servi)
 """
 # Inscription automatique (/inscrire, sans clé) : un nom tiré au hasard, rôle « membre » (vérifier + proposer)
 PREFIXE_MEMBRE = "m-"
@@ -230,6 +232,8 @@ PROPOSES_PAR_ENVOI = 100
 RELECTURE_ATTENTE_S = 3600  # un PC qui a pris un lot sans rien rendre (IA en panne, trop lente) : /etat ne lui parle plus de relecture pendant ce temps, sinon il chargerait son IA chaque minute
 RELECTURES_PAR_ENVOI = 20  # /relire : environ 2 s par fait sur une carte graphique
 VALIDEE_PAR_ENVOI = 500
+MEME_TEXTE_MIN = 40  # signes : dès cette longueur, la même phrase de la même page est le même fait, quel que soit son sujet
+RECONTROLE_PAUSE_S = 30   # au plus une vieille preuve relue toutes les 30 s (environ 2 800 par jour) : les wikis ne sont pas martelés
 QUART = 4                # file des preuves : une relecture sur QUART va à une clé inscrite même si des clés de confiance attendent
 VOTES_MAX = 50_000          # lignes lues dans le fichier des avis du site
 VOTANTS_NEUFS_MAX = 30      # nouveaux votants du site acceptés par lecture du fichier
@@ -554,6 +558,11 @@ def conclusion(fait, source, avis):
     if any(a["sens"] == "contre" for a in avis):
         sortie.update(statut="conflit", note=f"Contradiction signalée. {sortie['note']}"[:600])
     return {**sortie, "source": source}
+
+
+def texte_nu(t):
+    """Le texte sans ce qui change d'une machine à l'autre : majuscules, forme des guillemets, puce ou « // » du début, ponctuation du bout."""
+    return re.sub(r"^(//|#+|[-*•])\s*", "", qwen_doc.norm(str(t or ""))).strip(" .;:!'\"")
 
 
 def source_propre(source):
@@ -1087,6 +1096,13 @@ class Chef:
         return db.execute("INSERT OR IGNORE INTO taches(cle, fait, source) VALUES(?,?,?)",
                           (cle, json.dumps(fait, ensure_ascii=False), json.dumps(f.get("source") or {}, ensure_ascii=False)))
 
+    def meme_fait(self, db, fait, url):
+        """La même phrase de la même page est déjà là, avec un sujet (ancien import : les PC n'en envoient plus) ou une autre ponctuation.
+        Une phrase courte peut servir à deux réglages (« Valeur par défaut : 8 ») : le sujet compte alors, comme avant."""
+        nu = texte_nu(fait["texte"])
+        return len(nu) >= MEME_TEXTE_MIN and bool(url) and any(texte_nu(json.loads(t["fait"]).get("texte")) == nu for t in db.execute(
+            "SELECT fait FROM taches WHERE json_extract(source, '$.url')=? AND etat NOT IN ('refuse', 'expire', 'sans_preuve')", (url,)))
+
     def importer_relu(self, faits, publier=None):
         """Importation de la commande « importer » (propriétaire) : chaque fait passe le contrôle de /proposer (fait_importable), puis entre en QUARANTAINE (« a_relire_source », auteur « import ») :
         le chef relit lui-même chaque page et y retrouve la citation avant tout prêt (/tache) ou publication, comme pour une proposition. Le fait est reconstruit des seuls champs autorisés (texte = morceau de la citation, type, source = adresse canonique) : thème, sujet et catégorie locaux sont retirés.
@@ -1163,7 +1179,7 @@ class Chef:
                     db.execute("UPDATE taches SET etat='a_faire', fait=?, source=?, resultat=NULL, volontaire=NULL, jeton=NULL, echeance=NULL, essais=0, reponse=NULL, controles=0, controle_apres=0 WHERE id=?",
                                (json.dumps(prep[0], ensure_ascii=False), json.dumps(src, ensure_ascii=False), tid))
                 else:
-                    ajout = self.ajouter_fait(db, neuf)
+                    ajout = None if prep and not C.lien_youtube(src.get("url") or "") and self.meme_fait(db, prep[0], src.get("url")) else self.ajouter_fait(db, neuf)
                     tid = ajout.lastrowid if ajout is not None and ajout.rowcount else None
                 res.append("refuse" if prep is None else "ajoute" if tid else "doublon")
                 if tid:
@@ -2086,6 +2102,70 @@ class Chef:
             else:
                 db.execute("UPDATE taches SET etat='a_faire', volontaire=NULL, controles=0, controle_apres=0 WHERE id=?", (t["id"],))
         return True
+
+    # --- recontrôle des vieux faits validés (éteint tant que la ligne meta « recontrole » ne vaut pas « 1 ») ---
+    def a_recontroler(self, t0):
+        """[(dernier contrôle, tâche, texte du résultat)] des faits validés à revoir, les plus anciens d'abord (sans date lisible : en tête)."""
+        jour = lambda n: time.strftime("%Y-%m-%d", time.localtime(t0 - n * 86400))  # noqa: E731
+        vieux, vieux_date = jour(qwen_verif.REVOIR_JOURS), jour(qwen_verif.DATE_JOURS)
+        with self.verrou:
+            lignes = self.db.execute("SELECT t.id, t.resultat, (SELECT MAX(quand) FROM avis WHERE tache=t.id) quand FROM taches t LEFT JOIN recontroles r ON r.tache=t.id "
+                                     "WHERE t.etat='valide' AND COALESCE(r.apres, 0)<=?", (t0,)).fetchall()
+        sortie = []
+        for t in lignes:
+            f = json.loads(t["resultat"] or "{}")
+            age = str(f.get("verifie_le") or f.get("date") or (time.strftime("%Y-%m-%d", time.localtime(t["quand"])) if t["quand"] else ""))
+            if age <= (vieux_date if qwen_verif.DATE.search(str(f.get("texte") or "")) else vieux):
+                sortie.append((age, t["id"], t["resultat"]))
+        return sorted(sortie)
+
+    def recontroler(self, page=lire_page, maintenant=None):
+        """Relit la page de preuve d'UN vieux fait validé, sans IA. Phrase là : seule « verifie_le » change (même numéro de publication). Phrase absente d'une page lue :
+        noté « à recontrôler », le fait reste servi. Page illisible : REESSAI_JOURS plus tard. Ne retire jamais rien. Faux s'il n'y avait rien à faire.
+        shortcut: le fait noté n'est pas reprêté aux machines (il faudrait un état « validé mais en file ») ; seule la page de « preuve » est relue, pas la 2e d'un fait à deux sources."""
+        t0 = maintenant or time.time()
+        with self.verrou:
+            if not self.db.execute("SELECT 1 FROM meta WHERE cle='recontrole' AND valeur='1'").fetchone():
+                return False
+            if self.db.execute("SELECT 1 FROM taches WHERE etat IN ('a_relire_source','recu') AND controle_apres<=? LIMIT 1", (t0,)).fetchone():
+                return False  # jamais devant les preuves des nouveaux faits
+        choix = self.a_recontroler(t0)
+        if not choix:
+            return False
+        _, id_, resultat = choix[0]
+        url = json.loads(resultat or "{}").get("preuve") or ""
+        phrases = [citation_de(c) for a in self.avis(id_) if a["sens"] == "pour" for c in a["confs"] if c[0] == url]
+        phrases = [p for p in phrases if p]
+
+        def noter(jours, motif):
+            with self.ecrire() as db:
+                db.execute("INSERT INTO recontroles VALUES(?,?,?) ON CONFLICT(tache) DO UPDATE SET apres=excluded.apres, motif=COALESCE(NULLIF(excluded.motif, ''), motif)",
+                           (id_, t0 + jours * 86400, motif))
+        noter(qwen_verif.REESSAI_JOURS, "")  # noté AVANT la lecture : une panne, même imprévue, ne reboucle jamais sur ce fait
+        if not phrases:
+            noter(qwen_verif.REVOIR_JOURS, "aucune phrase de preuve à relire")
+            return True
+        try:
+            if publication(url) != "public":
+                return True
+            texte = page(url)  # hors verrou : le web est lent
+        except (OSError, ValueError):
+            return True
+        if any(citation_exacte(p, texte) for p in phrases):
+            with self.ecrire() as db:
+                if db.execute("UPDATE taches SET resultat=json_set(resultat, '$.verifie_le', ?) WHERE id=? AND etat='valide' AND resultat=?",
+                              (time.strftime("%Y-%m-%d", time.localtime(t0)), id_, resultat)).rowcount:
+                    db.execute("DELETE FROM recontroles WHERE tache=?", (id_,))
+        else:
+            noter(qwen_verif.REVOIR_JOURS, "phrase absente de la page")
+        return True
+
+    def etat_recontrole(self, maintenant=None):
+        with self.verrou:
+            actif = bool(self.db.execute("SELECT 1 FROM meta WHERE cle='recontrole' AND valeur='1'").fetchone())
+            notes = self.db.execute("SELECT t.id, r.motif, json_extract(t.resultat, '$.preuve') preuve, json_extract(t.resultat, '$.texte') texte "
+                                    "FROM recontroles r JOIN taches t ON t.id=r.tache WHERE t.etat='valide' AND r.motif<>'' ORDER BY t.id").fetchall()
+        return {"actif": actif, "a_revoir": len(self.a_recontroler(maintenant or time.time())), "a_recontroler": [dict(n) for n in notes]}
 
     def noter_sources(self, nom, accords, maintenant=None):
         """Après /source_publique : les couples (adresse, empreinte) dont le chef a lui-même retrouvé le passage pour CETTE clé, pour SOURCE_VUE_S secondes. Jamais une autre empreinte de la même adresse."""
@@ -3018,13 +3098,16 @@ def servir(chef, ip="127.0.0.1", port=PORT):
     threading.Thread(target=s.serve_forever, daemon=True).start()
     print(f"Chef d'orchestre prêt sur {ip}:{port} (Ctrl+C pour arrêter)", flush=True)
     def relire(file):
-        derniere = 0
+        derniere = recontrole = 0
         while True:
             try:
                 if file == "membres" and time.time() - derniere > 3600:
                     derniere = time.time()
                     chef.expirer()
                 rien = not chef.controler_une(file=file)
+                if rien and file == "confiance" and time.time() - recontrole >= RECONTROLE_PAUSE_S:  # seulement quand il n'y a rien de neuf
+                    recontrole = time.time()
+                    chef.recontroler()
             except Exception as e:  # noqa: BLE001 — une réponse bizarre ne doit pas arrêter le contrôle des autres
                 print(f"contrôle impossible : {type(e).__name__} {e}", flush=True)
                 rien = True
@@ -6289,6 +6372,65 @@ def test_videos():
         c.db.close()
 
 
+def test_meme_fait():
+    import tempfile
+    d = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+    c = Chef(d.name)
+    c.inviter("bob")
+    url, long = "https://code.claude.com/docs/en/mcp", "Claude Code waits for a task's result when the variable is set to 1."
+
+    ancien = lambda sujet, texte: c.importer([{"theme": "x", "sujet": sujet, "texte": texte, "type": "astuce", "source": {"url": url}}])  # noqa: E731  importé avant la 0.9 : avec un sujet
+
+    def envoi(texte, page=url):  # un PC n'envoie jamais le sujet
+        res = []
+        c.proposer("bob", [{"texte": texte, "type": "astuce", "source": {"url": page}, "preuves": [{"url": page, "citation": texte}]}], res)
+        return res[0]
+    assert ancien("Attente", long) and ancien("Port A", "Valeur par défaut : 8")
+    assert envoi("// " + long.replace("'", "’").rstrip(".")) == "doublon"  # sans sujet, même phrase, même page
+    assert envoi(long.replace("1", "0")) == "ajoute"  # un chiffre change : un autre fait
+    assert envoi(long, url + "-servers") == "ajoute"  # une autre page
+    assert envoi("Valeur par défaut : 8") == "ajoute"  # court : peut servir à un autre réglage
+    c.db.execute("UPDATE taches SET etat='sans_preuve' WHERE id=1")
+    assert envoi("// " + long) == "ajoute"  # l'ancien n'a pas trouvé sa preuve : la nouvelle a sa chance
+    c.db.close()
+    d.cleanup()
+
+
+def test_recontrole():
+    import contextlib, io, tempfile
+    d = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+    c = Chef(d.name)
+    url, phrase = "https://minecraft.wiki/w/Server", "Le port par défaut est 25565 partout."
+    c.inviter("ana")
+    c.importer([{"theme": "x", "sujet": "Port", "texte": phrase, "type": "chiffre"}])
+    c.db.execute("UPDATE taches SET etat='valide', resultat=?", (json.dumps({"texte": phrase, "statut": "verifie", "preuve": url}),))
+    c.db.execute("INSERT INTO avis VALUES(1,'ana','pour',?,'',?)", (json.dumps([[url, "officielle", f"Citation : « {phrase} »"]]), 1))  # dernier contrôle : 1970
+    ligne = lambda: tuple(c.db.execute("SELECT etat, pub, resultat FROM taches").fetchone())  # noqa: E731
+    avant, t0 = ligne(), time.time()
+
+    def panne(u):
+        raise OSError("panne")
+
+    def cli(*a):
+        o = io.StringIO()
+        with contextlib.redirect_stdout(o):
+            main([d.name, "recontrole", *a])
+        return o.getvalue()
+    assert not c.recontroler(panne) and ligne() == avant and cli().startswith("recontrôle éteint ; 1 fait(s) à revoir")
+    assert cli("oui").startswith("recontrôle allumé")
+    assert c.recontroler(panne, t0) and ligne() == avant and not c.etat_recontrole(t0)["a_recontroler"] and not c.recontroler(panne, t0 + 6 * 86400)  # panne : rien avant 7 jours
+    t1 = t0 + 8 * 86400
+    assert c.recontroler(lambda u: "Page refaite, tout autre texte.", t1) and ligne() == avant and len(c.validee_apres(0)[0]) == 1  # absente : toujours servi
+    assert "phrase absente de la page" in cli() and not c.recontroler(panne, t1 + 86400)
+    t2 = t1 + 91 * 86400
+    assert c.recontroler(lambda u: phrase, t2) and ligne()[:2] == avant[:2] and not c.etat_recontrole(t2)["a_recontroler"]
+    assert c.validee_apres(0)[0][0]["verifie_le"] == time.strftime("%Y-%m-%d", time.localtime(t2))
+    assert not c.recontroler(panne, t2 + 89 * 86400) and c.a_recontroler(t2 + 91 * 86400)
+    assert cli("non").startswith("recontrôle éteint") and not c.recontroler(panne, t2 + 91 * 86400)
+    c.db.close()
+    d.cleanup()
+
+
 def lire_votes(p):
     """Avis déposés par le compte du site : un fichier ordinaire (ni lien, ni tube) ; on lit au plus VOTES_OCTETS_MAX octets et VOTES_MAX lignes.
     Une ligne mal formée (JSON cassé, trop imbriqué) est sautée seule : un mauvais fichier ne fait jamais échouer le chef."""
@@ -6336,6 +6478,8 @@ def main(args):
         test_relire()
         test_preuves_en_attente()
         test_inscription()
+        test_meme_fait()
+        test_recontrole()
         return test()
     if len(args) < 2:
         raise SystemExit(__doc__)
@@ -6406,6 +6550,14 @@ def main(args):
             r = {}
         C.ecrire_atomique(chef.dossier / "reglages.json", json.dumps({**r, reste[0]: reste[1] == "oui"}))
         print(f"{reste[0]} : {reste[1]}")
+    elif ordre == "recontrole" and reste in ([], ["oui"], ["non"]):
+        if reste:
+            with chef.ecrire() as db:
+                db.execute("INSERT INTO meta VALUES('recontrole', ?) ON CONFLICT(cle) DO UPDATE SET valeur=excluded.valeur", ("1" if reste[0] == "oui" else "0",))
+        e = chef.etat_recontrole()
+        print(f"recontrôle {'allumé' if e['actif'] else 'éteint'} ; {e['a_revoir']} fait(s) à revoir ; {len(e['a_recontroler'])} à recontrôler")
+        for n in e["a_recontroler"]:
+            print(f"C{n['id']}  {n['motif']}  {n['preuve']}  {n['texte']}")
     elif ordre == "role" and len(reste) == 2 and reste[1] in CHEMINS:
         print(f"{reste[0]} : {reste[1]}" if chef.role(reste[0], reste[1]) else "volontaire inconnu")
     elif ordre == "generation" and len(reste) <= 1 and reste in ([], ["nouvelle"]):

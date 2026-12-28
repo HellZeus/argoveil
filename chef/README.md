@@ -45,6 +45,7 @@ Le même fait est donné à une autre personne, qui refait la recherche. Rien ne
 - Voir les faits à trancher : `python chef/chef.py DOSSIER a_trancher`
 - Décider : `python chef/chef.py DOSSIER trancher 12 valide` (ou `refuse`)
 - Écrire les deux bases, sans nom de volontaire : `python chef/chef.py DOSSIER exporter` (`validee.jsonl` et `a_valider.jsonl`)
+- Recontrôler les vieux faits validés (éteint par défaut) : `python chef/chef.py DOSSIER recontrole oui` (ou `non` ; sans mot : état, nombre à revoir, faits à recontrôler). Le chef relit seul les pages de preuve, sans IA, et ne retire jamais rien.
 - Ajouter des pièges : `python chef/chef.py DOSSIER pieges faux.jsonl`. Ce sont des faits **faux exprès**. Une tâche sur dix en est un, jamais deux fois le même pour une personne, et ils ne sont jamais rangés dans une base.
 - `etat` montre par volontaire les preuves inventées et les pièges ratés. Rien n'est automatique : l'équipe décide de `retirer` quelqu'un. Ses avis ne comptent alors plus pour les faits pas encore validés ; ceux déjà validés ne changent pas.
 
