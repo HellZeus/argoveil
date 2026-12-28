@@ -77,6 +77,7 @@ ATTENTES_IA_S = (60, 120, 300, 600)  # ChatGPT muet ou en erreur : avant le proc
 REGARD_S = 60     # entre-temps, une petite question au chef chaque minute : dès qu'un fait attend, on repasse
 REPRISE_S = 86_400  # les faits gardés faute de page confirmée sont retentés une fois par jour
 RAISONS_REPRISES = ("pas lisible depuis internet", "source pas publique")
+SENS_CPU = 200  # empreintes de sens par passage sans carte graphique
 TACHES = 5        # tâches de vérification par passage, puis la main revient aux sujets de la personne
 PAR_ENVOI = 100   # comme PROPOSES_PAR_ENVOI du chef
 LOTS_MAX = 20     # lots lus par passage : un chef fou ne nous fait pas écrire sans fin (20 × 500 faits, le reste au passage suivant)
@@ -1007,15 +1008,25 @@ def telecharger(client, donnees, chemin="/validee"):
     return n
 
 
-def sens_potato(d, n):
-    """Version légère : après de nouveaux faits reçus, leurs empreintes de sens (processeur) pour que la recherche les trouve par le sens."""
-    if (n or not lire_etat(d).get("titres")) and C.reglages().get("profil") == "potato":  # une fois de plus après l'arrivée des titres : l'empreinte vient de « titre : texte »
-        import sens
-        try:
-            sens.empreintes_cpu(faits(d))
-            noter_etat(d, titres=True)
-        except (OSError, RuntimeError, ValueError, KeyError, sqlite3.Error):
-            pass  # modèle absent ou en panne : ces faits restent trouvables par les mots, et le passage ne s'arrête pas pour ça
+def sens_communs(d):
+    """Empreintes de sens des faits communs (carte et base reçue) et des documents, calculées et gardées ici, sur tous les PC : sans elles, la recherche ne les trouve que par les mots.
+    Carte graphique : tout d'un coup ; processeur : SENS_CPU au plus, la suite au passage suivant."""
+    import sens
+    import documents
+    if time.time() < float(lire_etat(d).get("sens_essai", 0) or 0):
+        return
+    try:
+        if not (manque := sens.manquants([*carte.lire(Path(d) / "base").get("faits", []), *faits(d), *documents.faits(d)])):
+            return
+        if C.reglages().get("profil") != "potato" and (url := sens.serveur()):
+            try:
+                sens.vecteurs_faits(url, manque)
+            finally:
+                sens.fermer()  # la carte est rendue avant la vérification
+        else:
+            sens.empreintes_cpu(manque[:SENS_CPU])
+    except (OSError, RuntimeError, ValueError, KeyError, sqlite3.Error):  # ces faits restent trouvables par les mots, et le passage continue
+        noter_etat(d, sens_essai=time.time() + ATTENTE_S)
 
 
 def inscrire(d):
@@ -1212,7 +1223,6 @@ def passage(aider=None):
         suivi.quoi("reception")
         n = telecharger(client, d)
         suivi.fait(f"{n} fait(s) validé(s) reçu(s)")
-        sens_potato(d, n)
         suivi.quoi("carte")
         try:
             carte.telecharger(client, Path(d) / "base", propre)
@@ -1222,6 +1232,7 @@ def passage(aider=None):
                 raise
             etat_carte = "l'ancienne est gardée"
         suivi.fait(f"carte de la base commune : {etat_carte}")
+        sens_communs(d)
         seul = astra_texte.choisi()  # « ChatGPT seul » vérifie sans IA locale : la version légère aide aussi, sans modèle ni mémoire à prévoir
         leger = C.reglages().get("profil") == "potato" and not seul
         cpu = leger and bool(V.machine.peut_verifier_cpu() and V.qwen_tri.fichier_cpu())  # version légère : assez de mémoire et Qwen3-4B téléchargé
@@ -1559,7 +1570,9 @@ def test():
         import sens
         import volontaire as V
         vraies, appels, v_mem, v_fichier = sens.empreintes_cpu, [], V.machine.peut_verifier_cpu, V.qwen_tri.fichier_cpu
-        sens.empreintes_cpu = lambda fs: appels.append(len(fs))
+        v_manque, sens.manquants = sens.manquants, lambda fs: [f for f in fs if f["texte"] not in calcules]
+        calcules = set()
+        sens.empreintes_cpu = lambda fs: (appels.append(len(fs)), calcules.update(f["texte"] for f in fs))
         try:
             (d / "reglages.json").write_text(regl(profil="potato", commune_choix="commune"), encoding="utf-8")
             chef.importer([{**f1, "texte": "Un fait pour la version légère."}])
@@ -1634,6 +1647,7 @@ def test():
             (d / "base" / "faits.jsonl").unlink()
             (d / "commune_videos.json").unlink()
         finally:
+            sens.manquants = v_manque
             sens.empreintes_cpu, V.machine.peut_verifier_cpu, V.qwen_tri.fichier_cpu = vraies, v_mem, v_fichier
             (d / "reglages.json").write_text(regl(commune_choix="commune"), encoding="utf-8")
         # « Base commune » : les faits vérifiés partent tout seuls, jamais ceux qui contiennent un mot privé

@@ -1629,9 +1629,11 @@ def fabrique(t):
             u = urlparse(self.path)
             if u.path in ("/ciel", "/chercher", "/fait") and (q := {k: v[0][:300] for k, v in parse_qs(u.query).items()}).get("base") == "commune":
                 c = T.commune.carte.lire(t.donnees / "base") if T.commune.lire_commune(t.donnees) else {}  # sans le choix « Base commune », rien n'est montré
-                faits, places = c.get("faits", []), c.get("places") or {}
+                faits, places, question = c.get("faits", []), c.get("places") or {}, q.get("q", "")
+                yt2md = t.reglages()["yt2md"]
+                proches = C.sens.proches(t.donnees, yt2md, faits, [question])[0] if u.path == "/chercher" and question.strip() else None
                 r = (R.ciel(faits, places) if u.path == "/ciel" else R.chercher([f for f in faits if f["id"] == q.get("id")], "") if u.path == "/fait"
-                     else {**R.repondre(faits, q, places), "commune_vide": not faits})
+                     else {**R.repondre(faits, q, places, proches, lambda f: C.sens.classer(yt2md, question, f, q.get("classer") == "1")), "commune_vide": not faits})
                 return self.envoyer(json.dumps(r, ensure_ascii=False).encode("utf-8"))
             if self.path.startswith("/chercher?"):
                 base = t.donnees / "base"
@@ -1646,12 +1648,13 @@ def fabrique(t):
                             correspondants.append(f)
                     r = R.chercher(R.avec_categories(correspondants, base), "", maxi=len(correspondants))
                     return self.envoyer(json.dumps(r, ensure_ascii=False).encode("utf-8"))
-                proches = C.sens.proches(t.donnees, t.reglages()["yt2md"], faits, [question])[0] if question.strip() else None
                 if T.commune.lire_commune(t.donnees):  # une seule base : ce qui est parti est « Base commune », le reste est « seulement sur ce PC »
                     reste = {f["id"] for f in T.commune.chez_toi(t.donnees, faits)}
                     faits = [f if f.get("statut") != "verifie" or f["id"] in reste else {**f, "partage": True} for f in faits]
                 communs = [] if q.get("base") == "prive" else T.commune.faits(t.donnees, faits)
-                faits = R.avec_categories([f for f in faits if q.get("base") != "prive" or not f.get("partage")] + D.faits(t.donnees) + communs, base)
+                docs = D.faits(t.donnees)
+                proches = C.sens.proches(t.donnees, t.reglages()["yt2md"], [*faits, *docs, *communs], [question])[0] if question.strip() else None
+                faits = R.avec_categories([f for f in faits if q.get("base") != "prive" or not f.get("partage")] + docs + communs, base)
                 vide, faits = not faits, R.partie(faits, q.get("base", ""))
                 r = R.repondre(faits, q, R.places(base), proches,
                                lambda f: C.sens.classer(t.reglages()["yt2md"], question, f, q.get("classer") == "1"))
@@ -2458,6 +2461,11 @@ def test():
         assert lire("/ciel?base=commune")["etoiles"] == [] and lire("/chercher?q=&base=commune")["commune_vide"] is True and lire("/fait?id=C7&base=commune")["faits"] == []
         assert envoi({"commune_choix": "commune"})["reglages"]["commune_choix"] == "commune"
         assert [e[0] for e in lire("/ciel?base=commune")["etoiles"]] == ["C7"] and "C7" not in json.dumps(lire("/ciel"))
+        vrai_proches, C.sens.proches = C.sens.proches, lambda d, y, f, q: [{x["id"]: .9 for x in f if x["id"] == "C7"}]
+        try:  # aucun mot commun : la base commune se cherche aussi par le sens
+            assert lire("/chercher?q=zzz&base=commune")["ids"] == ["C7"]
+        finally:
+            C.sens.proches = vrai_proches
         assert lire("/chercher?q=four&base=commune")["ids"] == ["C7"] and lire("/fait?id=C7&base=commune")["faits"][0]["statut"] == "en_attente"
         # une seule base pour qui participe : le fait parti est « Base commune », sa copie sous la citation de la page n'est pas montrée deux fois, le reste est « seulement sur ce PC »
         fichiers = [Path(d) / "base" / "faits.jsonl", Path(d) / "base" / "commune.jsonl", Path(d) / "commune_vus.txt", Path(d) / "base" / "carte_commune.json"]

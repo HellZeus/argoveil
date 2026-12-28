@@ -4,6 +4,12 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## À venir
+
+- **La base commune se cherche aussi par le sens.** Dans « Savoir », la recherche dans la base commune ne trouvait que les faits contenant tes mots. Elle trouve maintenant aussi ceux qui parlent du même sujet avec d’autres mots, si la recherche par le sens est installée. Argoveil prépare ces faits peu à peu : au début, seule une partie est trouvée ainsi.
+- **L’accueil met les réponses les plus utiles en tête.** Si la recherche par le sens est installée, un petit modèle relit les premiers résultats et les remet en ordre quelques secondes après ta question, comme dans « Savoir ».
+- **La recherche par le sens ne s’arrête plus à 50 faits.** Dans « Savoir », les suivants sont maintenant dans la liste, après les plus proches. Si tu participes à la base commune, elle cherche aussi dans tes documents. Ce calcul se fait sur ton PC, rien n’est envoyé.
+
 ## 0.9.83 — 28/12/2026
 
 - **Un site qui répond mal n’arrête plus la tâche.** Quand un site envoyait une réponse mal formée, la tâche en cours s’arrêtait. Argoveil le traite maintenant comme un site en panne et continue avec le reste.

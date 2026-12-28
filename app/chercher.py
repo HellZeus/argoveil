@@ -128,11 +128,13 @@ def chercher(faits, question, statut="", theme="", maxi=30, proches=None, parmi=
         gardes = [i for i in part if part[i] >= total / 4]
         gardes.sort(key=lambda i: (faits[i - 1].get("statut") == "faux", -round(part[i] ** 2 * (1 + points[i]), 1), ORDRE.get(faits[i - 1].get("statut"), 9)))
         if proches:  # 1 / (60 + rang) dans chaque classement ; mesuré sur 62 questions : bonne réponse dans les 5 premières 49 fois au lieu de 45
-            par_sens = sorted((i for i, f in enumerate(faits, 1) if f.get("id") in proches), key=lambda i: -proches[faits[i - 1]["id"]])[:50]
+            par_sens = sorted((i for i, f in enumerate(faits, 1) if f.get("id") in proches), key=lambda i: -proches[faits[i - 1]["id"]])
             note = {}
-            for liste in (gardes, par_sens):
+            for liste in (gardes, par_sens[:50]):
                 for rang, i in enumerate(liste, 1):
                     note[i] = note.get(i, 0) + 1 / (60 + rang)
+            for i in par_sens[50:]:  # le reste du sujet suit, sans déranger les premiers
+                note.setdefault(i, proches[faits[i - 1]["id"]] / 1000)
             gardes = sorted(note, key=lambda i: (faits[i - 1].get("statut") == "faux", -note[i]))
         trouves = [{**faits[i - 1], "proche": i in part and part[i] < total / 2, "par_sens": i not in part} for i in gardes]
         notes = classer(trouves[:20]) if classer and len(trouves) > 1 else None
@@ -226,6 +228,10 @@ def repondre(faits, q, p=None, proches=None, classer=None):
 
 def test():
     import tempfile
+    # le sens : tout le sujet sort, même au-delà de 50, les plus proches d'abord
+    nb = [{"id": f"C{i}", "sujet": "", "texte": f"Phrase {i}", "statut": "verifie"} for i in range(80)]
+    r = chercher(nb, "montage", proches={f"C{i}": .5 + i / 1000 for i in range(70)})
+    assert r["total"] == 70 and r["ids"] == [f"C{i}" for i in range(69, -1, -1)]
     b = [{"id": "F1", "theme": "video-montage", "sujet": "Découpe des silences", "texte": "auto-editor enlève les blancs.", "statut": "probable"},
          {"id": "F2", "theme": "video-montage", "sujet": "Silence", "texte": "La commande coupe les silences d'une vidéo.", "statut": "faux"},
          {"id": "F3", "theme": "minecraft-serveur", "sujet": "Rechargement", "texte": "/mm reload recharge MythicMobs en 1.21.4", "statut": "verifie"}]

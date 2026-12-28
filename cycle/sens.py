@@ -243,9 +243,31 @@ def texte(f):
     return f"{f.get('sujet', '')} : {f.get('texte', '')}"
 
 
+def _phrase(f):
+    """Un fait commun traduit garde l'empreinte de sa phrase d'origine : le modèle lit les deux langues, et la traduction peut changer."""
+    return texte({**f, "texte": f["original"]}) if f.get("commune") and f.get("original") else texte(f)
+
+
+def _cle(f):
+    return hashlib.sha1(_phrase(f).encode("utf-8")).hexdigest()
+
+
+def manquants(faits):
+    """Faits sans empreinte gardée ; vide sans le modèle (rien à calculer)."""
+    if not fichier_modele():
+        return []
+    db = sqlite3.connect(C.base() / "sens.sqlite")
+    try:
+        db.execute("CREATE TABLE IF NOT EXISTS v (cle TEXT PRIMARY KEY, v BLOB)")
+        connus = {c for c, in db.execute("SELECT cle FROM v")}
+    finally:
+        db.close()
+    return list({c: f for f in faits if (c := _cle(f)) not in connus}.values())
+
+
 def vecteurs_faits(url, faits):
     """Empreintes des faits, gardées dans base\\sens.sqlite : seuls les nouveaux faits sont calculés."""
-    cles = [hashlib.sha1(texte(f).encode("utf-8")).hexdigest() for f in faits]
+    cles = [_cle(f) for f in faits]
     db = sqlite3.connect(C.base() / "sens.sqlite")
     try:
         db.execute("CREATE TABLE IF NOT EXISTS v (cle TEXT PRIMARY KEY, v BLOB)")
@@ -253,7 +275,7 @@ def vecteurs_faits(url, faits):
         manque = [i for i, c in enumerate(cles) if c not in connus]
         for k in range(0, len(manque), PAQUET):
             lot = manque[k:k + PAQUET]
-            for i, v in zip(lot, empreintes(url, [texte(faits[i]) for i in lot])):
+            for i, v in zip(lot, empreintes(url, [_phrase(faits[i]) for i in lot])):
                 connus[cles[i]] = v
                 db.execute("INSERT OR REPLACE INTO v VALUES (?, ?)", (cles[i], v.tobytes()))
             db.commit()
@@ -300,7 +322,7 @@ def proches(donnees, yt2md, faits, questions):
         finally:
             db.close()
         # shortcut: tout est relu et comparé à chaque question, à garder en mémoire au-delà de 50 000 faits
-        v = {f["id"]: array("f", connus[c]) for f in faits if (c := hashlib.sha1(texte(f).encode("utf-8")).hexdigest()) in connus}
+        v = {f["id"]: array("f", connus[c]) for f in faits if (c := _cle(f)) in connus}
         if not v:
             return rien
         with _verrou:
@@ -380,6 +402,14 @@ def test():
     from unittest.mock import patch as sans
     with sans.object(C, "nv", side_effect=RuntimeError("moteur absent")):
         assert fichier_modele() is None  # moteur pas encore installé : jamais une panne
+    # même clé à l'écriture et à la lecture : un fait calculé n'est plus « manquant », et un fait commun traduit garde celle de l'original
+    import tempfile
+    un, commun = {"id": "F1", "sujet": "S", "texte": "a"}, {"id": "C1", "sujet": "S", "texte": "traduit", "original": "b", "commune": True}
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d, sans.object(C, "base", lambda: Path(d)), \
+            sans.dict(globals(), fichier_modele=lambda *a: "x", empreintes=lambda u, t: [array("f", [1.0]) for _ in t]):
+        assert len(manquants([un, commun])) == 2
+        vecteurs_faits("x", [un, commun])
+        assert not manquants([un, {**commun, "texte": "autre traduction"}]) and len(manquants([{**un, "texte": "c"}])) == 1
     """Le plafond de mémoire du job Windows : places des champs, puis un vrai programme qui dépasse le plafond échoue, sans plafond il passe."""
     assert ctypes.sizeof(_Limites) == 144 and _Limites.drapeaux.offset == 16 and _Limites.memoire_job.offset == 120
     code = "x = bytearray(400 * 2**20); x[::4096] = b'1' * len(x[::4096]); print('ok')"

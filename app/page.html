@@ -3162,6 +3162,8 @@ onglets.forEach(b => b.onclick = () => ouvrir(b.dataset.onglet));
 /* L'onglet de « Savoir » où se trouve un fait. */
 const ouRange = f => !participe() ? '' : f.commune || f.partage ? 'commune' : ['verifie', 'document_prive'].includes(f.statut) ? 'prive' : 'averifier';
 const PROVENANCE = f => f.commune || f.partage ? t('b.commune') : String(f.id || '').startsWith('D') ? t('a.mesDocuments') : t(!participe() ? 'a.maBase' : f.statut === 'verifie' ? 's.surCePC' : 's.aVerifier');
+/* La seconde demande remet les plus utiles en tête (petit modèle de classement, quelques secondes). */
+let numA = 0;
 $('formA').onsubmit = async e => {
   e.preventDefault();
   const champ = $('aQ'), q = champ.value.trim(), zone = $('reponseA');
@@ -3169,8 +3171,19 @@ $('formA').onsubmit = async e => {
   if (!champ.reportValidity()) return;
   zone.classList.remove('cache');
   zone.innerHTML = `<p role="status">${t('a.jeCherche')}</p>`;
+  const n = ++numA, demander = classer => lireJSON('/chercher?' + new URLSearchParams({q, maxi: 8, base: 'reponse', classer}));
   let r;
-  try { r = await lireJSON('/chercher?' + new URLSearchParams({q, maxi: 8, base: 'reponse'})); } catch { zone.innerHTML = `<p class="erreur">${t('reseau')}</p>`; return; }
+  try { r = await demander(''); } catch { if (n === numA) zone.innerHTML = `<p class="erreur">${t('reseau')}</p>`; return; }
+  if (n !== numA) return;
+  montrerReponse(r);
+  if (!r.a_classer) return;
+  const haut = zone.getBoundingClientRect().top;
+  try { r = await demander('1'); } catch { return; }
+  // déjà en train de lire (page défilée, texte choisi, bouton actif) : rien ne bouge
+  if (n === numA && !r.a_classer && !zone.contains(document.activeElement) && Math.abs(zone.getBoundingClientRect().top - haut) < 40 && !String(getSelection())) montrerReponse(r);
+};
+function montrerReponse(r) {
+  const zone = $('reponseA');
   const bons = r.faits.filter(f => ['verifie', 'document_prive'].includes(f.statut));
   const contredits = r.faits.filter(f => ['faux', 'conflit'].includes(f.statut));
   const commune = E.reglages.commune_choix === 'commune';
@@ -3182,7 +3195,7 @@ $('formA').onsubmit = async e => {
     + `<div class="actions">${bons.length ? `<button type="button" class="second" data-voir="${ouRange(bons[0])}">${t('a.voirTout')}</button>` : ''}
       <button type="button" ${bons.length ? 'class="second"' : ''} data-lancer>${commune ? t('a.lancerGroupe') : t('a.lancer')}</button></div>
     <p class="detail">${commune ? t('a.webCommune') : t('a.webSeul')}</p>`;
-};
+}
 $('reponseA').onclick = e => {
   if (e.target.closest('a[href="#reglages"]')) {
     e.preventDefault();
