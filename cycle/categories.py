@@ -216,7 +216,9 @@ SITES = {site: categorie for categorie, sites in {
     "informatique": "developer.mozilla.org python.org git-scm.com docker.com qgis.org swmansion.com hermesagent.com redamon.org docs.github.com docs.gitlab.com nodejs.org npmjs.com "
                     "developer.chrome.com developer.android.com learn.microsoft.com archlinux.org vulkan.org plotly.com",
     "creation-3d": "blender.org autodesk.com blockbench.net",
-    "video-photo": "auto-editor.com ltx.io wondershare.com remotion.dev blackmagicdesign.com capcut.com dji.com ffmpeg.org runway.com davinciresolveclub.com support.google.com/youtube",
+    "video-photo": "auto-editor.com ltx.io wondershare.com remotion.dev blackmagicdesign.com capcut.com dji.com ffmpeg.org runway.com davinciresolveclub.com support.google.com/youtube kdenlive.org",
+    "musique-son": "audacityteam.org ardour.org",
+    "dessin-graphisme": "krita.org",
 }.items() for site in sites.split()}
 
 

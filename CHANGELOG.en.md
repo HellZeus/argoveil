@@ -4,6 +4,10 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## Upcoming
+
+- **A PC with no topic fills the nearly empty categories first.** It looks at where the shared base has the fewest verified facts (today drawing, music and video), then reads the official documentation for those fields. The documentation of four free programs is added for this: Kdenlive, Audacity, Ardour and Krita. When nothing is left to read there, it goes back to its usual work. If you have chosen topics, nothing changes. Cooking still has to wait: no cooking site is among the trusted sources.
+
 ## 0.9.85 — 2026-12-28
 
 - **Translated documentation is no longer read twice.** When a page also exists in English, Argoveil now reads the English version. Before, the same page could be read in French and again in English, and checked twice. Facts already there are not removed, and a link you give yourself is still read.

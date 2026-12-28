@@ -292,6 +292,14 @@ Voir `installateur/README.md`.
 - `app/version.json` : « depot » donne l'adresse du dépôt public (propriétaire/nom) ; la fouille l'accepte à cet endroit seulement ; `maj.py` lit la dernière version publiée et ne propose qu'un `.exe` de ce dépôt, avec son empreinte.
 - **Annuler** : remettre « depot » à vide (plus aucune demande ne part) ; la licence d'une version déjà publiée ne se retire pas.
 
+## Catégories pauvres d'abord (28/12/2026)
+- **Quoi** : étape « Pages web » d'un PC sans sujet et relié à la base commune. `qwen_doc.pauvres` compte les faits vérifiés par catégorie dans `carte_commune.json` ; sous la moyenne, chaque site officiel de la catégorie est croisé avec chaque rayon (`categories.SOUS`), la catégorie la plus vide d'abord. Une notion déjà lue compte pour 50 faits : les catégories alternent.
+- **Pourquoi** : les notions d'un tel PC viennent des vidéos communes, dont les sujets sont presque tous l'IA et Minecraft ; pour `outils-ia`, la recherche commence par `code.claude.com` (84 % des faits du 28/12).
+- **Sources** : seulement `OFFICIELLES` et `OFFICIELLES_OUTILS`, rangées par `categories.par_adresse`. Un fait lu ailleurs resterait « Probable » et ne partirait pas. Une catégorie sans site officiel (cuisine, santé…) est donc sautée : en ajouter un aux deux listes suffit.
+- **Privé** : la recherche web ne contient que le nom public du rayon et le site. Rien de neuf ne part au serveur.
+- **Limite** : une page par couple site et rayon ; ensuite, le travail habituel.
+- **Annuler** : retirer `pauvres(tous) +` dans `qwen_doc.a_lire`.
+
 ## Liste de vidéos commune (18/12/2026, en essai, branche `liste-videos`)
 
 - **Quoi** : une liste de vidéos publiques (YouTube, et TikTok depuis la 0.9.64), gardée par le serveur, analysée une par une par les PC qui aident (carte graphique, case cochée).

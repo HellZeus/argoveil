@@ -72,6 +72,8 @@ OFFICIELLES_OUTILS = (
     ("airflow.apache.org/docs/", ("apache airflow",)), ("nextjs.org/docs/", ("next.js", "nextjs")), ("tailwindcss.com/docs/", ("tailwind", "tailwindcss")),
     # ajouté le 24/12/2026 : le projet GitHub d'origine y renvoie ; « latest » (en développement) et « stable » seulement, les pages d'anciennes versions (/en/v0.8.5/) peuvent être dépassées
     ("docs.vllm.ai/en/latest/", ("vllm",)), ("docs.vllm.ai/en/stable/", ("vllm",)),
+    # ajoutés le 28/12/2026 : documentation officielle de logiciels libres, pour les catégories presque vides (vidéo, musique, dessin)
+    ("docs.kdenlive.org/en/", ("kdenlive",)), ("manual.audacityteam.org/man/", ("audacity", "audacityteam")), ("manual.ardour.org/", ("ardour",)), ("docs.krita.org/en/", ("krita",)),
     ("docs.ray.io/en/latest/", ("ray :", "ray serve", "ray cluster")), ("inference.readthedocs.io/en/latest/", ("xinference",)))
 CHAMPS = ("theme", "sujet", "texte", "type", "source", "statut", "preuve", "note")
 KEENABLE = "https://api.keenable.ai/mcp"  # moteur de recherche web public, sans clé
