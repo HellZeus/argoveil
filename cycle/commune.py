@@ -83,7 +83,8 @@ PAR_ENVOI = 100   # comme PROPOSES_PAR_ENVOI du chef
 LOTS_MAX = 20     # lots lus par passage : un chef fou ne nous fait pas écrire sans fin (20 × 500 faits, le reste au passage suivant)
 LOT_MAX = 500     # comme VALIDEE_PAR_ENVOI du chef
 OCTETS_MAX = 20_000_000  # écrits dans base/commune.jsonl par passage
-CHAMPS = {"theme": 60, "sujet": 120, "texte": 2000, "type": 20, "categorie": 60, "statut": 20, "preuve": 500, "note": 600, "date": 10}  # longueurs maximales
+CHAMPS = {"theme": 60, "sujet": 120, "texte": 2000, "type": 20, "categorie": 60, "rayon": 40, "statut": 20, "preuve": 500, "note": 600, "date": 10}  # longueurs maximales
+RAYONS_PAR_ENVOI = 500  # comme chef\\chef.py
 CITATION = re.compile(r"Citation(?: de la page)? : « (.*?) »", re.S)
 PHRASE_PAGE = re.compile(r"Citation de la page : « (.*?) »", re.S)
 PAGE_ET_PHRASE = re.compile(r"\[(?:officielle|reconnue|autre)\] (https?://\S+) : [^«\[]*?Citation(?: de la page)? : « (.*?) »", re.S)
@@ -1008,6 +1009,21 @@ def telecharger(client, donnees, chemin="/validee"):
     return n
 
 
+def envoyer_rayons(client, donnees):
+    """Machine de l'équipe : les rayons des faits communs, rangés ici (cycle\\ciel.py), partent au serveur une seule fois. Rend leur nombre."""
+    base = Path(donnees) / "base"
+    vus = base / "rayons_envoyes.txt"
+    deja = set(vus.read_text(encoding="utf-8").split()) if vus.is_file() else set()
+    rayons = A.lire_rayons(base)
+    lot = [(f["id"], rayons[f["id"]]) for f in carte.lire(base).get("faits", []) if f.get("id") in rayons and f["id"] not in deja and not f.get("rayon")]
+    for i in range(0, len(lot), RAYONS_PAR_ENVOI):
+        paquet = lot[i:i + RAYONS_PAR_ENVOI]
+        client.envoyer("/rayons", rayons={c[1:]: r for c, r in paquet})
+        with open(vus, "a", encoding="utf-8", newline="\n") as s:
+            s.writelines(f"{c}\n" for c, _ in paquet)
+    return len(lot)
+
+
 def sens_communs(d):
     """Empreintes de sens des faits communs (carte et base reçue) et des documents, calculées et gardées ici, sur tous les PC : sans elles, la recherche ne les trouve que par les mots.
     Carte graphique : tout d'un coup ; processeur : SENS_CPU au plus, la suite au passage suivant."""
@@ -1232,6 +1248,12 @@ def passage(aider=None):
                 raise
             etat_carte = "l'ancienne est gardée"
         suivi.fait(f"carte de la base commune : {etat_carte}")
+        if lire_etat(d).get("equipe") is True:
+            try:
+                envoyer_rayons(client, d)
+            except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:  # serveur d'avant les rayons (403) ou réseau coupé : au prochain passage
+                if isinstance(e, urllib.error.HTTPError) and e.code == 401:
+                    raise
         sens_communs(d)
         seul = astra_texte.choisi()  # « ChatGPT seul » vérifie sans IA locale : la version légère aide aussi, sans modèle ni mémoire à prévoir
         leger = C.reglages().get("profil") == "potato" and not seul
@@ -1322,6 +1344,25 @@ def test():
     import chef as K
     import volontaire as V
     global adresse_publique, visibilite_lien
+    with tempfile.TemporaryDirectory() as r:  # rayons : envoyés une fois ; un ancien serveur refuse, ils restent à envoyer
+        (Path(r) / "base").mkdir()
+        C.ecrire_atomique(Path(r) / "base" / A.RAYONS, json.dumps({"C1": "cu-pain", "C2": "cu-pain", "C9": "cu-pain", "F1": "cu-pain"}))
+        C.ecrire_atomique(Path(r) / "base" / carte.FICHIER, json.dumps({"faits": [{"id": "C1"}, {"id": "C2", "rayon": "cu-pain"}, {"id": "C3"}]}))
+
+        class Serveur:
+            recus, ancien = [], True
+
+            def envoyer(self, chemin, **x):
+                if self.ancien:
+                    raise urllib.error.HTTPError("u", 403, "refusé", None, None)
+                self.recus.append((chemin, x))
+        s = Serveur()
+        try:
+            envoyer_rayons(s, r)
+        except OSError:
+            pass
+        s.ancien = False
+        assert envoyer_rayons(s, r) == 1 and envoyer_rayons(s, r) == 0 and s.recus == [("/rayons", {"rayons": {"1": "cu-pain"}})]
     vraies_officielles, C.OFFICIELLES = C.OFFICIELLES, C.OFFICIELLES + ("exemple.org",)  # les essais utilisent exemple.org comme site « connu » ; restauré à la fin
     vraie, adresse_publique = adresse_publique, lambda: ""  # l'essai ne contacte jamais la vraie base commune
     vraie_visibilite, C.visibilite_video = C.visibilite_video, lambda u, delai=25: "public"  # ni YouTube ni aucun site : tout est « public » sauf là où un essai dit autre chose

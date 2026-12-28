@@ -46,7 +46,7 @@ FILS_MAX = 64             # connexions traitées en même temps ; au-delà, la c
 DEMANDES_PAR_MINUTE = 1500  # recherches et avis de toutes les personnes ensemble
 DUREE = 30 * 86400  # une connexion dure 30 jours
 LETTRES = "abcdefghjkmnpqrstuvwxyz23456789"  # sans i, l, o, 0, 1 : faciles à confondre
-PUBLIC = ("id", "theme", "sujet", "texte", "type", "statut", "preuve", "source", "date", "verifie_le", "version", "projet")  # le reste ne sort jamais
+PUBLIC = ("id", "theme", "sujet", "texte", "type", "statut", "preuve", "source", "date", "verifie_le", "version", "projet", "rayon")  # le reste ne sort jamais
 PROTECTION = {"Content-Security-Policy": "default-src 'none'; img-src data:; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
               "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex, nofollow", "Cache-Control": "no-store"}
 

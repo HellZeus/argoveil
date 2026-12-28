@@ -452,6 +452,8 @@ TRADUCTIONS = {
     "Ce document est protégé ou son format est inhabituel.":
         "This document is protected or its format is unusual.",
 }
+# rayons (sous-sujets) livrés avec le logiciel : les deux langues sont écrites ensemble dans cycle\\categories.py
+TRADUCTIONS.update({fr: en for rayons in R.A.SOUS.values() for fr, en in rayons.values()}, Autre="Other")
 _MODELES = [(re.compile("".join("(.+?)" if p == "{}" else re.escape(p) for p in re.split(r"(\{\})", fr)) + r"\Z", re.S), en)
             for fr, en in TRADUCTIONS.items() if "{}" in fr]
 # lignes de « Détails du travail » : à part, pour ne jamais toucher aux autres messages. Le modèle le plus précis d'abord
@@ -468,6 +470,8 @@ _SUIVI = {
     "[doublon de même lot]  {}": "[duplicate in the same batch]  {}",
     "[doublon de {}]  {}": "[duplicate of {}]  {}",
     "{} faits rangés": "{} facts sorted",
+    "{} faits rangés par sous-sujet": "{} facts sorted by subtopic",
+    "Range les faits par sous-sujet": "Sorting facts by subtopic",
     "Étoiles placées": "Stars placed",
     "Noms mis à jour": "Names updated",
     "Range les faits par catégorie": "Sorting facts by category",
@@ -541,7 +545,7 @@ _SUIVI = {
 _MODELES_SUIVI = [(re.compile(r"(\d\d:\d\d  )?" + "".join("(.+?)" if p == "{}" else re.escape(p) for p in re.split(r"(\{\})", fr)) + r"\Z", re.S), en) for fr, en in _SUIVI.items()]
 _CLES_SUIVI = ("derniers", "lignes")
 _EN_COURS = (("chaîne ", "channel "), ("sujet ", "topic "), ("manque ", "missing: "))  # recherche.py ; le reste est un nom ou une question, jamais traduit
-_CLES_TEXTE = ("erreur", "message", "message_gpu", "raison", "raisons", "texte", "libelle", "categorie_nom", "mode", "pourquoi")
+_CLES_TEXTE = ("erreur", "message", "message_gpu", "raison", "raisons", "texte", "libelle", "categorie_nom", "mode", "pourquoi", "sous")
 _SANS_TRADUIRE = ("faits", "idees", "questions", "conseils", "videos", "resultats", "documents", "fichiers", "rapport")  # données, jamais des messages
 
 
@@ -2547,6 +2551,7 @@ def test():
         assert all(tr(v) != v for v in R.A.NOMS.values())
         assert traduire({"categories": {"cuisine": "Cuisine"}, "faits": [{"texte": "Divers", "categorie_nom": "Cuisine"}], "raisons": [["lien pas public", 2]]}, "en") == {
             "categories": {"cuisine": "Cooking"}, "faits": [{"texte": "Divers", "categorie_nom": "Cooking"}], "raisons": [["link not public", 2]]}
+        assert traduire({"themes": [{"sous": ["Choix du modèle", "Autre", "Four · Pain"]}]}, "en") == {"themes": [{"sous": ["Choosing a model", "Other", "Four · Pain"]}]}
         suivi_ = {"depots": {"derniers": ["10:00  [suivi]  a/b sans version · nouveau", "10:01  GitHub est en panne : 3 logiciel(s) à regarder dans une heure", "10:02  [verifie]  Le four : 3 idée(s)",
                                              "[probable]  Si le port est fermé, le serveur ne répond plus", "[doublon de F12]  Un fait : finie"], "en_cours": "sujet minecraft"}}
         assert traduire(suivi_, "fr") == suivi_ and traduire(suivi_, "en")["depots"] == {

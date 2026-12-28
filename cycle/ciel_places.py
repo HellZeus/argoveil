@@ -35,6 +35,7 @@ ATTRAIT_CATEGORIE, ATTRAIT_GROUPE = .015, .03
 TOURS = 220
 GROUPE = 45         # faits par sous-sujet, environ
 MAX_GROUPES = 24
+PART_RANGEE = .8    # à partir de cette part de faits rangés, les rayons de la catégorie remplacent les groupes par ressemblance
 MARQUE_NOMS, EXEMPLES_MIN = C.MARQUE_NOMS, C.EXEMPLES_MIN   # voir rafraichir_sous
 EXEMPLES = 14
 VIDES = set("""le la les un une des du de et en au aux dans sur pour par avec sans que qui quoi dont ou mais ne pas plus se son sa ses ce cet cette ces il elle ils elles on est sont etre avoir
@@ -226,13 +227,62 @@ def nombre_groupes(nombre):
     return max(1, min(MAX_GROUPES, round(nombre / GROUPE)))
 
 
+def par_rayon(faits, rayons):
+    """{catégorie: {id du fait: rayon}} pour les catégories assez rangées ; un fait pas encore rangé va avec « autre »."""
+    res = {}
+    for t in A.SOUS:
+        ici = [f["id"] for f in faits if f["categorie"] == t]
+        ok = {i: rayons[i] for i in ici if A.rayon_valide(t, rayons.get(i))}
+        if ici and len(ok) >= PART_RANGEE * len(ici):
+            res[t] = {i: ok.get(i, A.AUTRE) for i in ici}
+    return res
+
+
+def sous_rayon(categorie, rayon):
+    return {"nom": A.SOUS[categorie][rayon][0] if rayon != A.AUTRE else "Autre", "rayon": rayon, "mots": "", "exemples": []}
+
+
+def rassembler(res, faits, M, c, voulu):
+    """La catégorie c passe aux rayons : une seule fois, ses étoiles se rangent en cercles côte à côte, un par rayon, dans son coin (sinon les noms
+    des sous-sujets tomberaient tous au milieu). Chacune garde sa place relative ; les autres catégories ne bougent pas."""
+    I = [i for i, f in enumerate(faits) if f["id"] in voulu and f["id"] in res["etoiles"]]
+    groupes = [g for r in dict.fromkeys(voulu.values()) if (g := [i for i in I if voulu[faits[i]["id"]] == r])]
+    if len(groupes) < 2:
+        return
+    Q = {i: np.array(res["etoiles"][faits[i]["id"]][:2], float) for i in I}
+    coin = np.mean(list(Q.values()), axis=0)
+    large = max(np.linalg.norm(q - coin) for q in Q.values()) + 1e-9
+    rayons = [PAS * math.sqrt(len(g)) * .9 for g in groupes]
+    centres = ranger(rayons, ressemblances(M, groupes))
+    centres -= centres.mean(0)
+    echelle = min(1, res["themes"][c]["r"] / max(np.linalg.norm(p) + r for p, r in zip(centres, rayons)))  # pas sur les catégories voisines
+    for g, centre, r in zip(groupes, centres, rayons):
+        for i in g:
+            x, y = coin + (centre + (Q[i] - coin) / large * r) * echelle
+            res["etoiles"][faits[i]["id"]][:2] = round(float(x), 1), round(float(y), 1)
+
+
+def mettre_rayons(res, faits, M, voulus, deja):
+    """Les sous-sujets d'une catégorie rangée sont ses rayons, dans l'ordre de la liste livrée, « Autre » en dernier."""
+    for c, theme in enumerate(res["themes"]):
+        if not (voulu := voulus.get(theme["nom"])):
+            continue
+        cles = [r for r in (*A.SOUS[theme["nom"]], A.AUTRE) if r in set(voulu.values())]
+        theme["sous"] = [sous_rayon(theme["nom"], r) for r in cles]
+        for i, r in voulu.items():
+            if i in res["etoiles"]:
+                res["etoiles"][i] = [*res["etoiles"][i][:2], c, cles.index(r)]
+        if theme["nom"] not in deja:
+            rassembler(res, faits, M, c, voulu)
+
+
 def tout_placer(faits, M, par_mot, liens, ancien):
     hasard, df = np.random.default_rng(7), Counter(m for s in par_mot for m in s)
     presents = {f["categorie"] for f in faits}
     sujets = [t for t in A.NOMS if t in presents]
     noms, nom_de = {}, {}  # un groupe resté presque le même peut garder son nom (et la liste des faits publics d'où il vient)
     for i, (_, _, t, s) in ancien.get("etoiles", {}).items():
-        if s >= 0 and (nom := ancien["themes"][t]["sous"][s].get("nom")) and not re.fullmatch(r"Groupe \d+", nom):
+        if s >= 0 and "rayon" not in ancien["themes"][t]["sous"][s] and (nom := ancien["themes"][t]["sous"][s].get("nom")) and not re.fullmatch(r"Groupe \d+", nom):
             noms.setdefault((ancien["themes"][t]["nom"], nom), set()).add(i)
             nom_de[(ancien["themes"][t]["nom"], nom)] = ancien["themes"][t]["sous"][s].get("nom_de")
     places = []  # (catégorie, groupes, sous-sujets)
@@ -302,6 +352,8 @@ def rafraichir_sous(res, faits, M, par_mot, publics):
     for t, theme in enumerate(res.get("themes", [])):
         pris = set()
         for n, s in enumerate(theme["sous"]):
+            if "rayon" in s:  # nom livré avec le logiciel : rien ne vient des faits de la personne
+                continue
             g = membres.get((t, n), [])
             ok = [i for i in g if faits[i]["id"] in publics]
             if len(ok) >= EXEMPLES_MIN:
@@ -319,7 +371,7 @@ def rafraichir_sous(res, faits, M, par_mot, publics):
     return res
 
 
-def ajouter(faits, M, ancien, sujets, nouveaux):
+def ajouter(faits, M, ancien, sujets, nouveaux, voulus):
     """Chaque nouveau fait se pose à côté du plus proche fait déjà placé de son sujet."""
     etoiles = {f["id"]: ancien["etoiles"][f["id"]] for k, f in enumerate(faits) if k not in nouveaux}
     for n in sorted(nouveaux):
@@ -327,6 +379,9 @@ def ajouter(faits, M, ancien, sujets, nouveaux):
         t = sujets[f["categorie"]]
         deja = np.array([i for i, g in enumerate(faits) if g["id"] in etoiles and etoiles[g["id"]][2] == t])
         x, y, s = ancien["themes"][t]["x"], ancien["themes"][t]["y"], -1
+        if rayons := voulus.get(f["categorie"]):  # à côté d'un fait du même rayon, s'il y en a un
+            pareils = [i for i in deja if rayons.get(faits[i]["id"]) == rayons[f["id"]]]
+            deja = np.array(pareils) if pareils else deja
         if len(deja) and M[n].any():
             x, y, _, s = etoiles[faits[deja[(M[deja] @ M[n]).argmax()]]["id"]]
         a = int(hashlib.md5(f["id"].encode()).hexdigest()[:6], 16)
@@ -345,15 +400,19 @@ def calculer(base):
     sujets = {t["nom"]: n for n, t in enumerate(ancien.get("themes", []))}
     rang = {f["id"]: i for i, f in enumerate(faits)}
     nouveaux = {i for i, f in enumerate(faits) if A.position(ancien, f["id"], f["categorie"]) is None}
-    if (ancien.get("par") != par or len(faits) > ancien.get("n", 0) * 1.2
+    rayons = A.lire_rayons(base)
+    voulus = par_rayon(faits, rayons)
+    deja = {t["nom"] for t in ancien.get("themes", []) if any("rayon" in s for s in t["sous"])}  # « deja - voulus » : une catégorie quitte les rayons, ses groupes sont à refaire
+    if (ancien.get("par") != par or deja - set(voulus) or len(faits) > ancien.get("n", 0) * 1.2
             or {f["categorie"] for f in faits} - sujets.keys()):  # sinon, rien de ce qui est déjà placé ne bouge
         liens = proches(M, np.arange(len(faits)), SEUIL[par], cat)
         res = {"n": len(faits), **tout_placer(faits, M, par_mot, liens, ancien)}
     else:
         liens = {(rang[a], rang[b]) for a, b in ancien["liens"] if a in rang and b in rang}
         liens |= proches(M, np.array(sorted(nouveaux), int), SEUIL[par], cat)
-        res = {"n": ancien["n"], **ajouter(faits, M, ancien, sujets, nouveaux)}
-    res.update(par_categories=True, par=par, liens=[[faits[a]["id"], faits[b]["id"]] for a, b in sorted(liens)])
+        res = {"n": ancien["n"], **ajouter(faits, M, ancien, sujets, nouveaux, voulus)}
+    mettre_rayons(res, faits, M, voulus, deja)
+    res.update(rayons=A.signature_rayons(rayons), par_categories=True, par=par, liens=[[faits[a]["id"], faits[b]["id"]] for a, b in sorted(liens)])
     rafraichir_sous(res, faits, M, par_mot, C.textes_publics(base, faits))
     C.ecrire_atomique(base / "ciel_places.json", json.dumps(res, ensure_ascii=False, separators=(",", ":")))
 
@@ -476,6 +535,40 @@ def test():
         (base / "commune.jsonl").write_text("", encoding="utf-8")  # la base commune ne contient plus rien : le nom d'origine n'est plus public
         rafraichir(base)
         assert all("nom" not in s and s["exemples"] == [] for t in lit()["themes"] for s in t["sous"])
+        # rayons : sous 80 % rien ne change ; à 80 % ils deviennent les sous-sujets, les autres catégories gardent les leurs
+        ecrit(faits)
+        calculer(base)
+        avant = lit()
+        cuisine = [i for i, c in A.lire(base).items() if c == "cuisine" and int(i[1:]) < 240]
+        ranges = lambda n: (base / A.RAYONS).write_text(json.dumps({i: ("cu-pain", "cu-desserts", "autre")[k % 3] for k, i in enumerate(cuisine[:n])}), encoding="utf-8")  # noqa: E731
+        ranges(int(len(cuisine) * .8) - 1)
+        calculer(base)
+        assert not any("rayon" in s for t in lit()["themes"] for s in t["sous"]) and lit()["etoiles"] == avant["etoiles"]
+        ranges(int(len(cuisine) * .8) + 1)
+        calculer(base)
+        p = lit()
+        t = next(n for n, x in enumerate(p["themes"]) if x["nom"] == "cuisine")
+        assert [s["nom"] for s in p["themes"][t]["sous"]] == ["Autre", "Desserts et pâtisserie", "Pain et pâtes"] or {s["nom"] for s in p["themes"][t]["sous"]} == {"Autre", "Desserts et pâtisserie", "Pain et pâtes"}
+        assert p["themes"][t]["sous"][p["etoiles"][cuisine[0]][3]]["rayon"] == "cu-pain" and p["themes"][t]["sous"][p["etoiles"][cuisine[-1]][3]]["rayon"] == "autre"  # pas rangé : « Autre »
+        assert not any("rayon" in s for x in p["themes"] if x["nom"] != "cuisine" for s in x["sous"]) and p["rayons"] == A.signature_rayons(A.lire_rayons(base)) != ""
+        autres = sorted(math.dist(e[:2], p["etoiles"][i][:2]) for i, e in avant["etoiles"].items() if i not in cuisine)
+        assert max(autres) == 0 and p["liens"] == avant["liens"]  # les autres catégories ne bougent pas
+        centres = {n: np.mean([p["etoiles"][i][:2] for i in cuisine if p["etoiles"][i][3] == n], axis=0) for n in range(3)}
+        assert np.mean([min(centres, key=lambda n: math.dist(centres[n], p["etoiles"][i][:2])) == p["etoiles"][i][3] for i in cuisine]) > .8  # rassemblées par rayon
+        ranges(len(cuisine))  # un rangement de plus : seul le sous-sujet des étoiles change
+        calculer(base)
+        q = lit()
+        assert {i: e[:3] for i, e in q["etoiles"].items()} == {i: e[:3] for i, e in p["etoiles"].items()} and q["themes"][t]["sous"][q["etoiles"][cuisine[-1]][3]]["rayon"] != "autre"
+        classement["F242"] = "cuisine"
+        (base / A.FICHIER).write_text(json.dumps(classement), encoding="utf-8")
+        ecrit([*faits, {"id": "F242", "theme": "mon-projet", "sujet": "four pain levure", "texte": "pain"}])
+        (base / A.RAYONS).write_text(json.dumps({**A.lire_rayons(base), "F242": "cu-pain"}), encoding="utf-8")
+        calculer(base)  # un fait nouveau se pose dans son rayon, rien d'autre ne bouge
+        n = lit()
+        assert all(n["etoiles"][i] == e for i, e in q["etoiles"].items()) and n["themes"][t]["sous"][n["etoiles"]["F242"][3]]["rayon"] == "cu-pain"
+        (base / A.RAYONS).unlink()  # plus de rayons : retour au regroupement par ressemblance
+        calculer(base)
+        assert not any("rayon" in s for x in lit()["themes"] for s in x["sous"]) and lit()["rayons"] == ""
     print("test ok")
 
 

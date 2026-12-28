@@ -8,7 +8,9 @@ from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import carte  # noqa: E402
 import categories as A  # noqa: E402
+import commune  # noqa: E402
 import connaissances as C  # noqa: E402
 import documents  # noqa: E402
 import qwen_tri  # noqa: E402
@@ -53,6 +55,30 @@ def sans_place(faits, classement, p):
     return sum(A.position(p, f["id"], classement.get(f["id"], "divers")) is None for f in faits)
 
 
+def qwen_utilisable():
+    """Les rayons sont rangés par Qwen seulement, avec une carte graphique : jamais avec le quota ChatGPT."""
+    try:
+        return (not qwen_tri.astra_texte.choisi() and C.reglages().get("profil") != "potato"
+                and bool(C.memoire_nvidia() or C.carte_amd()) and (C.nv() / "bin" / "llama-server.exe").is_file())
+    except (RuntimeError, OSError, ValueError):
+        return False
+
+
+def a_rayonner(actifs, classement):
+    """Les faits sans rayon : ceux du PC, et, sur une machine de l'équipe, ceux de la base commune que le serveur n'a pas encore rangés."""
+    if not qwen_utilisable():
+        return []
+    donnees = C.donnees()
+    faits = A.appliquer(actifs + documents.faits(donnees), classement)
+    if commune.lire_commune(donnees) and commune.lire_etat(donnees).get("equipe") is True:
+        faits += [f for f in carte.lire(C.base()).get("faits", []) if isinstance(f, dict) and not f.get("rayon")]
+    return A.sans_rayon(faits, A.lire_rayons(C.base()))
+
+
+def rayons_changes(p):
+    return bool(p.get("themes")) and p.get("rayons", "") != A.signature_rayons(A.lire_rayons(C.base()))
+
+
 def a_rafraichir(p, actifs):
     """Vrai si les exemples et les noms du ciel ne viennent pas encore des seuls faits publics, ou si ces faits ont changé depuis."""
     actifs = {f["id"]: f for f in actifs}.values()  # un numéro en double : le dernier gagne, comme dans ciel_places.lire (sinon les deux comptes diffèrent toujours et l'étape recommence sans fin)
@@ -63,12 +89,13 @@ def reste():
     """Compte le classement même si le calcul des places doit attendre demain."""
     publics, classement = faits_publics(), A.lire(C.base())
     a_ranger = A.sans_categorie(publics + documents.faits(C.donnees()), classement)
-    if panne_du_jour():
-        return len(a_ranger)
-    p = lire()
     ids = {f["id"] for f in a_ranger}
     actifs = [f for f in publics if not f.get("remplace_par") and f["id"] not in ids]
-    return len(a_ranger) + sans_place(actifs, classement, p) + len(sans_nom(p)) + a_rafraichir(p, actifs)
+    rayons = len([f for f in a_rayonner(actifs, classement) if f["id"] not in ids])
+    if panne_du_jour():
+        return len(a_ranger) + rayons
+    p = lire()
+    return len(a_ranger) + rayons + sans_place(actifs, classement, p) + rayons_changes(p) + len(sans_nom(p)) + a_rafraichir(p, actifs)
 
 
 def placer(*option):
@@ -123,18 +150,23 @@ def passage():
     actifs = [f for f in publics if not f.get("remplace_par")]
     a_ranger = A.sans_categorie(publics + documents.faits(C.donnees()), classement)
     suivi = C.Suivi("ciel", (len(a_ranger) + A.TAILLE - 1) // A.TAILLE)
-    if a_ranger:
+    if a_ranger or a_rayonner(actifs, classement):
         suivi.en_cours("Range les faits par catégorie")
         proc, url = qwen_tri.demarrer()
         try:
             for n in A.ranger(C.base(), url, a_ranger, classement):
                 suivi.fait(f"{n} faits rangés")
+            if lot := a_rayonner(actifs, classement):  # après les catégories : un fait tout juste classé a son rayon dans la foulée
+                suivi.etat["total"] += sum((sum(f["categorie"] == c for f in lot) + A.TAILLE - 1) // A.TAILLE for c in A.SOUS)
+                suivi.en_cours("Range les faits par sous-sujet")
+                for n in A.ranger_rayons(C.base(), url, lot, A.lire_rayons(C.base())):
+                    suivi.fait(f"{n} faits rangés par sous-sujet")
         finally:
             proc.kill()
             proc.wait(timeout=30)
 
     p = lire()
-    if not panne_du_jour() and sans_place(actifs, classement, p):
+    if not panne_du_jour() and (sans_place(actifs, classement, p) or rayons_changes(p)):
         suivi.etat["total"] += 1
         suivi.en_cours("Place les étoiles")
         if url := sens.serveur():
@@ -215,6 +247,31 @@ def test():
         assert not a_rafraichir(a_jour, faits) and a_rafraichir({"themes": [{"nom": "x", "sous": []}]}, faits) and a_rafraichir({**a_jour, "publics": "autre"}, faits) and not a_rafraichir({}, faits)
         double = [faits[0], *faits[1:], {**faits[0], "texte": "Un autre fait, gardé chez la personne", "note": ""}]  # même numéro, deux faits : c'est le dernier qui compte
         assert a_rafraichir(a_jour, double) and not a_rafraichir({**a_jour, "publics": C.signature_publics(publics - {"F0"})}, double)
+        # rayons : rien sans carte graphique ; les faits communs seulement sur une machine de l'équipe ; rangés au passage, puis plus redemandés
+        C.ecrire_jsonl(base / "faits.jsonl", faits[:2])
+        (base / A.FICHIER).write_text(json.dumps({"F0": "cuisine", "F1": "divers"}), encoding="utf-8")
+        C.ecrire_atomique(base / carte.FICHIER, json.dumps({"faits": [{"id": "C1", "texte": "a", "categorie": "cuisine"}, {"id": "C2", "texte": "b", "categorie": "cuisine", "rayon": "cu-pain"}]}))
+        global qwen_utilisable
+        vraie, vrais = qwen_utilisable, (commune.lire_commune, commune.lire_etat, qwen_tri.demarrer, qwen_tri.brut, qwen_tri.paralleles)
+        try:
+            classement, actifs = A.lire(base), faits[:2]
+            qwen_utilisable = lambda: False  # noqa: E731
+            assert a_rayonner(actifs, classement) == []
+            qwen_utilisable = lambda: True  # noqa: E731
+            commune.lire_commune, commune.lire_etat = lambda d: True, lambda d: {}
+            assert [f["id"] for f in a_rayonner(actifs, classement)] == ["F0"]
+            commune.lire_etat = lambda d: {"equipe": True}
+            assert [f["id"] for f in a_rayonner(actifs, classement)] == ["F0", "C1"]
+            faux = SimpleNamespace(kill=lambda: None, wait=lambda timeout: None)
+            qwen_tri.demarrer, qwen_tri.paralleles = lambda: (faux, "local"), lambda: 1
+            qwen_tri.brut = lambda url, texte, consigne, forme: json.dumps(dict.fromkeys(json.loads(texte), "Pain et pâtes"))
+            panne().write_text(str(date.today()), encoding="utf-8")  # placement en panne : le rangement se fait quand même
+            assert reste() == 2
+            passage()
+            assert A.lire_rayons(base) == {"F0": "cu-pain", "C1": "cu-pain"} and reste() == 0
+        finally:
+            qwen_utilisable = vraie
+            commune.lire_commune, commune.lire_etat, qwen_tri.demarrer, qwen_tri.brut, qwen_tri.paralleles = vrais
     print("test ok")
 
 

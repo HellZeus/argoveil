@@ -185,6 +185,7 @@ CREATE TABLE IF NOT EXISTS situations(nom TEXT PRIMARY KEY, code TEXT NOT NULL, 
 CREATE TABLE IF NOT EXISTS prives(auteur TEXT NOT NULL, id TEXT NOT NULL, fait TEXT NOT NULL, etat TEXT NOT NULL DEFAULT 'a_faire', volontaire TEXT, jeton TEXT, echeance REAL,
   essais INTEGER NOT NULL DEFAULT 0, reponse TEXT, quand REAL NOT NULL, PRIMARY KEY(auteur, id));  -- /prives : faits pas prouvés d'une machine de l'équipe, pour ses autres machines seulement ; jamais publiés, effacés dès que l'auteur a la réponse
 CREATE TABLE IF NOT EXISTS rapports(id INTEGER PRIMARY KEY AUTOINCREMENT, nom TEXT NOT NULL, quand REAL NOT NULL, texte TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS rayons(tache INTEGER PRIMARY KEY, rayon TEXT NOT NULL);  -- sous-sujet d'un fait commun (cycle\\categories.py), rangé par une machine de l'équipe
 CREATE TABLE IF NOT EXISTS recontroles(tache INTEGER PRIMARY KEY, apres REAL NOT NULL, motif TEXT NOT NULL DEFAULT '');  -- vieux fait validé : pas avant « apres » ; motif : à recontrôler (il reste servi)
 """
 # Inscription automatique (/inscrire, sans clé) : un nom tiré au hasard, rôle « membre » (vérifier + proposer)
@@ -199,7 +200,7 @@ INACTIVITE_S = 30 * 86400
 PREAVIS_S = 7 * 86400
 REFUS_MAX, PIEGES_RATES_MAX = 3, 2  # au-delà, une clé inscrite est écartée (retirée) : ses avis ne comptent plus
 ROUTES_VERIF = ("/etat", "/tache", "/rendre", "/reponse", "/validee", "/source_publique")  # /source_publique : le vérificateur passe par l'empreinte avant toute citation
-TOUTES_ROUTES = (*ROUTES_VERIF, "/proposer", "/carte", "/rapport", "/video", "/video_finie", "/videos_manques", "/relire", "/prives", "/mesures")  # vidéos communes : jamais le vérificateur du serveur (pas de carte graphique)
+TOUTES_ROUTES = (*ROUTES_VERIF, "/proposer", "/carte", "/rapport", "/video", "/video_finie", "/videos_manques", "/relire", "/prives", "/mesures", "/rayons")  # vidéos communes : jamais le vérificateur du serveur (pas de carte graphique)
 # Pourquoi un PC n'aide pas, dit par lui à la fin de son passage (/etat) : liste fermée, jamais un texte libre
 RAISONS = ("aide", "rien", "rendue", "pause", "heures", "carte", "quota", "quota_illisible", "codex_absent", "codex_deconnecte", "codex_erreur",
            "moteur_absent", "modele_absent", "memoire", "panne", "autre")
@@ -229,6 +230,8 @@ DONNABLE = ("(etat='a_faire' OR etat='en_cours' AND (echeance<:t OR :conf=1 AND 
             "AND NOT EXISTS (SELECT 1 FROM proposes WHERE proposes.tache=taches.id AND proposes.auteur=taches.volontaire))")
 PROPOSES_PAR_JOUR = 300  # par volontaire ; plus haut pour certains : limites.json, commande « limite NOM N »
 PROPOSES_PAR_ENVOI = 100
+RAYONS_PAR_ENVOI = 500  # /rayons, comme cycle\\commune.py
+HORS_SITE = "('refuse','abandon','sans_preuve','expire','a_relire_source')"  # états des faits qui ne sortent ni sur le site ni sur la carte
 RELECTURE_ATTENTE_S = 3600  # un PC qui a pris un lot sans rien rendre (IA en panne, trop lente) : /etat ne lui parle plus de relecture pendant ce temps, sinon il chargerait son IA chaque minute
 RELECTURES_PAR_ENVOI = 20  # /relire : environ 2 s par fait sur une carte graphique
 VALIDEE_PAR_ENVOI = 500
@@ -2604,17 +2607,37 @@ class Chef:
         Numéros « C… » : deux personnes peuvent avoir le même numéro F chez elles. Les faits écartés ne sortent pas.
         Un piège sort comme un fait en attente : son absence de la carte le trahirait."""
         with self.verrou:
-            lignes = self.db.execute("SELECT id, etat, fait, source, resultat FROM taches WHERE etat NOT IN ('refuse','abandon','sans_preuve','expire','a_relire_source') "
-                                     "ORDER BY id").fetchall()
+            lignes = self.db.execute(f"SELECT id, etat, fait, source, resultat FROM taches WHERE etat NOT IN {HORS_SITE} ORDER BY id").fetchall()
+            rayons = dict(self.db.execute("SELECT tache, rayon FROM rayons").fetchall())
             pages = {}
             for a in self.db.execute("SELECT a.tache, a.confs FROM avis a JOIN proposes p ON p.tache=a.tache AND p.auteur=a.volontaire WHERE a.sens='pour' ORDER BY a.quand"):  # le lien d'une réponse reçue ne se voit jamais avant validation
                 for c in json.loads(a["confs"]):
                     pages.setdefault(a["tache"], c[0])
         # rangé d'après l'adresse quand la catégorie manque ; un fait en attente, d'après sa seule source : la preuve reçue distinguerait un piège
-        faits = A.appliquer([{**json.loads(t["resultat"]), "id": f"C{t['id']}"} if t["etat"] == "valide" else
-                             {**json.loads(t["fait"]), "source": json.loads(t["source"]), "id": f"C{t['id']}", "statut": "en_attente", "preuve": ""}
-                             for t in lignes], {})
-        return [f if t["etat"] == "valide" else {**f, "preuve": pages.get(t["id"], "")} for t, f in zip(lignes, faits)]
+        faits = [f if t["etat"] == "valide" else {**f, "preuve": pages.get(t["id"], "")} for t, f in zip(lignes, self.sorties(lignes))]
+        return [{**f, "rayon": r} if A.rayon_valide(f["categorie"], r := rayons.get(t["id"])) else f for t, f in zip(lignes, faits)]
+
+    @staticmethod
+    def sorties(lignes):
+        """Les faits tels qu'ils sortent sur le site, avec leur catégorie."""
+        return A.appliquer([{**json.loads(t["resultat"]), "id": f"C{t['id']}"} if t["etat"] == "valide" else
+                            {**json.loads(t["fait"]), "source": json.loads(t["source"]), "id": f"C{t['id']}", "statut": "en_attente", "preuve": ""}
+                            for t in lignes], {})
+
+    def noter_rayons(self, rayons):
+        """/rayons : {numéro du fait: rayon}. L'appelant a vérifié que la clé est de l'équipe. Une demande mal formée est refusée en entier ; un fait retiré
+        ou un rayon d'une autre catégorie que la sienne est seulement sauté (la carte du PC peut avoir une heure de retard). Ne valide rien. Rend le nombre gardé."""
+        if (not isinstance(rayons, dict) or not 0 < len(rayons) <= RAYONS_PAR_ENVOI
+                or not all(re.fullmatch(r"[1-9][0-9]{0,17}", k) and isinstance(r, str) and len(r) <= 40 for k, r in rayons.items())):
+            raise ValueError("rayons")
+        n = 0
+        with self.ecrire() as db:
+            for k, r in rayons.items():
+                t = db.execute(f"SELECT id, etat, fait, source, resultat FROM taches WHERE id=? AND etat NOT IN {HORS_SITE}", (int(k),)).fetchone()
+                if t and A.rayon_valide(self.sorties([t])[0]["categorie"], r):
+                    db.execute("INSERT OR REPLACE INTO rayons VALUES(?,?)", (t["id"], r))
+                    n += 1
+        return n
 
     def carte(self):
         """La carte préparée par site/web.py preparer, relue seulement quand le fichier change."""
@@ -3045,6 +3068,10 @@ def serveur(chef, ip="127.0.0.1", port=PORT, secret_proxy=None):
                     if r.get("fait"):
                         r["fait"]["pages"] = index_docs.pour_fait(chef.dossier, r["fait"]["fait"])  # travail préparé, comme pour /tache
                     return self.repondre(200, r)
+                if self.path == "/rayons":
+                    if not chef.de_l_equipe(nom):
+                        return self.repondre(403, {"erreur": "réservé aux machines de la maison"})
+                    return self.repondre(200, {"notes": chef.noter_rayons(d["rayons"])})
                 if self.path == "/mesures":
                     chef.noter_mesures(nom, d["lignes"], d.get("alertes", ()), d.get("pc"))
                     return self.repondre(200, {"ok": True})
@@ -3568,6 +3595,16 @@ def test_limites():
         assert poster("ana", "/carte", {}) == (200, {"version": ""})
         (c.dossier / "site").mkdir()
         (c.dossier / "site" / "carte.json").write_text(json.dumps({"version": "v1", "morceaux": ["ab", "cd"]}), encoding="utf-8")
+        # rayons : clé de l'équipe seulement, demande bien formée, rayon de la catégorie du fait, fait servi ensuite avec son rayon
+        c.db.execute("INSERT INTO taches(id, cle, fait, source, etat, resultat) VALUES(900, 'r', '{}', '{}', 'valide', ?)", (json.dumps({"texte": "x", "statut": "verifie", "categorie": "cuisine"}),))
+        assert poster("ana", "/rayons", {"rayons": {"900": "cu-pain"}})[0] == 403 and c.equipe("ana", True) is not False
+        assert [poster("ana", "/rayons", x)[0] for x in ({}, {"rayons": {}}, {"rayons": []}, {"rayons": {"C900": "cu-pain"}}, {"rayons": {"900": 3}}, {"rayons": {"900": "x" * 41}},
+                                                          {"rayons": {str(i): "autre" for i in range(1, RAYONS_PAR_ENVOI + 2)}})] == [400] * 7
+        assert poster("ana", "/rayons", {"rayons": {"900": "jv-redstone", "901": "cu-pain"}}) == (200, {"notes": 0})
+        assert poster("ana", "/rayons", {"rayons": {"900": "cu-pain"}}) == (200, {"notes": 1})
+        assert [f.get("rayon") for f in c.pour_site() if f["id"] == "C900"] == ["cu-pain"]
+        c.db.execute("DELETE FROM taches WHERE id=900")
+        c.equipe("ana", False)
         assert poster("ana", "/carte", {})[1] == {"version": "v1", "nombre": 2, "texte": "ab"} and poster("ana", "/carte", {"morceau": 1})[1]["texte"] == "cd"
         assert poster("ana", "/carte", {"version": "v1"})[1] == {"version": "v1"} == poster("ana", "/carte", {"morceau": 2})[1]
         assert [poster("bob", "/carte", x)[0] for x in ({"morceau": -1}, {"morceau": True}, {"version": 3})] == [400] * 3
@@ -6549,6 +6586,7 @@ def main(args):
         faits = chef.pour_site()
         C.ecrire_jsonl(Path(reste[0]), faits)
         C.ecrire_atomique(Path(reste[0]).parent / A.FICHIER, json.dumps({f["id"]: f["categorie"] for f in faits if f.get("categorie") in A.NOMS}))
+        C.ecrire_atomique(Path(reste[0]).parent / A.RAYONS, json.dumps({f["id"]: f["rayon"] for f in faits if "rayon" in f}))
         print(f"{reste[0]} : {sum(f['statut'] != 'en_attente' for f in faits)} validé(s), {sum(f['statut'] == 'en_attente' for f in faits)} en attente")
     elif ordre == "preuves" and len(reste) == 2:
         print(f"{chef.preuves_auteur(reste[1], C.lire(Path(reste[0])))} preuve(s) à contrôler ; la boucle du chef les relit")

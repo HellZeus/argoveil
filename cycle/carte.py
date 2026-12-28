@@ -56,6 +56,8 @@ def ouvrir(texte, propre):
         if isinstance(f, dict) and (m := re.fullmatch(r"C([1-9]\d{0,17})", str(f.get("id")))) and (p := propre({**f, "n": int(m[1])})):
             if attente := f.get("statut") == "en_attente":
                 p["preuve"] = ""
+            if not A.rayon_valide(p.get("categorie"), p.get("rayon")):
+                p.pop("rayon", None)
             faits[f["id"]] = {**p, "id": f["id"], "commune": True, **({"statut": "en_attente"} if attente else {})}
     return list(faits.values()), places_sures(recu.get("places"), faits.keys())
 
@@ -102,6 +104,9 @@ def test():
     recus, p = ouvrir("".join(f["morceaux"]), commune.propre)
     assert [(x["id"], x["statut"], x["preuve"], x["categorie"]) for x in recus] == [("C1", "verifie", "https://minecraft.wiki/w/a", "jeux-video"), ("C2", "en_attente", "", "jeux-video")]
     assert p["etoiles"] == places["etoiles"] and p["liens"] == [["C1", "C2"]] and fabriquer(faits, places, {}) ["version"] != f["version"]
+    g = fabriquer([{**faits[0], "rayon": "jv-redstone"}, {**faits[1], "rayon": "cu-pain"}], places, {"C1": "jeux-video", "C2": "jeux-video"})
+    assert [x.get("rayon") for x in ouvrir("".join(g["morceaux"]), commune.propre)[0]] == ["jv-redstone", None]  # un rayon d'une autre catégorie est écarté
+    assert not any("rayon" in x for x in recus)  # ancienne carte, sans rayon
     assert "secret" not in zlib.decompress(base64.b64decode("".join(f["morceaux"]))).decode()
     # serveur malhonnête : champs en trop, faux numéros, places folles, archive trop grosse
     emballer = lambda d: base64.b64encode(zlib.compress(json.dumps(d).encode())).decode()  # noqa: E731
