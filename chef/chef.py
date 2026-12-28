@@ -700,7 +700,7 @@ def preuve_doc(fait, conf, relues=()):
 # Documentations écrites par l'éditeur seul : ni GitHub, ni wiki, ni forum, ni catalogue d'extensions, où d'autres personnes écrivent
 DOCS_EDITEUR = (*(d for d, _ in C.OFFICIELLES_OUTILS if not d.startswith(("github.com/", "raw.githubusercontent.com/"))),
                 "docs.papermc.io/", "docs.blender.org/", "create.roblox.com/docs/", "developers.openai.com/")
-ECRIT_PAR_D_AUTRES = re.compile(r"(?:^|[/.])(?:answers?|threads?|communit\w*|communaut\w*|community-[\w-]+|forums?|wiki|discussions?|plugins|connectors|partners?|marketplace|users?|profile|collections)(?:[/.]|$)", re.I)
+ECRIT_PAR_D_AUTRES = re.compile(r"(?:^|[/.])(?:answers?|threads?|communit\w*|communaut\w*|community-[\w-]+|forums?|wiki|discussions?|plugins|connectors|partners?|marketplace|cookbooks?|samples|users?|profile|collections)(?:[/.]|$)", re.I)
 
 
 def doc_exacte(fait, conf):
@@ -710,7 +710,7 @@ def doc_exacte(fait, conf):
         return False
     adresse = C.site(conf[0]) + "/" + urllib.parse.unquote(re.split(r"[?#]", conf[0].split("://", 1)[-1].partition("/")[2])[0])  # « %61nswers » = « answers »
     adresse = re.sub(r"^(code\.claude\.com/docs/\w\w(?:-\w\w)?)/plugins(?=/|$)", r"\1", adresse)  # cette partie-là parle des extensions, l'éditeur l'écrit
-    return adresse.startswith(DOCS_EDITEUR) and not ECRIT_PAR_D_AUTRES.search(adresse) and texte_dans_citation(fait.get("texte"), citation_de(conf)) and elements_cles_ok(fait, citation_de(conf))
+    return adresse.startswith(DOCS_EDITEUR) and not adresse.startswith("claude.com/skills") and not ECRIT_PAR_D_AUTRES.search(adresse) and texte_dans_citation(fait.get("texte"), citation_de(conf)) and elements_cles_ok(fait, citation_de(conf))
 
 
 class _Blocs(qwen_doc._Texte):
@@ -756,8 +756,8 @@ def blocs(page):
     return [("li" if "\x01" in li else "h" if "\x02" in li else "", t) for li in lignes if (t := re.sub("[\x01-\x03]", "", li).strip(" \t|"))]
 
 
-NEGATION = re.compile(r"\b(?:never|not|cannot|avoid|without|wrong|incorrect|bad|deprecated|jamais|pas|[ée]vite\w*|sans|mauvais\w*|nie|nicht|kein\w*|nunca|no)\b|n[’']t\b", re.I)
-ABREGE = re.compile(r"(?:\b(?:e\.g|i\.e|etc|vs|cf|ex|approx|no|fig|resp|incl|env|min|max)|\b[a-z])\.$", re.I)
+NEGATION = re.compile(r"\b(?:never|not|cannot|avoid|without|wrong|incorrect|bad|deprecated|jamais|pas|[ée]vite\w*|sans|mauvais\w*|nie|nicht|kein\w*|nunca|no|danger\w*|interdit\w*|forbidden)\b|n[’']t\b", re.I)
+ABREGE = re.compile(r"(?:\b(?:e\.g|i\.e|eg|ie|etc|vs|cf|ex|approx|no|fig|resp|incl|env|min|max)|\b[a-z])\.$", re.I)
 AUTOUR = "*_`\"'«»“”‘’()[]"
 
 
@@ -801,7 +801,7 @@ def phrase_entiere(texte, page):
                 # « À ne jamais faire : » au-dessus d'une liste ou d'un exemple change le sens de ce qui suit ; un titre aussi
                 avant = next((genres[k][1] for k in range(bloc - 1, -1, -1) if genres[bloc][0] != "li" or genres[k][0] != "li"), "")
                 titre = next((genres[k][1] for k in range(bloc - 1, -1, -1) if genres[k][0] == "h"), "")
-                if not (avant.rstrip(" " + AUTOUR).endswith(":") and NEGATION.search(avant)) and not NEGATION.search(titre):
+                if not ((genres[bloc][0] == "li" or avant.rstrip(" " + AUTOUR).endswith(":")) and NEGATION.search(avant)) and not NEGATION.search(titre):
                     return True
         i = tout.find(voulu, i + 1)
     return False
@@ -1626,14 +1626,17 @@ class Chef:
             with self.verrou:
                 fini = self.db.execute("SELECT 1 FROM meta WHERE cle='docs_editeur'").fetchone()
             self.docs = [] if fini else [(u, ids, True) for u, ids in self.docs_a_relire().items()]
+        if self.docs == ():
+            return False
         if not self.docs:
             with self.ecrire() as db:
                 db.execute("INSERT OR IGNORE INTO meta VALUES('docs_editeur', '1')")
+            self.docs = ()  # fini : plus aucune écriture
             return False
         url, ids, encore = self.docs.pop(0)
         try:
             texte = page(url)
-        except (OSError, ValueError):
+        except Exception:  # noqa: BLE001 — page bizarre : réessayée une fois comme une panne
             self.docs += [(url, ids, False)] if encore else []
             return True
         with self.verrou:
@@ -5666,6 +5669,7 @@ def test_proprietaire():
                     break
             assert etats()[ami] == etats()[exacte] == "valide" and len(lues) == 2, (etats()[ami], lues)  # une page en panne est relue une fois
             assert all(etats()[t] != "valide" for t in (coupee, retire, officiel, refuses[-1])) and etats()[refuses[3]] == "valide"  # même d'une clé inscrite, si la phrase est entière
+            assert c.docs == () and c.relire_docs(lire_doc) is False
             c.docs = None
             assert c.relire_docs(lire_doc) is False and len(lues) == 2  # une seule fois
             assert not c.proprietaire(intrus, True) and not c.proprietaire("inconnu", True) and not c.proprietaire("verif", True)
@@ -6306,13 +6310,13 @@ def test_petit_modele():
         assert seul("https://code.claude.com/docs/fr/mcp", vue=False) == "a_faire" == seul("https://code.claude.com/docs/fr/mcp", confiance=False, vue=False)  # phrase entière, vue par ce serveur, pour tous
         page = Page("x")
         page.html = ("<h1>Titre</h1><p>You should never\ncall os.remove on the data.<br>Ouvrez le <b>port\n25565</b>. Le reste, e.g. open port 25575. Do not edit server.properties now. Set the port\nto one, unless told.</p>"
-                     "<p>Never do this:</p><ul><li>open every port</li></ul><p>Faites ceci :</p><ul><li><p>fermez le port</p></li></ul><table><tr><td><p>a</p></td><td>never b</td></tr></table>"
+                     "<p>Never do this:</p><ul><li>open every port</li></ul><p>Do not do any of these.</p><ul><li>close the case</li></ul><p>Faites ceci :</p><ul><li><p>fermez le port</p></li></ul><table><tr><td><p>a</p></td><td>never b</td></tr></table>"
                      "<h2>What not to do</h2><p>Share your key.</p><h2>Suite</h2><pre>un\ndeux</pre>")
         oui = ("You should never call os.remove on the data.", "Ouvrez le port 25565", "fermez le port", "a | never b", "deux", "Titre", "Set the port to one, unless told", "Faites ceci : fermez le port")
-        non = ("call os.remove on the data.", "never call os.remove on the data.", "open port 25575.", "properties now.", "server.", "Set the port to one", "to one, unless told.", "open every port", "never b", "b",
+        non = ("call os.remove on the data.", "never call os.remove on the data.", "open port 25575.", "properties now.", "server.", "Set the port to one", "to one, unless told.", "open every port", "close the case", "never b", "b",
                "Share your key.", "", "absent", "Le reste, e.g.", "ouvrez")
         assert [x for x in oui if not phrase_entiere(x, page)] == [] == [x for x in non if phrase_entiere(x, page)]
-        md = "# Titre\nYou should never\ncall it.\n\n- un point\n- un autre\n\nSuite ici\n"
+        md = "# Titre\nYou should never\ncall it.\n\nVoici :\n\n- un point\n- un autre\n\nSuite ici\n"
         assert phrase_entiere("un point", md) and phrase_entiere("Suite ici", md) and not phrase_entiere("call it.", md)
         debut = time.time()
         assert not phrase_entiere("a a", "a " * 300_000 + "b") and time.time() - debut < 8
