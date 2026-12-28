@@ -117,6 +117,8 @@ def lancer(etape):
         return depots.suivre_paquet()
     if etape == "commune":
         return commune.passage()
+    if etape == "echanges":
+        return commune.passage(echanges=True)
     if etape == "prives":
         return prives.passage()
     if etape == "traduire":

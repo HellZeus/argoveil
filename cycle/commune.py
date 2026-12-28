@@ -78,7 +78,8 @@ REGARD_S = 60     # entre-temps, une petite question au chef chaque minute : dè
 REPRISE_S = 86_400  # les faits gardés faute de page confirmée sont retentés une fois par jour
 RAISONS_REPRISES = ("pas lisible depuis internet", "source pas publique")
 SENS_CPU = 200  # empreintes de sens par passage sans carte graphique
-TACHES = 5        # tâches de vérification par passage, puis la main revient aux sujets de la personne
+TACHES = 10       # tâches de vérification par passage, puis la main revient aux sujets de la personne. Avant : 5 ; charger l'IA et échanger prenaient 41 s sur 67 (28/12/2026)
+TACHES_CPU = 5    # petit Qwen au processeur : plusieurs minutes par fait
 PAR_ENVOI = 100   # comme PROPOSES_PAR_ENVOI du chef
 LOTS_MAX = 20     # lots lus par passage : un chef fou ne nous fait pas écrire sans fin (20 × 500 faits, le reste au passage suivant)
 LOT_MAX = 500     # comme VALIDEE_PAR_ENVOI du chef
@@ -1233,12 +1234,13 @@ def repos_apres_echecs(echecs):
     return min(600, 120 * 2 ** min(echecs - 3, 10)) if echecs >= 3 else 0
 
 
-def passage(aider=None):
+def passage(aider=None, echanges=False):
+    """« echanges » : un logiciel de création tient la carte graphique ; envoi et réception seulement, aucun modèle ni vidéo."""
     import volontaire as V
     V.raison["code"] = ""
     d = C.donnees()
     voulues = lambda r: r.get("commune_videos") is True and sait_analyser(r)  # noqa: E731
-    videos = voulues(C.reglages())
+    videos = not echanges and voulues(C.reglages())
     suivi = C.Suivi("commune", 4 + videos + (not invitation(d)))  # envoi, réception, carte, aide ; plus la vidéo et l'inscription
     suivi.quoi("envoi")
     n_envoyes = 0
@@ -1296,7 +1298,8 @@ def passage(aider=None):
             except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:  # serveur d'avant ces échanges (403) ou réseau coupé : au prochain passage
                 if isinstance(e, urllib.error.HTTPError) and e.code == 401:
                     raise
-        sens_communs(d)
+        if not echanges:
+            sens_communs(d)
         seul = astra_texte.choisi()  # « ChatGPT seul » vérifie sans IA locale : la version légère aide aussi, sans modèle ni mémoire à prévoir
         leger = C.reglages().get("profil") == "potato" and not seul
         cpu = leger and bool(V.machine.peut_verifier_cpu() and V.qwen_tri.fichier_cpu())  # version légère : assez de mémoire et Qwen3-4B téléchargé
@@ -1327,7 +1330,9 @@ def passage(aider=None):
         try:
             if not aide:
                 V.raison["code"] = "modele_absent" if V.machine.peut_verifier_cpu() else "memoire"
-            r = (aider or (lambda n: V.faire(n, suivre, montrer)))(TACHES) if aide else "rien"
+            if echanges:
+                V.raison["code"], aide = "carte", False
+            r = (aider or (lambda n: V.faire(n, suivre, montrer)))(TACHES_CPU if cpu else TACHES) if aide else "rien"
         except astra_texte.Erreur as e:  # « Astra seul » sans quota : le partage est fait, l'aide attend
             astra_texte.noter_attente(e)
             V.raison["code"] = V.raison_attente(str(e))
@@ -1481,7 +1486,7 @@ def test():
             passage()
         finally:
             V.faire = vrai_faire
-        assert vus_aide == [(1, 5), (2, 5), (3, 5)] and ecran() is None, vus_aide
+        assert vus_aide == [(i, TACHES) for i in (1, 2, 3)] and ecran() is None, vus_aide
         assert sum(l.endswith("[confirme] Un fait.") for l in json.loads((d / "avancement" / "commune.json").read_text(encoding="utf-8"))["derniers"]) == 3 and lire_etat(d)["aide_attente"] == 258 and compteur()[0] <= compteur()[1]
         # panne au 3e fait : le compteur ne reste pas à l'écran ; affichage impossible : la vérification va au bout
         def aide_coupee(n, suivre, montrer):
@@ -1712,6 +1717,13 @@ def test():
             for p in (d / "commune_video.json", d / "commune_videos.json", d / "file" / "a_faire" / "video000009.txt"):
                 p.unlink()
             assert aides == [TACHES] and lire_etat(d)["mode"] == ""
+            # logiciel de création sur la carte graphique : échanges seulement, ni modèle, ni empreintes de sens, ni vidéo
+            noter_etat(d, prochain=0)
+            from unittest.mock import patch as remplacer
+            interdit = lambda *a: 1 / 0  # noqa: E731
+            with remplacer.dict(globals(), sens_communs=interdit, video_commune=interdit):
+                passage(aider=interdit, echanges=True)
+            assert lire_etat(d)["erreur"] == "" and lire_etat(d)["prochain"] > time.time() + ATTENTE_S - 60 and lire_etat(d)["attend"] == ""
             # vidéo TikTok : prise sous un nom court, rendue sous son numéro ; ses faits partent avec leur page de preuve comme source, sans le lien TikTok
             class Faux:
                 recus, video = [], {"id": "@A.b_C/video/7722257662485875999", "theme": "divers", "but": "tout", "jeton": "j"}

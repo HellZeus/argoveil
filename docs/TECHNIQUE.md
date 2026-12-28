@@ -292,6 +292,10 @@ Voir `installateur/README.md`.
 - `app/version.json` : « depot » donne l'adresse du dépôt public (propriétaire/nom) ; la fouille l'accepte à cet endroit seulement ; `maj.py` lit la dernière version publiée et ne propose qu'un `.exe` de ce dépôt, avec son empreinte.
 - **Annuler** : remettre « depot » à vide (plus aucune demande ne part) ; la licence d'une version déjà publiée ne se retire pas.
 
+## Pendant un logiciel de création (28/12/2026)
+- `garde.creation` reconnaît Blender, Resolve, etc. : la pause reste (accord, reprise), mais `Travailleur.echanger` lance l'étape `echanges` = `commune.passage(echanges=True)`, au plus une fois par `ATTENTE_S`. Ni modèle, ni empreintes de sens, ni vidéo, ni mise à jour.
+- Un programme inconnu ou un jeu : arrêt complet, comme avant.
+
 ## Catégories pauvres d'abord (28/12/2026)
 - **Quoi** : étape `pauvres` (« Pages web », 5 notions, un tour sur deux) d'un PC sans sujet et relié à la base commune. `qwen_doc.pauvres` compte les faits vérifiés par catégorie dans `carte_commune.json` ; sous un fait sur cent, chaque site officiel de la catégorie est croisé avec chaque rayon (`categories.SOUS`), la catégorie la plus vide d'abord. Une notion déjà lue compte pour 50 faits : les catégories alternent.
 - **Pourquoi** : les notions d'un tel PC viennent des vidéos communes, dont les sujets sont presque tous l'IA et Minecraft ; pour `outils-ia`, la recherche commence par `code.claude.com` (84 % des faits du 28/12).

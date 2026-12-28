@@ -161,6 +161,7 @@ class Travailleur:
         self.maj_avant = lambda: False  # posé par le serveur : vrai si une mise à jour sans clic s'installe avant la tâche
         self.installation = False    # le moteur vidéo s'installe : rien d'autre ne tourne
         self.dus = []  # tâches qui passent avant le prochain paquet de vidéos : « relire », « traduire »
+        self.echanges, self.echanges_a = False, 0.0  # vrai : l'étape en cours n'est que l'échange avec la base commune, sans carte graphique
         self.tour_pauvres = False    # vrai : un paquet de catégories presque vides vient de passer, le reste passe une fois avant le suivant
         self.tour_anciens = False    # vrai : la dernière recherche poussée était pour des faits neufs, la suivante est pour les anciens
         self.accord = False          # la personne a cliqué « Reprendre » (mode « demander »)
@@ -604,8 +605,9 @@ class Travailleur:
         self.pannes[self.etape] = max([f for f in self.pannes.values() if time.time() < f], default=time.time() + ATTENTE_PANNE_S)
         self.noter(f"panne : {self.etape} s'est arrêtée {self.echecs[self.etape]} fois de suite (détail dans erreurs.log)")
 
-    def lancer(self, nom, cmd, r):
-        if self.maj_avant():
+    def lancer(self, nom, cmd, r, echanges=False):
+        self.echanges = echanges
+        if not echanges and self.maj_avant():  # pas de redémarrage pendant que la personne travaille dans Blender
             self.etape = ""
             self.noter("mise à jour avant la prochaine tâche")
             return
@@ -731,6 +733,19 @@ class Travailleur:
                 "accord": "It is waiting for your OK to resume." if en else "Il attend ton accord pour reprendre.",
                 "panne": "A step failed several times. Open Argoveil to see why." if en else "Une étape a échoué plusieurs fois. Ouvre Argoveil pour voir pourquoi."}[besoin])
 
+    def echanger(self, r):
+        """Un logiciel de création tient la carte graphique : l'échange avec la base commune continue seul (envoi des faits prouvés, réception), sans aucun modèle."""
+        if self.proc:
+            if self.proc.poll() is None:
+                return self.veiller()
+            code = self.proc.returncode
+            self.arreter("")
+            self.noter(f"fin : {self.etape}, échanges seulement (code {code})")
+            self.etape = ""
+        if self.profil(r) != "potato" and time.time() - self.echanges_a >= commune.ATTENTE_S and commune.a_faire(self.donnees, r):
+            self.echanges_a = time.time()  # une panne ne relance donc rien avant dix minutes
+            self.lancer("Base commune", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "echanges"], r, echanges=True)
+
     def tour(self):
         r = self.reglages()
         # une panne finie reste connue encore un délai, le temps du nouvel essai ; ensuite l'étape n'a plus rien à faire : oubliée
@@ -759,7 +774,8 @@ class Travailleur:
             self.reprendre()
         raison = garde.raison_pause(r, self.pause_main)
         if raison:
-            if self.proc:
+            creation = garde.creation(raison)
+            if self.proc and not (self.echanges and creation):
                 self.arreter(raison)
             if fin_choisie or not self.raison:  # ni la fin d'une pause minutée, ni un clic d'avant cette pause ne valent accord ; un clic pendant la pause est gardé jusqu'à la reprise
                 self.accord = False
@@ -767,6 +783,8 @@ class Travailleur:
             self.restes = {**(self.restes or {}), "conseils": int(self.conseils_a_faire())}
             self.pannes, self.astra = {}, {}  # après une pause, nouvel essai sans attendre
             self.etat = "pause"
+            if creation:
+                self.echanger(r)
             return
         if self.raison:  # la pause vient de finir : on attend le délai, ou l'accord de la personne
             self.libre_depuis = self.libre_depuis or time.time()
@@ -778,6 +796,9 @@ class Travailleur:
                 self.etat = f"reprise dans {int(attente // 60)} min {int(attente % 60):02d} s"
                 return
             self.noter("reprise")
+            if self.echanges_a:  # l'aide à la vérification n'attend pas la fin des dix minutes
+                self.echanges_a = 0.0
+                commune.noter_etat(self.donnees, prochain=0)
             self.raison, self.accord = "", False
         if self.proc and self.proc.poll() is None:
             if self.etape != ETAPE_CONSEILS[1] and not self.en_panne(ETAPE_CONSEILS[1]) and any(
@@ -1186,6 +1207,38 @@ def test():
         t.accord = True  # « Reprendre » cliqué : plus d'attente
         t.tour()
         assert not t.etat.startswith("reprise dans") and not t.raison and not t.accord, t.etat
+        # Blender : seul l'échange avec la base commune passe, une fois par dix minutes ; un jeu l'arrête aussi
+        ecrire_json(t.chemin_reglages, {"premier_lancement_fait": True, "reprise": "demander", "commune_choix": "commune"})
+        lances, arrets, prise, etats = [], [], ["carte graphique prise par : blender"], []
+        class Etape:
+            fini, returncode = None, 0
+            poll = lambda self: self.fini  # noqa: E731
+        def lancer_(nom, cmd, r_, echanges=False):
+            lances.append(cmd[-1])
+            t.proc, t.etape, t.echanges = Etape(), nom, echanges
+        def arreter_(pourquoi):
+            arrets.append(pourquoi)
+            t.proc = None
+        with simule.object(garde, "raison_pause", lambda r, p=False: prise[0]), simule.object(t, "lancer", lancer_), simule.object(t, "arreter", arreter_), \
+                simule.object(t, "veiller", lambda: None), simule.object(commune, "a_faire", lambda *a: True), simule.object(commune, "noter_etat", lambda d_, **x: etats.append(x)):
+            t.proc, t.etape, t.echanges = Etape(), "Vérification par Qwen", False
+            t.tour()
+            assert lances == ["echanges"] and arrets == ["carte graphique prise par : blender"] and t.etat == "pause"  # l'étape lourde s'arrête d'abord
+            t.tour()
+            assert t.proc and len(arrets) == 1
+            t.proc.fini = 0
+            t.tour()
+            t.tour()
+            assert lances == ["echanges"] and t.proc is None  # pas avant dix minutes, même après une panne
+            t.echanges_a -= commune.ATTENTE_S
+            t.tour()
+            prise[0] = "jeu lancé : x"
+            t.tour()
+            assert lances == ["echanges"] * 2 and arrets[-1] == "jeu lancé : x" and t.proc is None
+            t.echanges_a = 0.0
+            t.tour()
+            assert len(lances) == 2  # un jeu : rien
+            t.raison, t.etape, t.echanges, t.echanges_a = "", "", False, 0.0
         # « Reprendre » cliqué pendant que la carte est encore prise : on attend qu'elle soit libre, puis on repart sans second clic ; une nouvelle pause redemande
         ecrire_json(t.chemin_reglages, {"premier_lancement_fait": True, "reprise": "demander"})
         prise = [""]

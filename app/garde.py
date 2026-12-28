@@ -96,6 +96,16 @@ def gpu_autres(seuil=40):
     return _gpu[1]
 
 
+# Logiciels de 3D, de montage et de dessin : pas des jeux, un petit échange avec le serveur ne les gêne pas
+CREATION = {"blender", "resolve", "adobe premiere pro", "afterfx", "photoshop", "maya", "3dsmax", "cinema 4d", "houdini", "krita", "kdenlive"}
+
+
+def creation(raison):
+    """Vrai si la seule raison de la pause est un logiciel de création qui prend la carte graphique."""
+    debut, _, noms = raison.partition(" : ")
+    return debut == "carte graphique prise par" and all(n.lower() in CREATION for n in noms.split(", "))
+
+
 def dans_les_heures(heures, maintenant=None):
     maintenant = (maintenant or datetime.now()).strftime("%H:%M")
     debut, fin = heures.get("debut", "00:00"), heures.get("fin", "23:59")
@@ -132,6 +142,8 @@ def test():
     assert not jeu(r"C:\Program Files (x86)\Epic Games\Launcher\Portal\Binaries\Win64\EpicGamesLauncher.exe") and not jeu(r"C:\Riot Games\Riot Client\RiotClientServices.exe")
     assert jeu(r"C:\Program Files (x86)\World of Warcraft\_retail_\Wow.exe") and jeu(r"D:\Epic Games\Fortnite\Fortnite.exe") and jeu(r"C:\Riot Games\VALORANT\live\VALORANT.exe")
     assert raison_pause({}, pause_main=True) == "pause demandée"
+    assert creation("carte graphique prise par : blender") and not any(map(creation, (
+        "", "carte graphique prise par : blender, AION2", "carte graphique prise par : ?", "jeu lancé : blender", "programme choisi : blender", "plein écran : blender", "pause demandée")))
     debut = time.time()
     r = raison_pause({})
     print(f"test ok : raison actuelle = {r!r}, en {time.time() - debut:.1f} s, {len(processus())} processus lus")
