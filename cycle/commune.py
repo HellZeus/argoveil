@@ -535,14 +535,17 @@ def echanger_traductions(client, donnees):
     version, etat = str(recue.get("version") or "-"), lire_etat(donnees)
     if etat.get("traductions_carte") == version:
         return 0, 0
-    neuves, lot = {}, {}
+    neuves, lot, perimees = {}, {}, False
     for f in recue.get("faits", []):
         texte, fr, ici = f.get("texte") or "", f.get("fr"), fait.get(cle_texte(f.get("texte") or ""))
+        if isinstance(ici, str) and ici and not qwen_tri.traduction_sure(texte, ici):  # acceptée par un ancien contrôle : à refaire
+            fait.pop(cle_texte(texte))
+            ici, perimees = None, True
         if fr and not (isinstance(ici, str) and ici) and qwen_tri.traduction_sure(texte, fr):
             neuves[cle_texte(texte)] = fr
         elif not fr and isinstance(ici, str) and ici:
             lot[f["id"][1:]] = ici
-    if neuves:
+    if neuves or perimees:
         C.ecrire_atomique(base / "commune_fr.json", json.dumps({**fait, **neuves}, ensure_ascii=False))
     lot = list(lot.items()) if etat.get("equipe") is True else []
     for i in range(0, len(lot), TRADUCTIONS_PAR_ENVOI):
@@ -1403,7 +1406,12 @@ def test():
         assert echanger_traductions(cl, r) == (0, 0) and not partis  # pas de l'équipe : rien ne part
         noter_etat(r, equipe=True)
         poser("v3", {"id": "C1", "texte": en}, {"id": "C2", "texte": autre})
-        assert echanger_traductions(cl, r) == (0, 1) and echanger_traductions(cl, r) == (0, 0) and partis == [("/traductions", {"traductions": {"1": fr}})]
+        assert echanger_traductions(cl, r) == (0, 1) and echanger_traductions(cl, r) == (0, 0) and len(partis) == 1
+        mal = "Set model: haiku in the definition of a subagent."
+        C.ecrire_atomique(Path(r) / "base" / "commune_fr.json", json.dumps({**traductions(r), cle_texte(mal): "Définir le modèle : haiku dans la définition d'un sous-agent."}))
+        poser("v4", {"id": "C1", "texte": en, "fr": fr}, {"id": "C3", "texte": mal})
+        assert echanger_traductions(cl, r) == (0, 0) and traductions(r) == {cle_texte(en): fr}  # gardée par un ancien contrôle : oubliée, donc refaite
+        assert partis == [("/traductions", {"traductions": {"1": fr}})]
     with tempfile.TemporaryDirectory() as r:  # rayons : envoyés une fois ; un ancien serveur refuse, ils restent à envoyer
         (Path(r) / "base").mkdir()
         C.ecrire_atomique(Path(r) / "base" / A.RAYONS, json.dumps({"C1": "cu-pain", "C2": "cu-pain", "C9": "cu-pain", "F1": "cu-pain"}))

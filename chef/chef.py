@@ -2844,6 +2844,19 @@ class Chef:
                     n += 1
         return n
 
+    def revoir_traductions(self):
+        """Une fois par version du contrôle, au démarrage : une traduction gardée avant, que le contrôle d'aujourd'hui refuse, est oubliée. Une machine de l'équipe la refait ; l'original s'affiche en attendant."""
+        T = qwen_verif.qwen_tri
+        with self.verrou:
+            if self.db.execute("SELECT 1 FROM meta WHERE cle='controle_traductions' AND valeur=?", (str(T.CONTROLE_TRADUCTIONS),)).fetchone():
+                return 0
+            lignes = self.db.execute("SELECT tache, original, texte FROM traductions").fetchall()
+        faux = [(t, o, fr) for t, o, fr in lignes if not T.traduction_sure(o, fr)]  # hors verrou : une à deux secondes
+        with self.ecrire() as db:
+            db.executemany("DELETE FROM traductions WHERE tache=? AND original=? AND texte=?", faux)
+            db.execute("INSERT INTO meta VALUES('controle_traductions', ?) ON CONFLICT(cle) DO UPDATE SET valeur=excluded.valeur", (str(T.CONTROLE_TRADUCTIONS),))
+        return len(faux)
+
     def noter_traductions(self, traductions):
         """/traductions : {numéro du fait: sa phrase en français}. L'appelant a vérifié que la clé est de l'équipe. Une demande mal formée est refusée en entier ;
         un fait retiré ou une traduction qui change un chiffre, une commande ou le sens est seulement sauté. Le fait lui-même ne change pas. Rend le nombre gardé."""
@@ -3367,6 +3380,7 @@ def servir(chef, ip="127.0.0.1", port=PORT):
                 if file == "membres" and time.time() - derniere > 3600:
                     derniere = time.time()
                     chef.expirer()
+                    chef.revoir_traductions()
                 rien = not chef.controler_une(file=file)
                 if rien and file == "confiance":
                     chef.relire_docs()
@@ -3866,6 +3880,10 @@ def test_limites():
         assert poster("ana", "/traductions", {"traductions": {"900": "Le port par défaut du serveur est 25565."}}) == (200, {"notes": 1})
         fr_ = lambda: [f.get("fr") for f in c.pour_site() if f["id"] == "C900"]
         assert fr_() == ["Le port par défaut du serveur est 25565."]
+        c.db.execute("UPDATE traductions SET texte='Le port par défaut du serveur est 25,565.' WHERE tache=900")  # gardée par un ancien contrôle
+        c.db.execute("DELETE FROM meta WHERE cle='controle_traductions'")
+        assert c.revoir_traductions() == 1 and fr_() == [None] and c.revoir_traductions() == 0
+        assert poster("ana", "/traductions", {"traductions": {"900": "Le port par défaut du serveur est 25565."}}) == (200, {"notes": 1}) and c.revoir_traductions() == 0 and fr_()[0]
         resultat_("The default port of the server is 25570.")
         assert fr_() == [None]
         c.db.execute("DELETE FROM taches WHERE id=900")

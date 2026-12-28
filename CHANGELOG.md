@@ -4,6 +4,10 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## À venir
+
+- **Les mots à taper restent en anglais dans les traductions.** Une traduction pouvait changer un nom de réglage : « model: haiku » devenait « modèle : haiku », et la recopier ne marchait pas. L’IA reçoit maintenant la liste des mots à garder, et une traduction qui en perd un est refusée. Environ 1 traduction commune sur 100 est concernée : elles sont oubliées puis refaites, et la phrase anglaise s’affiche en attendant. Seules les tournures faciles à reconnaître sont contrôlées ; la phrase d’origine reste toujours visible.
+
 ## 0.9.86 — 28/12/2026
 
 - **Un PC sans sujet aide à remplir les catégories presque vides.** Il regarde où la base commune a le moins de faits vérifiés (aujourd’hui le dessin, la musique et la vidéo), puis lit la documentation officielle de ces domaines. Quatre documentations de logiciels gratuits s’ajoutent pour cela : Kdenlive, Audacity, Ardour et Krita. Il le fait un tour sur deux : tes vidéos et le reste avancent entre deux. Si tu as choisi des sujets, rien ne change. La cuisine attend encore : aucun site de cuisine ne fait partie des sources de confiance.

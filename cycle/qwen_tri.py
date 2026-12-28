@@ -12,6 +12,7 @@ import sys
 import time
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
+from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -282,6 +283,22 @@ MARCHE = re.compile(r"\benabl(?:e[ds]?|ing)\b", re.I), re.compile(r"(?<!\w)(?:ac
 ARRET = re.compile(r"\bdisabl(?:e[ds]?|ing)\b", re.I), re.compile(r"(?<!\w)(?:désactiv|coup|étein|bloqu)\w+", re.I)
 
 
+# mots ordinaires qui sont aussi des noms de réglage : « Set model: haiku », « the runs field », « Edit(…) », « model | No | … ». Mesuré le 28/12/2026 sur 3 636 traductions
+PAS_UN_NOM = ("a an another any same required optional new following first last next other only own single main this that each no custom existing current extra additional available specific correct invalid valid old given different second "
+              "input empty important certain special separate matching corresponding common public private secret unique primary foreign api access list command value text jump settings managed".replace(" ", "|"))
+A_RECOPIER = [re.compile(m) for m in (
+    r"(?<![\w.$/-])[A-Za-z]\w+(?=\((?!s\)))", r"(?:(?<=[Ss]et )|(?<=[Ww]ith )|(?<=[Ww]ithout )|(?<=\bno )|(?<=\] ))[a-z][\w-]*(?=: [\w\"'-]+(?:[,.;)]|$| (?:in|for|is|to)\b))", r"(?<![\w-])(?!defaults?\b)[a-z][\w-]*(?=: (?:true|false|fork)(?:[,.;)]|$| (?:in|for|is)\b))",
+    rf"(?:(?<=\bthe )|(?<=\ba )|(?<=\bno )|(?<=[Ww]ithout ))(?!(?:{PAS_UN_NOM})\b)[a-z][\w-]*(?= (?:field|key|parameter|property|frontmatter)\b)",
+    r"^[a-z][\w-]*(?= \|)", r"(?<![\w/])/[a-z][\w-]* (?:all|on|off)(?=[.,;:)]|$| (?:in|to|or|when|again|and)\b)", r"\binherit(?=[.,;)]|$)")]
+FAUX_AMIS = [(re.compile(a, re.I), re.compile(b, re.I)) for a, b in ((r"\bcommit", r"\bengag"), (r"(?:^|[.;:] )(?:save|reserve) \S+ for\b", r"\benregistr"))]
+
+
+def a_recopier(en):
+    """{mot à taper: nombre de fois} d'une phrase anglaise, à garder tels quels en français.
+    shortcut: seulement les tournures sûres ; un nom de réglage au milieu d'une phrase, sans signe autour, n'est pas reconnu."""
+    return Counter(en[a:b] for a, b in sorted({m.span() for x in A_RECOPIER for m in x.finditer(en)}))
+
+
 def suite(motifs, t):
     """Ce que les motifs trouvent, dans l'ordre du texte."""
     return [m.group().rstrip(".-_") for m in re.finditer("|".join(motifs), t)]
@@ -300,18 +317,27 @@ def meme_sens(en, fr):
             and all(bool(m.search(en)) == bool(m.search(fr)) for m in MONNAIES))
 
 
+MILLIERS = re.compile(r"(?<![\d,.])\d{1,3}(?:,\d{3})+(?!\d)")  # « 1,000 » se lit « un » en français
+
+
 def en_francais(url, texte):
     """Le fait traduit, ou "" si la traduction change un chiffre, un nom technique ou un morceau entre ` ` : l'original est alors gardé."""
+    mots = a_recopier(texte)
     try:
-        t = " ".join(str(json.loads(brut(url, texte, EN_FRANCAIS))["texte"]).split())
+        t = " ".join(str(json.loads(brut(url, texte, EN_FRANCAIS + (f"\nÀ recopier exactement, sans traduire : {' ; '.join(mots)}" if mots else "")))["texte"]).split())
     except (ValueError, KeyError, TypeError):
         return ""
+    t = MILLIERS.sub(lambda m: m.group().replace(",", "\u00a0"), t)
     return t if traduction_sure(texte, t) else ""
+
+
+CONTROLE_TRADUCTIONS = 1  # à augmenter quand traduction_sure devient plus stricte : le serveur commun revoit alors ses traductions gardées
 
 
 def traduction_sure(texte, t):
     """Même contrôle partout : ici, au serveur commun et sur le PC qui la reçoit."""
-    return bool(t) and not anglais(t) and not MAL_TRADUIT.search(t) and meme_sens(texte, t) and len(texte) * 0.5 < len(t) < len(texte) * 2.2 + 40
+    return bool(t) and not anglais(t) and not MAL_TRADUIT.search(t) and not MILLIERS.search(t) and meme_sens(texte, t) and not any(a.search(texte) and b.search(t) for a, b in FAUX_AMIS) and all(
+        len(re.findall(rf"(?<![\w-]){re.escape(m)}(?![\w-])", t)) >= n for m, n in a_recopier(texte).items()) and len(texte) * 0.5 < len(t) < len(texte) * 2.2 + 40
 
 
 def demander(url, texte, consigne_=None):
@@ -605,6 +631,19 @@ def test():
                         ("Mettre la limite à 25 avec /limite dans `config.yml` pour le serveur.", False), (en, False), ("", False)):
             with patch.object(sys.modules[__name__], "brut", lambda *a: json.dumps({"texte": rep})):
                 assert en_francais("u", en) == (rep if ok else ""), rep
+        for en_, bon, faux in (  # mots à taper : traductions fausses vues dans la base commune
+                ("Set model: haiku in the definition of a subagent.", "Mettre model: haiku dans la définition d'un sous-agent.", "Définir le modèle : haiku dans la définition d'un sous-agent."),
+                ("Edit(/src/**/*.ts) is a rule for the project", "Edit(/src/**/*.ts) est une règle pour le projet", "Modifier(/src/**/*.ts) est une règle pour le projet"),
+                ("runs | 3 | Runs per arm, 1 to 50.", "runs | 3 | Exécutions par bras, de 1 à 50.", "exécutions | 3 | Exécutions par bras, de 1 à 50."),
+                ("Rules without paths frontmatter are loaded with the project.", "Les règles sans frontmatter paths sont chargées avec le projet.", "Les règles sans chemins frontmatter sont chargées avec le projet."),
+                ("Run /context all in the next session and check the file.", "Lancer /context all dans la prochaine session et vérifier le fichier.", "Lancer /context dans la prochaine session et vérifier le fichier."),
+                ("Add the entry and commit it to the project.", "Ajouter l'entrée et la commiter dans le projet.", "Ajouter l'entrée et l'engager dans le projet.")):
+            assert (traduction_sure(en_, bon), traduction_sure(en_, faux)) == (True, False), en_
+        assert not a_recopier("The default value is set by the same key, in two ways: ask (or not) the option(s).")
+        demandes = []
+        with patch.object(sys.modules[__name__], "brut", lambda u, t, c: demandes.append(c) or json.dumps({"texte": "La limite du champ runs est de 1,000 appels par exécution."})):
+            assert en_francais("u", "The limit of the runs field is 1,000 calls per execution.") == "La limite du champ runs est de 1\u00a0000 appels par exécution."
+        assert demandes[0].endswith("À recopier exactement, sans traduire : runs")
         with patch.object(sys.modules[__name__], "brut", lambda *a: json.dumps({"texte": "L'option ne écrit pas dans le fichier."})):
             assert en_francais("u", "The option does not write to the file.") == ""  # faute de français : l'original reste
         with patch.object(sys.modules[__name__], "brut", lambda u, t, c, f=None: json.dumps({"texte": "Mettre la limite à 30 pour le serveur."} if c == EN_FRANCAIS else {"faits": [{"texte": en}], "notions": []})):
