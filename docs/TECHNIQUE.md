@@ -294,8 +294,10 @@ Voir `installateur/README.md`.
 
 ## Phrase exacte de la documentation de l'éditeur (28/12/2026)
 - `chef.doc_exacte` : le fait est un morceau exact de la citation, page de `DOCS_EDITEUR` (liste fixe ; ni GitHub, ni wiki, ni forum, ni catalogue d'extensions), pas du code seul. Validé sans deuxième site, sauf contradiction prouvée.
-- Clé inscrite que personne ne connaît : le fait doit aussi être une phrase ENTIÈRE de la page (`phrase_entiere`, noté dans `phrases_entieres` par `controler`), sinon « Ne faites jamais X » coupé en « faites X » passerait.
-- `rejuger_docs` : une seule fois au démarrage du serveur (meta `docs_editeur`), les faits en attente ou « sans preuve » sont rejugés avec cette règle.
+- `phrase_entiere` : le fait doit en plus être une phrase, une ligne de liste ou une rangée de tableau ENTIÈRE de la page, quel que soit l'auteur ; sinon « Ne faites jamais X » coupé en « faites X » passerait. Refus aussi sous un titre ou une ligne « À ne jamais faire : ». `controler` le note dans `phrases_entieres`. Dans le doute, le fait attend une deuxième preuve, comme avant.
+- Une contradiction prouvée bloque, même tirée de la même page.
+- `relire_docs` : après la mise à jour, le serveur relit une fois, page par page et seulement quand il n'a rien de neuf, les pages des faits en attente ou « sans preuve » (meta `docs_editeur` à la fin). Un texte déjà publié, retiré ou refusé ne revient pas.
+- Annuler : remettre l'ancien serveur ; les faits publiés par cette règle ont une ligne dans `phrases_entieres` (`chef.retirer_faits`).
 - `donner` joint le titre de la page au fait sans sujet : la recherche web et l'IA savent de quel outil il parle. Rien ne change dans la base.
 
 ## Pendant un logiciel de création (28/12/2026)

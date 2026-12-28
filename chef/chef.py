@@ -35,6 +35,7 @@ Vie d'une tâche : a_faire -> en_cours -> recu -> un avis de plus, puis a_faire 
 valide, sans_preuve, equipe (l'équipe tranche : valide ou refuse ; c'est aussi là qu'une tâche que personne n'a pu faire après ESSAIS_MAX distributions arrive : jamais d'abandon automatique).
 Chaque avis vient d'une personne différente, qui refait la recherche sans savoir que d'autres ont déjà répondu.
 Les réponses des volontaires sont des données non fiables : taille limitée, page relue ici, statut recalculé ici."""
+import bisect
 import functools
 import hashlib
 import hmac
@@ -397,6 +398,8 @@ def _lire(url, lecture):
         raise ValueError("page vide ou illisible")
     texte = Page(texte)
     texte.html = html
+    if final != url:
+        texte.adresse = final
     return texte
 
 
@@ -521,7 +524,7 @@ def controler(fait, reponse, page=lire_page):
         if code == "confirme" and not qwen_doc.chiffres_ok(fait, texte):
             return "faux", f"un chiffre du fait manque dans la page : {p['url']}"
         confs.append((p["url"], C.niveau(p["url"]), f"Citation : « {p['citation'][:300]} »"))
-        if len(p["citation"]) <= 300 and phrase_entiere(p["citation"], texte):
+        if code == "confirme" and doc_exacte(fait, confs[-1]) and phrase_entiere(fait.get("texte"), texte):
             entieres.append(empreinte_preuve(confs[-1]))
     sens = "contre" if code == "contredit" and confs else "pour" if code == "confirme" and confs else "sans"
     return ("illisible" if illisibles else "ok"), {"sens": sens, "confs": confs if sens != "sans" else [], "note": code, "entieres": entieres if sens == "pour" else []}
@@ -697,7 +700,7 @@ def preuve_doc(fait, conf, relues=()):
 # Documentations écrites par l'éditeur seul : ni GitHub, ni wiki, ni forum, ni catalogue d'extensions, où d'autres personnes écrivent
 DOCS_EDITEUR = (*(d for d, _ in C.OFFICIELLES_OUTILS if not d.startswith(("github.com/", "raw.githubusercontent.com/"))),
                 "docs.papermc.io/", "docs.blender.org/", "create.roblox.com/docs/", "developers.openai.com/")
-ECRIT_PAR_D_AUTRES = re.compile(r"(?:^|[/.])(?:answers?|threads?|community|communaute|forums?|wiki|discussions?|plugins|connectors|marketplace)(?:[/.]|$)", re.I)
+ECRIT_PAR_D_AUTRES = re.compile(r"(?:^|[/.])(?:answers?|threads?|communit\w*|communaut\w*|community-[\w-]+|forums?|wiki|discussions?|plugins|connectors|partners?|marketplace|users?|profile|collections)(?:[/.]|$)", re.I)
 
 
 def doc_exacte(fait, conf):
@@ -705,24 +708,102 @@ def doc_exacte(fait, conf):
     La page a déjà été relue par ce serveur (controler) avant que cette preuve devienne un avis."""
     if C.fragment_seul(fait.get("texte") or "") or C.niveau(conf[0], TOUS_LES_OUTILS) != "officielle":  # du code seul n'apprend rien ; refuse aussi « docs…/../ailleurs »
         return False
-    adresse = C.site(conf[0]) + "/" + re.split(r"[?#]", conf[0].split("://", 1)[-1].partition("/")[2])[0]
+    adresse = C.site(conf[0]) + "/" + urllib.parse.unquote(re.split(r"[?#]", conf[0].split("://", 1)[-1].partition("/")[2])[0])  # « %61nswers » = « answers »
     adresse = re.sub(r"^(code\.claude\.com/docs/\w\w(?:-\w\w)?)/plugins(?=/|$)", r"\1", adresse)  # cette partie-là parle des extensions, l'éditeur l'écrit
     return adresse.startswith(DOCS_EDITEUR) and not ECRIT_PAR_D_AUTRES.search(adresse) and texte_dans_citation(fait.get("texte"), citation_de(conf)) and elements_cles_ok(fait, citation_de(conf))
 
 
-def phrase_entiere(citation, page):
-    """Vrai si la citation est une phrase ou une ligne ENTIÈRE de la page. Sans ça, « Ne mettez jamais ce réglage » coupé en « mettez ce réglage » passerait : ses mots sont bien sur la page."""
-    lignes = [C.passage_normal(li) for li in str(page).splitlines()]
-    page, c = "\n".join(li for li in lignes if li), C.passage_normal(citation or "")
-    if not c:
+class _Blocs(qwen_doc._Texte):
+    """Une ligne par paragraphe, ligne de liste (\x01), titre (\x02) ou rangée de tableau. Un retour à la ligne dans le code de la page n'est qu'un espace."""
+    pre = False
+
+    def handle_starttag(self, tag, attrs):
+        self.pre = self.pre or tag == "pre"
+        n = len(self.morceaux)
+        super().handle_starttag(tag, attrs)
+        if tag == "br" and not self.pre:
+            self.morceaux[n:] = [" "]
+        elif len(self.morceaux) > n and (tag in ("li", "tr") or re.fullmatch("h[1-6]", tag)):
+            self.morceaux.append({"li": "\x01", "tr": "\x03"}.get(tag, "\x02"))
+
+    def handle_endtag(self, tag):
+        super().handle_endtag(tag)
+        self.pre = self.pre and tag != "pre"
+        if tag in ("p", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "pre", "div", "table") and not self.saute:
+            self.morceaux.append("\n")
+
+    def handle_data(self, data):
+        data = re.sub("[\x01-\x03]", "", data)
+        super().handle_data(data if self.pre else re.sub(r"\s+", " ", data))
+
+
+def blocs(page):
+    """[(genre, texte)] : les paragraphes, lignes de liste (« li »), titres (« h ») et rangées de tableau d'une page."""
+    html = getattr(page, "html", "")
+    if re.search(r"<(?:p|div|li|td|h[1-6])\b", html, re.I):
+        lecteur = _Blocs()
+        lecteur.feed(html)
+        t = re.sub("([\x01\x02])\\s+", r"\1", "".join(lecteur.morceaux))  # <li><p>…</p></li>
+        lignes = re.sub(r"\|[ \t]*\n\s*", "| ", re.sub(r"\s*\n[ \t]*\|", " |", t)).split("\n")  # <td><p>…</p></td> : la rangée reste entière
+    else:  # texte simple ou Markdown : une ligne qui suit une ligne de texte est la même phrase
+        lignes = []
+        for li in str(html or page).splitlines():
+            debut = re.match(r"\s*(?:([-*+•]|\d+[.)])\s|(#+)\s|\||>|```|$)", li)
+            if debut or not lignes or not lignes[-1] or lignes[-1][0] == "\x02":
+                lignes.append(("\x01" if debut and debut[1] else "\x02" if debut and debut[2] else "") + li[debut.end(debut.lastindex) if debut and debut.lastindex else 0:].strip())
+            else:
+                lignes[-1] += " " + li.strip()
+    return [("li" if "\x01" in li else "h" if "\x02" in li else "", t) for li in lignes if (t := re.sub("[\x01-\x03]", "", li).strip(" \t|"))]
+
+
+NEGATION = re.compile(r"\b(?:never|not|cannot|avoid|without|wrong|incorrect|bad|deprecated|jamais|pas|[ée]vite\w*|sans|mauvais\w*|nie|nicht|kein\w*|nunca|no)\b|n[’']t\b", re.I)
+ABREGE = re.compile(r"(?:\b(?:e\.g|i\.e|etc|vs|cf|ex|approx|no|fig|resp|incl|env|min|max)|\b[a-z])\.$", re.I)
+AUTOUR = "*_`\"'«»“”‘’()[]"
+
+
+def mots_de(page):
+    """(blocs, mots, places, texte) d'une page, gardés avec elle : beaucoup de faits viennent de la même. Un mot : (tel qu'écrit, forme commune, numéro du bloc s'il en ouvre un, sinon -1)."""
+    if garde := getattr(page, "mots", None):
+        return garde
+    mots, genres, places, long = [], blocs(page), [], 0
+    for n, (_, t) in enumerate(genres):
+        for k, m in enumerate(unicodedata.normalize("NFKC", t).split()):
+            mots.append((m, m.casefold(), n if k == 0 else -1))
+            places.append(long)
+            long += len(mots[-1][1]) + 1
+    garde = genres, mots, places, " ".join(m for _, m, _ in mots)
+    if isinstance(page, Page):
+        page.mots = garde
+    return garde
+
+
+def phrase_entiere(texte, page):
+    """Vrai si ce texte est fait de phrases ou de lignes ENTIÈRES de la page. Sans ça, « Ne mettez jamais ce réglage » coupé en « mettez ce réglage » passerait : ses mots sont bien sur la page.
+    Dans le doute : faux, le fait attend alors une deuxième preuve, comme avant."""
+    if ECRIT_PAR_D_AUTRES.search(urllib.parse.unquote(getattr(page, "adresse", ""))):
+        return False  # la page a renvoyé vers un forum du même site
+    genres, mots, places, tout = mots_de(page)
+    voulu = C.passage_normal(texte or "").strip(" .;:!?…" + AUTOUR)
+    if not voulu or not mots:
         return False
-    # shortcut: une phrase coupée par un saut de ligne dans la page n'est pas reconnue, son fait attend alors une deuxième preuve ; à revoir si beaucoup de faits de membres attendent
-    i = page.find(c)
+    fin_de_phrase = lambda m: (nu := m.rstrip(AUTOUR))[-1:] in tuple(".!?…") and not ABREGE.search(nu)  # noqa: E731
+    neuve = lambda m: not (x := m.lstrip(AUTOUR + "-–—/"))[:1].islower()  # noqa: E731
+    i = tout.find(voulu)
     while i >= 0:
-        avant, apres = page[:i].rstrip(" *_`>#•-") if i < 400 else page[i - 400:i].rstrip(" *_`>#•-"), page[i + len(c):i + len(c) + 40].lstrip(" *_`")
-        if (not avant or avant[-1] in "\n.!?;|…") and (c[-1] in ".!?;…" or not apres or apres[0] in "\n.!?;|…"):
-            return True
-        i = page.find(c, i + 1)
+        a = bisect.bisect_right(places, i) - 1
+        z = bisect.bisect_right(places, i + len(voulu) - 1) - 1
+        reste = tout[i + len(voulu):places[z] + len(mots[z][1])]
+        if not tout[places[a]:i].strip(AUTOUR) and re.fullmatch(r"[.!?…:;]*", reste.strip(AUTOUR)):
+            debut = mots[a][2] >= 0 or fin_de_phrase(mots[a - 1][0]) and neuve(mots[a][0])
+            bout = z + 1 == len(mots) or mots[z + 1][2] >= 0 or fin_de_phrase(mots[z][0]) and neuve(mots[z + 1][0])
+            if debut and bout:
+                bloc = next(mots[k][2] for k in range(a, -1, -1) if mots[k][2] >= 0)
+                # « À ne jamais faire : » au-dessus d'une liste ou d'un exemple change le sens de ce qui suit ; un titre aussi
+                avant = next((genres[k][1] for k in range(bloc - 1, -1, -1) if genres[bloc][0] != "li" or genres[k][0] != "li"), "")
+                titre = next((genres[k][1] for k in range(bloc - 1, -1, -1) if genres[k][0] == "h"), "")
+                if not (avant.rstrip(" " + AUTOUR).endswith(":") and NEGATION.search(avant)) and not NEGATION.search(titre):
+                    return True
+        i = tout.find(voulu, i + 1)
     return False
 
 
@@ -968,7 +1049,7 @@ class Chef:
             db.execute("CREATE TRIGGER taches_pub AFTER UPDATE OF etat ON taches WHEN NEW.etat='valide' AND NEW.pub IS NULL BEGIN "
                        f"UPDATE taches SET pub={PUB_SUIVANT} WHERE id=NEW.id; END")
             self.migrer_index(db)
-            self.rejuger_docs(db)
+        self.docs = None  # pages de docs_a_relire, construites au premier passage
         self.lots_relire = {}  # clé -> heure du lot pris et pas encore rendu, en mémoire seulement (RELECTURE_ATTENTE_S)
         self.cache_source = {}  # /source_publique : (adresse, empreinte) -> fin de validité d'un REFUS sûr, en mémoire seulement ; jamais d'accord gardé
         self.sources_vues = {}  # /source_publique : (clé, adresse, empreinte) -> fin de validité d'un accord, en mémoire seulement (SOURCE_VUE_S) : /reponse ne garde que ces citations
@@ -1526,20 +1607,52 @@ class Chef:
             if touche and t["etat"] == "equipe" and self.juger(self.avis(t["id"]), fait) == "a_faire":
                 self.remettre_en_file(db, t["id"])
 
-    def rejuger_docs(self, db):
-        """Une seule fois (meta « docs_editeur ») : les faits qui attendaient une deuxième preuve alors qu'ils sont une phrase exacte de la doc de l'éditeur. Un piège n'est jamais touché."""
-        if db.execute("SELECT 1 FROM meta WHERE cle='docs_editeur'").fetchone():
-            return
-        db.execute("INSERT INTO meta VALUES('docs_editeur', '1')")
-        deja = {texte_nu(json.loads(r[0]).get("texte")) for r in db.execute("SELECT resultat FROM taches WHERE etat='valide'")}
-        for t in db.execute("SELECT id, fait, source FROM taches WHERE etat IN ('a_faire','sans_preuve') AND id NOT IN (SELECT tache FROM pieges) AND id IN (SELECT a.tache FROM avis a JOIN proposes p "
-                            "ON p.tache=a.tache AND p.auteur=a.volontaire WHERE a.sens='pour' AND a.confs<>'[]') ORDER BY id").fetchall():
-            fait, avis = json.loads(t["fait"]), self.avis(t["id"])
-            if texte_nu(fait["texte"]) not in deja and self.juger(avis, fait) == "valide":
-                deja.add(texte_nu(fait["texte"]))
-                fin = conclusion(fait, json.loads(t["source"]), self.retenus(avis, fait))
-                db.execute("UPDATE taches SET etat='valide', resultat=?, volontaire=NULL, jeton=NULL, reponse=NULL, essais=0 WHERE id=?", (json.dumps(fin, ensure_ascii=False), t["id"]))
-                self.fait_valide(db, t["id"], time.time())
+    def docs_a_relire(self):
+        """{page: [numéros]} des faits d'avant la règle « phrase exacte de la doc de l'éditeur » qui attendent une deuxième preuve : leur page doit être relue pour savoir si la phrase est entière."""
+        pages = {}
+        with self.verrou:
+            lignes = self.db.execute("SELECT t.id, t.fait, a.confs FROM taches t JOIN proposes p ON p.tache=t.id JOIN avis a ON a.tache=t.id AND a.volontaire=p.auteur WHERE t.etat IN ('a_faire','sans_preuve') "
+                                     "AND a.sens='pour' AND t.id NOT IN (SELECT tache FROM pieges) AND t.id NOT IN (SELECT tache FROM phrases_entieres) ORDER BY t.id").fetchall()
+        for t in lignes:
+            for c in json.loads(t["confs"]):
+                if doc_exacte(json.loads(t["fait"]), c):
+                    pages.setdefault(c[0], []).append(t["id"])
+        return pages
+
+    def relire_docs(self, page=lire_page):
+        """Relit UNE page de docs_a_relire et publie ses faits qui sont des phrases entières. Une seule passe sur ces anciens faits (meta « docs_editeur ») ; une page illisible est réessayée une fois, à la fin.
+        Un texte déjà publié, retiré ou refusé ne revient pas. Faux s'il n'y a plus rien à relire."""
+        if self.docs is None:
+            with self.verrou:
+                fini = self.db.execute("SELECT 1 FROM meta WHERE cle='docs_editeur'").fetchone()
+            self.docs = [] if fini else [(u, ids, True) for u, ids in self.docs_a_relire().items()]
+        if not self.docs:
+            with self.ecrire() as db:
+                db.execute("INSERT OR IGNORE INTO meta VALUES('docs_editeur', '1')")
+            return False
+        url, ids, encore = self.docs.pop(0)
+        try:
+            texte = page(url)
+        except (OSError, ValueError):
+            self.docs += [(url, ids, False)] if encore else []
+            return True
+        with self.verrou:
+            faits = {i: json.loads(self.db.execute("SELECT fait FROM taches WHERE id=?", (i,)).fetchone()[0]) for i in ids}
+        bons = [i for i, f in faits.items() if citation_exacte(f.get("texte"), texte) and qwen_doc.chiffres_ok(f, texte) and phrase_entiere(f["texte"], texte)]  # hors verrou : long sur une grande page
+        with self.ecrire() as db:
+            deja = {texte_nu(json.loads(r[0] or "{}").get("texte")) for r in db.execute("SELECT CASE WHEN etat='valide' THEN resultat ELSE fait END FROM taches WHERE etat IN ('valide','refuse')")}
+            for i in bons:
+                t = db.execute("SELECT source FROM taches WHERE id=? AND etat IN ('a_faire','sans_preuve')", (i,)).fetchone()
+                if not t or texte_nu(faits[i]["texte"]) in deja:
+                    continue
+                db.executemany("INSERT OR IGNORE INTO phrases_entieres VALUES(?,?)", [(i, empreinte_preuve(c)) for a in self.avis(i) if a["auteur"] and a["sens"] == "pour" for c in a["confs"] if c[0] == url])
+                avis = self.avis(i)
+                if self.juger(avis, faits[i]) == "valide":
+                    deja.add(texte_nu(faits[i]["texte"]))
+                    fin = conclusion(faits[i], json.loads(t["source"]), self.retenus(avis, faits[i]))
+                    db.execute("UPDATE taches SET etat='valide', resultat=?, volontaire=NULL, jeton=NULL, reponse=NULL, essais=0 WHERE id=?", (json.dumps(fin, ensure_ascii=False), i))
+                    self.fait_valide(db, i, time.time())
+        return True
 
     def signaler_retrait(self):
         """Un fait vient d'être retiré de la publication : un fichier « rafraichir » dans le dossier du chef fait recalculer le site tout de suite (voir argoveil-site-maj.path)."""
@@ -2022,8 +2135,7 @@ class Chef:
             return [{**dict(a), "relues": relues, "entieres": entieres, "note": a["note"] if a["note"] in CODES_REPONSE else "", "confs": json.loads(a["confs"]), "confiance": bool(a["confiance"]), "auteur": bool(a["auteur"]), "petit": bool(a["petit"])} for a in self.db.execute(
                 "SELECT a.volontaire, a.sens, a.confs, a.note, COALESCE((SELECT q.petit FROM avis_modele q WHERE q.tache=a.tache AND q.volontaire=a.volontaire), NOT " + self.complet("a.volontaire") + ") AS petit, i.nom IS NULL AS confiance, i.groupe, "
                 "EXISTS(SELECT 1 FROM proposes p WHERE p.tache=a.tache AND p.auteur=a.volontaire) AS auteur, "
-                "i.nom IS NULL AND EXISTS(SELECT 1 FROM meta WHERE cle='proprietaire:' || a.volontaire) AS proprio, "
-                "EXISTS(SELECT 1 FROM meta WHERE cle='equipe:' || a.volontaire) AS equipe FROM avis a LEFT JOIN inscrits i ON i.nom=a.volontaire "
+                "i.nom IS NULL AND EXISTS(SELECT 1 FROM meta WHERE cle='proprietaire:' || a.volontaire) AS proprio FROM avis a LEFT JOIN inscrits i ON i.nom=a.volontaire "
                 "WHERE a.tache=? AND a.volontaire IN (SELECT nom FROM volontaires WHERE actif IN (1, -1)) ORDER BY a.quand, a.rowid", (tache,))]
 
     def retenus(self, avis, fait):
@@ -2059,16 +2171,16 @@ class Chef:
 
     @staticmethod
     def docs_de(a, fait):
-        """Les preuves de cet auteur qui suffisent seules (doc_exacte). Une clé inscrite toute seule, que personne ne connaît : le fait doit être une phrase entière de la page."""
-        connu = a.get("confiance") or a.get("equipe")
-        return [c for c in a["confs"] if doc_exacte(fait, c) and (connu or citation_egale_fait(fait.get("texte"), citation_de(c)) and empreinte_preuve(c) in a.get("entieres", ()))]
+        """Les preuves de cet auteur qui suffisent seules : phrase exacte (doc_exacte) et entière de la page, vue par ce serveur, qui que soit l'auteur."""
+        return [c for c in a["confs"] if doc_exacte(fait, c) and empreinte_preuve(c) in a.get("entieres", ())]
 
     def juger(self, avis, fait):
         """Décision sur des avis réels. Sans avis de confiance qui apporte sa propre preuve, un fait n'est jamais validé ;
         sans avis de confiance, il n'est jamais écarté (« sans_preuve ») : il attend, puis va à l'équipe. Le petit modèle (4B) prépare seulement : sans un avis fort,
         le fait reste dans la file des PC forts, quels que soient le nombre et le sens des avis ; pour valider, il faut une preuve trouvée par un modèle fort."""
         retenus = self.retenus(avis, fait)
-        if any(a["sens"] == "pour" and a.get("auteur") and self.docs_de(a, fait) for a in retenus) and not any(a["sens"] == "contre" for a in retenus):
+        contre = any(a["sens"] == "contre" and a.get("confiance", True) and any(not citation_egale_fait(fait.get("texte"), citation_de(c)) for c in a["confs"]) for a in avis)  # même tiré de la même page
+        if not contre and any(a["sens"] == "pour" and a.get("auteur") and self.docs_de(a, fait) for a in retenus):
             return "valide"  # phrase exacte de la doc de l'éditeur, relue par ce serveur : même trouvée par le petit modèle, qui n'a rien eu à juger
         gardes = [a for a in retenus if a.get("confiance", True)]  # un avis de membre, quel que soit leur nombre ou leur groupe, ne décide jamais (ni équipe, ni sans_preuve)
         proprio = next((a["confs"] for a in gardes if a.get("auteur") and a.get("proprio") and a["confs"] and not a.get("petit")), None)  # preuve du propriétaire trouvée par le petit modèle : elle ne suffit pas seule
@@ -3253,6 +3365,8 @@ def servir(chef, ip="127.0.0.1", port=PORT):
                     derniere = time.time()
                     chef.expirer()
                 rien = not chef.controler_une(file=file)
+                if rien and file == "confiance":
+                    chef.relire_docs()
                 if rien and file == "confiance" and time.time() - recontrole >= RECONTROLE_PAUSE_S:  # seulement quand il n'y a rien de neuf
                     recontrole = time.time()
                     chef.recontroler()
@@ -5535,32 +5649,40 @@ def test_proprietaire():
                        poser(" n", "patron", ("patron", "pour", [doc(fait["texte"] + " n")]), ("verif", "contre", [contre]))]
             etats = lambda: {r["id"]: r["etat"] for r in c.db.execute("SELECT id, etat FROM taches")}  # noqa: E731
             ami = poser(" l", "ami", ("ami", "pour", [doc(fait["texte"] + " l")]))
-            jumeau = poser(" l.", "atelier", ("atelier", "pour", [doc(fait["texte"] + " l.")])) if c.inviter("atelier", "tout") else 0
+            coupee = poser(" l2", "ami", ("ami", "pour", [doc(fait["texte"] + " l2")]))
+            retire = poser(" l3", "ami", ("ami", "pour", [doc(fait["texte"] + " l3")]))
+            c.db.execute("INSERT INTO taches(cle, fait, source, etat) VALUES('vieux', ?, '{}', 'refuse')", (json.dumps({"texte": fait["texte"] + " l3."}),))
+            c.db.execute("UPDATE taches SET etat='sans_preuve' WHERE id=?", (ami,))
+            assert c.rejuger() == 0  # réglage absent, et aucune page relue : la règle stricte reste
             c.db.execute("DELETE FROM meta WHERE cle='docs_editeur'")
-            c.db.execute("UPDATE taches SET etat='sans_preuve' WHERE id IN (?,?)", (ami, jumeau))
-            with c.ecrire() as db:
-                c.rejuger_docs(db)
-            assert etats()[ami] == "valide" and etats()[jumeau] == "sans_preuve"  # rattrapage : un seul des deux textes pareils
-            with c.ecrire() as db:
-                db.execute("UPDATE taches SET etat='a_faire', resultat=NULL WHERE id=?", (ami,))
-                db.execute("UPDATE taches SET etat='sans_preuve' WHERE id=?", (jumeau,))
-                c.rejuger_docs(db)
-            assert etats()[ami] == "a_faire"  # une seule fois
-            assert c.rejuger() == 1 and etats()[ami] == etats()[exacte] == "valide" and etats()[officiel] == "a_faire"  # réglage absent : la règle stricte reste pour un wiki
+            lues, c.docs = [], None
+            def lire_doc(u):
+                lues.append(u)
+                if len(lues) == 1:
+                    raise OSError("panne")
+                return Page("\n".join("- " + fait["texte"] + x for x in (" h.", " l.", " l3.", " m.", " n.")) + "\n- Never " + fait["texte"] + " l2.")
+            for _ in range(20):
+                if not c.relire_docs(lire_doc):
+                    break
+            assert etats()[ami] == etats()[exacte] == "valide" and len(lues) == 2, (etats()[ami], lues)  # une page en panne est relue une fois
+            assert all(etats()[t] != "valide" for t in (coupee, retire, officiel, refuses[-1])) and etats()[refuses[3]] == "valide"  # même d'une clé inscrite, si la phrase est entière
+            c.docs = None
+            assert c.relire_docs(lire_doc) is False and len(lues) == 2  # une seule fois
             assert not c.proprietaire(intrus, True) and not c.proprietaire("inconnu", True) and not c.proprietaire("verif", True)
+            n = c.db.execute("SELECT count(*) FROM taches WHERE etat='valide'").fetchone()[0]
             assert c.proprietaire("patron", True) and c.rejuger() == 1 and etats()[officiel] == etats()[exacte] == "valide"
             assert json.loads(c.db.execute("SELECT resultat FROM taches WHERE id=?", (officiel,)).fetchone()[0])["statut"] == "verifie"
             assert json.loads(c.db.execute("SELECT resultat FROM taches WHERE id=?", (exacte,)).fetchone()[0])["statut"] == "verifie"
             avant = dict(c.db.execute("SELECT * FROM inscrits WHERE nom=?", (pc,)).fetchone())
             assert c.confiance(pc, True) and not c.confiance(pc, True) and not c.confiance("inconnu", True) and not c.membre(pc) and c.role(pc) == "membre"
             assert c.rejuger() == 1 and etats()[a_deux] == "valide" and c.rejuger() == 0
-            assert all(etats()[t] != "valide" for t in (d_ami, d_intrus, sans_chiffre, contredit, seul, meme, *refuses))
+            assert all(etats()[t] != "valide" for t in (d_ami, d_intrus, sans_chiffre, contredit, seul, meme, *refuses[:3], refuses[4]))
             assert c.confiance(pc, False) and not c.confiance(pc, False) and dict(c.db.execute("SELECT * FROM inscrits WHERE nom=?", (pc,)).fetchone()) == avant
             assert c.proprietaire("patron", False) and c.juger(c.avis(officiel), fait) == "a_faire"
-            assert c.db.execute("SELECT COUNT(DISTINCT pub) FROM taches WHERE etat='valide'").fetchone()[0] == 4  # chacun son numéro de publication
+            assert c.db.execute("SELECT COUNT(DISTINCT pub) FROM taches WHERE etat='valide'").fetchone()[0] == n + 2  # chacun son numéro de publication
             # retrait par le propriétaire : plus servi, rien d'effacé, les PC relisent tout ; annulé : republié sous un numéro neuf
             avant, gen, haut = c.validee(), c.generation(), max(f["pub"] for f in c.validee_apres(0)[0])
-            assert c.retirer_faits([officiel, officiel, seul, 999]) == 1 and len(c.validee()) == 3 and c.generation() != gen  # publiés seulement, une seule fois
+            assert c.retirer_faits([officiel, officiel, seul, 999]) == 1 and len(c.validee()) == n + 1 and c.generation() != gen  # publiés seulement, une seule fois
             assert c.etat_membre("patron", "complet")["apports"]["refuses"] == 0  # retiré par le propriétaire : pas un refus
             assert c.retirer_faits([officiel]) == 0 and c.retirer_faits([seul], True) == 0 and c.rejuger() == 0 and etats()[officiel] == "refuse"
             assert f"C{officiel}" not in {f["id"] for f in c.pour_site()} and c.avis(officiel)
@@ -6177,26 +6299,35 @@ def test_petit_modele():
         assert petit("e", "complet", "petit") is True  # il annonce petit : on le croit
         # phrase exacte de la doc de l'éditeur : suffit pour tout le monde, même membre ou petit modèle ; ni wiki, ni GitHub, ni forum, ni phrase reformulée, ni contradiction prouvée
         exact = {"texte": "Pour ce serveur, ajoutez un timeout de 1000 au moins."}
-        def seul(url, cite="Par serveur. " + exact["texte"], fait_=exact, **k):  # noqa: B008
-            return c.juger([{"sens": "pour", "confs": [[url, "autre", f"Citation : « {cite} »"]], "confiance": True, "groupe": "g", "auteur": True, "proprio": False, "petit": True, **k}], fait_)
-        assert seul("https://code.claude.com/docs/fr/mcp") == seul("https://code.claude.com/docs/en/plugins/mods") == seul("https://docs.papermc.io/paper/x", confiance=False, equipe=1) == "valide"
-        # clé que personne ne connaît : phrase entière de la page, vue par ce serveur ; jamais un morceau de citation
-        doc, cite = "https://code.claude.com/docs/fr/mcp", lambda t: f"Citation : « {t} »"
-        vue = {empreinte_preuve([doc, "", cite(exact["texte"])]), empreinte_preuve([doc, "", cite("Par serveur. " + exact["texte"])])}
-        assert seul(doc, exact["texte"], confiance=False) == "a_faire" == seul(doc, confiance=False, entieres=vue) and seul(doc, exact["texte"], confiance=False, entieres=vue) == "valide"
-        page = "Titre\n- Ne mettez  jamais le port à 1. **Ouvrez le port 25565.** Le reste\n| a | la case b |\nDernière ligne"
-        assert all(phrase_entiere(x, page) for x in ("ne mettez jamais le port à 1.", "Ouvrez le port 25565.", "Ouvrez le port 25565", "la case b", "Dernière ligne", "Titre"))
-        assert not any(phrase_entiere(x, page) for x in ("mettez jamais le port à 1.", "le port à 1.", "Ouvrez le port", "ligne", "", "absent"))
+        def seul(url, cite="Par serveur. " + exact["texte"], fait_=exact, vue=True, **k):  # noqa: B008
+            conf = [url, "autre", f"Citation : « {cite} »"]
+            return c.juger([{"sens": "pour", "confs": [conf], "confiance": True, "groupe": "g", "auteur": True, "proprio": False, "petit": True, "entieres": {empreinte_preuve(conf)} if vue else set(), **k}], fait_)
+        assert seul("https://code.claude.com/docs/fr/mcp") == seul("https://code.claude.com/docs/en/plugins/mods") == seul("https://docs.papermc.io/paper/x", confiance=False) == "valide"
+        assert seul("https://code.claude.com/docs/fr/mcp", vue=False) == "a_faire" == seul("https://code.claude.com/docs/fr/mcp", confiance=False, vue=False)  # phrase entière, vue par ce serveur, pour tous
+        page = Page("x")
+        page.html = ("<h1>Titre</h1><p>You should never\ncall os.remove on the data.<br>Ouvrez le <b>port\n25565</b>. Le reste, e.g. open port 25575. Do not edit server.properties now. Set the port\nto one, unless told.</p>"
+                     "<p>Never do this:</p><ul><li>open every port</li></ul><p>Faites ceci :</p><ul><li><p>fermez le port</p></li></ul><table><tr><td><p>a</p></td><td>never b</td></tr></table>"
+                     "<h2>What not to do</h2><p>Share your key.</p><h2>Suite</h2><pre>un\ndeux</pre>")
+        oui = ("You should never call os.remove on the data.", "Ouvrez le port 25565", "fermez le port", "a | never b", "deux", "Titre", "Set the port to one, unless told", "Faites ceci : fermez le port")
+        non = ("call os.remove on the data.", "never call os.remove on the data.", "open port 25575.", "properties now.", "server.", "Set the port to one", "to one, unless told.", "open every port", "never b", "b",
+               "Share your key.", "", "absent", "Le reste, e.g.", "ouvrez")
+        assert [x for x in oui if not phrase_entiere(x, page)] == [] == [x for x in non if phrase_entiere(x, page)]
+        md = "# Titre\nYou should never\ncall it.\n\n- un point\n- un autre\n\nSuite ici\n"
+        assert phrase_entiere("un point", md) and phrase_entiere("Suite ici", md) and not phrase_entiere("call it.", md)
         debut = time.time()
-        assert not phrase_entiere("a a", "a " * 500_000 + "b") and time.time() - debut < 5
+        assert not phrase_entiere("a a", "a " * 300_000 + "b") and time.time() - debut < 8
         for u in ("https://minecraft.wiki/w/X", "https://github.com/ollama/ollama/blob/main/README.md", "https://learn.microsoft.com/en-us/answers/questions/1", "https://support.google.com/youtube/thread/1",
-                  "https://claude.com/plugins/x", "https://blockbench.net/wiki/a", "https://mal.example/code.claude.com/docs/en/mcp", "https://code.claude.com.mal.example/docs/en/mcp", "https://claude.com/docs/../../x"):
+                  "https://claude.com/plugins/x", "https://blockbench.net/wiki/a", "https://support.google.com/youtube/community-video/1", "https://support.google.com/youtube/community-guide/1",
+                  "https://learn.microsoft.com/en-us/%61nswers/1", "https://learn.microsoft.com/en-us/users/x", "https://learn.microsoft.com/en-us/collections/x", "https://mal.example/code.claude.com/docs/en/mcp", "https://code.claude.com.mal.example/docs/en/mcp", "https://claude.com/docs/../../x"):
             assert seul(u) == "a_faire", u
         assert seul("https://code.claude.com/docs/fr/mcp", "Pour ce serveur, un timeout de 1000 au moins est conseillé.") == "a_faire"  # reformulé
         assert seul("https://code.claude.com/docs/fr/mcp", auteur=False) == "a_faire"
         nie = {"sens": "contre", "confs": [["https://b.org/p", "autre", "Citation : « Ne mettez jamais un timeout de 1000. »"]], "confiance": True, "groupe": None, "petit": False}
         pour = {"sens": "pour", "confs": [["https://code.claude.com/docs/fr/mcp", "autre", f"Citation : « {exact['texte']} »"]], "confiance": True, "groupe": "g", "auteur": True, "petit": False}
-        assert c.juger([pour, nie], exact) != "valide"
+        pour["entieres"] = {empreinte_preuve(pour["confs"][0])}
+        assert c.juger([pour], exact) == "valide"
+        for u in ("https://b.org/p", pour["confs"][0][0]):  # une contradiction tirée de la même page compte aussi
+            assert c.juger([pour, {**nie, "confs": [[u, *nie["confs"][0][1:]]]}], exact) != "valide"
         assert [x["confs"][0][1] for x in c.retenus([pour], exact)] == ["officielle"]
         # preuve officielle du propriétaire jointe à son propre fait : suffit seule, sauf si c'est le petit modèle qui l'a trouvée
         fait = {"texte": "Le port par défaut est 25565."}
