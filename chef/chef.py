@@ -2034,8 +2034,9 @@ class Chef:
             if v:
                 return {k: v[k] for k in ("id", "theme", "but", "jeton")}
             prises = db.execute("SELECT COUNT(*) FROM videos_prises WHERE volontaire=? AND quand>?", (nom, t0 - 86400)).fetchone()[0]
+            profil = (db.execute("SELECT valeur FROM meta WHERE cle=?", ("profil:" + nom,)).fetchone() or [self.profil_inconnu])[0]  # ce que ce PC ne sait pas vérifier ne le retient pas
             if prises >= (VIDEOS_PAR_JOUR if self.membre(nom) else VIDEOS_PAR_JOUR_CONFIANCE) and (
-                    prises >= VIDEOS_PAR_JOUR_EQUIPE or not self.de_l_equipe(nom) or self.pour(nom, maintenant=t0)):
+                    prises >= VIDEOS_PAR_JOUR_EQUIPE or not self.de_l_equipe(nom) or self.pour(nom, profil, t0)):
                 return None
             # sujets à tour de rôle : cent vidéos ajoutées d'un coup sur un sujet ne font pas attendre les autres
             # puis, dans un sujet, les chaînes suivies : celle servie il y a le plus longtemps passe devant (les vidéos sans chaîne comptent pour une)
@@ -6590,7 +6591,7 @@ def test_videos():
                 assert c.finir_video("ana", v["id"], v["jeton"], True)
             assert c.donner_video("ana", tard + 90_000) is None
             assert c.equipe("ana", True)  # machine du propriétaire : continue si elle n'a rien à vérifier, jusqu'à sa propre limite
-            with patch.object(c, "pour", lambda *a, **k: 1):
+            with patch.object(c, "pour", lambda nom, profil, t: profil == "complet"):
                 assert c.donner_video("ana", tard + 90_000) is None
             with patch.dict(globals(), VIDEOS_PAR_JOUR_EQUIPE=3):
                 assert c.donner_video("ana", tard + 90_000) is None
