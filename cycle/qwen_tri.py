@@ -343,7 +343,7 @@ CONTROLE_TRADUCTIONS = 1  # à augmenter quand traduction_sure devient plus stri
 def consigne_recopiee(texte, t):
     """L'IA a collé un morceau de sa consigne à la traduction (4 sur 5 820 le 29/12/2026)."""
     liste = " ; ".join(a_recopier(texte))
-    return "À recopier exactement" in t or "valeur fork pour lancer dans un sous-agent" in t and "fork to run in a subagent" not in texte or " ; " in liste and liste in t and liste not in texte
+    return "À recopier exactement" in t or "valeur fork pour lancer dans un sous-agent" in t and "fork to run in" not in texte or " ; " in liste and liste in t and liste not in texte
 
 
 def traduction_sure(texte, t):
