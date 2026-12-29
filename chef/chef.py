@@ -6584,7 +6584,7 @@ def test_videos():
             v = c.donner_video(nom, tard)
             assert v["id"] == b["id"] and c.finir_video(nom, v["id"], v["jeton"], False)
         assert dict(c.db.execute("SELECT id, etat FROM videos").fetchall()) == {"video000001": "faite", "video000002": "ecartee"}
-        assert c.ajouter_videos([f"{lien(n)} | minecraft | gérer un serveur" for n in range(10, 21)], vue)[0] == 11
+        assert c.ajouter_videos([f"{lien(n)} | minecraft | gérer un serveur" for n in range(10, 22)], vue)[0] == 12
         with patch.dict(globals(), VIDEOS_PAR_JOUR_CONFIANCE=3):  # clé de confiance : sa propre limite
             for _ in range(3):
                 v = c.donner_video("ana", tard + 90_000)
@@ -6593,6 +6593,11 @@ def test_videos():
             assert c.equipe("ana", True)  # machine du propriétaire : continue si elle n'a rien à vérifier, jusqu'à sa propre limite
             with patch.object(c, "pour", lambda nom, profil, t: profil == "complet"):
                 assert c.donner_video("ana", tard + 90_000) is None
+            with patch.object(c, "pour", lambda nom, profil, t: profil == "complet"):  # sans carte graphique : ce qu'il ne sait pas vérifier ne le retient pas
+                c.noter_profil("ana", "potato")
+                v = c.donner_video("ana", tard + 90_000)
+                assert c.finir_video("ana", v["id"], v["jeton"], True)
+                c.noter_profil("ana", "complet")
             with patch.dict(globals(), VIDEOS_PAR_JOUR_EQUIPE=3):
                 assert c.donner_video("ana", tard + 90_000) is None
             v = c.donner_video("ana", tard + 90_000)
