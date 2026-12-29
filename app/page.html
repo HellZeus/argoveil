@@ -1371,7 +1371,7 @@ const TEXTES = {fr: {
   "s.aideClavier": "Utilise les flèches pour te déplacer et les touches plus et moins pour zoomer. La liste des catégories suit la carte. Choisir une catégorie affiche ses faits.",
   "s.allumer": "N’allumer que certaines étoiles",
   "s.aVerifier": "À vérifier",
-  "s.dejaCherches": "{n} ont déjà été cherchés ou écartés sans preuve suffisante ; {r} attendent encore une recherche. Certains seront cherchés de nouveau plus tard.",
+  "s.dejaCherches": "{n} ont déjà été cherchés ou écartés sans preuve suffisante ; {r} attendent encore une recherche. Certains seront cherchés de nouveau plus tard. Les faits faux ou seulement montrés en vidéo ne sont pas comptés ici.",
   "s.aVerifierP": "Faits sans preuve suffisante, contredits ou faux. Si Argoveil trouve une vraie preuve pour l’un d’eux, il passe dans « Ma base ».",
   "s.base": "Base affichée",
   "s.approcher": "Approcher",
@@ -2340,7 +2340,7 @@ en: {
   "s.aideClavier": "Use the arrow keys to move around and the plus and minus keys to zoom. The list of categories comes after the map. Choosing a category shows its facts.",
   "s.allumer": "Light up only some stars",
   "s.aVerifier": "To verify",
-  "s.dejaCherches": "{n} have already been searched or set aside without enough proof; {r} are still waiting for a search. Some will be searched again later.",
+  "s.dejaCherches": "{n} have already been searched or set aside without enough proof; {r} are still waiting for a search. Some will be searched again later. Facts that are false or only shown in a video are not counted here.",
   "s.aVerifierP": "Facts without enough proof, contradicted or false. If Argoveil finds real proof for one of them, it moves to “My base”.",
   "s.base": "Base shown",
   "s.approcher": "Zoom in",
@@ -3134,10 +3134,10 @@ document.querySelectorAll('.reg').forEach(d => { d.ontoggle = () => { if (d.open
 
 /* « À vérifier » : combien ont déjà été cherchés, combien attendent. Vide tant qu'Argoveil n'a pas compté son travail. */
 function dejaCherches(e) {
-  if (e?.restes?.approfondir === undefined) return '';
-  const r = e.restes.approfondir + (e.restes.relire || 0), n = ['probable', 'non_verifie', 'conflit'].reduce((s, k) => s + (e.faits[k] || 0), 0);
-  return ' ' + t('s.dejaCherches', {n: fr(Math.max(0, n - r)), r: fr(r)});
+  const r = e?.restes?.a_chercher, n = r === undefined ? 0 : ['probable', 'non_verifie', 'conflit'].reduce((s, k) => s + (e.faits[k] || 0), 0);
+  return n ? ' ' + t('s.dejaCherches', {n: fr(Math.max(0, n - r)), r: fr(r)}) : '';
 }
+const ecrirePartie = () => poser('cPartie', t(CIEL.base === 'prive' ? 's.surCePCP' : participe() ? 's.aVerifierCommune' : 's.aVerifierP') + (CIEL.base === 'averifier' ? dejaCherches(E) : ''));
 /* Savoir : une seule base. Avec le choix « Base commune » : la commune, ce qui est encore à vérifier, et ce qui ne peut pas partir. Sinon : « Ma base ». */
 const participe = () => E?.reglages?.commune_choix === 'commune';
 function choisirBase(b) {
@@ -3148,7 +3148,7 @@ function choisirBase(b) {
   $('cBase').hidden = false;  // caché au départ : le site du serveur reprend cette page et n'a qu'une base
   for (const x of $('cBase').children) if (x.dataset.b !== 'averifier') x.hidden = participe() === (x.dataset.b === '');  // qui participe n'a qu'une base, la commune
   $('cPartie').hidden = b !== 'averifier' && b !== 'prive';
-  $('cPartie').textContent = t(b === 'prive' ? 's.surCePCP' : participe() ? 's.aVerifierCommune' : 's.aVerifierP') + (b === 'averifier' ? dejaCherches(E) : '');
+  ecrirePartie();
   for (const x of $('cBase').children) x.setAttribute('aria-pressed', String(x.dataset.b === b));
   chargerCiel(); chercher();
 }
@@ -3328,6 +3328,7 @@ function dessinerAttentes(e) {
   poser('gardesTexte', attente(e.reglages.commune_choix === 'commune' && e.gardes ? [t('w.gardes', {n: fr(e.gardes)})] : [], 'w.b.gardes', 'reglages#communeBloc'));
 }
 function dessinerTonCiel(e) {
+  ecrirePartie();
   const a = e.reglages.commune_choix === 'commune' && e.apports, total = Object.values(e.faits).reduce((n, x) => n + x, 0), envoyes = a && a.valides + a.attente + a.refuses;
   const ligne = (n, texte) => `<dt>${fr(n)}</dt><dd>${texte}</dd>`;
   poser('titreTonCiel', t(participe() ? 'b.commune' : 'a.tonCiel'));
