@@ -340,9 +340,15 @@ def en_francais(url, texte):
 CONTROLE_TRADUCTIONS = 1  # à augmenter quand traduction_sure devient plus stricte : le serveur commun revoit alors ses traductions gardées
 
 
+def consigne_recopiee(texte, t):
+    """L'IA a collé un morceau de sa consigne à la traduction (4 sur 5 820 le 29/12/2026)."""
+    liste = " ; ".join(a_recopier(texte))
+    return "À recopier exactement" in t or "valeur fork pour lancer dans un sous-agent" in t and "fork to run in a subagent" not in texte or " ; " in liste and liste in t and liste not in texte
+
+
 def traduction_sure(texte, t):
     """Même contrôle partout : ici, au serveur commun et sur le PC qui la reçoit."""
-    return bool(t) and not anglais(t) and not MAL_TRADUIT.search(t) and milliers(t) == t and meme_sens(texte, t) and not any(a.search(texte) and b.search(t) for a, b in FAUX_AMIS) and all(
+    return bool(t) and not anglais(t) and not MAL_TRADUIT.search(t) and not consigne_recopiee(texte, t) and milliers(t) == t and meme_sens(texte, t) and not any(a.search(texte) and b.search(t) for a, b in FAUX_AMIS) and all(
         len(re.findall(rf"(?<![\w-]){re.escape(m)}(?![\w-])", t)) >= n for m, n in a_recopier(texte).items()) and len(texte) * 0.5 < len(t) < len(texte) * 2.2 + 40
 
 
@@ -645,6 +651,10 @@ def test():
                 ("Run /context all in the next session and check the file.", "Lancer /context all dans la prochaine session et vérifier le fichier.", "Lancer /context dans la prochaine session et vérifier le fichier."),
                 ("Add the entry and commit it to the project.", "Ajouter l'entrée et la commiter dans le projet.", "Ajouter l'entrée et l'engager dans le projet.")):
             assert (traduction_sure(en_, bon), traduction_sure(en_, faux)) == (True, False), en_
+        for en_, bon, trop in (("Agent(agent_type) syntax in the tools field.", "Syntaxe Agent(agent_type) dans le champ tools.", " Agent ; tools"),
+                               ("To try sooner, run /fast on.", "Pour essayer plus tôt, lancez /fast on.", " Mettre la valeur fork pour lancer dans un sous-agent.")):
+            assert traduction_sure(en_, bon) and not traduction_sure(en_, bon + trop), en_  # morceau de la consigne recopié
+        assert traduction_sure("Set to fork to run in a subagent", "Mettre la valeur fork pour lancer dans un sous-agent")
         assert not a_recopier("The default value is set by the same key, in two ways: ask (or not) the option(s).")
         for x in ("The song is in a minor key and uses the visual field.", "The classes inherit, as in the parent.", "Press the space key."):
             assert not a_recopier(x), x
