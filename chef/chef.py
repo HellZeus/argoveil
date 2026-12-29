@@ -137,6 +137,7 @@ EN_TETE_PROXY = "X-Argoveil-Proxy"  # posé par Caddy (secret) : sans lui, X-For
 VIDEO_PRET_S = 2 * 86400       # une vidéo commune prêtée et pas rendue repart à un autre (le PC peut être éteint un jour)
 VIDEOS_PAR_JOUR = 5           # vidéos communes par jour et par clé
 VIDEOS_PAR_JOUR_CONFIANCE = 20  # clé de confiance (un PC du propriétaire)
+VIDEOS_PAR_JOUR_EQUIPE = 60   # machine du propriétaire (commande « equipe ») qui n'a plus aucun fait commun à vérifier
 VIDEOS_RESERVE = 5            # moins de vidéos à faire que ça pour un sujet : un PC de confiance cherche ce qui lui manque
 VIDEOS_AUTO_PAR_JOUR = 20     # vidéos trouvées toutes seules, par jour, toutes clés confondues
 FAITS_ATTENTE_VIDEOS = 1500   # au-delà, la vérification d'abord : plus de recherche de vidéos
@@ -2032,7 +2033,9 @@ class Chef:
             v = db.execute("SELECT * FROM videos WHERE etat='en_cours' AND volontaire=?", (nom,)).fetchone()
             if v:
                 return {k: v[k] for k in ("id", "theme", "but", "jeton")}
-            if db.execute("SELECT COUNT(*) FROM videos_prises WHERE volontaire=? AND quand>?", (nom, t0 - 86400)).fetchone()[0] >= (VIDEOS_PAR_JOUR if self.membre(nom) else VIDEOS_PAR_JOUR_CONFIANCE):
+            prises = db.execute("SELECT COUNT(*) FROM videos_prises WHERE volontaire=? AND quand>?", (nom, t0 - 86400)).fetchone()[0]
+            if prises >= (VIDEOS_PAR_JOUR if self.membre(nom) else VIDEOS_PAR_JOUR_CONFIANCE) and (
+                    prises >= VIDEOS_PAR_JOUR_EQUIPE or not self.de_l_equipe(nom) or self.pour(nom, maintenant=t0)):
                 return None
             # sujets à tour de rôle : cent vidéos ajoutées d'un coup sur un sujet ne font pas attendre les autres
             # puis, dans un sujet, les chaînes suivies : celle servie il y a le plus longtemps passe devant (les vidéos sans chaîne comptent pour une)
@@ -6580,12 +6583,19 @@ def test_videos():
             v = c.donner_video(nom, tard)
             assert v["id"] == b["id"] and c.finir_video(nom, v["id"], v["jeton"], False)
         assert dict(c.db.execute("SELECT id, etat FROM videos").fetchall()) == {"video000001": "faite", "video000002": "ecartee"}
-        assert c.ajouter_videos([f"{lien(n)} | minecraft | gérer un serveur" for n in range(10, 20)], vue)[0] == 10
+        assert c.ajouter_videos([f"{lien(n)} | minecraft | gérer un serveur" for n in range(10, 21)], vue)[0] == 11
         with patch.dict(globals(), VIDEOS_PAR_JOUR_CONFIANCE=3):  # clé de confiance : sa propre limite
             for _ in range(3):
                 v = c.donner_video("ana", tard + 90_000)
                 assert c.finir_video("ana", v["id"], v["jeton"], True)
             assert c.donner_video("ana", tard + 90_000) is None
+            assert c.equipe("ana", True)  # machine du propriétaire : continue si elle n'a rien à vérifier, jusqu'à sa propre limite
+            with patch.object(c, "pour", lambda *a, **k: 1):
+                assert c.donner_video("ana", tard + 90_000) is None
+            with patch.dict(globals(), VIDEOS_PAR_JOUR_EQUIPE=3):
+                assert c.donner_video("ana", tard + 90_000) is None
+            v = c.donner_video("ana", tard + 90_000)
+            assert c.finir_video("ana", v["id"], v["jeton"], True) and c.equipe("ana", False) and c.donner_video("ana", tard + 90_000) is None
         m = c.qui(c.inscrire("198.51.100.77"))
         for _ in range(VIDEOS_PAR_JOUR):
             v = c.donner_video(m, tard + 90_000)
