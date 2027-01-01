@@ -1255,7 +1255,7 @@ class Chef:
         mots = [m for m in re.findall(r"[a-z0-9]+", nu) if len(m) >= 4][:8]  # huit mots suffisent : seules les phrases jumelles sont relues, l'envoi se fait sous le verrou
         return len(mots) >= 4 and bool(lieu) and "wiki" not in lieu and se_comprend_seule(nu) and any(
             C.lieu(t["u"] or "") == lieu and texte_nu(json.loads(t["fait"]).get("texte")) == nu for t in db.execute(
-                "SELECT fait, json_extract(source, '$.url') AS u FROM taches WHERE etat='valide' AND fait LIKE ? AND source LIKE ?", (f"%{'%'.join(mots)}%", f"%{lieu.split('/')[0]}%")))
+                "SELECT fait, json_extract(source, '$.url') AS u FROM taches WHERE etat='valide' AND json_extract(fait, '$.texte') LIKE ? AND source LIKE ?", (f"%{'%'.join(mots)}%", f"%{lieu.split('/')[0]}%")))
 
     def importer_relu(self, faits, publier=None):
         """Importation de la commande « importer » (propriétaire) : chaque fait passe le contrôle de /proposer (fait_importable), puis entre en QUARANTAINE (« a_relire_source », auteur « import ») :
