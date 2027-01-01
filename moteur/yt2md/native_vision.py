@@ -193,7 +193,7 @@ class NativeVision:
         cuda = [] if vulkan(self.lock["binary"]) else ["--device", "CUDA" + self.config["device"].split(":")[-1]]
         command = [self.lock["binary"], "-m", self.lock["model"], "--mmproj", self.lock["projector"],
                    "--host", "127.0.0.1", "--port", str(port), "--api-key-file", str(key_file),
-                   *cuda, *self.server_args(), "-lv", "0"]
+                   *cuda, *self.server_args(), "--cache-ram", "0", "-lv", "0"]  # sans lui, llama.cpp garde jusqu'à 8 Go d'anciennes demandes, jamais relues ici
         try:
             self.child = subprocess.Popen(command, stdout=self.log, stderr=self.log,
                                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -368,6 +368,18 @@ def test():
             f.truncate(B10950_OCTETS)
         assert moteur() == "b10950"
         assert SERVER_ARGS[3] == "on"
+    # mémoire vive : réglages posés avant torch sur une carte AMD, rien sur une NVIDIA ; aucun moteur ne garde les anciennes demandes
+    import inspect
+    from runtime import LocalRuntime
+    noms = "MIMALLOC_ARENA_RESERVE", "HF_DEACTIVATE_ASYNC_LOAD"
+    with patch.dict(os.environ):
+        for nom in noms:
+            os.environ.pop(nom, None)
+        LocalRuntime({}, {"asr": {}})
+        assert not any(nom in os.environ for nom in noms)
+        LocalRuntime({}, {"asr": {"gguf": True}})
+        assert [os.environ.get(nom) for nom in noms] == ["0", "1"]
+    assert '"--cache-ram", "0"' in inspect.getsource(NativeVision.start)
     print("native_vision.py : test ok")
 
 

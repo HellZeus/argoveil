@@ -7,6 +7,7 @@ import importlib.util
 from importlib.metadata import PackageNotFoundError, version
 import json
 import math
+import os
 from pathlib import Path
 import sys
 import wave
@@ -253,6 +254,10 @@ class LocalRuntime:
     """Only one large model resides on the GPU; it persists across chunks of its stage."""
     def __init__(self, config: dict, locks: dict):
         self.config, self.locks = config, locks
+        if locks.get("asr", {}).get("gguf"):  # carte AMD, calage au processeur. À poser avant le premier « import torch » (unload) :
+            # sans ces deux réglages, le modèle déchargé garde 4 Go de mémoire vive jusqu'à la fin du lot (mesuré : 6,5 Go au lieu de 2,4)
+            os.environ["MIMALLOC_ARENA_RESERVE"] = "0"
+            os.environ["HF_DEACTIVATE_ASYNC_LOAD"] = "1"
         self.role = None
         self.model = self.processor = self.aligner = self.aligner_processor = self.vad = None
         self.tokenizer_data = None
@@ -597,6 +602,8 @@ class LocalRuntime:
                       level="warn", detected=item["language"], fallback=repli)
                 name = repli
             todo.append((index, name))
+        if self.voice is not None:  # calage au processeur : 1 Go de mémoire vive par minute de son calée en même temps
+            batch_size = 1
         split = self.aligner_processor.split_words_for_alignment
         for first in range(0, len(todo), batch_size):
             batch = todo[first:first + batch_size]
