@@ -720,7 +720,7 @@ def doc_exacte(fait, conf):
         return False
     adresse = C.site(conf[0]) + "/" + urllib.parse.unquote(re.split(r"[?#]", conf[0].split("://", 1)[-1].partition("/")[2])[0])  # « %61nswers » = « answers »
     adresse = re.sub(r"^(code\.claude\.com/docs/\w\w(?:-\w\w)?)/plugins(?=/|$)", r"\1", adresse)  # cette partie-là parle des extensions, l'éditeur l'écrit
-    return adresse.startswith(DOCS_EDITEUR) and not adresse.startswith("claude.com/skills") and not ECRIT_PAR_D_AUTRES.search(adresse) and texte_dans_citation(fait.get("texte"), citation_de(conf)) and elements_cles_ok(fait, citation_de(conf))
+    return ".." not in adresse and adresse.startswith(DOCS_EDITEUR) and not adresse.startswith("claude.com/skills") and not ECRIT_PAR_D_AUTRES.search(adresse) and texte_dans_citation(fait.get("texte"), citation_de(conf)) and elements_cles_ok(fait, citation_de(conf))
 
 
 class _Blocs(qwen_doc._Texte):
@@ -787,8 +787,9 @@ def mots_de(page):
     return garde
 
 
-# « Why can't I record? » : la réponse dit quoi faire. « Why should you never… ? », « Why is this bad? » : la suite peut décrire ce qu'il ne faut pas faire
-PANNE = re.compile(r"(?:why|how|pourquoi|comment)\b(?!.*\b(?:never|avoid|should\w*|must\w*|ought|wrong|bad|deprecated|dangerous|forbidden|jamais|[ée]vite\w*|doi\w*|dev(?:ez|ons|rai\w*)|faut|mauvais\w*|danger\w*|interdit\w*)\b).*\?$", re.I | re.S)
+# « Why can't I record? » : quelqu'un a une panne, la réponse dit quoi faire. Seulement ces formules : « How not to… ? » ou « Why isn't this recommended? » annoncent ce qu'il ne faut PAS faire
+PANNE = re.compile(r"(?:why (?:(?:can[’']t|cannot|can) (?:i|my)|(?:won|doesn|isn|aren|don|didn)[’']t my|(?:is|are|do|does|did|will) my)|pourquoi (?:je n|mon |ma |mes ))\b"
+                   r"(?!.*\b(?:never|avoid|should\w*|must\w*|recommend\w*|safe|unsafe|wrong|bad|jamais|[ée]vite\w*|doi\w*|dev\w*|faut|recommand\w*|mauvais\w*|danger\w*|interdit\w*)\b).*\?$", re.I | re.S)
 
 
 def phrase_entiere(texte, page):
@@ -6352,6 +6353,7 @@ def test_petit_modele():
             conf = [url, "autre", f"Citation : « {cite} »"]
             return c.juger([{"sens": "pour", "confs": [conf], "confiance": True, "groupe": "g", "auteur": True, "proprio": False, "petit": True, "entieres": {empreinte_preuve(conf)} if vue else set(), **k}], fait_)
         assert seul("https://code.claude.com/docs/fr/mcp") == seul("https://code.claude.com/docs/en/plugins/mods") == seul("https://docs.papermc.io/paper/x", confiance=False) == "valide"
+        assert seul("https://docs.blender.org/..%2Fautre/x") == "a_faire"
         assert seul("https://help.autodesk.com/cloudhelp/2027/ENU/Maya-X/files/GUID-1.htm") == "valide" and seul("https://help.autodesk.com/view/MAYAUL/2027/ENU/?caas=caas/discussion/1.html") == "a_faire"
         assert seul("https://code.claude.com/docs/fr/mcp", vue=False) == "a_faire" == seul("https://code.claude.com/docs/fr/mcp", confiance=False, vue=False)  # phrase entière, vue par ce serveur, pour tous
         page = Page("x")
@@ -6364,7 +6366,10 @@ def test_petit_modele():
         assert [x for x in oui if not phrase_entiere(x, page)] == [] == [x for x in non if phrase_entiere(x, page)]
         md = "# Titre\nYou should never\ncall it.\n\nVoici :\n\n- un point\n- un autre\n\nSuite ici\n"
         assert phrase_entiere("un point", md) and phrase_entiere("Suite ici", md) and not phrase_entiere("call it.", md)
-        for titre, garde in (("Why can't I record in Windows?", True), ("Pourquoi le son ne marche pas ?", True), ("Why should you never share your key?", False), ("Why is this wrong?", False), ("Why this does not work", False), ("What not to do?", False)):
+        for titre, garde in (("Why can't I record in Windows?", True), ("Pourquoi je n'entends pas le son ?", True), ("Pourquoi mon micro ne marche pas ?", True), ("Why is my track not in sync?", True),
+                             ("How not to secure your server?", False), ("Comment ne pas sécuriser son serveur ?", False), ("Why not use the reload command?", False), ("Pourquoi ne pas utiliser la commande reload ?", False),
+                             ("Why isn't this a good idea?", False), ("Why don't we recommend this?", False), ("Why is it not recommended to do this?", False), ("Pourquoi n'est-il pas recommandé de faire ça ?", False),
+                             ("Why isn't my old key safe?", False), ("Why should you never share your key?", False), ("Why is this not supported?", False), ("Why this does not work", False), ("What not to do?", False)):
             for corps in ("<p>Open the port 25565.</p>", "<ul><li>Open the port 25565.</li></ul>"):
                 page = Page("x")  # les mots d'une page sont gardés avec elle
                 page.html = f"<h2>{titre}</h2>{corps}"
