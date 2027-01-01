@@ -769,14 +769,7 @@ def blocs(page):
 NEGATION = re.compile(r"\b(?:never|not|cannot|avoid|without|wrong|incorrect|bad|deprecated|jamais|pas|[ée]vite\w*|sans|mauvais\w*|nie|nicht|kein\w*|nunca|no|danger\w*|interdit\w*|forbidden)\b|n[’']t\b", re.I)
 ABREGE = re.compile(r"(?:\b(?:e\.g|i\.e|eg|ie|etc|vs|cf|ex|approx|no|fig|resp|incl|env|min|max)|\b[a-z])\.$", re.I)
 AUTOUR = "*_`\"'«»“”‘’()[]"
-INTERDIT = re.compile(r"\b(?:never|avoid|do not|don[’']t|(?:must|should) ?n[o’'](?:t|\b)|cannot|wrong|incorrect|bad|deprecated|unsafe|unsupported|mistakes?|jamais|[ée]vite\w*|ne \w+(?:[ -]\w+)? pas|ne pas|mauvais\w*|erreurs?|danger\w*|interdit\w*|forbidden|nie|nicht|kein\w*|nunca|no (?:haga|use)\w*)\b", re.I)
 INVISIBLES = re.compile("[\u200b\u2060\ufeff]")  # posés par certains sites après un point : la phrase semblait ne pas finir
-
-
-def annonce_nie(avant):
-    """Vrai si le paragraphe placé au-dessus d'une liste peut en renverser le sens : une interdiction n'importe où, une simple négation dans ses deux dernières phrases."""
-    phrases = re.split(r"(?<=[.!?…])\s+(?=[^a-zà-ÿ])", avant.strip())
-    return bool(INTERDIT.search(avant) or NEGATION.search(" ".join(phrases[-2:])))
 
 
 def mots_de(page):
@@ -824,7 +817,7 @@ def phrase_entiere(texte, page):
                 # « À ne jamais faire : » au-dessus d'une liste ou d'un exemple change le sens de ce qui suit ; un titre aussi
                 avant = next((genres[k][1] if genres[k][0] != "h" else "" for k in range(bloc - 1, -1, -1) if genres[bloc][0] != "li" or genres[k][0] != "li"), "")  # un titre est jugé juste après
                 titre = next((genres[k][1] for k in range(bloc - 1, -1, -1) if genres[k][0] == "h"), "")
-                if not ((genres[bloc][0] == "li" or avant.rstrip(" " + AUTOUR).endswith(":")) and annonce_nie(avant)) and (PANNE.match(titre.strip(" " + AUTOUR)) or not NEGATION.search(titre)):
+                if not ((genres[bloc][0] == "li" or avant.rstrip(" " + AUTOUR).endswith(":")) and NEGATION.search(avant)) and (PANNE.match(titre.strip(" " + AUTOUR)) or not NEGATION.search(titre)):
                     return True
         i = tout.find(voulu, i + 1)
     return False
@@ -6385,12 +6378,6 @@ def test_petit_modele():
         page = Page("x")
         page.html = "<h2>Why can't I record?</h2><p>Never do this:</p><ul><li>Open the port 25565.</li></ul>"
         assert not phrase_entiere("Open the port 25565.", page)  # la ligne au-dessus de la liste compte toujours
-        for avant, garde in (("This is not new. It works everywhere. Pick one of these. Steps:", True), ("It works. This is not new. Steps:", False), ("Do not do this. It is common. It breaks things. Examples:", False),
-                             ("N’ouvrez jamais un port. C’est courant. Ça casse tout. Exemples :", False), ("Ne faites pas ceci. C’est courant. Ça casse tout. Exemples :", False), ("Common mistakes. They are many. Read on. Examples:", False),
-                             ("You shouldn't do this. It is common. It breaks. Examples:", False), ("Not safe, e.g. on a server. Examples:", False)):
-            page = Page("x")
-            page.html = f"<h2>Ports</h2><p>{avant}</p><ul><li>Open the port 25565.</li></ul>"
-            assert phrase_entiere("Open the port 25565.", page) is garde, avant
         page = Page("x")
         page.html = "<p>Ouvrez le port 25565.\u2060 Fermez le port 25575 (rcon, etc.). Puis relancez.</p>"
         assert phrase_entiere("Ouvrez le port 25565.\u2060", page) and phrase_entiere("Ouvrez le port 25565.", page) and phrase_entiere("Fermez le port 25575 (rcon, etc.).", page) and not phrase_entiere("le port 25575 (rcon, etc.).", page)

@@ -6,7 +6,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 
 ## À venir
 
-- **Plus de faits acceptés depuis les documentations officielles.** L’aide d’Autodesk (Maya, 3ds Max…) compte maintenant comme une documentation d’éditeur. Une réponse placée sous une question de panne simple, comme « Pourquoi je n’arrive pas à enregistrer ? », n’est plus écartée à cause du « pas » du titre. Une liste n’est plus écartée pour un simple « pas » lu loin au-dessus d’elle. Ce qui suit « À ne pas faire » ou « Comment ne pas… ? » reste écarté.
+- **Plus de faits acceptés depuis les documentations officielles.** L’aide d’Autodesk (Maya, 3ds Max…) compte maintenant comme une documentation d’éditeur. Une réponse placée sous une question de panne simple, comme « Pourquoi je n’arrive pas à enregistrer ? », n’est plus écartée à cause du « pas » du titre. Ce qui suit « À ne pas faire » ou « Comment ne pas… ? » reste écarté.
 
 ## 0.9.88 — 01/01/2027
 

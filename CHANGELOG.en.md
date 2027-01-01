@@ -6,7 +6,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 
 ## Upcoming
 
-- **More facts accepted from official documentation.** Autodesk’s help (Maya, 3ds Max…) now counts as a publisher’s documentation. An answer placed under a simple trouble question, such as “Why can’t I record?”, is no longer set aside because of the “can’t” in the title. A list is no longer set aside for a plain “not” far above it. What follows “Do not do this” or “How not to…?” is still set aside.
+- **More facts accepted from official documentation.** Autodesk’s help (Maya, 3ds Max…) now counts as a publisher’s documentation. An answer placed under a simple trouble question, such as “Why can’t I record?”, is no longer set aside because of the “can’t” in the title. What follows “Do not do this” or “How not to…?” is still set aside.
 
 ## 0.9.88 — 2027-01-01
 
