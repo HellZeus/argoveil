@@ -846,6 +846,17 @@ def site(url):
     return (urlparse(url).hostname or "").removeprefix("www.")
 
 
+PLUSIEURS_PROJETS = (*RECONNUES, "raw.githubusercontent.com", "huggingface.co", "learn.microsoft.com", "docs.nvidia.com", "developers.google.com")
+
+
+def lieu(url):
+    """Le site, avec le projet là où un site en sert plusieurs (github.com/auteur/projet) : la même phrase y parle du même logiciel."""
+    s = site(url)
+    if not any(s == h or s.endswith("." + h) for h in PLUSIEURS_PROJETS):
+        return s
+    return "/".join([s, *urlparse(url).path.lower().strip("/").split("/")[:2]])
+
+
 def niveau(url, fait=None):
     if fait and (doc_outil(url, fait) or page_du_projet(url, fait)):
         return "officielle"

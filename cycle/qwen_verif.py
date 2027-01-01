@@ -178,7 +178,7 @@ class DejaDit:
     @staticmethod
     def lieu(f):
         s = f.get("source") or {}
-        return C.site(str(f.get("preuve") or s.get("url") or s.get("doc") or ""))
+        return C.lieu(str(f.get("preuve") or s.get("url") or s.get("doc") or ""))
 
     def ajouter(self, f):
         if f.get("statut") == "verifie" and not f.get("remplace_par") and (p := phrases(f)):

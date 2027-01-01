@@ -585,6 +585,14 @@ def texte_nu(t):
     return re.sub(r"^(//|#+|[-*•])\s+", "", qwen_doc.norm(str(t or ""))).rstrip(" .;:!'\"")
 
 
+PHRASE_VAGUE = re.compile(r"(?:options|only|this|th[eo]se|it|they|the (?:value|default|values|option|field|setting|parameter)|par défaut|by default|otherwise|sinon)\b", re.I)
+
+
+def se_comprend_seule(t):
+    """Six vrais mots au moins et un vrai sujet : la phrase dit la même chose sur une autre page du même site."""
+    return len(re.findall(r"[^\W\d_]{2,}", t)) >= 6 and not PHRASE_VAGUE.match(t) and not qwen_doc.VAGUE.match(t)
+
+
 def source_propre(source):
     """Source d'un fait proposé : seulement l'adresse (url), 300 caractères au plus, http(s)."""
     r = {k: v for k, v in (source if isinstance(source, dict) else {}).items() if k == "url" and isinstance(v, str) and len(v) <= 300}
@@ -1234,9 +1242,18 @@ class Chef:
         Un fait encore à vérifier ne bloque que s'il a déjà un avis « pour » : sinon, la nouvelle proposition apporte sa preuve.
         « recu » et « a_relire_source » : sa preuve est déjà là, le chef va la relire."""
         nu = texte_nu(fait["texte"])
-        return len(nu) >= MEME_TEXTE_MIN and bool(url) and any(texte_nu(json.loads(t["fait"]).get("texte")) == nu for t in db.execute(
+        return len(nu) >= MEME_TEXTE_MIN and bool(url) and (self.deja_sur_ce_site(db, nu, url) or any(texte_nu(json.loads(t["fait"]).get("texte")) == nu for t in db.execute(
             "SELECT fait FROM taches WHERE json_extract(source, '$.url')=? AND (etat IN ('valide', 'recu', 'a_relire_source', 'equipe') "
-            "OR etat IN ('a_faire', 'en_cours') AND EXISTS(SELECT 1 FROM avis WHERE tache=taches.id AND sens='pour'))", (url,)))
+            "OR etat IN ('a_faire', 'en_cours') AND EXISTS(SELECT 1 FROM avis WHERE tache=taches.id AND sens='pour'))", (url,))))
+
+    def deja_sur_ce_site(self, db, nu, url):
+        """Une documentation a souvent deux adresses pour une page (« /mcp » et « /mcp-servers ») : la phrase déjà validée n'y entre pas deux fois (96 sur 11 544 le 01/01/2027).
+        shortcut: lit tous les faits validés du site qui ont le plus long mot de la phrase ; un index sur la phrase si la base dépasse 100 000 faits."""
+        lieu = C.lieu(url)
+        mot = max(re.findall(r"[a-z0-9]+", nu), key=len, default="")
+        return bool(lieu and mot) and se_comprend_seule(nu) and any(
+            C.lieu(t["u"] or "") == lieu and texte_nu(json.loads(t["fait"]).get("texte")) == nu for t in db.execute(
+                "SELECT fait, json_extract(source, '$.url') AS u FROM taches WHERE etat='valide' AND fait LIKE ? AND source LIKE ?", (f"%{mot}%", f"%{lieu.split('/')[0]}%")))
 
     def importer_relu(self, faits, publier=None):
         """Importation de la commande « importer » (propriétaire) : chaque fait passe le contrôle de /proposer (fait_importable), puis entre en QUARANTAINE (« a_relire_source », auteur « import ») :
@@ -6805,7 +6822,12 @@ def test_meme_fait():
     assert envoi("// " + long.replace("'", "’").rstrip(".")) == "doublon"  # sans sujet, même phrase, même page
     assert "taches_page" in str([tuple(x) for x in c.db.execute("EXPLAIN QUERY PLAN SELECT fait FROM taches WHERE json_extract(source, '$.url')=? AND etat='valide'", ("u",))])
     assert envoi(long.replace("1", "0")) == "ajoute"  # un chiffre change : un autre fait
-    assert envoi(long, url + "-servers") == "ajoute"  # une autre page
+    assert envoi(long, url + "-servers") == "doublon" and envoi(long, "https://docs.ollama.com/mcp") == "ajoute"  # une autre adresse du même site ; un autre site
+    vague, projet = "This value can be changed in the settings file of the project.", "The server listens on port 8000 until you change the configuration."
+    for t, page, autre in ((vague, url, url + "-servers"), (projet, "https://github.com/a/un/blob/main/README.md", "https://github.com/a/deux/blob/main/README.md")):
+        assert c.importer([{"theme": "x", "sujet": "S", "texte": t, "type": "astuce", "source": {"url": page}}])
+        c.db.execute("UPDATE taches SET etat='valide', resultat='{}' WHERE id=(SELECT max(id) FROM taches)")
+        assert envoi(t, autre) == "ajoute", t  # « this value » dépend de la page ; deux projets de GitHub
     assert envoi("Valeur par défaut : 8") == "ajoute"  # court : peut servir à un autre réglage
     for a, b in (("-demo", "demo"), ("#minecraft:logs", "minecraft:logs"), (".minecraft", "minecraft"), ("//set", "set"), ("!ban", "ban")):
         assert [envoi(x + " fait partie du nom, ce n'est pas une puce de liste") for x in (a, b)] == ["ajoute", "ajoute"]
