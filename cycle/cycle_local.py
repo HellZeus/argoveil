@@ -538,12 +538,15 @@ def test():
     assert qwen_doc.lire_paquet(lambda: (FauxProc(), "u")) == 0 and not list((C.base() / "docs").glob("gamma*"))
     assert C.lire(C.manques_fichier())[0]["statut"] == "doc_introuvable"
     # --- la même phrase sous un autre sujet, avec ou sans le produit devant ---
-    p_ = lambda t, **k: {"sujet": "s", "texte": t, "statut": "verifie", **k}  # noqa: E731
+    p_ = lambda t, **k: {"sujet": "s", "texte": t, "statut": "verifie", "source": {"url": "https://a.org/x"}, **k}  # noqa: E731
     phrase = "La commande /fast active le mode de traitement rapide"
     dits = qwen_verif.DejaDit([p_(phrase + ".", id="F1"), p_("vLLM : le serveur écoute sur le port 8000 par défaut", id="F2"), p_("La valeur par défaut est de 1000 pour ce paramètre", id="F3"),
                                p_("Cette autre phrase complète attend encore une preuve", id="F4", statut="probable")])
     assert [dits.chercher(p_(t)) for t in (phrase, "Hermes : " + phrase, "le serveur écoute sur le port 8000 par défaut", "Ollama : le serveur écoute sur le port 8000 par défaut",
                                            "La valeur par défaut est de 1000 pour ce paramètre", "Cette autre phrase complète attend encore une preuve", phrase.replace("fast", "Fast"))] == ["F1", "F1", "F2", "", "", "", ""]
+    ailleurs = {"source": {"url": "https://b.org/x"}}
+    assert [dits.chercher(p_(t, **ailleurs)) for t in (phrase, "Ollama : le serveur écoute sur le port 8000 par défaut", "vLLM : le serveur écoute sur le port 8000 par défaut")] == ["", "", "F2"]
+    assert qwen_verif.DejaDit([p_(phrase, id="F5")]).chercher(p_("llama.cpp : " + phrase)) == "F5"
     # --- doublon mot pour mot et fait vide : à part, pas vérifiés ---
     (cand / "v3.json").write_text(json.dumps({"video": "v3", "url": "u", "notions": [], "faits": [
         fait_cand(0, "v1"), {**fait_cand(7), "texte": "vide"}, fait_cand(8), fait_cand(8)]}), encoding="utf-8")

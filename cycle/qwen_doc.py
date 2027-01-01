@@ -583,10 +583,13 @@ def titrer(sujet, notion):
 
 def logiciel(fait, site, page):
     """« FFmpeg : La taille de la fenêtre… » : la moitié des faits lus pour une catégorie pauvre ne disaient pas de quel logiciel ils parlent (315 sur 677 le 01/01/2027)."""
-    mots = dict(C.OFFICIELLES_OUTILS).get(site)
-    motif = mots and rf"(?<![^\W_])(?:{'|'.join(map(re.escape, mots))})(?![^\W_])"
-    if motif and not fait.get("devant") and not re.search(motif, fait["texte"], re.I) and (nom := re.search(motif, page, re.I)):  # écrit comme dans la page
-        fait["texte"], fait["devant"] = f"{nom.group()} : {fait['texte']}", nom.group()
+    mots = [] if site == "developer.mozilla.org/" else dict(C.OFFICIELLES_OUTILS).get(site, ())  # css, html, svg… : pas un logiciel
+    trouver = lambda m, t: re.findall(rf"(?<![^\W_]){re.escape(m)}(?![^\W_])", t, re.I)  # noqa: E731
+    if fait.get("devant") or any(trouver(m, fait["texte"]) for m in mots):
+        return
+    if vus := next((v for m in mots if (v := trouver(m, page))), None):  # le premier de la liste est le logiciel
+        nom = Counter(vus).most_common(1)[0][0]  # écrit comme le plus souvent dans la page
+        fait["texte"], fait["devant"] = f"{nom} : {fait['texte']}", nom
 
 
 # une phrase qui commence ainsi ne dit pas de quoi elle parle (« La valeur doit être au moins 0.0 ») : 350 faits sur 5 200 le 20/12
@@ -897,6 +900,9 @@ def test_pauvres():
                 f = {"texte": texte}
                 logiciel(f, "docs.krita.org/en/" if "Krita" in texte else "docs.blender.org", "Krita")
                 assert f == {"texte": voulu}
+            f = {"texte": "La clé est gardée."}
+            logiciel(f, "code.claude.com/", "Anthropic fait claude. Claude lit, Claude écrit.")
+            assert f["devant"] == "Claude" and logiciel({"texte": "x"}, "developer.mozilla.org/", "HTML et CSS") is None
             assert all(re.fullmatch(r"[\w ,'&()-]+ documentation", q) and "/" not in s for q, s in vues), vues
         C.ecrire_jsonl(C.manques_fichier(), [habituel])
         with patch.object(C, "recherche_web", MagicMock(side_effect=OSError("coupé"))):

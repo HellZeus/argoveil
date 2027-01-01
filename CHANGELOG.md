@@ -7,9 +7,9 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 ## À venir
 
 - **Moins de faits en double.** Argoveil relit parfois la même page sous un autre sujet, et la même phrase entrait alors une deuxième fois dans ta base. Une phrase déjà vérifiée est maintenant reconnue, même avec le nom du logiciel devant. Rien n’est effacé : les doublons déjà là restent.
-- **Le nom du logiciel est toujours écrit.** Quand un PC sans sujet lit une documentation officielle, environ la moitié des faits ne disaient pas de quel logiciel ils parlaient. Son nom passe maintenant devant : « FFmpeg : La taille de la fenêtre… ».
+- **Le nom du logiciel est écrit plus souvent.** Quand un PC sans sujet lit une documentation officielle, environ la moitié des faits ne disaient pas de quel logiciel ils parlaient. Quand la page le donne, son nom passe maintenant devant : « FFmpeg : La taille de la fenêtre… ».
 
-- **Moins de réponses hors sujet.** Avec la recherche par le sens, les faits trop éloignés de ta question ne sont plus montrés, à l’accueil comme dans les réponses données à ton IA. Si rien ne répond, Argoveil le dit au lieu de remplir la liste. L’onglet de la base montre toujours tout.
+- **Moins de réponses hors sujet.** Avec la recherche par le sens, les faits trop éloignés de ta question sont retirés de la réponse de l’accueil, quelques secondes après Entrée, et des réponses données à ton IA. Si aucun fait ne convient, Argoveil le dit au lieu de remplir la liste. L’onglet de la base montre toujours tout.
 
 ## 0.9.87 — 01/01/2027
 

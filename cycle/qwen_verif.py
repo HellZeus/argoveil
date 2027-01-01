@@ -164,7 +164,7 @@ def mot_pour_mot(f):
 def phrases(f):
     """La phrase du fait, puis la même sans le produit écrit devant (« Claude Code : … ») ; rien si elle est trop courte ou trop vague pour se comprendre sans son sujet."""
     t = " ".join(str(f.get("texte", "")).split()).rstrip(".")
-    nue = re.sub(r"^[^:.]{2,40} : ", "", t)
+    nue = re.sub(r"^(?:(?!\. )[^:]){2,40} : ", "", t)  # « llama.cpp : … » aussi
     return [] if len(re.findall(r"[^\W\d_]{2,}", nue)) < 6 or qwen_doc.VAGUE.match(nue) else [t, nue]
 
 
@@ -175,15 +175,22 @@ class DejaDit:
         for f in faits:
             self.ajouter(f)
 
+    @staticmethod
+    def cles(f):
+        """Sans produit devant, la phrase ne vaut que sur son site : « le port par défaut est 8000 » peut être vrai de deux logiciels."""
+        s = f.get("source") or {}
+        lieu = C.site(str(f.get("preuve") or s.get("url") or s.get("doc") or ""))
+        return [(p[0], lieu if p[0] == p[1] else ""), (p[0], lieu), (p[1], lieu)] if (p := phrases(f)) else []
+
     def ajouter(self, f):
-        if f.get("statut") == "verifie" and not f.get("remplace_par") and (p := phrases(f)):
-            self.entieres.setdefault(p[0], f.get("id", "même lot"))
-            self.nues.setdefault(p[1], f.get("id", "même lot"))
+        if f.get("statut") == "verifie" and not f.get("remplace_par") and (c := self.cles(f)):
+            self.entieres.setdefault(c[0], f.get("id", "même lot"))
+            self.nues.setdefault(c[2], f.get("id", "même lot"))
 
     def chercher(self, f):
         """Deux produits différents devant la même phrase ne sont pas un doublon."""
-        p = phrases(f)
-        return p and (self.entieres.get(p[0]) or self.nues.get(p[0]) or self.entieres.get(p[1])) or ""
+        c = self.cles(f)
+        return c and (self.entieres.get(c[0]) or self.nues.get(c[1]) or self.entieres.get(c[2])) or ""
 
 
 def theme_propre(t):

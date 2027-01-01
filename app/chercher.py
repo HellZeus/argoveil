@@ -137,7 +137,7 @@ def chercher(faits, question, statut="", theme="", maxi=30, proches=None, parmi=
                 note.setdefault(i, proches[faits[i - 1]["id"]] / 1000)
             gardes = sorted(note, key=lambda i: (faits[i - 1].get("statut") == "faux", -note[i]))
         trouves = [{**faits[i - 1], "proche": i in part and part[i] < total / 2, "par_sens": i not in part} for i in gardes]
-        notes = classer(trouves[:20]) if classer and len(trouves) > 1 else None
+        notes = classer(trouves[:20]) if classer and len(trouves) > (seuil is None) else None  # un seul fait : rien à ranger, mais il peut être hors sujet
         if notes and seuil is not None:  # l'accueil répond à une question : mieux vaut trois faits utiles que huit dont cinq hors sujet
             trouves = [f for f in trouves[:20] if notes[f["id"]] >= seuil]
         if notes:

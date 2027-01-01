@@ -417,7 +417,7 @@ def lire_base(donnees, question, anglais="", ia=""):
     listes = [R.chercher(faits, q, maxi=sens.CLASSES, proches=p)["faits"] for q, p in zip(questions, par_sens)]
     # un résultat de chaque langue à tour de rôle, sans doublon
     trouves = list({f["id"]: f for rang in zip_longest(*listes) for f in rang if f}.values())[:sens.CLASSES]
-    if len(trouves) > 1 and (notes := sens.classer(yt2md, question or anglais, trouves)):  # les plus utiles d'abord
+    if trouves and (notes := sens.classer(yt2md, question or anglais, trouves)):  # les plus utiles d'abord
         trouves = sorted((f for f in trouves if notes[f["id"]] >= sens.SEUIL_CLASSEMENT), key=lambda f: -notes[f["id"]])
     trouves = trouves[:MAXI]
     noter(donnees, ia=ia, question=question, faits=len(trouves))

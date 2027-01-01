@@ -7,9 +7,9 @@ The most recent version is at the top. The installer is on the [releases](../../
 ## Upcoming
 
 - **Fewer duplicate facts.** Argoveil sometimes reads the same page again for another topic, and the same sentence then entered your base a second time. A sentence that is already verified is now recognised, even with the program’s name in front. Nothing is deleted: duplicates already there stay.
-- **The program’s name is always written.** When a PC with no topic reads official documentation, about half the facts did not say which program they were about. Its name now comes first: “FFmpeg: The window size…”.
+- **The program’s name is written more often.** When a PC with no topic reads official documentation, about half the facts did not say which program they were about. When the page gives it, its name now comes first: “FFmpeg: The window size…”.
 
-- **Fewer off-topic answers.** With search by meaning, facts too far from your question are no longer shown, on the home page and in the answers given to your AI. If nothing answers, Argoveil says so instead of filling the list. The base tab still shows everything.
+- **Fewer off-topic answers.** With search by meaning, facts too far from your question are removed from the home page answer, a few seconds after Enter, and from the answers given to your AI. If no fact fits, Argoveil says so instead of filling the list. The base tab still shows everything.
 
 ## 0.9.87 — 2027-01-01
 
