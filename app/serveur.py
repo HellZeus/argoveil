@@ -1692,7 +1692,7 @@ def fabrique(t):
                 proches = C.sens.proches(t.donnees, t.reglages()["yt2md"], [*faits, *docs, *communs], [question])[0] if question.strip() else None
                 vide, faits = self.ranger(faits, docs, communs, base, q.get("base", ""))
                 r = R.repondre(faits, q, R.places(base), proches,
-                               lambda f: C.sens.classer(t.reglages()["yt2md"], question, f, q.get("classer") == "1"))
+                               lambda f: C.sens.classer(t.reglages()["yt2md"], question, f, q.get("classer") == "1"), C.sens.SEUIL_CLASSEMENT)
                 r["base_vide"] = vide
                 return self.envoyer(json.dumps(r, ensure_ascii=False).encode("utf-8"))
             if u.path == "/ciel":

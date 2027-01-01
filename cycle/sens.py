@@ -28,6 +28,7 @@ import connaissances as C  # noqa: E402
 MODELE, DOSSIER = "Qwen3-Embedding-0.6B-Q8_0.gguf", "qwen3-embedding-0.6b"  # DOSSIER = identifiant du catalogue
 CLASSEMENT, DOSSIER_CLASSEMENT = "bge-reranker-v2-m3-Q8_0.gguf", "bge-reranker-v2-m3"
 CLASSES = 20  # mesuré sur 62 questions : bonne réponse en 1er 43 fois au lieu de 32 ; 30 faits n'apportent rien de plus
+SEUIL_CLASSEMENT = -6  # mesuré sur 74 questions : en dessous, 3 bonnes réponses sur 132, et la moitié des faits montrés quand la base n'a pas la réponse
 CONSIGNE = "Instruct: Trouve les passages de notre documentation qui répondent à la question\nQuery: "
 PAQUET = 32
 GARDES_PAGES = 50_000  # morceaux de pages gardés, 4 Ko chacun : environ 240 Mo au plus

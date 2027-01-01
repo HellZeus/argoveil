@@ -90,12 +90,12 @@ def avec_anciennes(faits):
     return faits
 
 
-def chercher(faits, question, statut="", theme="", maxi=30, proches=None, parmi=None, categorie="", classer=None):
+def chercher(faits, question, statut="", theme="", maxi=30, proches=None, parmi=None, categorie="", classer=None, seuil=None):
     """Renvoie {"total", "faits", "themes"}. Sans question : les derniers faits.
     Un but ou une catégorie seule : les faits les plus sûrs d'abord. parmi = identifiants permis.
     Chaque mot compte selon sa rareté dans la base ; un fait qui en a moins de la moitié est marqué « proche ».
     proches = {id: ressemblance} : les deux classements sont additionnés, un fait sans aucun des mots est marqué « par_sens ».
-    classer(faits) -> {id: note} remet en ordre les 20 premiers. « a_classer » : le calcul est possible mais pas encore fait."""
+    classer(faits) -> {id: note} remet en ordre les 20 premiers ; avec un seuil, seuls ceux qui l'atteignent restent. « a_classer » : le calcul est possible mais pas encore fait."""
     themes = sorted({f.get("theme", "divers") for f in faits})
     if statut == "neuf":  # entré dans la base depuis moins de 7 jours
         semaine, statut = (date.today() - timedelta(7)).isoformat(), ""
@@ -138,6 +138,8 @@ def chercher(faits, question, statut="", theme="", maxi=30, proches=None, parmi=
             gardes = sorted(note, key=lambda i: (faits[i - 1].get("statut") == "faux", -note[i]))
         trouves = [{**faits[i - 1], "proche": i in part and part[i] < total / 2, "par_sens": i not in part} for i in gardes]
         notes = classer(trouves[:20]) if classer and len(trouves) > 1 else None
+        if notes and seuil is not None:  # l'accueil répond à une question : mieux vaut trois faits utiles que huit dont cinq hors sujet
+            trouves = [f for f in trouves[:20] if notes[f["id"]] >= seuil]
         if notes:
             trouves[:20] = sorted(trouves[:20], key=lambda f: (f.get("statut") == "faux", -notes[f["id"]]))
     cles = ("id", "theme", "sujet", "texte", "original", "type", "statut", "preuve", "note", "source", "date", "proche", "par_sens", "anciennes", "remplace_par", "projet", "partage")
@@ -210,7 +212,7 @@ def ciel(faits, p=None):
     return {"themes": themes, "videos": len({e[4] for e in etoiles if e[4]}), "etoiles": etoiles, "liens": [[n[a], n[b]] for a, b in p.get("liens", []) if a in n and b in n]}
 
 
-def repondre(faits, q, p=None, proches=None, classer=None):
+def repondre(faits, q, p=None, proches=None, classer=None, seuil=None):
     """Réponse à /chercher : mots, fiabilité, catégorie, sous-sujet et but."""
     theme, categorie, sous, maxi = (q.get(k, "") for k in ("theme", "categorie", "sous", "maxi"))
     parmi = None
@@ -220,7 +222,7 @@ def repondre(faits, q, p=None, proches=None, classer=None):
         parmi = {f.get("id") for f in faits
                  if (pos := A.position(p, f.get("id"), categorie)) is not None and pos[3] == indice}
     r = chercher(faits, q.get("q", ""), q.get("statut", ""), theme,
-                 min(int(maxi), 5000) if maxi.isdecimal() else 30, proches, parmi, categorie, classer)
+                 min(int(maxi), 5000) if maxi.isdecimal() else 30, proches, parmi, categorie, classer, seuil if q.get("base") == "reponse" else None)
     presents = {f.get("categorie", "divers") for f in faits}
     r["categories"] = {k: v for k, v in A.NOMS.items() if k in presents}
     return r
@@ -260,6 +262,9 @@ def test():
     # remis en ordre par le 2e modèle : « faux » reste dernier ; pas encore calculé : l'ordre d'avant, et on le dit
     r = chercher(b, "silence reload", classer=lambda f: {x["id"]: {"F1": 1, "F2": 9, "F3": 5}[x["id"]] for x in f})
     assert r["ids"] == ["F3", "F1", "F2"] and not r["a_classer"]
+    note = lambda f: {x["id"]: {"F1": -3, "F2": -9, "F3": -7}[x["id"]] for x in f}  # noqa: E731
+    assert [repondre(b, {"q": "silence reload", "base": x}, classer=note, seuil=-6)["ids"] for x in ("reponse", "averifier")] == [["F1"], ["F1", "F3", "F2"]]
+    assert repondre(b, {"q": "silence reload", "base": "reponse"}, classer=lambda f: {}, seuil=-6)["total"] == 3  # pas encore classé : tout reste
     assert chercher(b, "silence", classer=lambda f: {})["a_classer"] and chercher(b, "silence", classer=lambda f: {})["ids"] == ["F1", "F2"]
     assert not chercher(b, "silence", classer=lambda f: None)["a_classer"] and not chercher(b, "", classer=lambda f: {})["a_classer"]
     assert chercher(b, "silence", maxi=1)["ids"] == ["F1", "F2"] and chercher(b, "silence xylophone")["partiels"] and chercher(b, "")["ids"] == []  # tous les résultats, pour la constellation

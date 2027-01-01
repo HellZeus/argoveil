@@ -9,6 +9,8 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 - **Moins de faits en double.** Argoveil relit parfois la même page sous un autre sujet, et la même phrase entrait alors une deuxième fois dans ta base. Une phrase déjà vérifiée est maintenant reconnue, même avec le nom du logiciel devant. Rien n’est effacé : les doublons déjà là restent.
 - **Le nom du logiciel est toujours écrit.** Quand un PC sans sujet lit une documentation officielle, environ la moitié des faits ne disaient pas de quel logiciel ils parlaient. Son nom passe maintenant devant : « FFmpeg : La taille de la fenêtre… ».
 
+- **Moins de réponses hors sujet.** Avec la recherche par le sens, les faits trop éloignés de ta question ne sont plus montrés, à l’accueil comme dans les réponses données à ton IA. Si rien ne répond, Argoveil le dit au lieu de remplir la liste. L’onglet de la base montre toujours tout.
+
 ## 0.9.87 — 01/01/2027
 
 - **Les mots à taper restent en anglais dans les traductions.** Une traduction pouvait changer un nom de réglage : « model: haiku » devenait « modèle : haiku », et la recopier ne marchait pas. L’IA reçoit maintenant la liste des mots à garder, et une traduction qui en perd un est refusée. Environ 1 traduction commune sur 100 est concernée : elles sont oubliées et l’IA les refait ; si elle se trompe encore, la phrase reste en anglais. Un nombre rond comme « 1,000 » s’écrit maintenant « 1 000 ». Seules les tournures faciles à reconnaître sont contrôlées ; la phrase d’origine reste toujours visible.
