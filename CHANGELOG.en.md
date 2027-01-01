@@ -4,6 +4,10 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## Upcoming
+
+- **More facts accepted from official documentation.** Autodesk’s help (Maya, 3ds Max…) now counts as a publisher’s documentation. An answer placed under a question such as “Why can’t I record?” is no longer set aside because of the “can’t” in the title. A “Do not do this” list is still set aside.
+
 ## 0.9.88 — 2027-01-01
 
 - **Fewer duplicate facts.** Argoveil sometimes reads the same page again for another topic, and the same sentence then entered your base a second time. A sentence that is already verified is now recognised, even with the program’s name in front. The shared base does the same for a long sentence repeated in one program’s documentation. Nothing is deleted from your base: duplicates already there stay.

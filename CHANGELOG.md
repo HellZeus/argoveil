@@ -4,6 +4,10 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
+## À venir
+
+- **Plus de faits acceptés depuis les documentations officielles.** L’aide d’Autodesk (Maya, 3ds Max…) compte maintenant comme une documentation d’éditeur. Une réponse placée sous une question comme « Pourquoi je n’arrive pas à enregistrer ? » n’est plus écartée à cause du « pas » du titre. Une liste « À ne pas faire » reste écartée.
+
 ## 0.9.88 — 01/01/2027
 
 - **Moins de faits en double.** Argoveil relit parfois la même page sous un autre sujet, et la même phrase entrait alors une deuxième fois dans ta base. Une phrase déjà vérifiée est maintenant reconnue, même avec le nom du logiciel devant. La base commune fait de même pour une longue phrase répétée dans la documentation d’un même logiciel. Dans ta base, rien n’est effacé : les doublons déjà là restent.

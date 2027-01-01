@@ -709,7 +709,7 @@ def preuve_doc(fait, conf, relues=()):
 
 # Documentations écrites par l'éditeur seul : ni GitHub, ni wiki, ni forum, ni catalogue d'extensions, où d'autres personnes écrivent
 DOCS_EDITEUR = (*(d for d, _ in C.OFFICIELLES_OUTILS if not d.startswith(("github.com/", "raw.githubusercontent.com/"))),
-                "docs.papermc.io/", "docs.blender.org/", "create.roblox.com/docs/", "developers.openai.com/")
+                "docs.papermc.io/", "docs.blender.org/", "create.roblox.com/docs/", "developers.openai.com/", "help.autodesk.com/cloudhelp/")  # /cloudhelp : le reste du site montre aussi des forums
 ECRIT_PAR_D_AUTRES = re.compile(r"(?:^|[/.])(?:answers?|threads?|communit\w*|communaut\w*|community-[\w-]+|forums?|wiki|discussions?|plugins|connectors|partners?|marketplace|cookbooks?|samples|users?|profile|collections)(?:[/.]|$)", re.I)
 
 
@@ -787,6 +787,10 @@ def mots_de(page):
     return garde
 
 
+# « Why can't I record? » : la réponse dit quoi faire. « Why should you never… ? », « Why is this bad? » : la suite peut décrire ce qu'il ne faut pas faire
+PANNE = re.compile(r"(?:why|how|pourquoi|comment)\b(?!.*\b(?:never|avoid|should\w*|must\w*|ought|wrong|bad|deprecated|dangerous|forbidden|jamais|[ée]vite\w*|doi\w*|dev(?:ez|ons|rai\w*)|faut|mauvais\w*|danger\w*|interdit\w*)\b).*\?$", re.I | re.S)
+
+
 def phrase_entiere(texte, page):
     """Vrai si ce texte est fait de phrases ou de lignes ENTIÈRES de la page. Sans ça, « Ne mettez jamais ce réglage » coupé en « mettez ce réglage » passerait : ses mots sont bien sur la page.
     Dans le doute : faux, le fait attend alors une deuxième preuve, comme avant."""
@@ -809,9 +813,9 @@ def phrase_entiere(texte, page):
             if debut and bout:
                 bloc = next(mots[k][2] for k in range(a, -1, -1) if mots[k][2] >= 0)
                 # « À ne jamais faire : » au-dessus d'une liste ou d'un exemple change le sens de ce qui suit ; un titre aussi
-                avant = next((genres[k][1] for k in range(bloc - 1, -1, -1) if genres[bloc][0] != "li" or genres[k][0] != "li"), "")
+                avant = next((genres[k][1] if genres[k][0] != "h" else "" for k in range(bloc - 1, -1, -1) if genres[bloc][0] != "li" or genres[k][0] != "li"), "")  # un titre est jugé juste après
                 titre = next((genres[k][1] for k in range(bloc - 1, -1, -1) if genres[k][0] == "h"), "")
-                if not ((genres[bloc][0] == "li" or avant.rstrip(" " + AUTOUR).endswith(":")) and NEGATION.search(avant)) and not NEGATION.search(titre):
+                if not ((genres[bloc][0] == "li" or avant.rstrip(" " + AUTOUR).endswith(":")) and NEGATION.search(avant)) and (PANNE.match(titre.strip(" " + AUTOUR)) or not NEGATION.search(titre)):
                     return True
         i = tout.find(voulu, i + 1)
     return False
@@ -1640,17 +1644,17 @@ class Chef:
         return pages
 
     def relire_docs(self, page=lire_page):
-        """Relit UNE page de docs_a_relire et publie ses faits qui sont des phrases entières. Une seule passe sur ces anciens faits (meta « docs_editeur ») ; une page illisible est réessayée une fois, à la fin.
+        """Relit UNE page de docs_a_relire et publie ses faits qui sont des phrases entières. Une seule passe sur ces anciens faits (meta « docs_editeur_2 » : le numéro change quand la règle accepte plus de pages) ; une page illisible est réessayée une fois, à la fin.
         Un texte déjà publié, retiré ou refusé ne revient pas. Faux s'il n'y a plus rien à relire."""
         if self.docs is None:
             with self.verrou:
-                fini = self.db.execute("SELECT 1 FROM meta WHERE cle='docs_editeur'").fetchone()
+                fini = self.db.execute("SELECT 1 FROM meta WHERE cle='docs_editeur_2'").fetchone()
             self.docs = [] if fini else [(u, ids, True) for u, ids in self.docs_a_relire().items()]
         if self.docs == ():
             return False
         if not self.docs:
             with self.ecrire() as db:
-                db.execute("INSERT OR IGNORE INTO meta VALUES('docs_editeur', '1')")
+                db.execute("INSERT OR IGNORE INTO meta VALUES('docs_editeur_2', '1')")
             self.docs = ()  # fini : plus aucune écriture
             return False
         url, ids, encore = self.docs.pop(0)
@@ -5698,7 +5702,7 @@ def test_proprietaire():
             c.db.execute("INSERT INTO taches(cle, fait, source, etat) VALUES('vieux', ?, '{}', 'refuse')", (json.dumps({"texte": fait["texte"] + " l3."}),))
             c.db.execute("UPDATE taches SET etat='sans_preuve' WHERE id=?", (ami,))
             assert c.rejuger() == 0  # réglage absent, et aucune page relue : la règle stricte reste
-            c.db.execute("DELETE FROM meta WHERE cle='docs_editeur'")
+            c.db.execute("DELETE FROM meta WHERE cle='docs_editeur_2'")
             lues, c.docs = [], None
             def lire_doc(u):
                 lues.append(u)
@@ -6348,6 +6352,7 @@ def test_petit_modele():
             conf = [url, "autre", f"Citation : « {cite} »"]
             return c.juger([{"sens": "pour", "confs": [conf], "confiance": True, "groupe": "g", "auteur": True, "proprio": False, "petit": True, "entieres": {empreinte_preuve(conf)} if vue else set(), **k}], fait_)
         assert seul("https://code.claude.com/docs/fr/mcp") == seul("https://code.claude.com/docs/en/plugins/mods") == seul("https://docs.papermc.io/paper/x", confiance=False) == "valide"
+        assert seul("https://help.autodesk.com/cloudhelp/2027/ENU/Maya-X/files/GUID-1.htm") == "valide" and seul("https://help.autodesk.com/view/MAYAUL/2027/ENU/?caas=caas/discussion/1.html") == "a_faire"
         assert seul("https://code.claude.com/docs/fr/mcp", vue=False) == "a_faire" == seul("https://code.claude.com/docs/fr/mcp", confiance=False, vue=False)  # phrase entière, vue par ce serveur, pour tous
         page = Page("x")
         page.html = ("<h1>Titre</h1><p>You should never\ncall os.remove on the data.<br>Ouvrez le <b>port\n25565</b>. Le reste, e.g. open port 25575. Do not edit server.properties now. Set the port\nto one, unless told.</p>"
@@ -6359,6 +6364,14 @@ def test_petit_modele():
         assert [x for x in oui if not phrase_entiere(x, page)] == [] == [x for x in non if phrase_entiere(x, page)]
         md = "# Titre\nYou should never\ncall it.\n\nVoici :\n\n- un point\n- un autre\n\nSuite ici\n"
         assert phrase_entiere("un point", md) and phrase_entiere("Suite ici", md) and not phrase_entiere("call it.", md)
+        for titre, garde in (("Why can't I record in Windows?", True), ("Pourquoi le son ne marche pas ?", True), ("Why should you never share your key?", False), ("Why is this wrong?", False), ("Why this does not work", False), ("What not to do?", False)):
+            for corps in ("<p>Open the port 25565.</p>", "<ul><li>Open the port 25565.</li></ul>"):
+                page = Page("x")  # les mots d'une page sont gardés avec elle
+                page.html = f"<h2>{titre}</h2>{corps}"
+                assert phrase_entiere("Open the port 25565.", page) is garde, (titre, corps)
+        page = Page("x")
+        page.html = "<h2>Why can't I record?</h2><p>Never do this:</p><ul><li>Open the port 25565.</li></ul>"
+        assert not phrase_entiere("Open the port 25565.", page)  # la ligne au-dessus de la liste compte toujours
         debut = time.time()
         assert not phrase_entiere("a a", "a " * 300_000 + "b") and time.time() - debut < 8
         for u in ("https://minecraft.wiki/w/X", "https://github.com/ollama/ollama/blob/main/README.md", "https://learn.microsoft.com/en-us/answers/questions/1", "https://support.google.com/youtube/thread/1",
