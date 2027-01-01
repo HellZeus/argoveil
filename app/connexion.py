@@ -407,7 +407,8 @@ def phrase(f):
 
 def lire_base(donnees, question, anglais="", ia=""):
     faits = [f for f in R.lire(Path(donnees) / "base" / "faits.jsonl") if f.get("statut") == "verifie"]
-    faits += [f for f in commune.faits(donnees, faits) if f.get("statut") == "verifie"]  # validés par d'autres personnes
+    communs = [f for f in commune.faits(donnees, faits) if f.get("statut") == "verifie"]  # validés par d'autres personnes
+    faits = commune.sans_incomplets(faits, communs) + communs
     questions = [q for q in (question, anglais) if q.strip()]
     try:
         yt2md = json.loads((Path(donnees) / "reglages.json").read_text(encoding="utf-8")).get("yt2md")

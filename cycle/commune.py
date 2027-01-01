@@ -467,9 +467,23 @@ def phrase_partagee(f):
     return norme(nettoyer_texte(preuve_et_phrase(f)[1])) if f.get("statut") == "verifie" else ""
 
 
+def phrase_annoncee(f):
+    """Un fait commun publié avec son annonce (« Ne faites jamais ceci : ouvrir tous les ports ») : la phrase seule de sa page, telle qu'un PC l'a envoyée ; sinon ""."""
+    if " : " not in str(f.get("texte")):  # appelé sur toute la base à chaque recherche
+        return ""
+    texte, seule = norme(f.get("texte")), norme(nettoyer_texte(preuve_et_phrase(f)[1]))
+    return seule if seule and texte.endswith(" " + seule) else ""
+
+
+def sans_incomplets(propres, communs):
+    """Les faits de la personne, sauf ceux qui sont la phrase seule d'un fait commun : elle peut dire le contraire, la version complète est montrée à sa place."""
+    seules = {phrase_annoncee(f) for f in communs} - {""}
+    return [f for f in propres if norme(f.get("texte")) not in seules] if seules else propres
+
+
 @functools.lru_cache(maxsize=2)
 def _textes_communs(donnees, _date):
-    return {norme(f.get("texte")) for f in carte.lire(donnees / "base").get("faits", [])}
+    return {t for f in carte.lire(donnees / "base").get("faits", []) for t in (norme(f.get("texte")), phrase_annoncee(f)) if t}
 
 
 def chez_toi(donnees, propres):
@@ -486,11 +500,13 @@ def faits(donnees, propres=()):
     Ceux que la personne a déjà dans sa base ne sont pas montrés deux fois, même sous la citation de la page. Rien si elle a choisi « Seulement ma base »."""
     if not lire_commune(donnees):
         return []
+    textes = {norme(f.get("texte")) for f in propres}
     deja = {t for f in propres for t in (norme(f.get("texte")), phrase_partagee(f)) if t}
     vus, sortie, francais = set(), [], traductions(donnees) if en_francais(donnees) else {}
     for f in C.lire(Path(donnees) / "base" / "commune.jsonl"):
         n = norme(f.get("texte"))
-        if n and n not in deja and n not in vus and isinstance(f.get("n"), int):
+        seule = phrase_annoncee(f)
+        if n and n not in deja and (seule not in deja or seule in textes) and n not in vus and isinstance(f.get("n"), int):  # « seule in textes » : voir sans_incomplets
             vus.add(n)
             fr = francais.get(cle_texte(f["texte"]))
             fr = fr if isinstance(fr, str) else ""
@@ -1601,6 +1617,15 @@ def test():
         assert C.titre_page("https://www.minecraft.wiki/w/Boss_bar#a") == "Boss bar · minecraft.wiki" and C.titre_page("https://github.com/a/b/blob/main/docs/speculative.md") == "Speculative · a/b"
         assert C.titre_page("https://github.com/a/b/blob/main/README.md") == "a/b" and C.titre_page("") == C.titre_page("http://[") == ""
         assert [f["id"] for f in faits(d, propres)] == ["C1"] and faits(d, [{"texte": "validé par d'autres"}]) == []
+        annonce = {"n": 1, "id": "C1", "texte": "Ne faites jamais ceci : Ouvrir tous les ports.", "preuve": "https://code.claude.com/docs/fr/x", "note": "[officielle] https://code.claude.com/docs/fr/x : Citation : « Ouvrir tous les ports. »"}
+        seul, redit = {"id": "F1", "texte": "ouvrir tous les ports"}, {"id": "F2", "texte": "Il ne faut pas ouvrir tous les ports.", "statut": "verifie", "preuve": annonce["preuve"], "note": annonce["note"]}
+        vrai_lire, C.lire = C.lire, lambda p: [annonce] if Path(p).name == "commune.jsonl" else vrai_lire(p)
+        try:
+            assert phrase_annoncee(annonce) == "ouvrir tous les ports" and phrase_annoncee({**annonce, "texte": "Ouvrir tous les ports."}) == ""
+            assert [f["id"] for f in faits(d, [seul])] == ["C1"] and sans_incomplets([seul, redit], [annonce]) == [redit]  # la phrase seule dit le contraire : la version complète la remplace
+            assert faits(d, [redit]) == [] and sans_incomplets([seul], []) == [seul]  # bien redit par l'IA du PC : pas deux fois
+        finally:
+            C.lire = vrai_lire
         assert lire_etat(d)["prochain"] <= time.time() and lire_etat(d)["depuis"] == 1
         # ce qui manque à un sujet : ni une notion déjà couverte par un fait, ni un texte bizarre de l'IA
         avant = (d / "base" / "commune.jsonl").read_bytes()

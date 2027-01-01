@@ -1639,7 +1639,8 @@ def fabrique(t):
             if T.commune.lire_commune(t.donnees):  # une seule base : ce qui est parti est « Base commune », le reste est « seulement sur ce PC »
                 reste = {f["id"] for f in T.commune.chez_toi(t.donnees, faits)}
                 faits = [f if f.get("statut") != "verifie" or f["id"] in reste else {**f, "partage": True} for f in faits]
-            return faits, D.faits(t.donnees), [] if voulue == "prive" else T.commune.faits(t.donnees, faits)
+            communs = [] if voulue == "prive" else T.commune.faits(t.donnees, faits)
+            return T.commune.sans_incomplets(faits, communs), D.faits(t.donnees), communs
 
         def ranger(self, faits, docs, communs, base, voulue):
             faits = R.avec_categories([f for f in faits if voulue != "prive" or not f.get("partage")] + docs + communs, base)

@@ -802,7 +802,7 @@ PANNE = re.compile(r"(?:why (?:(?:can[’']t|cannot|can) (?:i|my)|(?:won|doesn|i
 
 
 def places_entieres(texte, page):
-    """Pour chaque place du texte dans la page : (la rangée de tableau s'il n'en est qu'une case, le titre et la phrase au-dessus s'ils nient), ou None s'il y est coupé."""
+    """Pour chaque place du texte dans la page : (le titre, la phrase au-dessus) s'ils nient, sinon "" ; None s'il y est coupé. Une case seule d'un tableau est coupée : la tête de sa colonne ou la mise en garde au-dessus pourrait tout changer."""
     if ECRIT_PAR_D_AUTRES.search(urllib.parse.unquote(getattr(page, "adresse", ""))):
         return  # la page a renvoyé vers un forum du même site
     genres, mots, places, tout = mots_de(page)
@@ -820,17 +820,13 @@ def places_entieres(texte, page):
         entier = not tout[places[a]:i].strip(AUTOUR) and not reste.strip(".!?…:;" + AUTOUR)
         debut = mots[a][2] >= 0 or fin_de_phrase(mots[a - 1][0]) and neuve(mots[a][0])
         bout = suivant[2] >= 0 or fin_de_phrase(mots[z][0]) and neuve(suivant[0])
-        if entier and (debut or mots[a - 1][0] == "|") and (bout or suivant[0] == "|"):
+        if entier and debut and bout:
             bloc = next(mots[k][2] for k in range(a, -1, -1) if mots[k][2] >= 0)
             # « À ne jamais faire : » au-dessus d'une liste ou d'un exemple change le sens de ce qui suit ; un titre aussi
             avant = next((genres[k][1] if genres[k][0] != "h" else "" for k in range(bloc - 1, -1, -1) if genres[bloc][0] != "li" or genres[k][0] != "li"), "")  # un titre est jugé juste après
             titre = next((genres[k][1] for k in range(bloc - 1, -1, -1) if genres[k][0] == "h"), "")
-            rangee = "" if debut and bout else genres[bloc][1]
-            tete = bloc
-            while rangee and tete and "|" in genres[tete - 1][1]:
-                tete -= 1
-            yield (rangee, "" if PANNE.match(titre.strip(" " + AUTOUR)) or not NEGATION.search(titre) else titre,
-                   avant if (genres[bloc][0] == "li" or avant.rstrip(" " + AUTOUR).endswith(":")) and NEGATION.search(avant) else "", genres[tete][1] if tete != bloc else "")
+            yield ("" if PANNE.match(titre.strip(" " + AUTOUR)) or not NEGATION.search(titre) else titre,
+                   avant if (genres[bloc][0] == "li" or avant.rstrip(" " + AUTOUR).endswith(":")) and NEGATION.search(avant) else "")
         else:
             yield None
         i = tout.find(voulu, i + 1)
@@ -839,11 +835,10 @@ def places_entieres(texte, page):
 def phrase_entiere(texte, page):
     """Vrai si ce texte est fait de phrases ou de lignes ENTIÈRES de la page. Sans ça, « Ne mettez jamais ce réglage » coupé en « mettez ce réglage » passerait : ses mots sont bien sur la page.
     Dans le doute : faux, le fait attend alors une deuxième preuve, comme avant."""
-    return any(p is not None and not any(p[:3]) for p in places_entieres(texte, page))
+    return any(p is not None and not any(p) for p in places_entieres(texte, page))
 
 
 ENTIER_MAX = 600  # signes : au-delà, le fait attend une deuxième preuve
-COLONNE_A_EVITER = re.compile(NEGATION.pattern + r"|\b(?:un(?:safe|supported|secured?)|insecure|invalide?|before|old|previous|former|removed|replaced|obsolete|legacy|risk\w*|problem\w*|mistakes?|instead|avant|ancien\w*|remplac\w*|supprim\w*|obsol[èe]te|risqu\w*|erreurs?|errors?|faux|proscri\w*|d[ée]conseill\w*)\b", re.I)
 
 
 def depuis_la_negation(avant):
@@ -857,16 +852,16 @@ def depuis_la_negation(avant):
 
 
 def avec_annonce(texte, page):
-    """Le texte avec ce qui lui donne son sens dans la page : « À ne jamais faire : ouvrir tous les ports », « Noise | Generates white noise ». Repris mot pour mot, jamais deviné.
+    """Le texte avec ce qui lui donne son sens dans la page : « À ne jamais faire : ouvrir tous les ports ». Repris mot pour mot, jamais deviné.
     "" si rien ne manque, s'il est coupé, trop long, ou annoncé de deux façons dans la page."""
     vus = {}
     for p in places_entieres(texte, page):
-        if p is None or not any(p[:3]) or p[0] and p[3] and (COLONNE_A_EVITER.search(p[3]) or p[3].count("|") != p[0].count("|")):  # « À éviter » en tête d'une colonne : la rangée ne le dit pas ; une case en moins : il manque un nom
+        if p is None or not any(p):
             return ""
-        rangee, titre, avant, _ = p
-        titre = re.sub(r"\[(?:modifier|edit)[^\]]*\]|[¶#]", "", titre, flags=re.I)
+        titre, avant = p
+        titre = re.sub(r"\[(?:modifier|edit)[^\]]*\]|¶|^\s*#+\s|\s#\s*$", "", titre, flags=re.I)
         bouts = [b for x in (titre, depuis_la_negation(avant)) if (b := INVISIBLES.sub("", x).strip(" :."))]
-        complet = " ".join(" : ".join([*bouts, INVISIBLES.sub("", rangee or texte)]).split())
+        complet = " ".join(" : ".join([*bouts, INVISIBLES.sub("", texte)]).split())
         vus[C.passage_normal(complet)] = complet
         if len(vus) > 1:
             return ""
@@ -1730,7 +1725,7 @@ class Chef:
             deja = {texte_nu(json.loads(r[0] or "{}").get("texte")) for r in db.execute("SELECT CASE WHEN etat='valide' THEN resultat ELSE fait END FROM taches WHERE etat IN ('valide','refuse')")}
             for i in bons:
                 t = db.execute("SELECT source FROM taches WHERE id=? AND etat IN ('a_faire','sans_preuve')", (i,)).fetchone()
-                if not t or {texte_nu(faits[i]["texte"]), texte_nu(faits[i].get("entier") or faits[i]["texte"])} & deja:  # deux cases d'une même rangée : une seule fois
+                if not t or {texte_nu(faits[i]["texte"]), texte_nu(faits[i].get("entier") or faits[i]["texte"])} & deja:
                     continue
                 db.executemany("INSERT OR IGNORE INTO phrases_entieres VALUES(?,?)", [(i, empreinte_preuve(c)) for a in self.avis(i) if a["auteur"] and a["sens"] == "pour" for c in a["confs"] if c[0] == url])
                 avis = self.avis(i)
@@ -2194,7 +2189,7 @@ class Chef:
                 self.ecarter_si_tricheur(db, t["volontaire"])
             else:
                 if detail.get("entier") and db.execute("SELECT 1 FROM taches WHERE etat='valide' AND id<>? AND json_extract(resultat, '$.texte')=?", (t["id"], detail["entier"])).fetchone():
-                    detail = {**detail, "entier": "", "entieres": []}  # une autre case de la même rangée l'a déjà publiée entière
+                    detail = {**detail, "entier": "", "entieres": []}  # déjà publié ainsi
                 ajoute = db.execute("INSERT OR IGNORE INTO avis VALUES(?,?,?,?,?,?)", (t["id"], t["volontaire"], detail["sens"],
                                     json.dumps(detail["confs"], ensure_ascii=False), detail["note"], t0)).rowcount
                 if ajoute:  # la marque suit l'avis : jamais celle d'un avis effacé puis refait
@@ -2435,9 +2430,12 @@ class Chef:
             return False
         _, id_, resultat = choix[0]
         fait = json.loads(resultat or "{}")
+        with self.verrou:
+            brut = self.db.execute("SELECT fait FROM taches WHERE id=?", (id_,)).fetchone()
         url = fait.get("preuve") or ""
         phrases = [citation_de(c) for a in self.avis(id_) if a["sens"] == "pour" for c in a["confs"] if c[0] == url]
-        phrases = [p for p in phrases if p and elements_cles_ok(fait, p)]  # une phrase vague, sans le chiffre du fait, ne prouve pas qu'il est encore vrai
+        exact = {**fait, "texte": json.loads(brut["fait"]).get("texte") or fait.get("texte")}  # sans son annonce (avec_annonce), que la citation ne contient pas
+        phrases = [p for p in phrases if p and elements_cles_ok(exact, p)]  # une phrase vague, sans le chiffre du fait, ne prouve pas qu'il est encore vrai
 
         def noter(jours, motif):
             with self.ecrire() as db:
@@ -5781,7 +5779,7 @@ def test_proprietaire():
                 if not c.relire_docs(lire_doc):
                     break
             assert etats()[ami] == etats()[exacte] == "valide" and len(lues) == 2, (etats()[ami], lues)  # une page en panne est relue une fois
-            assert sorted(etats()[x] for x in cases) == ["a_faire", "valide"]
+            assert [etats()[x] for x in cases] == ["a_faire", "a_faire"]  # une case de tableau attend une deuxième preuve
             publie = json.loads(c.db.execute("SELECT resultat FROM taches WHERE id=?", (annonce,)).fetchone()[0])
             assert publie["texte"] == "Ne faites jamais ceci : " + fait["texte"] + " l4" and "entier" not in publie and publie["statut"] == "verifie", publie
             vu = controler({"texte": fait["texte"] + " l4", "type": "astuce"}, {"code": "confirme", "preuves": [{"url": "https://code.claude.com/docs/en/mcp", "citation": fait["texte"] + " l4."}]}, lambda u: lire_doc("x"))[1]
@@ -6454,8 +6452,8 @@ def test_petit_modele():
         page.html = ("<h2>Ports</h2><p>Long début. Ne faites jamais ceci. Ça casse tout. Exemples :</p><ul><li>Ouvrir tous les ports.</li><li>Une phrase coupée, pas entière.</li></ul><h2>What not to do [edit]</h2><p>Share your key.</p>"
                      "<h2>Outils</h2><table><tr><th>Outil</th><th>Effet</th></tr><tr><td>Noise</td><td>Generates white noise</td></tr><tr><td>Deux</td></tr></table><p>Fin.</p>"
                      "<table><tr><th>Unsafe</th><th>Safe</th></tr><tr><td>Open all ports</td><td>Close all ports</td></tr></table><p>Ouvrir le port 25565.</p><h2>Jamais</h2><p>Lancer en root.</p><h2>Never</h2><p>Lancer en root.</p>")
-        assert [avec_annonce(x, page) for x in ("Ouvrir tous les ports.", "Share your key.", "Generates white noise")] == ["Ne faites jamais ceci. Ça casse tout. Exemples : Ouvrir tous les ports.", "What not to do : Share your key.", "Noise | Generates white noise"]
-        assert [x for x in ("Une phrase coupée", "pas entière", "Deux", "Open all ports", "Ouvrir le port 25565.", "Lancer en root.", "white noise", "absent") if avec_annonce(x, page)] == []  # coupé, colonne « Unsafe », déjà clair, annoncé de deux façons
+        assert [avec_annonce(x, page) for x in ("Ouvrir tous les ports.", "Share your key.", "Generates white noise")] == ["Ne faites jamais ceci. Ça casse tout. Exemples : Ouvrir tous les ports.", "What not to do : Share your key.", ""]
+        assert [x for x in ("Une phrase coupée", "pas entière", "Deux", "Open all ports", "Ouvrir le port 25565.", "Lancer en root.", "white noise", "absent") if avec_annonce(x, page)] == []  # coupé, case d'un tableau, déjà clair, annoncé de deux façons
         page = Page("x")
         page.html = "<p>Ouvrez le port 25565.\u2060 Fermez le port 25575 (rcon, etc.). Puis relancez.</p>"
         assert phrase_entiere("Ouvrez le port 25565.\u2060", page) and phrase_entiere("Ouvrez le port 25565.", page) and phrase_entiere("Fermez le port 25575 (rcon, etc.).", page) and not phrase_entiere("le port 25575 (rcon, etc.).", page)
