@@ -781,7 +781,8 @@ def lire_paquet(demarrer, maxi=15, choisir=a_lire):
                     if phrase and norm(str(x.get("citation"))) in norm(phrase):  # Qwen répète la ligne déjà gardée
                         continue
                     if citation_ok(x.get("citation"), texte):
-                        x["sujet"] = titrer(x.get("sujet"), m["notion"])
+                        if m.get("source") != PAUVRE:  # « Colour · docs.krita.org » est une recherche, pas un titre : elle se retrouvait dans le fait
+                            x["sujet"] = titrer(x.get("sujet"), m["notion"])
                         x["theme"], x["texte"] = m["theme"], complet(x)
                         x["source"] = {"doc": url, "citation": x["citation"], "page": f"docs/{nom}.txt"}
                         if not chiffres_ok(x, texte) or qwen_tri.noms_absents(x["texte"], texte, url):  # chiffre ou nom technique absent de la page : vérification normale
@@ -879,6 +880,8 @@ def test_pauvres():
                 patch.object(qwen_tri, "demander", lambda *a: ([{"sujet": "s", "texte": "La règle dessine une grille.", "type": "astuce", "citation": citation}], [])):
             assert lire_paquet(lambda: (MagicMock(), "u"), 200, pauvres) == 2  # deux pages de Krita, la troisième est déjà une preuve commune
             assert {m.get("page") for m in C.lire(C.manques_fichier())} == {None, *pages[:2]} and pauvres(C.lire(C.manques_fichier())) == []
+            ecrits = [f["sujet"] for p in (C.base() / "candidats").glob("*.json") for f in json.loads(p.read_text(encoding="utf-8"))["faits"]]
+            assert ecrits == ["s", "s"], ecrits
             assert all(re.fullmatch(r"[\w ,'&()-]+ documentation", q) and "/" not in s for q, s in vues), vues
         C.ecrire_jsonl(C.manques_fichier(), [habituel])
         with patch.object(C, "recherche_web", MagicMock(side_effect=OSError("coupé"))):
