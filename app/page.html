@@ -105,7 +105,7 @@
   .dome h1 { font-size:clamp(28px,4vw,44px); margin:0 0 24px; }
   .dome .champ input { font-size:18px; } .dome .detail { margin:12px 0 0; }
   .dome:has(+ #reponseA:not(.cache)) { min-height:0; padding-block:28px; }
-  .dome:has(+ #reponseA:not(.cache)) :is(svg,.detail) { display:none; }
+  .dome:has(+ #reponseA:not(.cache)) :is(svg,.detail:not(#frappeA)) { display:none; } #frappeA:empty { margin:0; }
   #reponseA, [data-page=accueil] > .carte { width:100%; max-width:1020px; margin-inline:auto; }
   .accueil-bas { display:grid; grid-template-columns:minmax(0,1.55fr) minmax(0,1fr); }
   .accueil-bas > div { padding:8px var(--marge) 12px 0; } .accueil-bas > section { padding:8px 0 12px var(--marge); border-left:1px solid var(--filet); }
@@ -328,11 +328,11 @@
                    placeholder="Par exemple : quelle peinture pour ma salle de bain ?" data-t-placeholder="a.exemple" aria-describedby="formAAide">
               <button type="submit" data-t="chercher">Chercher</button></div>
             <p id="formAAide" class="detail"></p>
+            <p id="frappeA" class="detail" role="status"></p>
             <button type="button" class="lien" id="versDemandes" data-aller="demander" data-t="rl.demander">Demander un conseil détaillé</button>
           </form>
         </div>
       </section>
-      <p id="frappeA" class="detail" role="status"></p>
       <section id="reponseA" class="carte cache" aria-live="polite"></section>
       <section class="carte hl cache" id="moteurBloc" data-moteur aria-live="polite"></section>
       <section class="carte hl cache" id="demandeCommune" role="status"></section>

@@ -166,7 +166,7 @@ let numR = 0, valideR = null;  // valideR : mots déjà cherchés en entier ; nu
 async function chercher(classer = false, frappe = false) {
   const n = ++numR;
   const q = $('rQ').value.trim();
-  valideR = frappe && q ? null : q;
+  if (!classer) valideR = frappe && q ? null : q;
   const statut = $('rStatut').value, theme = $('rTheme').value;
   const categorie = $('rCategorie').value, sous = categorie ? CIEL.sous : null;
   const liste = $('rFaits');
