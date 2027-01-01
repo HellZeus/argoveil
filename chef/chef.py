@@ -802,7 +802,7 @@ PANNE = re.compile(r"(?:why (?:(?:can[’']t|cannot|can) (?:i|my)|(?:won|doesn|i
 
 
 def places_entieres(texte, page):
-    """Pour chaque place du texte dans la page : (le titre, la phrase au-dessus) s'ils nient, sinon "" ; None s'il y est coupé. Une case seule d'un tableau est coupée : la tête de sa colonne ou la mise en garde au-dessus pourrait tout changer."""
+    """Pour chaque place du texte dans la page : (le titre, la phrase au-dessus) s'ils nient, sinon "", puis ce qui sépare ce titre du texte ; None s'il y est coupé. Une case seule d'un tableau est coupée : la tête de sa colonne ou la mise en garde au-dessus pourrait tout changer."""
     if ECRIT_PAR_D_AUTRES.search(urllib.parse.unquote(getattr(page, "adresse", ""))):
         return  # la page a renvoyé vers un forum du même site
     genres, mots, places, tout = mots_de(page)
@@ -824,9 +824,17 @@ def places_entieres(texte, page):
             bloc = next(mots[k][2] for k in range(a, -1, -1) if mots[k][2] >= 0)
             # « À ne jamais faire : » au-dessus d'une liste ou d'un exemple change le sens de ce qui suit ; un titre aussi
             avant = next((genres[k][1] if genres[k][0] != "h" else "" for k in range(bloc - 1, -1, -1) if genres[bloc][0] != "li" or genres[k][0] != "li"), "")  # un titre est jugé juste après
-            titre = next((genres[k][1] for k in range(bloc - 1, -1, -1) if genres[k][0] == "h"), "")
-            yield ("" if PANNE.match(titre.strip(" " + AUTOUR)) or not NEGATION.search(titre) else titre,
-                   avant if (genres[bloc][0] == "li" or avant.rstrip(" " + AUTOUR).endswith(":")) and NEGATION.search(avant) else "")
+            rang = next((k for k in range(bloc - 1, -1, -1) if genres[k][0] == "h"), -1)
+            titre = "" if rang < 0 or PANNE.match(genres[rang][1].strip(" " + AUTOUR)) or not NEGATION.search(genres[rang][1]) else genres[rang][1]
+            entre, k = "", bloc - 1
+            while genres[bloc][0] == "li" and k > rang and genres[k][0] == "li":
+                k -= 1  # les autres lignes de la même liste n'y changent rien
+            while titre and k > rang and len(entre) <= ENTIER_MAX:  # « Erreurs à éviter », puis « Faites plutôt ceci : » : sans cette phrase, le bon conseil passerait pour l'erreur
+                entre, k = f"{genres[k][1]} {entre}", k - 1
+            k = a
+            while titre and mots[k][2] < 0 and len(entre) <= ENTIER_MAX:
+                k -= 1
+            yield (titre, avant if (genres[bloc][0] == "li" or avant.rstrip(" " + AUTOUR).endswith(":")) and NEGATION.search(avant) else "", entre + " ".join(m[0] for m in mots[k:a]))
         else:
             yield None
         i = tout.find(voulu, i + 1)
@@ -835,10 +843,12 @@ def places_entieres(texte, page):
 def phrase_entiere(texte, page):
     """Vrai si ce texte est fait de phrases ou de lignes ENTIÈRES de la page. Sans ça, « Ne mettez jamais ce réglage » coupé en « mettez ce réglage » passerait : ses mots sont bien sur la page.
     Dans le doute : faux, le fait attend alors une deuxième preuve, comme avant."""
-    return any(p is not None and not any(p) for p in places_entieres(texte, page))
+    return any(p is not None and not any(p[:2]) for p in places_entieres(texte, page))
 
 
 ENTIER_MAX = 600  # signes : au-delà, le fait attend une deuxième preuve
+# « Never share your key », puis « Keep it in a vault. » : la phrase peut être le bon conseil ou l'interdit, le titre ne le dit pas
+ORDRE_NEGATIF = re.compile(r"(?:\d[\d.)]*\s*)?(?:(?:please|always|you (?:must|should)|il faut|veuillez)\s+)?(?:never|avoid\w*|don[’']t|do not|no\b|stop|jamais|[ée]vite\w*|ne\b|n[’'])", re.I)
 
 
 def depuis_la_negation(avant):
@@ -856,11 +866,11 @@ def avec_annonce(texte, page):
     "" si rien ne manque, s'il est coupé, trop long, ou annoncé de deux façons dans la page."""
     vus = {}
     for p in places_entieres(texte, page):
-        if p is None or not any(p):
+        if p is None or not any(p[:2]) or ORDRE_NEGATIF.match(p[0].strip(" " + AUTOUR)):
             return ""
-        titre, avant = p
+        titre, avant, entre = p
         titre = re.sub(r"\[(?:modifier|edit)[^\]]*\]|¶|^\s*#+\s|\s#\s*$", "", titre, flags=re.I)
-        bouts = [b for x in (titre, depuis_la_negation(avant)) if (b := INVISIBLES.sub("", x).strip(" :."))]
+        bouts = [b for x in ((titre, entre) if titre else (depuis_la_negation(avant),)) if (b := INVISIBLES.sub("", x).strip(" :."))]
         complet = " ".join(" : ".join([*bouts, INVISIBLES.sub("", texte)]).split())
         vus[C.passage_normal(complet)] = complet
         if len(vus) > 1:
@@ -6453,6 +6463,13 @@ def test_petit_modele():
                      "<h2>Outils</h2><table><tr><th>Outil</th><th>Effet</th></tr><tr><td>Noise</td><td>Generates white noise</td></tr><tr><td>Deux</td></tr></table><p>Fin.</p>"
                      "<table><tr><th>Unsafe</th><th>Safe</th></tr><tr><td>Open all ports</td><td>Close all ports</td></tr></table><p>Ouvrir le port 25565.</p><h2>Jamais</h2><p>Lancer en root.</p><h2>Never</h2><p>Lancer en root.</p>")
         assert [avec_annonce(x, page) for x in ("Ouvrir tous les ports.", "Share your key.", "Generates white noise")] == ["Ne faites jamais ceci. Ça casse tout. Exemples : Ouvrir tous les ports.", "What not to do : Share your key.", ""]
+        for html, seule, attendu in (("<h2>Common mistakes to avoid</h2><p>Always do this instead:</p><ul><li>Open it.</li><li>Close port 25575.</li></ul>", "Close port 25575.", "Common mistakes to avoid : Always do this instead : Close port 25575."),
+                                     ("<h2>What not to do</h2><p>Share your key. It leaks.</p><p>Do the following instead.</p><p>Store it in a vault.</p>", "Store it in a vault.", "What not to do : Share your key. It leaks. Do the following instead : Store it in a vault."),
+                                     ("<h2>What not to do</h2><p>Share your key. Instead, do this. Store it in a vault.</p>", "Store it in a vault.", "What not to do : Share your key. Instead, do this : Store it in a vault."),
+                                     ("<h2>Never share your key</h2><p>Keep it in a vault.</p>", "Keep it in a vault.", ""), ("<h2>What not to do</h2><p>" + "mot " * 200 + "</p><p>Store it in a vault.</p>", "Store it in a vault.", "")):
+            autre = Page("x")
+            autre.html = html
+            assert avec_annonce(seule, autre) == attendu, (avec_annonce(seule, autre), attendu)
         assert [x for x in ("Une phrase coupée", "pas entière", "Deux", "Open all ports", "Ouvrir le port 25565.", "Lancer en root.", "white noise", "absent") if avec_annonce(x, page)] == []  # coupé, case d'un tableau, déjà clair, annoncé de deux façons
         page = Page("x")
         page.html = "<p>Ouvrez le port 25565.\u2060 Fermez le port 25575 (rcon, etc.). Puis relancez.</p>"

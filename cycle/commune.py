@@ -477,13 +477,13 @@ def phrase_annoncee(f):
 
 def sans_incomplets(propres, communs):
     """Les faits de la personne, sauf ceux qui sont la phrase seule d'un fait commun : elle peut dire le contraire, la version complète est montrée à sa place."""
-    seules = {phrase_annoncee(f) for f in communs} - {""}
-    return [f for f in propres if norme(f.get("texte")) not in seules] if seules else propres
+    seules = {(p, C.site(f.get("preuve") or "")) for f in communs if (p := phrase_annoncee(f))}
+    return [f for f in propres if (norme(f.get("texte")), C.site(f.get("preuve") or "")) not in seules] if seules else propres
 
 
 @functools.lru_cache(maxsize=2)
 def _textes_communs(donnees, _date):
-    return {t for f in carte.lire(donnees / "base").get("faits", []) for t in (norme(f.get("texte")), phrase_annoncee(f)) if t}
+    return {t for f in carte.lire(donnees / "base").get("faits", []) for t in (norme(f.get("texte")), (phrase_annoncee(f), C.site(f.get("preuve") or ""))) if t}
 
 
 def chez_toi(donnees, propres):
@@ -492,7 +492,7 @@ def chez_toi(donnees, propres):
     donnees = Path(donnees)
     f = donnees / "base" / carte.FICHIER
     communs = _textes_communs(donnees, (f.stat().st_mtime_ns, f.stat().st_size) if f.exists() else 0)
-    return [f for f in propres if f.get("statut") == "verifie" and not f.get("remplace_par") and not {norme(f.get("texte")), phrase_partagee(f)} & communs]
+    return [f for f in propres if f.get("statut") == "verifie" and not f.get("remplace_par") and not {t := norme(f.get("texte")), p := phrase_partagee(f), *((x, C.site(f.get("preuve") or "")) for x in (t, p) if x)} & communs]
 
 
 def faits(donnees, propres=()):
@@ -1618,12 +1618,12 @@ def test():
         assert C.titre_page("https://github.com/a/b/blob/main/README.md") == "a/b" and C.titre_page("") == C.titre_page("http://[") == ""
         assert [f["id"] for f in faits(d, propres)] == ["C1"] and faits(d, [{"texte": "validé par d'autres"}]) == []
         annonce = {"n": 1, "id": "C1", "texte": "Ne faites jamais ceci : Ouvrir tous les ports.", "preuve": "https://code.claude.com/docs/fr/x", "note": "[officielle] https://code.claude.com/docs/fr/x : Citation : « Ouvrir tous les ports. »"}
-        seul, redit = {"id": "F1", "texte": "ouvrir tous les ports"}, {"id": "F2", "texte": "Il ne faut pas ouvrir tous les ports.", "statut": "verifie", "preuve": annonce["preuve"], "note": annonce["note"]}
+        seul, redit = {"id": "F1", "texte": "ouvrir tous les ports", "preuve": annonce["preuve"]}, {"id": "F2", "texte": "Il ne faut pas ouvrir tous les ports.", "statut": "verifie", "preuve": annonce["preuve"], "note": annonce["note"]}
         vrai_lire, C.lire = C.lire, lambda p: [annonce] if Path(p).name == "commune.jsonl" else vrai_lire(p)
         try:
             assert phrase_annoncee(annonce) == "ouvrir tous les ports" and phrase_annoncee({**annonce, "texte": "Ouvrir tous les ports."}) == ""
             assert [f["id"] for f in faits(d, [seul])] == ["C1"] and sans_incomplets([seul, redit], [annonce]) == [redit]  # la phrase seule dit le contraire : la version complète la remplace
-            assert faits(d, [redit]) == [] and sans_incomplets([seul], []) == [seul]  # bien redit par l'IA du PC : pas deux fois
+            assert faits(d, [redit]) == [] and sans_incomplets([seul], []) == [seul] == sans_incomplets([seul], [{**annonce, "preuve": "https://docs.ollama.com/x"}])  # bien redit par l'IA du PC : pas deux fois
         finally:
             C.lire = vrai_lire
         assert lire_etat(d)["prochain"] <= time.time() and lire_etat(d)["depuis"] == 1
