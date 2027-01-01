@@ -546,6 +546,7 @@ def test():
                                            "La valeur par défaut est de 1000 pour ce paramètre", "Cette autre phrase complète attend encore une preuve", phrase.replace("fast", "Fast"))] == ["F1", "F1", "F2", "", "", "", ""]
     ailleurs = {"source": {"url": "https://b.org/x"}}
     assert [dits.chercher(p_(t, **ailleurs)) for t in (phrase, "Ollama : le serveur écoute sur le port 8000 par défaut", "vLLM : le serveur écoute sur le port 8000 par défaut")] == ["", "", "F2"]
+    assert [dits.chercher({"sujet": "v", "texte": t}) for t in (phrase, "Claude Code : " + phrase, "Ollama : le serveur écoute sur le port 8000 par défaut")] == ["F1", "F1", ""]  # tiré d'une vidéo : pas encore de site
     assert qwen_verif.DejaDit([p_(phrase, id="F5")]).chercher(p_("llama.cpp : " + phrase)) == "F5"
     # --- doublon mot pour mot et fait vide : à part, pas vérifiés ---
     (cand / "v3.json").write_text(json.dumps({"video": "v3", "url": "u", "notions": [], "faits": [

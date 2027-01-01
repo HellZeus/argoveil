@@ -176,21 +176,26 @@ class DejaDit:
             self.ajouter(f)
 
     @staticmethod
-    def cles(f):
-        """Sans produit devant, la phrase ne vaut que sur son site : « le port par défaut est 8000 » peut être vrai de deux logiciels."""
+    def lieu(f):
         s = f.get("source") or {}
-        lieu = C.site(str(f.get("preuve") or s.get("url") or s.get("doc") or ""))
-        return [(p[0], lieu if p[0] == p[1] else ""), (p[0], lieu), (p[1], lieu)] if (p := phrases(f)) else []
+        return C.site(str(f.get("preuve") or s.get("url") or s.get("doc") or ""))
 
     def ajouter(self, f):
-        if f.get("statut") == "verifie" and not f.get("remplace_par") and (c := self.cles(f)):
-            self.entieres.setdefault(c[0], f.get("id", "même lot"))
-            self.nues.setdefault(c[2], f.get("id", "même lot"))
+        if f.get("statut") == "verifie" and not f.get("remplace_par") and (p := phrases(f)):
+            for d, t in ((self.entieres, p[0]), (self.nues, p[1])):
+                d.setdefault(t, {}).setdefault(self.lieu(f), f.get("id", "même lot"))
 
     def chercher(self, f):
-        """Deux produits différents devant la même phrase ne sont pas un doublon."""
-        c = self.cles(f)
-        return c and (self.entieres.get(c[0]) or self.nues.get(c[1]) or self.entieres.get(c[2])) or ""
+        """Deux produits différents devant la même phrase ne sont pas un doublon. Sans produit, « le port par défaut est 8000 » peut être vrai de deux logiciels :
+        le site doit être le même, s'il est connu (un fait tiré d'une vidéo n'en a pas encore)."""
+        if not (p := phrases(f)):
+            return ""
+        lieu = self.lieu(f)
+        for d, t, partout in ((self.entieres, p[0], p[0] != p[1]), (self.nues, p[0], False), (self.entieres, p[1], False)):
+            if vus := d.get(t):
+                if i := vus.get(lieu) or (next(iter(vus.values())) if partout or not lieu else ""):
+                    return i
+        return ""
 
 
 def theme_propre(t):
