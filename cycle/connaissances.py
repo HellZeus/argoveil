@@ -854,7 +854,7 @@ def lieu(url):
     s = site(url)
     if not any(s == h or s.endswith("." + h) for h in PLUSIEURS_PROJETS):
         return s
-    return "/".join([s, *urlparse(url).path.lower().strip("/").split("/")[:3 if "curseforge.com" in s else 2]])  # curseforge.com/minecraft/mc-mods/projet
+    return "/".join([s, *urlparse(url).path.lower().strip("/").split("/")[:3 if s.split(".")[-2:] == ["curseforge", "com"] else 2]])  # curseforge.com/minecraft/mc-mods/projet
 
 
 def niveau(url, fait=None):
