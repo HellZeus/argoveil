@@ -4,6 +4,11 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
+## Upcoming
+
+- **Fewer duplicate facts.** Argoveil sometimes reads the same page again for another topic, and the same sentence then entered your base a second time. A sentence that is already verified is now recognised, even with the program’s name in front. Nothing is deleted: duplicates already there stay.
+- **The program’s name is always written.** When a PC with no topic reads official documentation, about half the facts did not say which program they were about. Its name now comes first: “FFmpeg: The window size…”.
+
 ## 0.9.87 — 2027-01-01
 
 - **Words you have to type stay in English in translations.** A French translation could change the name of a setting: “model: haiku” became “modèle : haiku”, and copying it did not work. The AI now gets the list of words to keep, and a translation that loses one is refused. About 1 shared translation in 100 is affected: they are dropped and the AI does them again; if it still gets one wrong, the sentence stays in English. A round number such as “1,000” is now written “1 000” in French. Only forms that are easy to recognise are checked; the original sentence always stays visible.

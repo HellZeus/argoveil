@@ -287,7 +287,7 @@ ARRET = re.compile(r"\bdisabl(?:e[ds]?|ing)\b", re.I), re.compile(r"(?<!\w)(?:d�
 PAS_UN_NOM = ("a an another any same required optional new following first last next other only own single main this that each no custom existing current extra additional available specific correct invalid valid old given different second "
               "input empty important certain special separate matching corresponding common public private secret unique primary foreign api access list command value text jump settings managed".replace(" ", "|"))
 A_RECOPIER = [re.compile(m) for m in (
-    r"(?<![\w.$/-])[A-Za-z]\w+(?=\((?!s\)))", r"(?:(?<=[Ss]et )|(?<=[Ww]ith )|(?<=[Ww]ithout )|(?<=\bno )|(?<=\] ))[a-z][\w-]*(?=: [\w\"'-]+(?:[,.;)]|$| (?:in|for|is|to)\b))", r"(?<![\w-])(?!defaults?\b)[a-z][\w-]*(?=: (?:true|false|fork)(?:[,.;)]|$| (?:in|for|is)\b))",
+    r"(?<![\w.$/-])[A-Za-z]\w+(?=\((?!(?:s|e[sdr]|ren)\)))", r"(?:(?<=[Ss]et )|(?<=[Ww]ith )|(?<=[Ww]ithout )|(?<=\bno )|(?<=\] ))[a-z][\w-]*(?=: (?!(?:it|this|that|there|they|you|we|these|those|the|if|when)\b)[\w\"'-]+(?:[,.;)]|$| (?:in|for|is|to)\b))", r"(?<![\w-])(?!defaults?\b)[a-z][\w-]*(?=: (?:true|false|fork)(?:[,.;)]|$| (?:in|for|is)\b))",
     rf"(?:(?<=\bthe )|(?<=\ba )|(?<=\bno )|(?<=[Ww]ithout ))(?!(?:{PAS_UN_NOM})\b)[a-z][\w-]*(?= (?:field|key|parameter|property|frontmatter)\b)",
     r"^[a-z][\w-]*(?= \|)", r"(?<![\w/])/[a-z][\w-]* (?:all|on|off)(?=[.,;:)]|$| (?:in|to|or|when|again|and)\b)", r"(?<=\bor )inherit(?=[.,;)]|$)")]
 INFORMATIQUE = re.compile(r"[a-z][A-Z]|\w_\w|\.(?:json|md|ya?ml|toml|py|js)\b|\b(?:settings?|config\w*|frontmatter|plugins?|subagents?|agents?|Claude|JSON|YAML|API)\b")  # « in a minor key », « the visual field » : pas un réglage
@@ -656,7 +656,7 @@ def test():
             assert traduction_sure(en_, bon) and not traduction_sure(en_, bon + trop), en_  # morceau de la consigne recopié
         assert traduction_sure("Set to fork to run in a subagent", "Mettre la valeur fork pour lancer dans un sous-agent")
         assert not a_recopier("The default value is set by the same key, in two ways: ask (or not) the option(s).")
-        for x in ("The song is in a minor key and uses the visual field.", "The classes inherit, as in the parent.", "Press the space key."):
+        for x in ("There is no limit: it is free.", "Use it with care: this is slow.", "Add the child(ren) nodes.", "The song is in a minor key and uses the visual field.", "The classes inherit, as in the parent.", "Press the space key."):
             assert not a_recopier(x), x
         for x in ("Mettre [100,200,300] ou rgb(255,255,255) dans le fichier.", "Lancer avec --ports 1,000 pour le serveur.", "Les points 100,200 et 300,400."):
             assert milliers(x) == x

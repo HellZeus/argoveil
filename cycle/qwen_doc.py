@@ -581,6 +581,14 @@ def titrer(sujet, notion):
     return sujet if not sujet or norm(notion) in norm(sujet) else f"{notion} : {sujet}"
 
 
+def logiciel(fait, site, page):
+    """« FFmpeg : La taille de la fenêtre… » : la moitié des faits lus pour une catégorie pauvre ne disaient pas de quel logiciel ils parlent (315 sur 677 le 01/01/2027)."""
+    mots = dict(C.OFFICIELLES_OUTILS).get(site)
+    motif = mots and rf"(?<![^\W_])(?:{'|'.join(map(re.escape, mots))})(?![^\W_])"
+    if motif and not fait.get("devant") and not re.search(motif, fait["texte"], re.I) and (nom := re.search(motif, page, re.I)):  # écrit comme dans la page
+        fait["texte"], fait["devant"] = f"{nom.group()} : {fait['texte']}", nom.group()
+
+
 # une phrase qui commence ainsi ne dit pas de quoi elle parle (« La valeur doit être au moins 0.0 ») : 350 faits sur 5 200 le 20/12
 VAGUE = re.compile(r"(?:la valeur|les valeurs|doit|cette|cet|ces?|ils?(?! (?:faut|existe|y a)\b)|elles?|le paramètre|le système|un exemple)\b", re.I)
 
@@ -781,7 +789,9 @@ def lire_paquet(demarrer, maxi=15, choisir=a_lire):
                     if phrase and norm(str(x.get("citation"))) in norm(phrase):  # Qwen répète la ligne déjà gardée
                         continue
                     if citation_ok(x.get("citation"), texte):
-                        if m.get("source") != PAUVRE:  # « Colour · docs.krita.org » est une recherche, pas un titre : elle se retrouvait dans le fait
+                        if m.get("source") == PAUVRE:  # « Colour · docs.krita.org » est une recherche, pas un titre : le logiciel du site passe devant
+                            logiciel(x, m.get("site"), texte)
+                        else:
                             x["sujet"] = titrer(x.get("sujet"), m["notion"])
                         x["theme"], x["texte"] = m["theme"], complet(x)
                         x["source"] = {"doc": url, "citation": x["citation"], "page": f"docs/{nom}.txt"}
@@ -876,12 +886,17 @@ def test_pauvres():
         pages, vues = [f"https://docs.krita.org/en/{i}.html" for i in range(3)], []
         chercher = lambda q, site="krita", **k: vues.append((q, site)) or [{"url": u} for u in ("https://blog.invalid/krita", *pages) if "krita" in site]  # noqa: E731
         citation = "The perspective ruler draws a grid on the canvas."
-        with patch.object(C, "recherche_web", chercher), patch.dict(globals(), telecharger=lambda u: citation, bon_sujet=lambda *a: (True, "")), \
+        with patch.object(C, "recherche_web", chercher), patch.dict(globals(), telecharger=lambda u: f"Krita manual. {citation}", bon_sujet=lambda *a: (True, "")), \
                 patch.object(qwen_tri, "demander", lambda *a: ([{"sujet": "s", "texte": "La règle dessine une grille.", "type": "astuce", "citation": citation}], [])):
             assert lire_paquet(lambda: (MagicMock(), "u"), 200, pauvres) == 2  # deux pages de Krita, la troisième est déjà une preuve commune
             assert {m.get("page") for m in C.lire(C.manques_fichier())} == {None, *pages[:2]} and pauvres(C.lire(C.manques_fichier())) == []
             ecrits = [f["sujet"] for p in (C.base() / "candidats").glob("*.json") for f in json.loads(p.read_text(encoding="utf-8"))["faits"]]
             assert ecrits == ["s", "s"], ecrits
+            assert all(f["texte"] == "Krita : La règle dessine une grille." and "devant" not in f for p in (C.base() / "candidats").glob("*.json") for f in json.loads(p.read_text(encoding="utf-8"))["faits"])
+            for texte, voulu in (("Le pinceau Krita est rond.", "Le pinceau Krita est rond."), ("Le pinceau est rond.", "Le pinceau est rond.")):  # déjà nommé ; site sans logiciel connu
+                f = {"texte": texte}
+                logiciel(f, "docs.krita.org/en/" if "Krita" in texte else "docs.blender.org", "Krita")
+                assert f == {"texte": voulu}
             assert all(re.fullmatch(r"[\w ,'&()-]+ documentation", q) and "/" not in s for q, s in vues), vues
         C.ecrire_jsonl(C.manques_fichier(), [habituel])
         with patch.object(C, "recherche_web", MagicMock(side_effect=OSError("coupé"))):

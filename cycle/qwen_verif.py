@@ -161,6 +161,31 @@ def mot_pour_mot(f):
     return qwen_doc.norm(str(f.get("sujet", ""))), qwen_doc.norm(str(f.get("texte", "")))
 
 
+def phrases(f):
+    """La phrase du fait, puis la même sans le produit écrit devant (« Claude Code : … ») ; rien si elle est trop courte ou trop vague pour se comprendre sans son sujet."""
+    t = " ".join(str(f.get("texte", "")).split()).rstrip(".")
+    nue = re.sub(r"^[^:.]{2,40} : ", "", t)
+    return [] if len(re.findall(r"[^\W\d_]{2,}", nue)) < 6 or qwen_doc.VAGUE.match(nue) else [t, nue]
+
+
+class DejaDit:
+    """Une page relue sous un autre sujet redonne la même phrase : mot_pour_mot, qui compare aussi le sujet, la laissait passer."""
+    def __init__(self, faits):
+        self.entieres, self.nues = {}, {}
+        for f in faits:
+            self.ajouter(f)
+
+    def ajouter(self, f):
+        if f.get("statut") == "verifie" and not f.get("remplace_par") and (p := phrases(f)):
+            self.entieres.setdefault(p[0], f.get("id", "même lot"))
+            self.nues.setdefault(p[1], f.get("id", "même lot"))
+
+    def chercher(self, f):
+        """Deux produits différents devant la même phrase ne sont pas un doublon."""
+        p = phrases(f)
+        return p and (self.entieres.get(p[0]) or self.nues.get(p[0]) or self.entieres.get(p[1])) or ""
+
+
 def theme_propre(t):
     t = str(t or "").split("|")[0].strip().lower()
     return t if re.fullmatch(r"[a-z0-9-]+", t) else "divers"
@@ -1174,13 +1199,15 @@ def verifier_paquet(serveur):
     deja = {u["cle"] for u in unites}
     nb_manques = sum(len(u.get("manques", [])) for u in unites)
 
-    connus = {mot_pour_mot(f): f.get("id", "?") for f in C.lire(C.base() / "faits.jsonl")}
+    base = C.lire(C.base() / "faits.jsonl")
+    connus, dits = {mot_pour_mot(f): f.get("id", "?") for f in base}, DejaDit(base + [u["fait"] for u in unites if "fait" in u])
     connus.update({mot_pour_mot(u["fait"]): "même lot" for u in unites if "fait" in u})
     index = sens.Index.ouvrir([u["fait"] for u in unites if "fait" in u])  # None sans le modèle de sens
 
     def noter(u):
         C.ajouter_ligne(lot / "unites.jsonl", json.dumps(u, ensure_ascii=False))  # écrit tout de suite
         deja.add(u["cle"])
+        dits.ajouter(u.get("fait") or {})
 
     for nom in noms["fichiers"]:
         stem = Path(nom).stem
@@ -1196,7 +1223,7 @@ def verifier_paquet(serveur):
             garde = C.garde_au_travail(theme) and (theme != "divers" or not C.buts())
             if not (utile(serveur, f.get("texte", ""), f.get("sujet", ""), but_f) if but_f else garde):
                 return {"hors_but": {**f, "video": video}}
-            pareil = pareil or doublon_par_le_sens(serveur, f, index)
+            pareil = pareil or dits.chercher(f) or doublon_par_le_sens(serveur, f, index)
             raison = f"doublon de {pareil}" if pareil else "vide" if C.type_propre(f.get("type")) not in ("avis", "pub") and vide(serveur, f) else ""
             if raison:  # gardé à part, rien n'est effacé
                 return {"ecarte": {**f, "video": video, "raison": raison}}
