@@ -322,7 +322,7 @@ class NativeVision:
 class NativeVoice(NativeVision):
     """Argoveil, carte AMD : Qwen3-ASR par llama.cpp au lieu de torch."""
     def server_args(self):
-        return ["-ngl", "99", "-fa", "on", "-c", "4096", "-np", "1", "--jinja"]
+        return ["-ngl", "99", "-fa", "on", "-c", "4096", "-np", "1", "--jinja", "--cache-ram", "0"]  # les anciens passages ne resservent jamais
 
     def transcribe(self, wav: bytes, limit: int) -> tuple[str, dict, bool]:
         """(texte brut « language X<asr_text>... », compte, coupé avant la fin)."""
