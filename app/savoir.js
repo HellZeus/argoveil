@@ -128,6 +128,24 @@ async function lireJSON(url) {
   return rep.json();
 }
 
+/* Pendant la frappe : une demande à la fois, la dernière saisie gagne ; « Chercher » l'annule. */
+function auFil(champ, chercher) {
+  let attente = 0, voulu = false, occupe = false;
+  const partir = async () => {
+    voulu = true;
+    if (occupe) return;
+    occupe = true;
+    while (voulu) {
+      voulu = false;
+      const q = champ.value.trim();
+      if (!q || q.length > 2) await chercher(q).catch(() => {});
+    }
+    occupe = false;
+  };
+  champ.addEventListener('input', () => { clearTimeout(attente); attente = setTimeout(partir, 300); });
+  champ.form.addEventListener('submit', () => { clearTimeout(attente); voulu = false; });
+}
+
 /* Les places, les sous-sujets et les liens viennent de /ciel. */
 /* La couleur dit si on peut s'y fier, comme dans la liste : or = vérifié. */
 const COULEUR_STATUT = {verifie: '#F5A623', probable: '#7CC4FA', montre: '#6EE7B7', conflit: '#F58A8A', document_prive: '#F2F6FC'};
@@ -145,14 +163,14 @@ const choixTheme = () => CIEL.themes.find(t => t.nom === CIEL.recherche.categori
 
 let numR = 0;
 /* La seconde demande remet les résultats en ordre si le classement est prêt. */
-async function chercher(classer = false) {
+async function chercher(classer = false, frappe = false) {
   const n = ++numR;
   const q = $('rQ').value.trim(), statut = $('rStatut').value, theme = $('rTheme').value;
   const categorie = $('rCategorie').value, sous = categorie ? CIEL.sous : null;
   const liste = $('rFaits');
   if (!classer) { fermerEtoile(false); liste.setAttribute('aria-busy', 'true'); }
   try {
-    const r = await lireJSON('/chercher?' + new URLSearchParams({q, statut, theme, categorie, sous: sous ?? '', maxi: CIEL.maxi, classer: classer ? '1' : '', base: CIEL.base}));
+    const r = await lireJSON('/chercher?' + new URLSearchParams({q, statut, theme, categorie, sous: sous ?? '', maxi: CIEL.maxi, classer: classer ? '1' : '', base: CIEL.base, mots: frappe && q ? '1' : ''}));
     if (n !== numR) return;
     if (classer && (r.a_classer || !$('etoile').hidden || liste.contains(document.activeElement) || document.querySelector('.savoir-defile').scrollTop > 40)) { CIEL.message = ''; return bilanCiel(); }
     $('rTheme').innerHTML = `<option value="">${esc(t('savoir.tous'))}</option>` + r.themes.map(t =>
@@ -175,6 +193,7 @@ async function chercher(classer = false) {
         <summary><span>${esc(f.sujet || String(f.texte || '').slice(0, 80) || t('savoir.sansTitre'))}</span>${badge(f)}${f.sujet && f.texte ? `<span class="debut">${esc(f.texte)}</span>` : ''}</summary>${carteFait(f, false)}
       </details></li>`).join('')}</ol>${reste > 0 ? `<button type="button" class="second" id="rSuite">${esc(t('savoir.suite', {n: fr(reste)}))}</button>` : ''}` : '';
     if (r.a_classer && r.total) CIEL.message = t('savoir.classement');
+    if (frappe && q && !r.base_vide && !r.commune_vide) CIEL.message = t(r.total ? 'savoir.frappe' : 'a.frappeRien');
     allumer(avant.categorie !== CIEL.recherche.categorie || avant.sous !== sous);
     if (r.a_classer) setTimeout(() => { if (n === numR) chercher(true); }, 700);
   } catch {
@@ -188,7 +207,7 @@ async function chercher(classer = false) {
     if (n === numR) liste.removeAttribute('aria-busy');
   }
 }
-function neuve() { CIEL.maxi = PAGE; document.querySelector('.savoir-defile').scrollTop = 0; return chercher(); }
+function neuve(frappe = false) { CIEL.maxi = PAGE; document.querySelector('.savoir-defile').scrollTop = 0; return chercher(false, frappe === true); }
 $('rFaits').onclick = async e => {
   if (e.target.id !== 'rSuite') return;
   const boite = document.querySelector('.savoir-defile'), haut = boite.scrollTop, n = CIEL.maxi;
@@ -819,6 +838,7 @@ function montrerFiltres(ouverts) {
 }
 $('rFiltresBouton').onclick = () => montrerFiltres($('rFiltres').hidden);
 $('formR').onsubmit = e => { e.preventDefault(); neuve(); };
+auFil($('rQ'), () => neuve(true));
 $('rStatut').onchange = $('rTheme').onchange = neuve;
 $('rCategorie').onchange = () => { CIEL.sous = null; neuve(); };
 $('rQ').oninput = () => {

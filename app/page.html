@@ -779,6 +779,7 @@ const TEXTES = {fr: {
   "a.details": "Détails du travail",
   "a.exemple": "Par exemple : quelle peinture pour ma salle de bain ?",
   "a.fenetre": "Argoveil travaille quand sa fenêtre est ouverte, ou réduit près de l'horloge.",
+  "a.frappeRien": "Rien avec ces mots. Entrée pour chercher aussi par le sens.",
   "a.jeCherche": "Je cherche dans ta base…",
   "a.envoyerJournal": "Envoyer mon journal à l’équipe",
   "a.journal": "Journal",
@@ -1418,6 +1419,7 @@ const TEXTES = {fr: {
   "savoir.appuyePar": "Appuyé par {site} : « {citation} »",
   "savoir.confirmePar": "Confirmé par {site} : « {citation} »",
   "savoir.detailControle": "Détail du contrôle",
+  "savoir.frappe": "Trouvé par les mots. Entrée pour chercher aussi par le sens.",
   "savoir.classement": "Je mets les réponses les plus utiles en premier.",
   "savoir.dePlus": "{n} de plus en 7 jours",
   "savoir.divers": "divers",
@@ -1748,6 +1750,7 @@ en: {
   "a.details": "Work details",
   "a.exemple": "For example: which paint for my bathroom?",
   "a.fenetre": "Argoveil works while its window is open, or minimized near the clock.",
+  "a.frappeRien": "Nothing with these words. Press Enter to search by meaning too.",
   "a.jeCherche": "Searching your base…",
   "a.envoyerJournal": "Send my log to the team",
   "a.journal": "Log",
@@ -2387,6 +2390,7 @@ en: {
   "savoir.appuyePar": "Supported by {site}: “{citation}”",
   "savoir.confirmePar": "Confirmed by {site}: “{citation}”",
   "savoir.detailControle": "Check details",
+  "savoir.frappe": "Found by words. Press Enter to search by meaning too.",
   "savoir.classement": "I am putting the most useful answers first.",
   "savoir.dePlus": "{n} more in 7 days",
   "savoir.divers": "other",
@@ -3187,6 +3191,7 @@ $('formA').onsubmit = async e => {
   champ.value = q;
   if (!champ.reportValidity()) return;
   zone.classList.remove('cache');
+  zone.setAttribute('aria-live', 'polite');
   zone.innerHTML = `<p role="status">${t('a.jeCherche')}</p>`;
   const n = ++numA, demander = classer => lireJSON('/chercher?' + new URLSearchParams({q, maxi: 8, base: 'reponse', classer}));
   let r;
@@ -3199,6 +3204,16 @@ $('formA').onsubmit = async e => {
   // déjà en train de lire (page défilée, texte choisi, bouton actif) : rien ne bouge
   if (n === numA && !r.a_classer && !zone.contains(document.activeElement) && Math.abs(zone.getBoundingClientRect().top - haut) < 40 && !String(getSelection())) montrerReponse(r);
 };
+auFil($('aQ'), async q => {
+  const n = ++numA, zone = $('reponseA');
+  if (!q) { zone.classList.add('cache'); return; }
+  const r = await lireJSON('/chercher?' + new URLSearchParams({q, maxi: 8, base: 'reponse', mots: 1}));
+  if (n !== numA) return;
+  zone.setAttribute('aria-live', 'off');  // sinon le lecteur d'écran relit tout à chaque lettre
+  zone.classList.remove('cache');
+  if (r.total) montrerReponse(r); else zone.innerHTML = '';
+  zone.insertAdjacentHTML('afterbegin', `<p class="detail">${t(r.total ? 'savoir.frappe' : 'a.frappeRien')}</p>`);
+});
 function montrerReponse(r) {
   const zone = $('reponseA');
   const bons = r.faits.filter(f => ['verifie', 'document_prive'].includes(f.statut));

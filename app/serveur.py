@@ -1577,6 +1577,8 @@ def outils_donnees(t, corps):
 
 
 def fabrique(t):
+    frappe = {}  # la base rangée, gardée pendant que la personne tape (environ 110 Mo pour 34 000 faits), rendue au plus tard 60 s après
+
     class Page(BaseHTTPRequestHandler):
         def acces_donnees(self, action):
             with t.acces:
@@ -1631,6 +1633,29 @@ def fabrique(t):
             if self.maison():
                 return self.acces_donnees(self.lire_page)
 
+        def avec_partage(self, faits, voulue):
+            if T.commune.lire_commune(t.donnees):  # une seule base : ce qui est parti est « Base commune », le reste est « seulement sur ce PC »
+                reste = {f["id"] for f in T.commune.chez_toi(t.donnees, faits)}
+                faits = [f if f.get("statut") != "verifie" or f["id"] in reste else {**f, "partage": True} for f in faits]
+            return faits, D.faits(t.donnees), [] if voulue == "prive" else T.commune.faits(t.donnees, faits)
+
+        def ranger(self, faits, docs, communs, base, voulue):
+            faits = R.avec_categories([f for f in faits if voulue != "prive" or not f.get("partage")] + docs + communs, base)
+            return not faits, R.partie(faits, voulue)
+
+        def chercher_frappe(self, base, q):
+            voulue, maintenant = q.get("base", ""), time.monotonic()
+            cle = (voulue, T.commune.lire_commune(t.donnees), t.reglages().get("langue"))
+            if frappe.get("cle") != cle or maintenant - frappe["le"] > 60:
+                frappe.clear()
+                vide, faits = self.ranger(*self.avec_partage(R.lire(base / "faits.jsonl"), voulue), base, voulue)
+                frappe.update(cle=cle, le=maintenant, vide=vide, faits=faits)
+                rendre = threading.Timer(60, lambda: frappe.clear() if frappe.get("le") == maintenant else None)
+                rendre.daemon = True
+                rendre.start()
+            r = {**R.repondre(frappe["faits"], q, R.places(base)), "base_vide": frappe["vide"]}
+            return self.envoyer(json.dumps(r, ensure_ascii=False).encode("utf-8"))
+
         def lire_page(self):
             if urlparse(self.path).path == "/skills":
                 return self.skills()
@@ -1639,13 +1664,16 @@ def fabrique(t):
                 c = T.commune.carte.lire(t.donnees / "base") if T.commune.lire_commune(t.donnees) else {}  # sans le choix « Base commune », rien n'est montré
                 faits, places, question = T.commune.carte_en_francais(t.donnees, c.get("faits", [])), c.get("places") or {}, q.get("q", "")
                 yt2md = t.reglages()["yt2md"]
-                proches = C.sens.proches(t.donnees, yt2md, faits, [question])[0] if u.path == "/chercher" and question.strip() else None
+                proches = C.sens.proches(t.donnees, yt2md, faits, [question])[0] if u.path == "/chercher" and question.strip() and q.get("mots") != "1" else None
                 r = (R.ciel(faits, places) if u.path == "/ciel" else R.chercher([f for f in faits if f["id"] == q.get("id")], "") if u.path == "/fait"
-                     else {**R.repondre(faits, q, places, proches, lambda f: C.sens.classer(yt2md, question, f, q.get("classer") == "1")), "commune_vide": not faits})
+                     else {**R.repondre(faits, q, places, proches, None if q.get("mots") == "1" else lambda f: C.sens.classer(yt2md, question, f, q.get("classer") == "1")), "commune_vide": not faits})
                 return self.envoyer(json.dumps(r, ensure_ascii=False).encode("utf-8"))
             if self.path.startswith("/chercher?"):
                 base = t.donnees / "base"
                 q = {k: v[0][:300] for k, v in parse_qs(urlparse(self.path).query).items()}
+                if q.get("mots") == "1":  # pendant la frappe : les mots seulement, aucune IA
+                    return self.chercher_frappe(base, q)
+                frappe.clear()
                 faits, question = R.lire(base / "faits.jsonl"), q.get("q", "")
                 if video := q.get("video"):
                     correspondants = []
@@ -1656,14 +1684,9 @@ def fabrique(t):
                             correspondants.append(f)
                     r = R.chercher(R.avec_categories(correspondants, base), "", maxi=len(correspondants))
                     return self.envoyer(json.dumps(r, ensure_ascii=False).encode("utf-8"))
-                if T.commune.lire_commune(t.donnees):  # une seule base : ce qui est parti est « Base commune », le reste est « seulement sur ce PC »
-                    reste = {f["id"] for f in T.commune.chez_toi(t.donnees, faits)}
-                    faits = [f if f.get("statut") != "verifie" or f["id"] in reste else {**f, "partage": True} for f in faits]
-                communs = [] if q.get("base") == "prive" else T.commune.faits(t.donnees, faits)
-                docs = D.faits(t.donnees)
+                faits, docs, communs = self.avec_partage(faits, q.get("base"))
                 proches = C.sens.proches(t.donnees, t.reglages()["yt2md"], [*faits, *docs, *communs], [question])[0] if question.strip() else None
-                faits = R.avec_categories([f for f in faits if q.get("base") != "prive" or not f.get("partage")] + docs + communs, base)
-                vide, faits = not faits, R.partie(faits, q.get("base", ""))
+                vide, faits = self.ranger(faits, docs, communs, base, q.get("base", ""))
                 r = R.repondre(faits, q, R.places(base), proches,
                                lambda f: C.sens.classer(t.reglages()["yt2md"], question, f, q.get("classer") == "1"))
                 r["base_vide"] = vide
@@ -2466,6 +2489,10 @@ def test():
         (Path(d) / "base").mkdir(exist_ok=True)
         (Path(d) / "base" / "carte_commune.json").write_text(json.dumps({"version": "v", "places": {}, "faits": [
             {"id": "C7", "n": 7, "texte": "Fait commun en attente.", "sujet": "Four", "theme": "cuisine", "statut": "en_attente", "categorie": "cuisine", "commune": True}]}), encoding="utf-8")
+        with remplace.object(C.sens, "proches", side_effect=AssertionError), remplace.object(C.sens, "classer", side_effect=AssertionError):  # pendant la frappe : aucune IA
+            for suite in ("&base=averifier", "", "&base=commune"):
+                r = lire("/chercher?q=ete&mots=1" + suite)
+                assert [f["id"] for f in r["faits"]] == (["F1"] if "averifier" in suite else []) and not r["a_classer"], suite
         assert lire("/ciel?base=commune")["etoiles"] == [] and lire("/chercher?q=&base=commune")["commune_vide"] is True and lire("/fait?id=C7&base=commune")["faits"] == []
         assert envoi({"commune_choix": "commune"})["reglages"]["commune_choix"] == "commune"
         assert [e[0] for e in lire("/ciel?base=commune")["etoiles"]] == ["C7"] and "C7" not in json.dumps(lire("/ciel"))
