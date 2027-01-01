@@ -161,11 +161,13 @@ const CIEL = {
 const toile = $('toile'), dessin = toile.getContext('2d');
 const choixTheme = () => CIEL.themes.find(t => t.nom === CIEL.recherche.categorie);
 
-let numR = 0;
+let numR = 0, valideR = null;  // valideR : mots déjà cherchés en entier ; null pendant la frappe
 /* La seconde demande remet les résultats en ordre si le classement est prêt. */
 async function chercher(classer = false, frappe = false) {
   const n = ++numR;
-  const q = $('rQ').value.trim(), statut = $('rStatut').value, theme = $('rTheme').value;
+  const q = $('rQ').value.trim();
+  valideR = frappe && q ? null : q;
+  const statut = $('rStatut').value, theme = $('rTheme').value;
   const categorie = $('rCategorie').value, sous = categorie ? CIEL.sous : null;
   const liste = $('rFaits');
   if (!classer) { fermerEtoile(false); liste.setAttribute('aria-busy', 'true'); }
@@ -212,7 +214,7 @@ $('rFaits').onclick = async e => {
   if (e.target.id !== 'rSuite') return;
   const boite = document.querySelector('.savoir-defile'), haut = boite.scrollTop, n = CIEL.maxi;
   CIEL.maxi += PAGE;
-  await chercher();
+  await chercher(false, valideR === null);
   boite.scrollTop = haut;
   const li = $('rFaits').querySelectorAll('li')[n];
   if (li) { li.tabIndex = -1; li.focus({preventScroll: true}); }
@@ -838,7 +840,7 @@ function montrerFiltres(ouverts) {
 }
 $('rFiltresBouton').onclick = () => montrerFiltres($('rFiltres').hidden);
 $('formR').onsubmit = e => { e.preventDefault(); neuve(); };
-auFil($('rQ'), () => neuve(true));
+if ($('aQ')) auFil($('rQ'), async q => { if (q !== valideR) await neuve(true); });  // pas sur le site : il ne cherche que par les mots, avec une limite par minute
 $('rStatut').onchange = $('rTheme').onchange = neuve;
 $('rCategorie').onchange = () => { CIEL.sous = null; neuve(); };
 $('rQ').oninput = () => {

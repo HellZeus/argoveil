@@ -1582,6 +1582,8 @@ def fabrique(t):
     class Page(BaseHTTPRequestHandler):
         def acces_donnees(self, action):
             with t.acces:
+                if self.command == "POST" or B.en_cours(t.donnees):  # un fait ou un document retiré, une sauvegarde remise : la base gardée n'est plus juste
+                    frappe.clear()
                 if B.en_cours(t.donnees):
                     self.send_response(503)
                     self.end_headers()
@@ -1646,14 +1648,16 @@ def fabrique(t):
         def chercher_frappe(self, base, q):
             voulue, maintenant = q.get("base", ""), time.monotonic()
             cle = (voulue, T.commune.lire_commune(t.donnees), t.reglages().get("langue"))
-            if frappe.get("cle") != cle or maintenant - frappe["le"] > 60:
+            if (garde := frappe.get("base")) and garde[0] == cle and maintenant - garde[1] < 60:
+                _, _, vide, faits = garde  # copie locale : la minuterie peut vider « frappe » pendant la recherche
+            else:
                 frappe.clear()
                 vide, faits = self.ranger(*self.avec_partage(R.lire(base / "faits.jsonl"), voulue), base, voulue)
-                frappe.update(cle=cle, le=maintenant, vide=vide, faits=faits)
-                rendre = threading.Timer(60, lambda: frappe.clear() if frappe.get("le") == maintenant else None)
+                frappe["base"] = (cle, maintenant, vide, faits)
+                rendre = threading.Timer(60, lambda: frappe.clear() if frappe.get("base", (0, 0))[1] == maintenant else None)
                 rendre.daemon = True
                 rendre.start()
-            r = {**R.repondre(frappe["faits"], q, R.places(base)), "base_vide": frappe["vide"]}
+            r = {**R.repondre(faits, q, R.places(base)), "base_vide": vide}
             return self.envoyer(json.dumps(r, ensure_ascii=False).encode("utf-8"))
 
         def lire_page(self):
@@ -2493,6 +2497,14 @@ def test():
             for suite in ("&base=averifier", "", "&base=commune"):
                 r = lire("/chercher?q=ete&mots=1" + suite)
                 assert [f["id"] for f in r["faits"]] == (["F1"] if "averifier" in suite else []) and not r["a_classer"], suite
+            fichier = Path(d) / "base" / "faits.jsonl"
+            avant = fichier.read_bytes()
+            assert lire("/chercher?q=ete&mots=1&base=averifier")["total"] == 1
+            fichier.write_bytes(b"")  # fait retiré, puis une action de la fenêtre : il ne doit plus sortir
+            envoi({"commune_choix": "chez_moi"})
+            assert lire("/chercher?q=ete&mots=1&base=averifier")["total"] == 0
+            fichier.write_bytes(avant)
+            envoi({"commune_choix": "chez_moi"})
         assert lire("/ciel?base=commune")["etoiles"] == [] and lire("/chercher?q=&base=commune")["commune_vide"] is True and lire("/fait?id=C7&base=commune")["faits"] == []
         assert envoi({"commune_choix": "commune"})["reglages"]["commune_choix"] == "commune"
         assert [e[0] for e in lire("/ciel?base=commune")["etoiles"]] == ["C7"] and "C7" not in json.dumps(lire("/ciel"))

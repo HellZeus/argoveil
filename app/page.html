@@ -332,6 +332,7 @@
           </form>
         </div>
       </section>
+      <p id="frappeA" class="detail" role="status"></p>
       <section id="reponseA" class="carte cache" aria-live="polite"></section>
       <section class="carte hl cache" id="moteurBloc" data-moteur aria-live="polite"></section>
       <section class="carte hl cache" id="demandeCommune" role="status"></section>
@@ -3184,12 +3185,14 @@ onglets.forEach(b => b.onclick = () => ouvrir(b.dataset.onglet));
 const ouRange = f => !participe() ? '' : f.commune || f.partage ? 'commune' : ['verifie', 'document_prive'].includes(f.statut) ? 'prive' : 'averifier';
 const PROVENANCE = f => f.commune || f.partage ? t('b.commune') : String(f.id || '').startsWith('D') ? t('a.mesDocuments') : t(!participe() ? 'a.maBase' : f.statut === 'verifie' ? 's.surCePC' : 's.aVerifier');
 /* La seconde demande remet les plus utiles en tête (petit modèle de classement, quelques secondes). */
-let numA = 0;
+let numA = 0, valideA = null;  // valideA : question déjà cherchée en entier, à ne pas remplacer par les mots seuls
 $('formA').onsubmit = async e => {
   e.preventDefault();
   const champ = $('aQ'), q = champ.value.trim(), zone = $('reponseA');
   champ.value = q;
   if (!champ.reportValidity()) return;
+  valideA = q;
+  $('frappeA').textContent = '';
   zone.classList.remove('cache');
   zone.setAttribute('aria-live', 'polite');
   zone.innerHTML = `<p role="status">${t('a.jeCherche')}</p>`;
@@ -3205,14 +3208,16 @@ $('formA').onsubmit = async e => {
   if (n === numA && !r.a_classer && !zone.contains(document.activeElement) && Math.abs(zone.getBoundingClientRect().top - haut) < 40 && !String(getSelection())) montrerReponse(r);
 };
 auFil($('aQ'), async q => {
+  if (q === valideA) return;
+  valideA = null;
   const n = ++numA, zone = $('reponseA');
-  if (!q) { zone.classList.add('cache'); return; }
+  if (!q) { zone.classList.add('cache'); $('frappeA').textContent = ''; return; }
   const r = await lireJSON('/chercher?' + new URLSearchParams({q, maxi: 8, base: 'reponse', mots: 1}));
   if (n !== numA) return;
   zone.setAttribute('aria-live', 'off');  // sinon le lecteur d'écran relit tout à chaque lettre
-  zone.classList.remove('cache');
-  if (r.total) montrerReponse(r); else zone.innerHTML = '';
-  zone.insertAdjacentHTML('afterbegin', `<p class="detail">${t(r.total ? 'savoir.frappe' : 'a.frappeRien')}</p>`);
+  zone.classList.toggle('cache', !r.total);
+  if (r.total) montrerReponse(r);
+  $('frappeA').textContent = t(r.total ? 'savoir.frappe' : 'a.frappeRien');
 });
 function montrerReponse(r) {
   const zone = $('reponseA');
