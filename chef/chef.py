@@ -504,7 +504,7 @@ def controler(fait, reponse, page=lire_page):
     relues de la même façon ; une citation qui reprend tous les éléments du fait CONFIRME au lieu de contredire : elle ne compte jamais comme contradiction. Autres codes : rien n'est relu."""
     code = reponse.get("code") or ("contredit" if reponse.get("conflit") else "confirme")  # une réponse reçue avant le code
     lot = reponse.get("preuves_contre", []) if code == "contredit" else reponse["preuves"] if code == "confirme" else []
-    confs, illisibles, entieres = [], [], []
+    confs, illisibles, entieres, entier = [], [], [], ""
     for p in lot:
         if C.lien_youtube(p["url"]) or not C.domaine_public_connu(p["url"]):
             continue  # mêmes règles que /proposer : une vidéo n'est jamais une preuve, un site inconnu non plus ; cette preuve n'est ni lue ni montrée
@@ -525,10 +525,14 @@ def controler(fait, reponse, page=lire_page):
         if code == "confirme" and not qwen_doc.chiffres_ok(fait, texte):
             return "faux", f"un chiffre du fait manque dans la page : {p['url']}"
         confs.append((p["url"], C.niveau(p["url"]), f"Citation : « {p['citation'][:300]} »"))
-        if code == "confirme" and doc_exacte(fait, confs[-1]) and phrase_entiere(fait.get("texte"), texte):
-            entieres.append(empreinte_preuve(confs[-1]))
+        if code == "confirme" and doc_exacte(fait, confs[-1]):
+            if phrase_entiere(fait.get("texte"), texte):
+                entieres.append(empreinte_preuve(confs[-1]))
+            elif complet := avec_annonce(fait.get("texte"), texte):
+                entieres.append(empreinte_preuve(confs[-1]))
+                entier = complet
     sens = "contre" if code == "contredit" and confs else "pour" if code == "confirme" and confs else "sans"
-    return ("illisible" if illisibles else "ok"), {"sens": sens, "confs": confs if sens != "sans" else [], "note": code, "entieres": entieres if sens == "pour" else []}
+    return ("illisible" if illisibles else "ok"), {"sens": sens, "confs": confs if sens != "sans" else [], "note": code, "entieres": entieres if sens == "pour" else [], "entier": entier if sens == "pour" else ""}
 
 
 # Numéro de publication suivant : jamais un numéro déjà servi, même si le fait qui le portait est parti (meta « pub_plancher », voir migrer_votes_site)
@@ -573,7 +577,11 @@ def decider(avis, autres=3):
 def conclusion(fait, source, avis):
     """Le fait et son statut, calculé avec toutes les preuves « pour ». Aucun nom de volontaire dedans."""
     confs = list({c[0]: tuple(c) for a in avis if a["sens"] == "pour" for c in a["confs"]}.values())
+    fait = dict(fait)
+    entier = fait.pop("entier", "")  # contrôlé avec la phrase exacte, publié avec son annonce (avec_annonce)
     sortie = qwen_verif.conclure({**fait, "statut": "non_verifie", "preuve": "", "note": ""}, confs)
+    if entier:
+        sortie["texte"] = entier
     if any(a["sens"] == "contre" for a in avis):
         sortie.update(statut="conflit", note=f"Contradiction signalée. {sortie['note']}"[:600])
     return {**sortie, "source": source}
@@ -793,15 +801,14 @@ PANNE = re.compile(r"(?:why (?:(?:can[’']t|cannot|can) (?:i|my)|(?:won|doesn|i
                    r"(?!.*\b(?:never|avoid|should\w*|must\w*|recommend\w*|safe|unsafe|wrong|bad|jamais|[ée]vite\w*|doi\w*|dev\w*|faut|recommand\w*|mauvais\w*|danger\w*|interdit\w*)\b).*\?$", re.I | re.S)
 
 
-def phrase_entiere(texte, page):
-    """Vrai si ce texte est fait de phrases ou de lignes ENTIÈRES de la page. Sans ça, « Ne mettez jamais ce réglage » coupé en « mettez ce réglage » passerait : ses mots sont bien sur la page.
-    Dans le doute : faux, le fait attend alors une deuxième preuve, comme avant."""
+def places_entieres(texte, page):
+    """Pour chaque place du texte dans la page : (la rangée de tableau s'il n'en est qu'une case, le titre et la phrase au-dessus s'ils nient), ou None s'il y est coupé."""
     if ECRIT_PAR_D_AUTRES.search(urllib.parse.unquote(getattr(page, "adresse", ""))):
-        return False  # la page a renvoyé vers un forum du même site
+        return  # la page a renvoyé vers un forum du même site
     genres, mots, places, tout = mots_de(page)
     voulu = INVISIBLES.sub("", C.passage_normal(texte or "")).strip(" .;:!?…" + AUTOUR)
     if not voulu or not mots:
-        return False
+        return
     fin_de_phrase = lambda m: (nu := m.rstrip(AUTOUR))[-1:] in tuple(".!?…") and not ABREGE.search(nu)  # noqa: E731
     neuve = lambda m: not (x := m.lstrip(AUTOUR + "-–—/"))[:1].islower()  # noqa: E731
     i = tout.find(voulu)
@@ -809,18 +816,62 @@ def phrase_entiere(texte, page):
         a = bisect.bisect_right(places, i) - 1
         z = bisect.bisect_right(places, i + len(voulu) - 1) - 1
         reste = tout[i + len(voulu):places[z] + len(mots[z][1])]
-        if not tout[places[a]:i].strip(AUTOUR) and not reste.strip(".!?…:;" + AUTOUR):
-            debut = mots[a][2] >= 0 or fin_de_phrase(mots[a - 1][0]) and neuve(mots[a][0])
-            bout = z + 1 == len(mots) or mots[z + 1][2] >= 0 or fin_de_phrase(mots[z][0]) and neuve(mots[z + 1][0])
-            if debut and bout:
-                bloc = next(mots[k][2] for k in range(a, -1, -1) if mots[k][2] >= 0)
-                # « À ne jamais faire : » au-dessus d'une liste ou d'un exemple change le sens de ce qui suit ; un titre aussi
-                avant = next((genres[k][1] if genres[k][0] != "h" else "" for k in range(bloc - 1, -1, -1) if genres[bloc][0] != "li" or genres[k][0] != "li"), "")  # un titre est jugé juste après
-                titre = next((genres[k][1] for k in range(bloc - 1, -1, -1) if genres[k][0] == "h"), "")
-                if not ((genres[bloc][0] == "li" or avant.rstrip(" " + AUTOUR).endswith(":")) and NEGATION.search(avant)) and (PANNE.match(titre.strip(" " + AUTOUR)) or not NEGATION.search(titre)):
-                    return True
+        suivant = mots[z + 1] if z + 1 < len(mots) else ("", "", 0)
+        entier = not tout[places[a]:i].strip(AUTOUR) and not reste.strip(".!?…:;" + AUTOUR)
+        debut = mots[a][2] >= 0 or fin_de_phrase(mots[a - 1][0]) and neuve(mots[a][0])
+        bout = suivant[2] >= 0 or fin_de_phrase(mots[z][0]) and neuve(suivant[0])
+        if entier and (debut or mots[a - 1][0] == "|") and (bout or suivant[0] == "|"):
+            bloc = next(mots[k][2] for k in range(a, -1, -1) if mots[k][2] >= 0)
+            # « À ne jamais faire : » au-dessus d'une liste ou d'un exemple change le sens de ce qui suit ; un titre aussi
+            avant = next((genres[k][1] if genres[k][0] != "h" else "" for k in range(bloc - 1, -1, -1) if genres[bloc][0] != "li" or genres[k][0] != "li"), "")  # un titre est jugé juste après
+            titre = next((genres[k][1] for k in range(bloc - 1, -1, -1) if genres[k][0] == "h"), "")
+            rangee = "" if debut and bout else genres[bloc][1]
+            tete = bloc
+            while rangee and tete and "|" in genres[tete - 1][1]:
+                tete -= 1
+            yield (rangee, "" if PANNE.match(titre.strip(" " + AUTOUR)) or not NEGATION.search(titre) else titre,
+                   avant if (genres[bloc][0] == "li" or avant.rstrip(" " + AUTOUR).endswith(":")) and NEGATION.search(avant) else "", genres[tete][1] if tete != bloc else "")
+        else:
+            yield None
         i = tout.find(voulu, i + 1)
-    return False
+
+
+def phrase_entiere(texte, page):
+    """Vrai si ce texte est fait de phrases ou de lignes ENTIÈRES de la page. Sans ça, « Ne mettez jamais ce réglage » coupé en « mettez ce réglage » passerait : ses mots sont bien sur la page.
+    Dans le doute : faux, le fait attend alors une deuxième preuve, comme avant."""
+    return any(p is not None and not any(p[:3]) for p in places_entieres(texte, page))
+
+
+ENTIER_MAX = 600  # signes : au-delà, le fait attend une deuxième preuve
+COLONNE_A_EVITER = re.compile(NEGATION.pattern + r"|\b(?:un(?:safe|supported|secured?)|insecure|invalide?|before|old|previous|former|removed|replaced|obsolete|legacy|risk\w*|problem\w*|mistakes?|instead|avant|ancien\w*|remplac\w*|supprim\w*|obsol[èe]te|risqu\w*|erreurs?|errors?|faux|proscri\w*|d[ée]conseill\w*)\b", re.I)
+
+
+def depuis_la_negation(avant):
+    """La phrase au-dessus à partir de sa première négation : le début d'un long paragraphe n'apporte rien au sens de la liste."""
+    phrases = [""]
+    for m in avant.split():
+        if phrases[-1] and (nu := phrases[-1].rstrip(AUTOUR))[-1:] in tuple(".!?…") and not ABREGE.search(nu) and not m.lstrip(AUTOUR)[:1].islower():
+            phrases.append("")
+        phrases[-1] += (" " if phrases[-1] else "") + m
+    return " ".join(phrases[next((k for k, x in enumerate(phrases) if NEGATION.search(x)), 0):])
+
+
+def avec_annonce(texte, page):
+    """Le texte avec ce qui lui donne son sens dans la page : « À ne jamais faire : ouvrir tous les ports », « Noise | Generates white noise ». Repris mot pour mot, jamais deviné.
+    "" si rien ne manque, s'il est coupé, trop long, ou annoncé de deux façons dans la page."""
+    vus = {}
+    for p in places_entieres(texte, page):
+        if p is None or not any(p[:3]) or p[0] and p[3] and (COLONNE_A_EVITER.search(p[3]) or p[3].count("|") != p[0].count("|")):  # « À éviter » en tête d'une colonne : la rangée ne le dit pas ; une case en moins : il manque un nom
+            return ""
+        rangee, titre, avant, _ = p
+        titre = re.sub(r"\[(?:modifier|edit)[^\]]*\]|[¶#]", "", titre, flags=re.I)
+        bouts = [b for x in (titre, depuis_la_negation(avant)) if (b := INVISIBLES.sub("", x).strip(" :."))]
+        complet = " ".join(" : ".join([*bouts, INVISIBLES.sub("", rangee or texte)]).split())
+        vus[C.passage_normal(complet)] = complet
+        if len(vus) > 1:
+            return ""
+    complet = next(iter(vus.values()), "")
+    return "" if len(complet) > ENTIER_MAX or PRIVE.search(complet) or C.prive({"texte": complet}) else complet
 
 
 def citation_egale_fait(texte, citation):
@@ -1667,17 +1718,24 @@ class Chef:
             return True
         with self.verrou:
             faits = {i: json.loads(self.db.execute("SELECT fait FROM taches WHERE id=?", (i,)).fetchone()[0]) for i in ids}
-        bons = [i for i, f in faits.items() if citation_exacte(f.get("texte"), texte) and qwen_doc.chiffres_ok(f, texte) and phrase_entiere(f["texte"], texte)]  # hors verrou : long sur une grande page
+        bons = []  # hors verrou : long sur une grande page
+        for i, f in faits.items():
+            if citation_exacte(f.get("texte"), texte) and qwen_doc.chiffres_ok(f, texte):
+                if phrase_entiere(f["texte"], texte):
+                    bons.append(i)
+                elif complet := avec_annonce(f["texte"], texte):
+                    f["entier"] = complet
+                    bons.append(i)
         with self.ecrire() as db:
             deja = {texte_nu(json.loads(r[0] or "{}").get("texte")) for r in db.execute("SELECT CASE WHEN etat='valide' THEN resultat ELSE fait END FROM taches WHERE etat IN ('valide','refuse')")}
             for i in bons:
                 t = db.execute("SELECT source FROM taches WHERE id=? AND etat IN ('a_faire','sans_preuve')", (i,)).fetchone()
-                if not t or texte_nu(faits[i]["texte"]) in deja:
+                if not t or {texte_nu(faits[i]["texte"]), texte_nu(faits[i].get("entier") or faits[i]["texte"])} & deja:  # deux cases d'une même rangée : une seule fois
                     continue
                 db.executemany("INSERT OR IGNORE INTO phrases_entieres VALUES(?,?)", [(i, empreinte_preuve(c)) for a in self.avis(i) if a["auteur"] and a["sens"] == "pour" for c in a["confs"] if c[0] == url])
                 avis = self.avis(i)
                 if self.juger(avis, faits[i]) == "valide":
-                    deja.add(texte_nu(faits[i]["texte"]))
+                    deja |= {texte_nu(faits[i]["texte"]), texte_nu(faits[i].get("entier") or faits[i]["texte"])}
                     fin = conclusion(faits[i], json.loads(t["source"]), self.retenus(avis, faits[i]))
                     db.execute("UPDATE taches SET etat='valide', resultat=?, volontaire=NULL, jeton=NULL, reponse=NULL, essais=0 WHERE id=?", (json.dumps(fin, ensure_ascii=False), i))
                     self.fait_valide(db, i, time.time())
@@ -1872,6 +1930,7 @@ class Chef:
             preuve = db.execute("SELECT json_extract(confs, '$[0][0]') FROM avis WHERE tache=? AND sens='pour' AND confs<>'[]' ORDER BY quand LIMIT 1", (t["id"],)).fetchone()
             sites = sorted({site_enregistrable(c[0]) for a in db.execute("SELECT confs FROM avis WHERE tache=? AND sens='pour'", (t["id"],)) for c in json.loads(a["confs"])}) if conf else []
         fait = json.loads(t["fait"])
+        fait.pop("entier", None)  # les PC vérifient la phrase exacte
         if not fait.get("sujet") and not C.lien_youtube(u := (preuve[0] if preuve else json.loads(t["source"] or "{}").get("url")) or ""):  # « ajoutez un timeout » ne dit pas de quel outil il parle : le titre de sa page part avec lui
             fait["sujet"] = C.titre_page(u)
         pages = [u for u in index_docs.pour_fait(self.dossier, fait) if site_enregistrable(u) not in sites]  # travail préparé : le PC lit ces pages avant de chercher sur le web
@@ -2134,6 +2193,8 @@ class Chef:
                 db.execute("UPDATE taches SET etat='a_faire', volontaire=NULL, jeton=NULL, reponse=NULL WHERE id=?", (t["id"],))
                 self.ecarter_si_tricheur(db, t["volontaire"])
             else:
+                if detail.get("entier") and db.execute("SELECT 1 FROM taches WHERE etat='valide' AND id<>? AND json_extract(resultat, '$.texte')=?", (t["id"], detail["entier"])).fetchone():
+                    detail = {**detail, "entier": "", "entieres": []}  # une autre case de la même rangée l'a déjà publiée entière
                 ajoute = db.execute("INSERT OR IGNORE INTO avis VALUES(?,?,?,?,?,?)", (t["id"], t["volontaire"], detail["sens"],
                                     json.dumps(detail["confs"], ensure_ascii=False), detail["note"], t0)).rowcount
                 if ajoute:  # la marque suit l'avis : jamais celle d'un avis effacé puis refait
@@ -2148,6 +2209,9 @@ class Chef:
                       and not db.execute("SELECT 1 FROM proposes WHERE tache=? AND auteur=? AND jour<>'import'", (t["id"], t["volontaire"])).fetchone()):  # jamais pour la preuve jointe à sa propre proposition
                     self.noter_aide(db, t["volontaire"], t0)  # seul un avis avec une preuve relue et acceptée remet le compteur des 30 jours à zéro (un conflit aussi : sans preuve, rien)
                 fait, avis = json.loads(t["fait"]), self.avis(t["id"])
+                if detail.get("entier") and not piege:
+                    fait["entier"] = detail["entier"]
+                    db.execute("UPDATE taches SET fait=? WHERE id=?", (json.dumps(fait, ensure_ascii=False), t["id"]))
                 etat = "a_faire" if piege else self.juger(avis, fait)
                 fin = conclusion(fait, json.loads(t["source"]), self.retenus(avis, fait)) if etat == "valide" else None
                 db.execute("UPDATE taches SET etat=?, resultat=?, volontaire=NULL, jeton=NULL, reponse=NULL, essais=0 WHERE id=?",
@@ -5700,6 +5764,8 @@ def test_proprietaire():
             etats = lambda: {r["id"]: r["etat"] for r in c.db.execute("SELECT id, etat FROM taches")}  # noqa: E731
             ami = poser(" l", "ami", ("ami", "pour", [doc(fait["texte"] + " l")]))
             coupee = poser(" l2", "ami", ("ami", "pour", [doc(fait["texte"] + " l2")]))
+            annonce = poser(" l4", "ami", ("ami", "pour", [doc(fait["texte"] + " l4")]))
+            cases = [poser(x, "ami", ("ami", "pour", [doc(fait["texte"] + x)])) for x in (" l5", " l6")]
             retire = poser(" l3", "ami", ("ami", "pour", [doc(fait["texte"] + " l3")]))
             c.db.execute("INSERT INTO taches(cle, fait, source, etat) VALUES('vieux', ?, '{}', 'refuse')", (json.dumps({"texte": fait["texte"] + " l3."}),))
             c.db.execute("UPDATE taches SET etat='sans_preuve' WHERE id=?", (ami,))
@@ -5710,11 +5776,17 @@ def test_proprietaire():
                 lues.append(u)
                 if len(lues) == 1:
                     raise OSError("panne")
-                return Page("\n".join("- " + fait["texte"] + x for x in (" h.", " l.", " l3.", " m.", " n.")) + "\n- Never " + fait["texte"] + " l2.")
+                return Page("\n".join("- " + fait["texte"] + x for x in (" h.", " l.", " l3.", " m.", " n.")) + "\n- Never " + fait["texte"] + " l2.\n\nNe faites jamais ceci :\n\n- " + fait["texte"] + " l4.\n\n| Un nom | " + fait["texte"] + " l5 | " + fait["texte"] + " l6 |")
             for _ in range(20):
                 if not c.relire_docs(lire_doc):
                     break
             assert etats()[ami] == etats()[exacte] == "valide" and len(lues) == 2, (etats()[ami], lues)  # une page en panne est relue une fois
+            assert sorted(etats()[x] for x in cases) == ["a_faire", "valide"]
+            publie = json.loads(c.db.execute("SELECT resultat FROM taches WHERE id=?", (annonce,)).fetchone()[0])
+            assert publie["texte"] == "Ne faites jamais ceci : " + fait["texte"] + " l4" and "entier" not in publie and publie["statut"] == "verifie", publie
+            vu = controler({"texte": fait["texte"] + " l4", "type": "astuce"}, {"code": "confirme", "preuves": [{"url": "https://code.claude.com/docs/en/mcp", "citation": fait["texte"] + " l4."}]}, lambda u: lire_doc("x"))[1]
+            lues.pop()
+            assert vu["entier"] == publie["texte"] and len(vu["entieres"]) == 1, vu
             assert all(etats()[t] != "valide" for t in (coupee, retire, officiel, refuses[-1])) and etats()[refuses[3]] == "valide"  # même d'une clé inscrite, si la phrase est entière
             assert c.docs == () and c.relire_docs(lire_doc) is False
             c.docs = None
@@ -6378,6 +6450,12 @@ def test_petit_modele():
         page = Page("x")
         page.html = "<h2>Why can't I record?</h2><p>Never do this:</p><ul><li>Open the port 25565.</li></ul>"
         assert not phrase_entiere("Open the port 25565.", page)  # la ligne au-dessus de la liste compte toujours
+        page = Page("x")
+        page.html = ("<h2>Ports</h2><p>Long début. Ne faites jamais ceci. Ça casse tout. Exemples :</p><ul><li>Ouvrir tous les ports.</li><li>Une phrase coupée, pas entière.</li></ul><h2>What not to do [edit]</h2><p>Share your key.</p>"
+                     "<h2>Outils</h2><table><tr><th>Outil</th><th>Effet</th></tr><tr><td>Noise</td><td>Generates white noise</td></tr><tr><td>Deux</td></tr></table><p>Fin.</p>"
+                     "<table><tr><th>Unsafe</th><th>Safe</th></tr><tr><td>Open all ports</td><td>Close all ports</td></tr></table><p>Ouvrir le port 25565.</p><h2>Jamais</h2><p>Lancer en root.</p><h2>Never</h2><p>Lancer en root.</p>")
+        assert [avec_annonce(x, page) for x in ("Ouvrir tous les ports.", "Share your key.", "Generates white noise")] == ["Ne faites jamais ceci. Ça casse tout. Exemples : Ouvrir tous les ports.", "What not to do : Share your key.", "Noise | Generates white noise"]
+        assert [x for x in ("Une phrase coupée", "pas entière", "Deux", "Open all ports", "Ouvrir le port 25565.", "Lancer en root.", "white noise", "absent") if avec_annonce(x, page)] == []  # coupé, colonne « Unsafe », déjà clair, annoncé de deux façons
         page = Page("x")
         page.html = "<p>Ouvrez le port 25565.\u2060 Fermez le port 25575 (rcon, etc.). Puis relancez.</p>"
         assert phrase_entiere("Ouvrez le port 25565.\u2060", page) and phrase_entiere("Ouvrez le port 25565.", page) and phrase_entiere("Fermez le port 25575 (rcon, etc.).", page) and not phrase_entiere("le port 25575 (rcon, etc.).", page)
