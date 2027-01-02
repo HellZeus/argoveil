@@ -1217,6 +1217,8 @@ def video_commune(client, d):
         fiche.unlink()
     if any((file / "a_faire").glob("*.txt")):
         return "pas maintenant, tes vidéos passent d'abord"
+    if os.environ.get("CYCLE_RECHERCHES") == "1":  # posé par travailleur.lancer : prise maintenant, elle attendrait derrière les recherches, et son prêt (2 jours) pourrait finir avant
+        return "pas maintenant, les recherches en attente passent d'abord"
     rep = client.envoyer("/video", manques=True, sait=True, tiktok=True)
     v, cherche = rep["video"], ""
     if rep.get("manques"):  # un sujet de la liste est presque vide : ce PC dit ce qui lui manque, même s'il a reçu une vidéo
@@ -1766,6 +1768,9 @@ def test():
                     return {"video": self.video, "manques": None}
             faux, lien_tt = Faux(), "https://www.tiktok.com/@A.b_C/video/7722257662485875999"
             nom_tt = recherche.ident(lien_tt)
+            os.environ["CYCLE_RECHERCHES"] = "1"
+            assert "recherches en attente" in video_commune(faux, d) and not faux.recus
+            del os.environ["CYCLE_RECHERCHES"]
             assert video_commune(faux, d) == f"{nom_tt} ajoutée à la file" and faux.recus[0][1]["tiktok"] is True
             assert (d / "file" / "a_faire" / f"{nom_tt}.txt").read_text(encoding="utf-8").strip() == lien_tt and C.but_pour("divers", nom_tt) == "tout"
             assert video_commune(faux, d) == "analyse en attente ou en cours"

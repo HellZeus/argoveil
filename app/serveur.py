@@ -543,6 +543,7 @@ _SUIVI = {
     "vidéo en échec : {} (Astra a échoué {} fois dessus)": "failed video: {} (Astra failed on it {} times)",
     "vidéo en échec : {} (le moteur s'est arrêté {} fois dessus)": "failed video: {} (the engine stopped on it {} times)",
     "vidéo en échec : {} ({})": "failed video: {} ({})",
+    "recherche web saturée : nouvel essai à {}": "web search overloaded: next try at {}",
 }
 _MODELES_SUIVI = [(re.compile(r"(\d\d:\d\d  )?" + "".join("(.+?)" if p == "{}" else re.escape(p) for p in re.split(r"(\{\})", fr)) + r"\Z", re.S), en) for fr, en in _SUIVI.items()]
 _CLES_SUIVI = ("derniers", "lignes")

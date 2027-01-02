@@ -161,6 +161,7 @@ class Travailleur:
         self.maj_avant = lambda: False  # posé par le serveur : vrai si une mise à jour sans clic s'installe avant la tâche
         self.installation = False    # le moteur vidéo s'installe : rien d'autre ne tourne
         self.echanges, self.echanges_a = False, 0.0  # vrai : l'étape en cours n'est que l'échange avec la base commune, sans carte graphique
+        self.repos_note = 0          # dernier repos de la recherche web écrit au journal
         self.tour_pauvres = False    # vrai : un paquet de catégories presque vides vient de passer, le reste passe une fois avant le suivant
         self.tour_anciens = False    # vrai : la dernière recherche poussée était pour des faits neufs, la suivante est pour les anciens
         self.accord = False          # la personne a cliqué « Reprendre » (mode « demander »)
@@ -456,9 +457,13 @@ class Travailleur:
                 self.compte_a, self.restes = time.time(), {**self.restes, **self.a_faire_cycle(r)}
             return "Base commune", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "commune"]
         self.tour_perso = False
-        # Tout le savoir déjà là est fini d'abord (vérifié, approfondi, revu, rangé dans le ciel) ;
-        # une nouvelle vidéo, même demandée en premier, seulement ensuite.
+        # Le savoir déjà là d'abord (vérifié, approfondi, revu, rangé dans le ciel), puis une vidéo demandée en premier,
+        # puis les anciens faits et les traductions, et seulement ensuite la vidéo suivante de la file.
         restes = self.restes = self.a_faire_cycle(r)
+        repos = restes.get("web_repos") or 0
+        if repos > time.time() and repos != self.repos_note:
+            self.repos_note = repos
+            self.noter(f"recherche web saturée : nouvel essai à {datetime.fromtimestamp(repos):%H:%M}")
         if leger:  # le ciel demande la carte graphique ; des vidéos cherchées toutes seules : seulement si la case est cochée (quota de la personne)
             restes.pop("ciel", None)
             if r.get("chercher_videos") is not True:
@@ -472,7 +477,7 @@ class Travailleur:
             if cle == "video_question":  # la question de la personne passe avant le reste de la file
                 if video_permise and not self.en_panne(analyse[0]) and (ids := self.premiers() or ([restes[cle]] if restes.get(cle) else [])) and self.preparer_lot(ids):
                     return analyse
-            elif self.en_panne(nom):
+            elif self.en_panne(nom) or cle in ("approfondir", "relire") and repos > time.time():
                 continue
             elif cle == "pauvres":  # un tour sur deux, jamais avant une vidéo demandée
                 self.tour_pauvres = bool(not self.tour_pauvres and restes.get(cle) and fond_permis and not (self.premiers() or restes.get("video_question")))
@@ -495,6 +500,12 @@ class Travailleur:
             self.tour_perso = True
             return "Base commune", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "commune"]
         return None
+
+    def recherches_avant(self, r):
+        """Des recherches ou des traductions passent-elles avant la prochaine vidéo de la file ?"""
+        x = self.restes or {}
+        recherches = (x.get("approfondir") or x.get("relire")) and not (x.get("web_repos") or 0) > time.time() and not self.en_panne("Recherche poussée") and not self.attente_astra(r, "texte")
+        return bool(recherches or x.get("traduire") and not self.leger_chatgpt(r) and not self.en_panne("Traduction des faits communs"))
 
     def attente_astra(self, r, pour="video"):
         """{texte, reprise, pour} tant que « Astra seul » attend (quota, Codex absent…), sinon None. « video » : vidéos et demandes de la
@@ -607,7 +618,7 @@ class Travailleur:
         cwd = RACINE / ("moteur" if cmd[-1].endswith(("lot.py", "leger.py")) else "cycle")
         commande = [cmd[0], "-I", "-c", ATTENDRE_GROUPE, *cmd[2:]]
         with open(self.donnees / "erreurs.log", "a", encoding="utf-8") as erreurs:
-            proc = subprocess.Popen(commande, cwd=cwd, env=self.env(r) | ({"CYCLE_RELAIS": "1"} if self.en_relais else {}), creationflags=SANS_FENETRE,
+            proc = subprocess.Popen(commande, cwd=cwd, env=self.env(r) | ({"CYCLE_RELAIS": "1"} if self.en_relais else {}) | ({"CYCLE_RECHERCHES": "1"} if self.recherches_avant(r) else {}), creationflags=SANS_FENETRE,
                                     stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=erreurs)
             self.erreurs_a, self.veille_a = os.fstat(erreurs.fileno()).st_size, 0.0
         k = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -982,6 +993,16 @@ def test():
         t.a_faire_cycle = lambda r: {"relire": 3, "traduire": 2}
         assert t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos"  # en panne : mises de côté, les vidéos ne sont jamais bloquées
         t.pannes.clear()
+        complet = {**DEFAUT, "yt2md": d, "profil": "complet"}
+        t.a_faire_cycle = lambda r: {"relire": 3, "approfondir": 4, "web_repos": time.time() + 600}
+        assert [t.prochaine_etape({"yt2md": d})[0] for _ in range(2)] == ["Analyse des vidéos"] * 2 and not t.recherches_avant(complet)  # web saturé : les vidéos passent, le compte reste vrai
+        assert t.restes["relire"] == 3 and sum("recherche web saturée" in x for x in t.journal) == 2  # une ligne par repos (ici l'heure change à chaque appel)
+        for restes, avant in (({"relire": 1}, True), ({"approfondir": 1}, True), ({"traduire": 1}, True), ({"relire": 0, "tri": 5}, False), (None, False)):
+            t.restes = restes
+            assert t.recherches_avant(complet) is avant, restes
+        t.restes, t.astra = {"relire": 1}, {"texte": {"texte": "x", "pour": "texte", "reprise": time.time() + 60}}
+        assert not t.recherches_avant({**complet, "analyse": "astra_seul"}) and t.recherches_avant(complet)  # quota ChatGPT du travail de fond épuisé : la vidéo commune peut être prise
+        t.astra = {}
         t.premiers = gardees
         t.a_faire_cycle = lambda r: {"approfondir": 9}
         assert t.prochaine_etape({"yt2md": d})[0] == "Recherche poussée"  # le savoir déjà là d'abord, même avant une vidéo demandée

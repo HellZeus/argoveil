@@ -280,7 +280,7 @@ def test():
             assert bool(qwen_verif.a_approfondir()) == bool(voulu_) == C.a_prouver("ia") and not C.actif("ia"), reglage
             assert bool(depots.a_suivre([{**fait(1), "preuve": "https://github.com/a/b"}])) == bool(voulu_)
             assert bool(qwen_verif.a_revoir([{**fait(1), "statut": "verifie", "date": "2020-01-01"}])) == bool(voulu_)
-        # sujet retiré par une personne qui en suit d'autres : prouvé après les vidéos, ni revu ni suivi ; sans aucun sujet : revu aussi
+        # sujet retiré par une personne qui en suit d'autres : prouvé après les faits de ses sujets, ni revu ni suivi ; sans aucun sujet : revu aussi
         neuf = {**fait(1), "statut": "probable", "reessayer": False}
         for buts, tenu in (({"autre": "x"}, False), ({}, True)):
             regler(buts=buts)

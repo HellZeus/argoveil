@@ -619,7 +619,7 @@ def chercher_preuves(serveur, sortie, f, confs, pages=None, maxi_pages=3, sauf=f
             pages = [r["url"] for r in C.recherche_web(requete, maxi=20 if garder else 5, exclure=qwen_doc.VIDEO_SITES)
                      if r.get("url", "").startswith("http") and (not garder or garder(r["url"]))]
         except (OSError, ValueError, KeyError, IndexError) as e:
-            sortie["note"] = f"Recherche web impossible : {e}"
+            sortie["note"] = f"{SANS_WEB} : {e}"
             return sortie
     contres = [] if contres is None else contres
     raisons, vus, lues = [], {C.source(c[0], f) for c in confs} | sauf, {c[0] for c in contres}
@@ -800,6 +800,7 @@ def reprendre_faux_avis():
     return len(repris)
 
 
+SANS_WEB = "Recherche web impossible"  # début de la note d'un fait dont la recherche n'a pas pu se faire : il repart en recherche poussée
 A_RELIRE = "Absent de la vidéo : sera relu avec un meilleur passage."
 
 
@@ -826,7 +827,7 @@ def relire_absent(serveur, f):
     source = f["source"]
     neuf = verifier_fait(serveur, {**f, "minutage": source.get("minutage", ""), "lecteur2": True, **({"astra": source["astra"]} if "astra" in source else {})},
                          source["video"], source.get("url", ""))
-    if neuf["note"].startswith("Recherche web impossible"):
+    if neuf["note"].startswith(SANS_WEB):
         return {"approfondi_essai": date.today().isoformat()}
     jour = date.today().isoformat()
     return {**{k: neuf[k] for k in ("statut", "preuve", "note")}, "verifie_le": jour,
@@ -840,9 +841,10 @@ def a_repousser(f):
     note = f.get("note", "")
     if note in (JAMAIS_CHERCHE, A_RELIRE) or f.get("reessayer") and f["statut"] in ("probable", "non_verifie", "conflit"):
         return True
-    if not (f["statut"] == "conflit" or f["statut"] == "non_verifie" and ("Aucune page" in note or note.startswith("N'est plus « Vérifié »"))):
+    repris = note.startswith(("N'est plus « Vérifié »", SANS_WEB))  # déjà prouvé une fois, ou jamais cherché : quel que soit le texte
+    if not (f["statut"] == "conflit" or f["statut"] == "non_verifie" and ("Aucune page" in note or repris)):
         return False
-    if f["statut"] == "non_verifie" and not note.startswith("N'est plus") and (len(f["texte"]) >= LONG or re.search(r"\d", f["texte"])):
+    if f["statut"] == "non_verifie" and not repris and (len(f["texte"]) >= LONG or re.search(r"\d", f["texte"])):
         return False
     try:
         jours = date.today().toordinal() - date.fromisoformat(f.get("approfondi", "")[:10]).toordinal()
@@ -852,8 +854,8 @@ def a_repousser(f):
 
 
 def apres(f):
-    """Long travail de fond : une recherche poussée sur deux, sinon après les vidéos (travailleur.prochaine_etape)."""
-    return f.get("note") == A_RELIRE or bool(f.get("reessayer")) or not C.but_du_theme(f.get("theme", ""))  # sujet que la personne ne suit pas : jamais avant ses vidéos ni les vidéos communes
+    """Long travail de fond : une recherche poussée sur deux, et tout est fini avant la vidéo suivante de la file (travailleur.prochaine_etape)."""
+    return f.get("note") == A_RELIRE or bool(f.get("reessayer")) or not C.but_du_theme(f.get("theme", ""))  # sujet que la personne ne suit pas, ou vidéo commune : après les faits de ses sujets
 
 
 def a_pousser(f):
@@ -938,19 +940,20 @@ def pousser_un(serveur, f):
             break
     marque = {"approfondi": f"{date.today().isoformat()} : {lues} pages, recherches {requetes[:n + 1]}"[:300]}
     return {**marque, **({**{k: nouveau[k] for k in ("statut", "preuve", "note")}, "verifie_le": date.today().isoformat()}
-                        if nouveau["statut"] in ("verifie", "conflit") or f["statut"] == "non_verifie" and nouveau["statut"] == "probable" or f.get("note") == JAMAIS_CHERCHE
+                        if nouveau["statut"] in ("verifie", "conflit") or f["statut"] == "non_verifie" and nouveau["statut"] == "probable" or f.get("note") == JAMAIS_CHERCHE or str(f.get("note")).startswith(SANS_WEB)
                         else {})}  # sans conclusion, la date d'avant reste
 
 
 WEB_RATES, WEB_REPOS_S = 3, 3600  # recherches web ratées de suite qui arrêtent le paquet ; repos avant d'en relancer un
 
 
-def web_en_panne():
-    """Les recherches poussées se reposent : sans cela, les vidéos, qui attendent leur fin, attendraient aussi longtemps que la recherche web est saturée."""
+def web_repos():
+    """Heure du prochain essai quand la recherche web est saturée, sinon 0. Sans ce repos, les vidéos, qui attendent la fin des recherches, attendraient aussi longtemps que dure la panne."""
     try:
-        return 0 <= time.time() - float((C.donnees() / "web_panne.txt").read_text(encoding="utf-8")) < WEB_REPOS_S
+        depuis = float((C.donnees() / "web_panne.txt").read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return False
+        return 0
+    return depuis + WEB_REPOS_S if 0 <= time.time() - depuis < WEB_REPOS_S else 0
 
 
 def approfondir_paquet(serveur, maxi=20, anciens=False):

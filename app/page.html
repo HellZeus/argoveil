@@ -364,7 +364,7 @@
           <section class="cache" id="blocTour" aria-labelledby="titreTour">
             <h2 id="titreTour" data-t="at.titre">Attend son tour</h2>
             <ul id="tour"></ul>
-            <p class="detail cache" id="tourNote" data-t="at.note">Les faits à chercher encore et les traductions passent avant la vidéo suivante, sauf si tu l’as demandée en premier.</p>
+            <p class="detail cache" id="tourNote" data-t="at.note">Quand c’est possible, les faits à chercher encore et les traductions sont finis avant la vidéo suivante.</p>
           </section>
         </div>
         <section aria-labelledby="titreTonCiel">
@@ -720,7 +720,7 @@ const TEXTES = {fr: {
   "un.conseils": "Étape {f} sur {n}",
   "at.titre": "Attend son tour",
   "et.pourCommune": "Vérification pour la base commune",
-  "at.note": "Les faits à chercher encore et les traductions passent avant la vidéo suivante, sauf si tu l’as demandée en premier.",
+  "at.note": "Quand c’est possible, les faits à chercher encore et les traductions sont finis avant la vidéo suivante.",
   "at.videos": "Vidéos à analyser",
   "at.tri": "Vidéos à trier",
   "at.verif": "Tes faits à vérifier",
@@ -729,6 +729,7 @@ const TEXTES = {fr: {
   "at.questions": "Demandes de ton IA",
   "at.approfondir": "Faits à chercher plus loin",
   "at.relire": "Faits à chercher encore",
+  "at.webRepos": "Recherche web saturée : nouvel essai à {h}. Les vidéos continuent.",
   "at.revoir": "Vieux faits à revérifier",
   "at.traduire": "Faits à traduire",
   "at.depots": "Logiciels à suivre",
@@ -1691,7 +1692,7 @@ en: {
   "un.conseils": "Step {f} of {n}",
   "at.titre": "Waiting for their turn",
   "et.pourCommune": "Checking for the shared base",
-  "at.note": "Facts to search again and translations come before the next video, unless you asked for it first.",
+  "at.note": "When possible, facts to search again and translations are finished before the next video.",
   "at.videos": "Videos to analyze",
   "at.tri": "Videos to sort",
   "at.verif": "Your facts to check",
@@ -1700,6 +1701,7 @@ en: {
   "at.questions": "Requests from your AI",
   "at.approfondir": "Facts to search deeper",
   "at.relire": "Facts to search again",
+  "at.webRepos": "Web search is overloaded: next try at {h}. Videos continue.",
   "at.revoir": "Old facts to recheck",
   "at.traduire": "Facts to translate",
   "at.depots": "Programs to track",
@@ -3986,7 +3988,7 @@ function dessiner() {
   const videos = Math.max(0, e.file.a_faire - (analyse && v.vivante && v.id && e.videos?.some(x => x.id === v.id && x.etat === 'a_faire') ? 1 : 0));
   const attendent = [...['tri', 'verif', 'pages', 'documents', 'questions', 'approfondir', 'relire', 'revoir', 'traduire', 'depots', 'comptes', 'recherche', 'veille', 'idees', 'ciel'].map(k => [k, apresPaquet(k)]), ['videos', videos],
     ['commune', cle === 'commune' || e.reglages.commune_choix !== 'commune' ? 0 : e.aide.attente]].filter(([, n]) => n > 0);
-  poser('tour', attendent.map(([k, n]) => `<li>${t('at.' + k)} <b>${fr(n)}</b></li>`).join(''));
+  poser('tour', (e.restes.web_repos > Date.now() / 1000 ? `<li>${t('at.webRepos', {h: heure(e.restes.web_repos)})}</li>` : '') + attendent.map(([k, n]) => `<li>${t('at.' + k)} <b>${fr(n)}</b></li>`).join(''));
   $('blocTour').classList.toggle('cache', !attendent.length);
   $('tourNote').classList.toggle('cache', !videos || !attendent.some(([k]) => k === 'relire' || k === 'traduire'));
   // « Détails du travail » : les lignes seulement, le compteur est au-dessus
