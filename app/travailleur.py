@@ -500,7 +500,7 @@ class Travailleur:
             self.tour_perso = True
             return "Base commune", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "commune"]
         # les 2es recherches des faits que la 1re n'a pas prouvés : 1 sur 100 réussit, donc après tout le reste, même les vidéos et la base commune (voulu le 02/01/2027)
-        if restes.get("secondes") and not restes.get("pauvres") and fond_permis and not self.en_panne("Recherche poussée") and repos <= time.time():
+        if restes.get("secondes") and (not restes.get("pauvres") or self.en_panne("Pages web")) and fond_permis and not self.en_panne("Recherche poussée") and repos <= time.time():
             return "Recherche poussée", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "secondes"]
         return None
 
@@ -1003,6 +1003,9 @@ def test():
         assert t.prochaine_etape({"yt2md": d})[1][-1] == "secondes"
         t.a_faire_cycle = lambda r: {"secondes": 5, "pauvres": 9}
         assert {(e := t.prochaine_etape({"yt2md": d})) and e[1][-1] for _ in range(4)} == {"pauvres", None}  # un tour sur deux pour les pages : l'autre n'est pas pour elles
+        t.pannes["Pages web"] = time.time() + 60
+        assert t.prochaine_etape({"yt2md": d})[1][-1] == "secondes"  # pages mises de côté après une panne : on ne les attend pas
+        del t.pannes["Pages web"]
         t.a_faire_cycle, communes = lambda r: {"secondes": 5}, t.commune_a_faire
         t.commune_a_faire = lambda r: True
         assert {t.prochaine_etape({"yt2md": d})[1][-1] for _ in range(4)} == {"commune"}

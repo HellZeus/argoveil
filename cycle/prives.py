@@ -118,6 +118,7 @@ def echanger(client, donnees):
             if change := changement(r["reponse"], f["statut"]):
                 f.update(change)
                 f.pop("reessayer", None)
+                f.pop("seconde", None)  # l'autre machine a fait les deux
                 if f["statut"] == "verifie":
                     f.pop("avant", None)
                 ranges += 1

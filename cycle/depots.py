@@ -95,6 +95,7 @@ def confirmer_officiel():
             f.update(statut="verifie", verifie_le=date.today().isoformat(),
                      note=re.sub(r"\[(?:autre|reconnue)\](?= " + re.escape(f["preuve"]) + ")", "[officielle]", note.removeprefix("Une seule source, pas officielle : "), count=1))
             f.pop("avant", None)
+            f.pop("seconde", None)  # prouvé : s'il perd « Vérifié » un jour, il repart d'une recherche neuve
             n += 1
     if n:
         C.ecrire_jsonl(C.base() / "faits.jsonl", faits)
@@ -272,14 +273,14 @@ def test():
             assert C.niveau(page, {"sujet": "x", "texte": t}) != "officielle", t
         git = "https://git-scm.com/docs/git-log"
         appui = f"Une seule source, pas officielle : [autre] {page} : Qwen : oui Citation : « pip install »"
-        C.ecrire_jsonl(C.base() / "faits.jsonl", [{**f("F1", page), **dit, "type": "outil", "statut": "probable", "note": appui, "source": {"video": "v"}},
-                                                  {**f("F2", page), "sujet": "x", "texte": "Un autre outil.", "type": "outil", "statut": "probable", "note": appui, "source": {"video": "v"}},
+        C.ecrire_jsonl(C.base() / "faits.jsonl", [{**f("F1", page), **dit, "type": "outil", "statut": "probable", "note": appui, "seconde": {"requete": "q"}, "source": {"video": "v"}},
+                                                  {**f("F2", page), "sujet": "x", "texte": "Un autre outil.", "type": "outil", "statut": "probable", "note": appui, "seconde": {"requete": "q"}, "source": {"video": "v"}},
                                                   *({**f(i, git), "sujet": "git", "texte": t, "type": "astuce", "statut": "probable", "note": n + appui.replace(page, git), "source": {"video": "v"}}
                                                     for i, t, n in (("F3", "git log liste les commits.", ""), ("F4", "git log est 3 fois plus rapide.", ""), ("F5", "git log liste tout.", "Doc officielle, mais le juge ne retrouve pas tout le fait ; ")))])
         assert confirmer_officiel() == 2 and confirmer_officiel() == 0
         a, b, *docs = C.lire(C.base() / "faits.jsonl")
         assert [x["statut"] for x in docs] == ["verifie", "probable", "probable"], docs
-        assert (a["statut"], b["statut"]) == ("verifie", "probable") and a["note"].startswith(f"[officielle] {page} : "), a
+        assert (a["statut"], b["statut"]) == ("verifie", "probable") and ("seconde" in a, "seconde" in b) == (False, True) and a["note"].startswith(f"[officielle] {page} : "), a
 
         # GitHub refuse seulement ses recherches : les projets passent tous, une seule recherche est tentée, et l'original reste à contrôler
         def sans_recherche(c):
