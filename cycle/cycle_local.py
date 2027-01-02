@@ -979,6 +979,7 @@ def test_conflit_et_video():
             assert qwen_verif.approfondir_paquet("srv") == 1 and len(lu) == 1 and seul()["seconde"]["requete"] == "q2", seul()
             assert pousser() == {"approfondir": 0, "relire": 0, "secondes": 1, "a_chercher": 1} and not qwen_verif.a_approfondir()
             assert not qwen_verif.a_seconder([{**seul(), "statut": "verifie"}]) and not qwen_verif.a_seconder([{**seul(), "reessayer": True}])  # prouvé autrement, ou déjà dans la file normale
+            from unittest.mock import patch
             deux_sujets = [{**seul(), "id": "AUTRE", "theme": "inconnu-x"}, seul()]
             with patch.object(C, "but_du_theme", lambda t: t == fait["theme"]), patch.object(C, "a_prouver", lambda t: True):
                 assert [f["id"] for f in qwen_verif.a_seconder(deux_sujets)] == ["F00003", "AUTRE"]  # les sujets suivis d'abord, comme la 1re recherche
