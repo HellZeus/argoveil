@@ -3988,8 +3988,8 @@ function dessiner() {
   const enPaquet = cle === 'approfondir' && lot?.secondes ? 'secondes' : cle === 'approfondir' && lot?.anciens ? 'relire' : cle;  // « Recherche poussée » : un paquet sur deux est pour les anciens faits
   const apresPaquet = k => k !== enPaquet ? e.restes[k] : ['tri', 'verif', 'pages', 'documents', 'approfondir', 'relire', 'secondes', 'revoir', 'traduire'].includes(k) ? e.restes[k] - (lot?.total || 0) : 0;
   const videos = Math.max(0, e.file.a_faire - (analyse && v.vivante && v.id && e.videos?.some(x => x.id === v.id && x.etat === 'a_faire') ? 1 : 0));
-  const attendent = [...['tri', 'verif', 'pages', 'documents', 'questions', 'approfondir', 'relire', 'revoir', 'traduire', 'depots', 'comptes', 'recherche', 'veille', 'idees', 'ciel'].map(k => [k, apresPaquet(k)]), ['videos', videos], ['secondes', apresPaquet('secondes')],
-    ['commune', cle === 'commune' || e.reglages.commune_choix !== 'commune' ? 0 : e.aide.attente]].filter(([, n]) => n > 0);
+  const attendent = [...['tri', 'verif', 'pages', 'documents', 'questions', 'approfondir', 'relire', 'revoir', 'traduire', 'depots', 'comptes', 'recherche', 'veille', 'idees', 'ciel'].map(k => [k, apresPaquet(k)]), ['videos', videos],
+    ['commune', cle === 'commune' || e.reglages.commune_choix !== 'commune' ? 0 : e.aide.attente], ['secondes', apresPaquet('secondes')]].filter(([, n]) => n > 0);
   poser('tour', (e.restes.web_repos > Date.now() / 1000 ? `<li style="grid-column:1/-1">${t('at.webRepos', {h: heure(e.restes.web_repos)})}</li>` : '') + attendent.map(([k, n]) => `<li>${t('at.' + k)} <b>${fr(n)}</b></li>`).join(''));
   $('blocTour').classList.toggle('cache', !attendent.length);
   $('tourNote').classList.toggle('cache', !videos || !attendent.some(([k]) => k === 'relire' || k === 'traduire'));

@@ -9,12 +9,13 @@
   python -I cycle_local.py approfondir  jusqu'à 20 faits « Probable », puis « En conflit » ou « Non vérifié » faute de page, cherchés plus loin sur le web
   python -I cycle_local.py comptes    toutes les 6 heures, nouvelles vidéos des comptes suivis (réglage « comptes ») ; sans Qwen
   python -I cycle_local.py veille     une fois par jour, pages récentes sur les mots suivis (réglage « veille ») ; sans Qwen
+  python -I cycle_local.py secondes   quand rien d'autre n'attend : la 2e recherche des faits que la 1re n'a pas prouvés
   python -I cycle_local.py recherche  met de nouvelles vidéos courtes dans file\a_faire (chaînes fiables, puis manques sans page) ; sans Qwen
   python -I cycle_local.py revoir     revérifie jusqu'à 10 faits « Vérifié » (90 jours passés, ou nouveau fait très proche) ; remplace ceux dont la valeur a changé
   python -I cycle_local.py depots     regarde les projets GitHub qui servent de preuve (nouvelle version, archivé, disparu) ; sans Qwen
   python -I cycle_local.py idees      une fois par jour et par sujet, quelques idées à essayer tirées des faits nouveaux
   python -I cycle_local.py ciel       place les nouveaux faits dans le ciel du savoir et nomme ses sous-sujets
-  python -I cycle_local.py a_faire  affiche {"tri": n, "verif": n, "pages": n, "questions": n, "conseils": n, "video_question": id, "veille": n, "approfondir": n, "relire": n, "recherche": n, "depots": n, "idees": n, "revoir": n, "bouge": n, "ciel": n} sans démarrer Qwen
+  python -I cycle_local.py a_faire  affiche {"tri": n, "verif": n, "pages": n, "questions": n, "conseils": n, "video_question": id, "veille": n, "approfondir": n, "relire": n, "secondes": n, "recherche": n, "depots": n, "idees": n, "revoir": n, "bouge": n, "ciel": n} sans démarrer Qwen
   python -I cycle_local.py test     contrôle rapide, sans Qwen
 
 Variables d'environnement : CYCLE_DONNEES, CYCLE_REGLAGES, CYCLE_YT2MD, CYCLE_ANALYSES (voir REGLAGES_FORMAT.md).
@@ -978,6 +979,11 @@ def test_conflit_et_video():
             assert qwen_verif.approfondir_paquet("srv") == 1 and len(lu) == 1 and seul()["seconde"]["requete"] == "q2", seul()
             assert pousser() == {"approfondir": 0, "relire": 0, "secondes": 1, "a_chercher": 1} and not qwen_verif.a_approfondir()
             assert not qwen_verif.a_seconder([{**seul(), "statut": "verifie"}]) and not qwen_verif.a_seconder([{**seul(), "reessayer": True}])  # prouvé autrement, ou déjà dans la file normale
+            deux_sujets = [{**seul(), "id": "AUTRE", "theme": "inconnu-x"}, seul()]
+            with patch.object(C, "but_du_theme", lambda t: t == fait["theme"]), patch.object(C, "a_prouver", lambda t: True):
+                assert [f["id"] for f in qwen_verif.a_seconder(deux_sujets)] == ["F00003", "AUTRE"]  # les sujets suivis d'abord, comme la 1re recherche
+            with patch.object(C, "garde_au_travail", lambda t: True), patch.object(C, "en_pause", lambda t: True):
+                assert qwen_verif.arretes()["en_pause"] == 1  # l'écran dit pourquoi elle ne partira pas
             qwen_verif.pages_poussees = lambda *a: (_ for _ in ()).throw(OSError())
             assert qwen_verif.approfondir_paquet("srv", secondes=True) == 1 and seul()["seconde"] and (pousser()["secondes"], pousser()["a_chercher"]) == (0, 1)  # web en panne : gardée pour demain, et toujours dite « à chercher »
             C.ecrire_jsonl(C.base() / "faits.jsonl", [{k: v for k, v in seul().items() if k != "approfondi_essai"}])

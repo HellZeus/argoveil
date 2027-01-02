@@ -864,11 +864,15 @@ def a_pousser(f):
     return f["statut"] == "probable" and not f.get("approfondi") or a_repousser(f)
 
 
+def tour(f):
+    return apres(f), not C.but_du_theme(f["theme"]), f["statut"] != "probable", C.rang(f["theme"])
+
+
 def a_approfondir(faits=None):
     """Les « Probable » jamais poussés d'abord, puis les « En conflit » et « Non vérifié » à revoir, puis les anciens « absents » à relire."""
     faits = C.lire(C.base() / "faits.jsonl") if faits is None else faits
     return sorted((f for f in faits if a_pousser(f) and f.get("approfondi_essai") != date.today().isoformat() and C.a_prouver(f.get("theme", ""))),
-                  key=lambda f: (apres(f), not C.but_du_theme(f["theme"]), f["statut"] != "probable", C.rang(f["theme"])))
+                  key=tour)
 
 
 def seconde_attend(f):
@@ -877,13 +881,13 @@ def seconde_attend(f):
 
 def a_seconder(faits):
     """Ceux dont la 2e recherche attend : seulement quand il n'y a plus rien d'autre à faire, même plus de vidéo (travailleur.prochaine_etape)."""
-    return [f for f in faits if seconde_attend(f) and not f.get("remplace_par") and not a_pousser(f)
-            and not prives.ailleurs(f) and f.get("approfondi_essai") != date.today().isoformat() and C.a_prouver(f.get("theme", ""))]
+    return sorted((f for f in faits if seconde_attend(f) and not f.get("remplace_par") and not a_pousser(f)
+            and not prives.ailleurs(f) and f.get("approfondi_essai") != date.today().isoformat() and C.a_prouver(f.get("theme", ""))), key=tour)
 
 
 def arretes():
     """Faits qui attendraient pour toujours sans que la personne le sache : leur sujet n'a pas de but (et elle garde ses faits chez elle), ou elle l'a mis en pause."""
-    par = Counter(f.get("theme", "") for f in C.lire(C.base() / "faits.jsonl") if not f.get("remplace_par") and a_pousser(f))
+    par = Counter(f.get("theme", "") for f in C.lire(C.base() / "faits.jsonl") if not f.get("remplace_par") and (a_pousser(f) or seconde_attend(f) and not prives.ailleurs(f)))
     sans = Counter({t: n for t, n in par.items() if not C.garde_au_travail(t)})
     pause = Counter({t: n for t, n in par.items() if t not in sans and C.en_pause(t)})
     gardes = set(candidats_en_attente())  # faits neufs d'un sujet en pause : leur fichier attend dans candidats
