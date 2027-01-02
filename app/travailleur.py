@@ -495,13 +495,13 @@ class Travailleur:
         # une vidéo à la fois, et seulement quand plus rien n'attend une recherche ou une traduction (voulu le 02/01/2027 : 549 min de vidéos contre 58 de recherches en un jour, les faits s'entassaient)
         if video_permise and not self.en_panne(analyse[0]) and any((self.file / "a_faire").glob("*.txt")) and self.preparer_lot():
             return analyse
-        # les 2es recherches des faits que la 1re n'a pas prouvés : 1 sur 100 réussit, donc après tout le reste, même les vidéos (voulu le 02/01/2027)
-        if restes.get("secondes") and fond_permis and not self.en_panne("Recherche poussée") and repos <= time.time():
-            return "Recherche poussée", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "secondes"]
         # plus rien d'autre à faire : la base commune passe même deux fois de suite
         if not self.en_panne("Base commune") and self.commune_a_faire(r):
             self.tour_perso = True
             return "Base commune", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "commune"]
+        # les 2es recherches des faits que la 1re n'a pas prouvés : 1 sur 100 réussit, donc après tout le reste, même les vidéos et la base commune (voulu le 02/01/2027)
+        if restes.get("secondes") and not restes.get("pauvres") and fond_permis and not self.en_panne("Recherche poussée") and repos <= time.time():
+            return "Recherche poussée", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "secondes"]
         return None
 
     def recherches_avant(self, r):
@@ -1001,6 +1001,12 @@ def test():
         assert t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos"  # une 2e recherche ne passe jamais avant une vidéo
         file_, t.file = t.file, Path(d, "file_vide")
         assert t.prochaine_etape({"yt2md": d})[1][-1] == "secondes"
+        t.a_faire_cycle = lambda r: {"secondes": 5, "pauvres": 9}
+        assert {(e := t.prochaine_etape({"yt2md": d})) and e[1][-1] for _ in range(4)} == {"pauvres", None}  # un tour sur deux pour les pages : l'autre n'est pas pour elles
+        t.a_faire_cycle, communes = lambda r: {"secondes": 5}, t.commune_a_faire
+        t.commune_a_faire = lambda r: True
+        assert {t.prochaine_etape({"yt2md": d})[1][-1] for _ in range(4)} == {"commune"}
+        t.commune_a_faire, t.tour_perso = communes, False
         t.a_faire_cycle = lambda r: {"secondes": 5, "recherche": 1}
         assert t.prochaine_etape({"yt2md": d})[1][-1] == "recherche"
         t.a_faire_cycle = lambda r: {"secondes": 5, "web_repos": time.time() + 600}

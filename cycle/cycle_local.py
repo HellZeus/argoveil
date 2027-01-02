@@ -67,8 +67,7 @@ def pousser():
     faits = qwen_verif.a_approfondir(tous)
     relire = sum(map(qwen_verif.apres, faits))
     # « a_chercher », pour l'écran « À vérifier » : aussi ceux d'un sujet en pause, déjà essayés aujourd'hui ou confiés à une autre machine
-    secondes = qwen_verif.a_seconder(tous)
-    return {"approfondir": len(faits) - relire, "relire": relire, "secondes": len(secondes), "a_chercher": len(secondes) + sum(qwen_verif.a_pousser(f) or qwen_verif.prives.ailleurs(f) for f in tous if not f.get("remplace_par"))}
+    return {"approfondir": len(faits) - relire, "relire": relire, "secondes": len(qwen_verif.a_seconder(tous)), "a_chercher": sum(qwen_verif.a_pousser(f) or qwen_verif.prives.ailleurs(f) or qwen_verif.seconde_attend(f) for f in tous if not f.get("remplace_par"))}
 
 
 def a_faire():
@@ -151,7 +150,7 @@ def lancer(etape):
         if reste["recherche"]:
             outils_video()
         return recherche.passage_recherche() if reste["recherche"] else C.Suivi("recherche", 0).fin()
-    raise SystemExit(f"étape inconnue : {etape} (commune, prives, tri, verif, veille, comptes, pages, questions, conseils, approfondir, anciens, recherche, depots, idees, revoir, ciel, traduire, a_faire, test)")
+    raise SystemExit(f"étape inconnue : {etape} (commune, prives, tri, verif, veille, comptes, pages, questions, conseils, approfondir, anciens, secondes, recherche, depots, idees, revoir, ciel, traduire, a_faire, test)")
 
 
 # ---------- test sans Qwen ----------
@@ -980,7 +979,7 @@ def test_conflit_et_video():
             assert pousser() == {"approfondir": 0, "relire": 0, "secondes": 1, "a_chercher": 1} and not qwen_verif.a_approfondir()
             assert not qwen_verif.a_seconder([{**seul(), "statut": "verifie"}]) and not qwen_verif.a_seconder([{**seul(), "reessayer": True}])  # prouvé autrement, ou déjà dans la file normale
             qwen_verif.pages_poussees = lambda *a: (_ for _ in ()).throw(OSError())
-            assert qwen_verif.approfondir_paquet("srv", secondes=True) == 1 and seul()["seconde"] and not pousser()["secondes"]  # web en panne : gardée pour demain
+            assert qwen_verif.approfondir_paquet("srv", secondes=True) == 1 and seul()["seconde"] and (pousser()["secondes"], pousser()["a_chercher"]) == (0, 1)  # web en panne : gardée pour demain, et toujours dite « à chercher »
             C.ecrire_jsonl(C.base() / "faits.jsonl", [{k: v for k, v in seul().items() if k != "approfondi_essai"}])
             qwen_verif.pages_poussees = lambda f, q, deja: [f"https://{q}.fr/p"]
             assert qwen_verif.approfondir_paquet("srv", secondes=True) == 1 and "seconde" not in seul() and not pousser()["secondes"], seul()

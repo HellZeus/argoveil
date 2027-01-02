@@ -871,9 +871,13 @@ def a_approfondir(faits=None):
                   key=lambda f: (apres(f), not C.but_du_theme(f["theme"]), f["statut"] != "probable", C.rang(f["theme"])))
 
 
+def seconde_attend(f):
+    return bool(f.get("seconde")) and f["statut"] in ("probable", "non_verifie", "conflit")
+
+
 def a_seconder(faits):
     """Ceux dont la 2e recherche attend : seulement quand il n'y a plus rien d'autre à faire, même plus de vidéo (travailleur.prochaine_etape)."""
-    return [f for f in faits if f.get("seconde") and f["statut"] in ("probable", "non_verifie", "conflit") and not f.get("remplace_par") and not a_pousser(f)
+    return [f for f in faits if seconde_attend(f) and not f.get("remplace_par") and not a_pousser(f)
             and not prives.ailleurs(f) and f.get("approfondi_essai") != date.today().isoformat() and C.a_prouver(f.get("theme", ""))]
 
 
