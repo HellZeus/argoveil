@@ -496,6 +496,7 @@ _SUIVI = {
     "vidéo commune : plus demandée": "shared video: no longer requested",
     "vidéo commune : analyse en attente ou en cours": "shared video: analysis waiting or running",
     "vidéo commune : pas maintenant, tes vidéos passent d'abord": "shared video: not now, your videos come first",
+    "vidéo commune : pas maintenant, les recherches en attente passent d'abord": "shared video: not now, waiting searches come first",
     "vidéo commune : aucune à analyser": "shared video: none to analyze",
     "vidéo commune : déjà analysée ici": "shared video: already analyzed here",
     "vidéo commune : pas visible par tout le monde, rendue": "shared video: not visible to everyone, returned",
@@ -543,7 +544,6 @@ _SUIVI = {
     "vidéo en échec : {} (Astra a échoué {} fois dessus)": "failed video: {} (Astra failed on it {} times)",
     "vidéo en échec : {} (le moteur s'est arrêté {} fois dessus)": "failed video: {} (the engine stopped on it {} times)",
     "vidéo en échec : {} ({})": "failed video: {} ({})",
-    "recherche web saturée : nouvel essai à {}": "web search overloaded: next try at {}",
 }
 _MODELES_SUIVI = [(re.compile(r"(\d\d:\d\d  )?" + "".join("(.+?)" if p == "{}" else re.escape(p) for p in re.split(r"(\{\})", fr)) + r"\Z", re.S), en) for fr, en in _SUIVI.items()]
 _CLES_SUIVI = ("derniers", "lignes")
@@ -2616,6 +2616,9 @@ def test():
                             or any(x in exemple for x in ("carte de la base commune", "aide à la vérification", "vidéo commune", "sujet 7", "7 : 7 logiciel")), (source.name, exemple)
                     elif isinstance(a, ast.Constant):
                         assert tr_suivi(a.value) != a.value, (source.name, a.value)
+        video = next(f for f in ast.parse((ICI.parent / "cycle" / "commune.py").read_text(encoding="utf-8")).body if getattr(f, "name", "") == "video_commune")
+        for phrase in (n.value.value for n in ast.walk(video) if isinstance(n, ast.Return) and isinstance(n.value, ast.Constant)):
+            assert tr_suivi(f"vidéo commune : {phrase}") != f"vidéo commune : {phrase}", phrase  # dispensée plus haut : chaque réponse fixe est contrôlée ici
         garde = {"sujet": "Réseau", "texte": "Si le routeur ne répond plus", "raison": "donnée privée"}
         assert traduire({"gardes": [garde]}, "en") == {"gardes": [{**garde, "raison": "private data"}]}  # le fait de la personne reste tel quel
         assert traduire({"resultats": {"modeles": [{"raison": "lecture des images réelles 0.50 sous 0.6"}], "choix": {"pourquoi": "Choisi par toi dans la liste."}}}, "en") == {

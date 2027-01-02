@@ -56,7 +56,7 @@ PAQUET_TRI, PAQUET_PAGES, PAQUET_POUSSE, PAQUET_REVOIR, PAQUET_TRADUIRE = 40, 15
 
 
 def revoir():
-    """« bouge » = faits dont le projet GitHub a changé : ils passent avant les vidéos ; les autres vieux faits, après."""
+    """« bouge » = faits dont le projet GitHub a changé : ils passent avant les autres vieux faits ; tous, avant la vidéo suivante."""
     faits, suivis = qwen_verif.a_revoir(), depots.connus()
     return {"revoir": len(faits), "bouge": sum(depots.bouge(f, suivis) for f in faits)}
 

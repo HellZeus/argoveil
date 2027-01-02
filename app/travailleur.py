@@ -1,7 +1,7 @@
 """Travailleur du logiciel : lance chaque étape comme un programme à part, l'arrête net (arbre entier)
 dès qu'il faut faire une pause, et la relance ensuite : chaque étape reprend là où elle en était
 (vidéo déjà téléchargée, transcription gardée, images décrites gardées groupe par groupe, faits gardés un par un).
-Ordre : vidéos d'abord, puis tri, vérification, pages web.  Test : python -I travailleur.py test"""
+Ordre : tri, vérification, pages web et recherches d'abord, traductions ensuite, puis une seule vidéo (voir prochaine_etape).  Test : python -I travailleur.py test"""
 import ctypes
 import hashlib
 import json
