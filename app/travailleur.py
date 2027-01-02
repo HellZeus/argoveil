@@ -495,6 +495,9 @@ class Travailleur:
         # une vidéo à la fois, et seulement quand plus rien n'attend une recherche ou une traduction (voulu le 02/01/2027 : 549 min de vidéos contre 58 de recherches en un jour, les faits s'entassaient)
         if video_permise and not self.en_panne(analyse[0]) and any((self.file / "a_faire").glob("*.txt")) and self.preparer_lot():
             return analyse
+        # les 2es recherches des faits que la 1re n'a pas prouvés : 1 sur 100 réussit, donc après tout le reste, même les vidéos (voulu le 02/01/2027)
+        if restes.get("secondes") and fond_permis and not self.en_panne("Recherche poussée") and repos <= time.time():
+            return "Recherche poussée", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "secondes"]
         # plus rien d'autre à faire : la base commune passe même deux fois de suite
         if not self.en_panne("Base commune") and self.commune_a_faire(r):
             self.tour_perso = True
@@ -994,9 +997,20 @@ def test():
         assert t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos"  # en panne : mises de côté, les vidéos ne sont jamais bloquées
         t.pannes.clear()
         complet = {**DEFAUT, "yt2md": d, "profil": "complet"}
+        t.a_faire_cycle = lambda r: {"secondes": 5}
+        assert t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos"  # une 2e recherche ne passe jamais avant une vidéo
+        file_, t.file = t.file, Path(d, "file_vide")
+        assert t.prochaine_etape({"yt2md": d})[1][-1] == "secondes"
+        t.a_faire_cycle = lambda r: {"secondes": 5, "recherche": 1}
+        assert t.prochaine_etape({"yt2md": d})[1][-1] == "recherche"
+        t.a_faire_cycle = lambda r: {"secondes": 5, "web_repos": time.time() + 600}
+        assert t.prochaine_etape({"yt2md": d}) is None
+        t.file = file_
+        t.restes = {"secondes": 5}
+        assert not t.recherches_avant(complet)  # n'empêche pas de prendre une vidéo commune
         t.a_faire_cycle = lambda r: {"relire": 3, "approfondir": 4, "web_repos": time.time() + 600}
         assert [t.prochaine_etape({"yt2md": d})[0] for _ in range(2)] == ["Analyse des vidéos"] * 2 and not t.recherches_avant(complet)  # web saturé : les vidéos passent, le compte reste vrai
-        assert t.restes["relire"] == 3 and sum("recherche web saturée" in x for x in t.journal) == 2  # une ligne par repos (ici l'heure change à chaque appel)
+        assert t.restes["relire"] == 3 and sum("recherche web saturée" in x for x in t.journal) == 3  # une ligne par repos (ici l'heure change à chaque appel)
         for restes, avant in (({"relire": 1}, True), ({"approfondir": 1}, True), ({"traduire": 1}, True), ({"relire": 0, "tri": 5}, False), (None, False)):
             t.restes = restes
             assert t.recherches_avant(complet) is avant, restes

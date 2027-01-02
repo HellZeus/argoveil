@@ -29,7 +29,7 @@ ETAPES = {
 RESTES = {
     "tri": "Informations à trier", "verif": "Informations à vérifier",
     "ciel": "Ciel du savoir", "veille": "Actualité du jour", "comptes": "Comptes à lire", "pages": "Pages à lire",
-    "questions": "Demandes à traiter", "approfondir": "Recherches poussées", "relire": "Faits à chercher encore",
+    "questions": "Demandes à traiter", "approfondir": "Recherches poussées", "relire": "Faits à chercher encore", "secondes": "Deuxièmes recherches",
     "recherche": "Recherches de vidéos", "depots": "Projets à suivre", "idees": "Sujets avec de nouvelles idées",
     "traduire": "Faits communs à traduire", "sans_but": "Faits d’un sujet sans but", "en_pause": "Faits d’un sujet en pause",
     "bouge": "Vérifications prioritaires", "revoir": "Informations à vérifier de nouveau",

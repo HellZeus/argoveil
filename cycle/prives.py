@@ -233,7 +233,7 @@ def _repondre(client, serveur, t, m):
     import qwen_verif
     try:
         with qwen_verif.qwen_doc.tache_commune():
-            r = qwen_verif.pousser_un(serveur, {**t["fait"], "statut": "non_verifie", "preuve": "", "note": "", "pages_chef": t.get("pages") or []})
+            r = qwen_verif.pousser_un(serveur, {**t["fait"], "statut": "non_verifie", "preuve": "", "note": "", "pages_chef": t.get("pages") or []}, deux=True)
     except BaseException:
         client.envoyer("/prives", action="rendre", id=t["id"], jeton=t["jeton"])
         raise
@@ -334,7 +334,7 @@ def test():
             vrai = qwen_verif.pousser_un
             try:
                 bonne = "[officielle] https://github.com/a/b : Citation : « Le port numéro un est ouvert par défaut. »"
-                qwen_verif.pousser_un = lambda s, f: {"approfondi": "2026 : 3 pages", "statut": "verifie", "preuve": "https://github.com/a/b", "note": bonne, "verifie_le": "x"}
+                qwen_verif.pousser_un = lambda s, f, **k: {"approfondi": "2026 : 3 pages", "statut": "verifie", "preuve": "https://github.com/a/b", "note": bonne, "verifie_le": "x"}
                 with patch.object(K.index_docs, "pour_fait", lambda dossier, f: ["https://docs.papermc.io/a"]):
                     assert pc["aide"].envoyer("/prives", action="prendre")["fait"]["pages"] == ["https://docs.papermc.io/a"]
                 a1 = pc["aide"].envoyer("/prives", action="prendre")["fait"]
@@ -343,10 +343,10 @@ def test():
                 assert a1["id"] != a2["id"] and pc["aide"].envoyer("/prives", action="prendre")["fait"]["id"] == a1["id"]
                 assert pc["aide2"].envoyer("/prives", action="repondre", id=a1["id"], jeton=a2["jeton"], reponse={"approfondi": "x"})["resultat"] == "trop_tard"
                 assert faire_un(pc["aide"], "") == "recu"
-                qwen_verif.pousser_un = lambda s, f: {"approfondi": "2026 : 6 pages"}
+                qwen_verif.pousser_un = lambda s, f, **k: {"approfondi": "2026 : 6 pages"}
                 assert faire_un(pc["aide2"], "") == "recu"
                 recus = []  # les pages préparées par le serveur arrivent jusqu'à la vérification
-                qwen_verif.pousser_un = lambda s, f: recus.append(f["pages_chef"]) or {"approfondi_essai": "2026"}
+                qwen_verif.pousser_un = lambda s, f, **k: recus.append(f["pages_chef"]) or {"approfondi_essai": "2026"}
                 with patch.object(K.index_docs, "pour_fait", lambda dossier, f: ["https://docs.papermc.io/a"]):
                     assert [faire_un(pc["aide"], "") for _ in range(K.PRIVES_ESSAIS)] == ["rendue"] * K.PRIVES_ESSAIS and faire_un(pc["aide"], "") == "rien" and recus == [["https://docs.papermc.io/a"]] * K.PRIVES_ESSAIS, recus
             finally:
@@ -506,7 +506,7 @@ def test():
             assert echanger(pc["maison"], d) == (0, 12)
             cherches, tenus, ensemble, barriere = [], set(), [], threading.Barrier(4, timeout=20)
 
-            def lent(s, f):
+            def lent(s, f, **k):
                 cherches.append(f["id"])
                 barriere.wait()
                 ensemble.append(len(tenus))

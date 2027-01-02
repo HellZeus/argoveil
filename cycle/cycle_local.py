@@ -67,7 +67,8 @@ def pousser():
     faits = qwen_verif.a_approfondir(tous)
     relire = sum(map(qwen_verif.apres, faits))
     # « a_chercher », pour l'écran « À vérifier » : aussi ceux d'un sujet en pause, déjà essayés aujourd'hui ou confiés à une autre machine
-    return {"approfondir": len(faits) - relire, "relire": relire, "a_chercher": sum(qwen_verif.a_pousser(f) or qwen_verif.prives.ailleurs(f) for f in tous if not f.get("remplace_par"))}
+    secondes = qwen_verif.a_seconder(tous)
+    return {"approfondir": len(faits) - relire, "relire": relire, "secondes": len(secondes), "a_chercher": len(secondes) + sum(qwen_verif.a_pousser(f) or qwen_verif.prives.ailleurs(f) for f in tous if not f.get("remplace_par"))}
 
 
 def a_faire():
@@ -140,6 +141,8 @@ def lancer(etape):
         return qwen_doc.lire_paquet(qwen_tri.demarrer, PAQUET_PAUVRES, qwen_doc.pauvres) if reste["pauvres"] else C.Suivi("pages", 0).fin()
     if etape in ("approfondir", "anciens"):
         return avec_qwen(lambda u: qwen_verif.approfondir_paquet(u, PAQUET_POUSSE, etape == "anciens")) if reste["approfondir"] or reste["relire"] else C.Suivi("approfondir", 0).fin()
+    if etape == "secondes":
+        return avec_qwen(lambda u: qwen_verif.approfondir_paquet(u, PAQUET_POUSSE, secondes=True)) if reste["secondes"] else C.Suivi("approfondir", 0).fin()
     if etape == "revoir":
         return avec_qwen(lambda u: qwen_verif.revoir_paquet(u, PAQUET_REVOIR)) if reste["revoir"] else C.Suivi("revoir", 0).fin()
     if etape == "idees":
@@ -263,9 +266,8 @@ def test():
         for n in (1, 2):
             change = qwen_verif.revoir_fait("s", fait)
             assert change["statut"] == "probable" and change["preuve"] == arrivee and lire.call_count == n, change
-    with patch.object(qwen_tri, "brut", side_effect=['{"requetes": [" ", "a", "b"]}', '{"requetes": []}', "illisible"]):
-        assert qwen_verif.requete_poussee("s", fait) == "a"
-        assert all(fait["texte"][:20] in qwen_verif.requete_poussee("s", fait) for _ in range(2))  # rien d'utilisable : le fait lui-même
+    with patch.object(qwen_tri, "brut", return_value='{"requetes": ["a", "a", "b"]}'):
+        assert qwen_verif.requetes_poussees("s", fait) == ["a", "b"]
 
     # --- même analyse pour deux faits, puis modification du fichier ---
     p = Path("analyse_cache.md")
@@ -960,12 +962,33 @@ def test_conflit_et_video():
             pousse = C.lire(C.base() / "faits.jsonl")[0]
             assert pousse["date"] == "x" and pousse["verifie_le"] == qwen_verif.date.today().isoformat()  # nouvelle conclusion, nouvelle date
             assert pousse["statut"] == "verifie" and pousse["approfondi"] and not qwen_verif.a_approfondir(), pousse
-            # une seule recherche, même quand elle ne trouve rien
+            # 2 recherches prévues : la 2e ne part pas, la 1re a déjà prouvé le fait
             C.ecrire_jsonl(C.base() / "faits.jsonl", [{**fait, "id": "F00002", "source": {"video": "v"}, "statut": "probable", "preuve": "https://blog.fr/a", "note": "n", "date": "x"}])
-            vraies, demandes = qwen_verif.pages_poussees, []
-            qwen_verif.pages_poussees = lambda f, q, deja: demandes.append(q) or []
-            assert qwen_verif.approfondir_paquet("srv") == 1 and len(demandes) == 1 and C.lire(C.base() / "faits.jsonl")[0]["approfondi"], demandes
-            qwen_verif.pages_poussees = vraies
+            vraies, qwen_verif.requetes_poussees = qwen_verif.requetes_poussees, lambda s, f: ["q1", "q2"]
+            appels.clear()
+            assert qwen_verif.approfondir_paquet("srv") == 1 and {q.split()[0] for q in appels} == {"q1"}, appels
+            # rien trouvé : la 2e attend la fin de tout le reste, avec ce que la 1re a lu, puis ne revient plus
+            lu, seul = [], lambda: C.lire(C.base() / "faits.jsonl")[0]
+            pages_, preuves_ = qwen_verif.pages_poussees, qwen_verif.chercher_preuves
+            def rien(s, sortie, f, confs, pages, sauf, contres, **k):
+                lu.append((pages, set(sauf), [tuple(c) for c in confs], list(contres)))
+                contres.append(("https://c.fr/x", "autre", "contredit", "extrait"))
+                return {"statut": "probable", "preuve": "https://blog.fr/a", "note": "n"}
+            qwen_verif.pages_poussees, qwen_verif.chercher_preuves = lambda f, q, deja: [f"https://{q}.fr/p"], rien
+            C.ecrire_jsonl(C.base() / "faits.jsonl", [{**fait, "id": "F00003", "source": {"video": "v"}, "statut": "probable", "preuve": "https://blog.fr/a", "note": "n", "date": "x"}])
+            assert qwen_verif.approfondir_paquet("srv") == 1 and len(lu) == 1 and seul()["seconde"]["requete"] == "q2", seul()
+            assert pousser() == {"approfondir": 0, "relire": 0, "secondes": 1, "a_chercher": 1} and not qwen_verif.a_approfondir()
+            assert not qwen_verif.a_seconder([{**seul(), "statut": "verifie"}]) and not qwen_verif.a_seconder([{**seul(), "reessayer": True}])  # prouvé autrement, ou déjà dans la file normale
+            qwen_verif.pages_poussees = lambda *a: (_ for _ in ()).throw(OSError())
+            assert qwen_verif.approfondir_paquet("srv", secondes=True) == 1 and seul()["seconde"] and not pousser()["secondes"]  # web en panne : gardée pour demain
+            C.ecrire_jsonl(C.base() / "faits.jsonl", [{k: v for k, v in seul().items() if k != "approfondi_essai"}])
+            qwen_verif.pages_poussees = lambda f, q, deja: [f"https://{q}.fr/p"]
+            assert qwen_verif.approfondir_paquet("srv", secondes=True) == 1 and "seconde" not in seul() and not pousser()["secondes"], seul()
+            assert lu[1] == (["https://q2.fr/p"], {"blog.fr", "q1.fr"}, lu[0][2], [("https://c.fr/x", "autre", "contredit", "extrait")]), lu
+            lu.clear()
+            assert "seconde" not in qwen_verif.pousser_un("srv", seul(), deux=True) and [x[0] for x in lu] == [["https://q1.fr/p"], ["https://q2.fr/p"]]  # pour une autre machine : les deux de suite
+            qwen_verif.pages_poussees, qwen_verif.chercher_preuves = pages_, preuves_
+            qwen_verif.requetes_poussees = vraies
             # « Non vérifié » faute de page et « En conflit » : repris ; un avis ou une erreur de lecture de la vidéo : jamais
             auj, vieux = ((qwen_verif.date.today() - qwen_verif.timedelta(days=n)).isoformat() for n in (0, 31))
             C.ecrire_jsonl(C.base() / "faits.jsonl", [
@@ -995,14 +1018,14 @@ def test_conflit_et_video():
             candidat.unlink()
             C.but_du_theme, C.en_pause, C.en_attente = *garde, attend
             assert len(deux) == 2 and sans == (2, 0) and noms == [(deux[0]["theme"], 2)] and pause == (0, 3), (sans, noms, pause)
-            assert pousser() == {"approfondir": 1, "relire": 1, "a_chercher": 2} and [f["id"] for f in qwen_verif.a_approfondir()] == ["F2", "F1"]
+            assert pousser() == {"approfondir": 1, "relire": 1, "secondes": 0, "a_chercher": 2} and [f["id"] for f in qwen_verif.a_approfondir()] == ["F2", "F1"]
             fige = C.lire(C.base() / "faits.jsonl")
-            assert qwen_verif.approfondir_paquet("srv", anciens=True) == 1 and pousser() == {"approfondir": 1, "relire": 0, "a_chercher": 1}  # le tour des anciens laisse le fait neuf
+            assert qwen_verif.approfondir_paquet("srv", anciens=True) == 1 and pousser() == {"approfondir": 1, "relire": 0, "secondes": 0, "a_chercher": 1}  # le tour des anciens laisse le fait neuf
             C.ecrire_jsonl(C.base() / "faits.jsonl", fige)
-            assert qwen_verif.approfondir_paquet("srv") == 1 and pousser() == {"approfondir": 0, "relire": 1, "a_chercher": 1}
+            assert qwen_verif.approfondir_paquet("srv") == 1 and pousser() == {"approfondir": 0, "relire": 1, "secondes": 0, "a_chercher": 1}
             vraies, qwen_verif.pages_poussees = qwen_verif.pages_poussees, lambda *a: (_ for _ in ()).throw(OSError())
             assert qwen_verif.approfondir_paquet("srv") == 1 and C.lire(C.base() / "faits.jsonl")[0]["reessayer"] and not qwen_verif.a_approfondir()
-            assert pousser() == {"approfondir": 0, "relire": 0, "a_chercher": 1}  # recherche web en panne : plus aujourd'hui, mais pas « déjà cherché »
+            assert pousser() == {"approfondir": 0, "relire": 0, "secondes": 0, "a_chercher": 1}  # recherche web en panne : plus aujourd'hui, mais pas « déjà cherché »
             # recherche web saturée : 3 échecs de suite arrêtent le paquet, les autres faits gardent leur tour pour dans une heure (les vidéos passent, voir travailleur.py)
             fige = C.lire(C.base() / "faits.jsonl")
             C.ecrire_jsonl(C.base() / "faits.jsonl", [{**neuf, "id": f"W{n}"} for n in range(20)])
