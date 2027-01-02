@@ -883,14 +883,15 @@ def arretes():
     return {"sans_but": sans.total(), "en_pause": pause.total(), "sujets_sans_but": sans.most_common(6), "sujets_en_pause": pause.most_common(6)}
 
 
-def requetes_poussees(serveur, f):
-    """2 recherches reformulées par Qwen (ou le fait lui-même)."""
+def requete_poussee(serveur, f):
+    """La recherche reformulée par Qwen (ou le fait lui-même). Une 2e, sur d'autres mots, a été retirée le 02/01/2027 : faite sur 3 479 faits en 4 jours, elle en avait prouvé 33, contre 57 pour la 1re.
+    La consigne en demande toujours deux : c'est la 1re de ces deux-là qui a été mesurée."""
     try:
         requetes = [str(q)[:120] for q in json.loads(qwen_tri.brut(serveur, f"Fait : {f.get('sujet', '')} : {f['texte']}",
                                                                    REQUETES_CONSIGNE)).get("requetes", [])]
     except ValueError:
         requetes = []
-    return list(dict.fromkeys(requetes))[:2] or [f"{f.get('sujet', '')} {f['texte'][:150]}"]
+    return next((q for q in requetes if q.strip()), f"{f.get('sujet', '')} {f['texte'][:150]}")
 
 
 def pages_poussees(f, q, deja):
@@ -916,7 +917,7 @@ def pages_poussees(f, q, deja):
 
 
 def pousser_un(serveur, f):
-    """Recherche poussée d'un fait : 2 recherches reformulées, 6 pages. Rend les champs à changer ; sans « approfondi » = recherche web en panne."""
+    """Recherche poussée d'un fait : une recherche reformulée, 3 pages. Rend les champs à changer ; sans « approfondi » = recherche web en panne."""
     # un fait sans preuve (« Non vérifié ») n'a pas de première source à compter
     confs = [(f["preuve"], C.niveau(f["preuve"], f), f.get("note", "")[:300])] if f.get("preuve") else []
     contres = []  # une contradiction lue compte jusqu'à la fin, quelle que soit la recherche qui l'a trouvée
@@ -924,21 +925,14 @@ def pousser_un(serveur, f):
         nouveau = chercher_preuves(serveur, {**f}, f, confs, pages=pages, contres=contres)
         if nouveau["statut"] in ("verifie", "conflit"):
             return {"approfondi": f"{date.today().isoformat()} : pages du serveur", "verifie_le": date.today().isoformat(), **{k: nouveau[k] for k in ("statut", "preuve", "note")}}
-    requetes, deja, nouveau, lues = requetes_poussees(serveur, f), {C.source(f["preuve"], f)} if f.get("preuve") else set(), None, 0
-    for n, q in enumerate(requetes):
-        # 2e recherche seulement si la 1re n'a rien tranché : moitié moins d'appels au web pour un fait vite prouvé
-        try:
-            pages = pages_poussees(f, q, deja)
-        except OSError:  # recherche web en panne : le fait est repris demain
-            if nouveau is None:
-                return {"approfondi_essai": date.today().isoformat()}
-            break
-        nouveau = chercher_preuves(serveur, {**f}, f, confs, pages=pages, maxi_pages=3, sauf=frozenset(deja), contres=contres)
-        lues += len([u for u in pages if not confs or C.niveau(u, f) != "autre"][:3])
-        deja |= {C.source(u, f) for u in sorted(pages, key=lambda u: RANG[C.niveau(u, f)])[:3]}
-        if nouveau["statut"] in ("verifie", "conflit"):
-            break
-    marque = {"approfondi": f"{date.today().isoformat()} : {lues} pages, recherches {requetes[:n + 1]}"[:300]}
+    requete, deja = requete_poussee(serveur, f), {C.source(f["preuve"], f)} if f.get("preuve") else set()
+    try:
+        pages = pages_poussees(f, requete, deja)
+    except OSError:  # recherche web en panne : le fait est repris demain
+        return {"approfondi_essai": date.today().isoformat()}
+    nouveau = chercher_preuves(serveur, {**f}, f, confs, pages=pages, maxi_pages=3, sauf=frozenset(deja), contres=contres)
+    lues = len([u for u in pages if not confs or C.niveau(u, f) != "autre"][:3])
+    marque = {"approfondi": f"{date.today().isoformat()} : {lues} pages, recherche {requete!r}"[:300]}
     return {**marque, **({**{k: nouveau[k] for k in ("statut", "preuve", "note")}, "verifie_le": date.today().isoformat()}
                         if nouveau["statut"] in ("verifie", "conflit") or f["statut"] == "non_verifie" and nouveau["statut"] == "probable" or f.get("note") == JAMAIS_CHERCHE or str(f.get("note")).startswith(SANS_WEB)
                         else {})}  # sans conclusion, la date d'avant reste
@@ -957,7 +951,7 @@ def web_repos():
 
 
 def approfondir_paquet(serveur, maxi=20, anciens=False):
-    """Relit au plus maxi faits « Probable » (2 recherches reformulées, 6 pages). La preuve actuelle compte comme 1re source.
+    """Relit au plus maxi faits « Probable » (une recherche reformulée, 3 pages). La preuve actuelle compte comme 1re source.
     Le fait passe « Vérifié », « En conflit », ou reste « Probable ». faits.jsonl est remplacé d'un coup après chaque fait."""
     faits = C.lire(C.base() / "faits.jsonl")
     choix = a_approfondir(faits)
@@ -1447,7 +1441,7 @@ def test():
         (dossier_lots() / "lot_en_cours").rmdir()
         assert reprendre_faux_avis() == 1 and reprendre_faux_avis() == 0 and [x["id"] for x in a_approfondir()] == ["F1"]
         rate = {"statut": "non_verifie", "preuve": "", "note": "Aucune page ne le confirme."}
-        with patch.object(sys.modules[__name__], "requetes_poussees", lambda *a: ["q"]), patch.object(sys.modules[__name__], "pages_poussees", lambda *a: []), \
+        with patch.object(sys.modules[__name__], "requete_poussee", lambda *a: "q"), patch.object(sys.modules[__name__], "pages_poussees", lambda *a: []), \
                 patch.object(sys.modules[__name__], "chercher_preuves", lambda *a, **k: dict(rate)):
             assert approfondir_paquet("srv") == 1
         recherches, panne = [], []
@@ -1474,13 +1468,13 @@ def test():
             except OSError:
                 pass
         lues, prepare = [], {**f("F9", "Paper demande Java 21."), "pages_chef": ["https://docs.papermc.io/a", 3]}  # pages préparées par le serveur
-        with patch.object(sys.modules[__name__], "requetes_poussees", lambda *a: lues.append("web") or ["q"]), patch.object(sys.modules[__name__], "pages_poussees", lambda *a: []):
+        with patch.object(sys.modules[__name__], "requete_poussee", lambda *a: lues.append("web") or "q"), patch.object(sys.modules[__name__], "pages_poussees", lambda *a: []):
             for statut, attendu in (("verifie", [["https://docs.papermc.io/a"]]), ("non_verifie", [["https://docs.papermc.io/a"], "web", []])):
                 lues.clear()
                 with patch.object(sys.modules[__name__], "chercher_preuves", lambda *a, pages, **k: lues.append(pages) or {**rate, "statut": statut}):
                     r = pousser_un("", prepare)
                 assert lues == attendu and "approfondi" in r and (r.get("statut") == "verifie") == (statut == "verifie"), (lues, r)  # elles tranchent : aucune recherche web ; sinon, comme avant
-            with patch.object(sys.modules[__name__], "chercher_preuves", lambda *a, **k: dict(rate)), patch.object(sys.modules[__name__], "requetes_poussees", lambda *a: ["q"]), patch.object(sys.modules[__name__], "pages_poussees", side_effect=OSError):
+            with patch.object(sys.modules[__name__], "chercher_preuves", lambda *a, **k: dict(rate)), patch.object(sys.modules[__name__], "requete_poussee", lambda *a: "q"), patch.object(sys.modules[__name__], "pages_poussees", side_effect=OSError):
                 assert "approfondi" not in pousser_un("", prepare)  # web en panne : les pages du serveur seules ne ferment jamais un fait
         repris = {x["id"]: x for x in C.lire(C.base() / "faits.jsonl")}
         assert (repris["F1"]["type"], repris["F1"]["note"]) == ("outil", rate["note"]) and repris["F2"]["type"] == repris["F3"]["type"] == "avis" and not a_approfondir(), repris

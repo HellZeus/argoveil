@@ -263,8 +263,9 @@ def test():
         for n in (1, 2):
             change = qwen_verif.revoir_fait("s", fait)
             assert change["statut"] == "probable" and change["preuve"] == arrivee and lire.call_count == n, change
-    with patch.object(qwen_tri, "brut", return_value='{"requetes": ["a", "a", "b"]}'):
-        assert qwen_verif.requetes_poussees("s", fait) == ["a", "b"]
+    with patch.object(qwen_tri, "brut", side_effect=['{"requetes": [" ", "a", "b"]}', '{"requetes": []}', "illisible"]):
+        assert qwen_verif.requete_poussee("s", fait) == "a"
+        assert all(fait["texte"][:20] in qwen_verif.requete_poussee("s", fait) for _ in range(2))  # rien d'utilisable : le fait lui-même
 
     # --- même analyse pour deux faits, puis modification du fichier ---
     p = Path("analyse_cache.md")
@@ -959,12 +960,12 @@ def test_conflit_et_video():
             pousse = C.lire(C.base() / "faits.jsonl")[0]
             assert pousse["date"] == "x" and pousse["verifie_le"] == qwen_verif.date.today().isoformat()  # nouvelle conclusion, nouvelle date
             assert pousse["statut"] == "verifie" and pousse["approfondi"] and not qwen_verif.a_approfondir(), pousse
-            # 2 recherches prévues : la 2e ne part pas, la 1re a déjà prouvé le fait
+            # une seule recherche, même quand elle ne trouve rien
             C.ecrire_jsonl(C.base() / "faits.jsonl", [{**fait, "id": "F00002", "source": {"video": "v"}, "statut": "probable", "preuve": "https://blog.fr/a", "note": "n", "date": "x"}])
-            vraies, qwen_verif.requetes_poussees = qwen_verif.requetes_poussees, lambda s, f: ["q1", "q2"]
-            appels.clear()
-            assert qwen_verif.approfondir_paquet("srv") == 1 and {q.split()[0] for q in appels} == {"q1"}, appels
-            qwen_verif.requetes_poussees = vraies
+            vraies, demandes = qwen_verif.pages_poussees, []
+            qwen_verif.pages_poussees = lambda f, q, deja: demandes.append(q) or []
+            assert qwen_verif.approfondir_paquet("srv") == 1 and len(demandes) == 1 and C.lire(C.base() / "faits.jsonl")[0]["approfondi"], demandes
+            qwen_verif.pages_poussees = vraies
             # « Non vérifié » faute de page et « En conflit » : repris ; un avis ou une erreur de lecture de la vidéo : jamais
             auj, vieux = ((qwen_verif.date.today() - qwen_verif.timedelta(days=n)).isoformat() for n in (0, 31))
             C.ecrire_jsonl(C.base() / "faits.jsonl", [

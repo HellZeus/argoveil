@@ -272,7 +272,7 @@ Voir `installateur/README.md`.
 
 ## Version 0.7.7 (17/12/2026)
 
-- **Recherche poussée en deux temps** : `requetes_poussees` prépare 2 recherches ; `pages_poussees(f, q, deja)` fait une recherche (4 sites du thème puis le web). La 2e recherche ne part que si la 1re n'a donné ni « Vérifié » ni « En conflit » ; 3 pages lues par recherche au plus, sans relire un site déjà lu. Un fait vite prouvé coûte 5 appels au web au lieu de 10.
+- **Recherche poussée** : `requete_poussee` prépare une recherche ; `pages_poussees(f, q, deja)` la fait (4 sites du thème puis le web) ; 3 pages lues au plus, sans relire un site déjà lu. Une 2e recherche, sur d'autres mots, a été retirée en 0.9.89 : 33 faits prouvés sur 3 479 en 4 jours.
 - **Solveur YouTube** : `yt-dlp-ejs` passe en 0.9.0, la version que demande yt-dlp 2026.12.06 (avec la 0.8.0, certaines vidéos échouaient au téléchargement). Le contrôle du moteur (`CONTROLE` dans `moteur_video.py`) vérifie maintenant que les deux versions vont ensemble.
 - **Vidéo remise dans la file** : `ranger_videos` ne la renvoie plus en échec à cause d'un bilan plus ancien qu'elle.
 - **Annuler** : revenir à la version 0.7.6.
