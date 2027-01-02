@@ -8,7 +8,7 @@ La plus récente est en haut. Le programme d'installation se trouve dans la page
 
 - **Plus de faits acceptés depuis les documentations officielles.** L’aide d’Autodesk (Maya, 3ds Max…) compte maintenant comme une documentation d’éditeur. Une réponse placée sous une question de panne simple, comme « Pourquoi je n’arrive pas à enregistrer ? », n’est plus écartée à cause du « pas » du titre. Ce qui suit « À ne pas faire » ou « Comment ne pas… ? » n’est plus écarté : l’annonce est gardée avec le fait, par exemple « À ne pas faire : ouvrir tous les ports ».
 - **Un nom plus juste dans « Attend son tour ».** « Anciens faits à rechercher » devient « Faits à chercher encore » : ce sont souvent des faits récents, pour lesquels une première recherche n’a pas trouvé de preuve. Seul le nom change.
-- **Chaque vidéo est traitée jusqu’au bout avant la suivante.** Argoveil analyse une vidéo, puis termine toutes les recherches et toutes les traductions en attente, avant d’en commencer une autre. Avant, il n’en faisait qu’un paquet entre deux groupes de vidéos, et les faits à chercher s’entassaient. Une vidéo demandée en premier passe toujours devant.
+- **Chaque vidéo est traitée jusqu’au bout avant la suivante.** Argoveil analyse une vidéo, puis termine toutes les recherches et toutes les traductions en attente, avant d’en commencer une autre. Avant, il n’en faisait qu’un paquet entre deux groupes de vidéos, et les faits à chercher s’entassaient. Une vidéo demandée en premier passe toujours devant ; celles des comptes que tu suis attendent la fin des recherches, puis passent avant les autres. Si la recherche web ne répond plus, les recherches se reposent une heure et les vidéos continuent.
 
 ## 0.9.88 — 01/01/2027
 

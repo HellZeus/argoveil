@@ -26,6 +26,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 import zipfile
 from pathlib import Path
 
@@ -61,9 +62,11 @@ def revoir():
 
 
 def pousser():
-    """« relire » = anciens faits dits absents de la vidéo, ou à chercher encore une fois : parfois plus de mille, donc une recherche sur deux, ou après les vidéos."""
+    """« relire » = anciens faits dits absents de la vidéo, ou à chercher encore une fois : parfois plus de mille, tous finis avant la vidéo suivante."""
     tous = C.lire(C.base() / "faits.jsonl")
     faits = qwen_verif.a_approfondir(tous)
+    if qwen_verif.web_en_panne():
+        faits = []
     relire = sum(map(qwen_verif.apres, faits))
     # « a_chercher », pour l'écran « À vérifier » : aussi ceux d'un sujet en pause, déjà essayés aujourd'hui ou confiés à une autre machine
     return {"approfondir": len(faits) - relire, "relire": relire, "a_chercher": sum(qwen_verif.a_pousser(f) or qwen_verif.prives.ailleurs(f) for f in tous if not f.get("remplace_par"))}
@@ -1001,6 +1004,17 @@ def test_conflit_et_video():
             vraies, qwen_verif.pages_poussees = qwen_verif.pages_poussees, lambda *a: (_ for _ in ()).throw(OSError())
             assert qwen_verif.approfondir_paquet("srv") == 1 and C.lire(C.base() / "faits.jsonl")[0]["reessayer"] and not qwen_verif.a_approfondir()
             assert pousser() == {"approfondir": 0, "relire": 0, "a_chercher": 1}  # recherche web en panne : plus aujourd'hui, mais pas « déjà cherché »
+            # recherche web saturée : 3 échecs de suite arrêtent le paquet, les autres faits gardent leur tour, et rien n'est compté pendant une heure (les vidéos passent)
+            fige = C.lire(C.base() / "faits.jsonl")
+            C.ecrire_jsonl(C.base() / "faits.jsonl", [{**neuf, "id": f"W{n}"} for n in range(20)])
+            assert pousser()["approfondir"] == 20
+            qwen_verif.approfondir_paquet("srv")
+            marque = C.donnees() / "web_panne.txt"
+            assert sum("approfondi_essai" in f for f in C.lire(C.base() / "faits.jsonl")) == 3 and pousser()["approfondir"] == 0 and pousser()["a_chercher"] == 20
+            marque.write_text(str(time.time() - qwen_verif.WEB_REPOS_S - 1), encoding="utf-8")
+            assert pousser()["approfondir"] == 17  # une heure après : elles reprennent
+            marque.unlink()
+            C.ecrire_jsonl(C.base() / "faits.jsonl", fige)
             qwen_verif.pages_poussees = vraies
             C.ecrire_jsonl(C.base() / "faits.jsonl", [{**f, "approfondi_essai": ""} for f in C.lire(C.base() / "faits.jsonl")])
             assert qwen_verif.approfondir_paquet("srv") == 1 and "reessayer" not in C.lire(C.base() / "faits.jsonl")[0] and not qwen_verif.a_approfondir()

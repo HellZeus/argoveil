@@ -24,6 +24,7 @@ import re
 import shutil
 import sys
 import threading
+import time
 import urllib.error
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
@@ -941,6 +942,17 @@ def pousser_un(serveur, f):
                         else {})}  # sans conclusion, la date d'avant reste
 
 
+WEB_RATES, WEB_REPOS_S = 3, 3600  # recherches web ratées de suite qui arrêtent le paquet ; repos avant d'en relancer un
+
+
+def web_en_panne():
+    """Les recherches poussées se reposent : sans cela, les vidéos, qui attendent leur fin, attendraient aussi longtemps que la recherche web est saturée."""
+    try:
+        return 0 <= time.time() - float((C.donnees() / "web_panne.txt").read_text(encoding="utf-8")) < WEB_REPOS_S
+    except (OSError, ValueError):
+        return False
+
+
 def approfondir_paquet(serveur, maxi=20, anciens=False):
     """Relit au plus maxi faits « Probable » (2 recherches reformulées, 6 pages). La preuve actuelle compte comme 1re source.
     Le fait passe « Vérifié », « En conflit », ou reste « Probable ». faits.jsonl est remplacé d'un coup après chaque fait."""
@@ -954,7 +966,9 @@ def approfondir_paquet(serveur, maxi=20, anciens=False):
     def un(f):
         return relire_absent(serveur, f) if f.get("note") == A_RELIRE else pousser_un(serveur, f)
 
+    rates = 0
     for f, change in qwen_tri.en_parallele(un, choix):
+        rates = rates + 1 if set(change) == {"approfondi_essai"} else 0
         if "approfondi" in change or "approfondi_essai" not in change:
             f.pop("reessayer", None)
         f.update(change)
@@ -962,6 +976,9 @@ def approfondir_paquet(serveur, maxi=20, anciens=False):
             f.pop("avant", None)  # un fait « plus confirmé » est retrouvé
         C.ecrire_jsonl(C.base() / "faits.jsonl", faits)
         suivi.fait(f"[{f['statut']}]  {f['texte']}")
+        if rates == WEB_RATES:
+            C.ecrire_atomique(C.donnees() / "web_panne.txt", str(time.time()))
+            break  # les faits pas encore essayés gardent leur tour
     C.generer()
     suivi.fin()
     return len(choix)

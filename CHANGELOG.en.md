@@ -8,7 +8,7 @@ The most recent version is at the top. The installer is on the [releases](../../
 
 - **More facts accepted from official documentation.** Autodesk’s help (Maya, 3ds Max…) now counts as a publisher’s documentation. An answer placed under a simple trouble question, such as “Why can’t I record?”, is no longer set aside because of the “can’t” in the title. What follows “Do not do this” or “How not to…?” is no longer set aside: the announcement is kept with the fact, for example “Do not do this: open every port”.
 - **A clearer name under “Waiting for their turn”.** “Old facts to search again” becomes “Facts to search again”: they are often recent facts for which a first search found no evidence. Only the name changes.
-- **Each video is completed before the next one.** Argoveil analyzes one video, then finishes all waiting searches and translations before starting another. Until now it did only one batch of them between two groups of videos, and facts to search piled up. A video you ask for first still goes ahead.
+- **Each video is completed before the next one.** Argoveil analyzes one video, then finishes all waiting searches and translations before starting another. Until now it did only one batch of them between two groups of videos, and facts to search piled up. A video you ask for first still goes ahead; those from accounts you follow wait for the searches to finish, then go before the others. If web search stops answering, searches rest for an hour and videos continue.
 
 ## 0.9.88 — 2027-01-01
 

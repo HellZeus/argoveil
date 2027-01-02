@@ -686,14 +686,16 @@ class Travailleur:
         return "accord" if self.etat.startswith("attente de ton accord") else "panne" if self.pannes else ""
 
     def nouveautes(self):
-        """Vidéos que les comptes suivis viennent de publier (cycle\\comptes.py) : regardées en premier. Rend la liste, une seule fois."""
+        """Vidéos que les comptes suivis viennent de publier (cycle\\comptes.py) : regardées avant les autres vidéos de la file. Rend la liste, une seule fois."""
         p = self.donnees / "comptes_avis.json"
         if self.proc or not p.exists():  # l'étape peut encore y écrire
             return []
         liste = [a for a in lire_json(p, []) or [] if isinstance(a, dict) and a.get("url")]
         p.unlink(missing_ok=True)
         attend = [a for a in liste if (self.file / "a_faire" / f"{ident(a['url'])}.txt").exists()]  # déjà regardée ou ratée entre-temps : pas remise
-        self.ajouter([a["url"] for a in attend], premier=True)
+        avant = time.time() - 10 * 365 * 86400
+        for n, a in enumerate(attend):
+            os.utime(self.file / "a_faire" / f"{ident(a['url'])}.txt", (avant + n, avant + n))  # la file suit les dates : devant les autres vidéos, mais après les recherches (personne ne l'a demandée)
         return attend
 
     def annoncer(self):
@@ -1158,13 +1160,13 @@ def test():
         c.ajouter(["https://youtu.be/aaaaaaaaaaa", "https://youtu.be/bbbbbbbbbbb"])
         ecrire_json(c.donnees / "comptes_avis.json", [{"compte": "@x", "url": "https://youtu.be/bbbbbbbbbbb", "titre": "T"}])
         c.annoncer(), c.annoncer()
-        assert dits_c == ["Nouvelle vidéo de @x"] and c.premiers() == ["bbbbbbbbbbb"] and not (c.donnees / "comptes_avis.json").exists(), dits_c
+        assert dits_c == ["Nouvelle vidéo de @x"] and c.premiers() == [] and min((c.file / "a_faire").glob("*.txt"), key=lambda p: p.stat().st_mtime).stem == "bbbbbbbbbbb" and not (c.donnees / "comptes_avis.json").exists(), dits_c
         # l'étape « comptes » vient de finir avec d'autres vidéos en attente : annoncée au même tour, et seule dans le lot
         c.profil_mesure, fini = "complet", SimpleNamespace(returncode=0, poll=lambda: 0)
         c.regler(premier_lancement_fait=True, yt2md=str(d), commune_choix="chez_moi")
         c.ajouter(["https://youtu.be/ccccccccccc"])
         ecrire_json(c.donnees / "comptes_avis.json", [{"compte": "@x", "url": f"https://youtu.be/{i * 11}", "titre": "T"} for i in "cz"])
-        (c.file / "en_premier.txt").unlink()
+        (c.file / "a_faire" / "bbbbbbbbbbb.txt").unlink()
         c.proc, c.etape, dits_c[:] = fini, "Comptes suivis", []
         c.arreter = lambda raison: setattr(c, "proc", None)
         c.fenetre_ouverte, c.commune_d_abord, c.attend, c.a_faire_cycle = lambda: True, lambda r: False, lambda r: "", lambda r: {}

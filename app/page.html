@@ -364,7 +364,7 @@
           <section class="cache" id="blocTour" aria-labelledby="titreTour">
             <h2 id="titreTour" data-t="at.titre">Attend son tour</h2>
             <ul id="tour"></ul>
-            <p class="detail cache" id="tourNote" data-t="at.note">Les faits à chercher encore et les traductions sont finis avant la vidéo suivante.</p>
+            <p class="detail cache" id="tourNote" data-t="at.note">Les faits à chercher encore et les traductions passent avant la vidéo suivante, sauf si tu l’as demandée en premier.</p>
           </section>
         </div>
         <section aria-labelledby="titreTonCiel">
@@ -720,7 +720,7 @@ const TEXTES = {fr: {
   "un.conseils": "Étape {f} sur {n}",
   "at.titre": "Attend son tour",
   "et.pourCommune": "Vérification pour la base commune",
-  "at.note": "Les faits à chercher encore et les traductions sont finis avant la vidéo suivante.",
+  "at.note": "Les faits à chercher encore et les traductions passent avant la vidéo suivante, sauf si tu l’as demandée en premier.",
   "at.videos": "Vidéos à analyser",
   "at.tri": "Vidéos à trier",
   "at.verif": "Tes faits à vérifier",
@@ -1691,7 +1691,7 @@ en: {
   "un.conseils": "Step {f} of {n}",
   "at.titre": "Waiting for their turn",
   "et.pourCommune": "Checking for the shared base",
-  "at.note": "Facts to search again and translations are finished before the next video.",
+  "at.note": "Facts to search again and translations come before the next video, unless you asked for it first.",
   "at.videos": "Videos to analyze",
   "at.tri": "Videos to sort",
   "at.verif": "Your facts to check",
@@ -3984,7 +3984,7 @@ function dessiner() {
   const enPaquet = cle === 'approfondir' && lot?.anciens ? 'relire' : cle;  // « Recherche poussée » : un paquet sur deux est pour les anciens faits
   const apresPaquet = k => k !== enPaquet ? e.restes[k] : ['tri', 'verif', 'pages', 'documents', 'approfondir', 'relire', 'revoir', 'traduire'].includes(k) ? e.restes[k] - (lot?.total || 0) : 0;
   const videos = Math.max(0, e.file.a_faire - (analyse && v.vivante && v.id && e.videos?.some(x => x.id === v.id && x.etat === 'a_faire') ? 1 : 0));
-  const attendent = [['videos', videos], ...['tri', 'verif', 'pages', 'documents', 'questions', 'approfondir', 'relire', 'revoir', 'traduire', 'depots', 'comptes', 'recherche', 'veille', 'idees', 'ciel'].map(k => [k, apresPaquet(k)]),
+  const attendent = [...['tri', 'verif', 'pages', 'documents', 'questions', 'approfondir', 'relire', 'revoir', 'traduire', 'depots', 'comptes', 'recherche', 'veille', 'idees', 'ciel'].map(k => [k, apresPaquet(k)]), ['videos', videos],
     ['commune', cle === 'commune' || e.reglages.commune_choix !== 'commune' ? 0 : e.aide.attente]].filter(([, n]) => n > 0);
   poser('tour', attendent.map(([k, n]) => `<li>${t('at.' + k)} <b>${fr(n)}</b></li>`).join(''));
   $('blocTour').classList.toggle('cache', !attendent.length);
