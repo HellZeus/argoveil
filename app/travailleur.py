@@ -29,7 +29,7 @@ import mesures  # noqa: E402
 import commune  # noqa: E402
 ETAPE_CONSEILS = ("conseils", "Je cherche ta réponse")
 AVEC_IA = {ETAPE_CONSEILS[1], "Tri par Qwen", "Vérification par Qwen", "Recherche poussée", "Traduction des faits communs"}  # en panne en même temps que l'analyse : le moteur est en cause, pas la vidéo
-LOT_MAX = 10            # vidéos analysées d'affilée avant de trier et vérifier
+LOT_MAX = 1             # vidéos analysées d'affilée avant de trier, vérifier, chercher et traduire
 ESSAIS_MAX = 3          # arrêts anormaux de suite d'une même étape avant de ne plus la relancer tout de suite
 ATTENTE_PANNE_S = 600  # puis un nouvel essai toutes les 10 min
 ATTENTES_CHATGPT_S = (60, 120, 300, 600)  # ChatGPT ne répond pas, sans date de retour connue : attente après chaque échec de suite
@@ -160,7 +160,6 @@ class Travailleur:
         self.banc_en_cours = False   # le banc ou le téléchargement du modèle prend la carte graphique et le disque
         self.maj_avant = lambda: False  # posé par le serveur : vrai si une mise à jour sans clic s'installe avant la tâche
         self.installation = False    # le moteur vidéo s'installe : rien d'autre ne tourne
-        self.dus = []  # tâches qui passent avant le prochain paquet de vidéos : « relire », « traduire »
         self.echanges, self.echanges_a = False, 0.0  # vrai : l'étape en cours n'est que l'échange avec la base commune, sans carte graphique
         self.tour_pauvres = False    # vrai : un paquet de catégories presque vides vient de passer, le reste passe une fois avant le suivant
         self.tour_anciens = False    # vrai : la dernière recherche poussée était pour des faits neufs, la suivante est pour les anciens
@@ -307,7 +306,6 @@ class Travailleur:
         if premier:
             (self.file / "en_premier.txt").write_text("\n".join(dict.fromkeys(self.premiers() + ids)) + "\n", encoding="utf-8")
         if n:
-            self.dus = []  # la personne vient d'ajouter une vidéo : elle passe avant les anciens faits et les traductions
             self.noter(f"{n} vidéo(s) ajoutée(s) à la file")
         return n
 
@@ -470,7 +468,7 @@ class Travailleur:
                          ("documents", "Lecture des documents"), ("pages", "Pages web"), ("questions", "Demandes de ton IA"), ("pauvres", "Pages web"),
                          ("approfondir", "Recherche poussée"), ("depots", "Suivi des projets GitHub"), ("idees", "Idées à essayer"),
                          ("bouge", "Revérification des vieux faits"), ("revoir", "Revérification des vieux faits"),
-                         ("video_question", ""), ("recherche", "Recherche de vidéos")):
+                         ("video_question", ""), ("relire", "Recherche poussée"), ("traduire", "Traduction des faits communs"), ("recherche", "Recherche de vidéos")):
             if cle == "video_question":  # la question de la personne passe avant le reste de la file
                 if video_permise and not self.en_panne(analyse[0]) and (ids := self.premiers() or ([restes[cle]] if restes.get(cle) else [])) and self.preparer_lot(ids):
                     return analyse
@@ -483,22 +481,15 @@ class Travailleur:
             elif cle == "approfondir" and self.tour_anciens and restes.get("relire") and fond_permis and not (self.premiers() or restes.get("video_question")):  # une recherche sur deux, jamais avant une vidéo demandée : après toutes les vidéos, les anciens ne passaient jamais
                 self.tour_anciens = False
                 return nom, [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "anciens"]
+            elif cle == "traduire":  # jamais avec ChatGPT (commune.a_traduire) : son quota ne compte pas
+                if restes.get(cle) and not leger:
+                    return nom, [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), cle]
             elif restes.get(cle) and (cle in ("depots", "comptes") or (video_permise if cle in ("documents", "questions") else fond_permis)):
                 self.tour_anciens = self.tour_anciens or cle == "approfondir"
-                return nom, [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "revoir" if cle in ("bouge", "revoir") else cle]
-        # entre deux paquets de vidéos, un paquet d'anciens faits puis un de traductions : la file se remplit sans cesse, leur tour ne venait jamais (0 traduction en 10 jours, vu le 27/12/2026)
-        while self.dus and any((self.file / "a_faire").glob("*.txt")):  # file vide : l'ordre plus bas s'en occupe
-            cle = self.dus.pop(0)
-            nom, permis = ("Recherche poussée", fond_permis) if cle == "relire" else ("Traduction des faits communs", not leger)
-            if restes.get(cle) and permis and not self.en_panne(nom):
-                return nom, [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "anciens" if cle == "relire" else cle]
+                return nom, [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), {"bouge": "revoir", "relire": "anciens"}.get(cle, cle)]
+        # une vidéo à la fois, et seulement quand plus rien n'attend une recherche ou une traduction (voulu le 02/01/2027 : 549 min de vidéos contre 58 de recherches en un jour, les faits s'entassaient)
         if video_permise and not self.en_panne(analyse[0]) and any((self.file / "a_faire").glob("*.txt")) and self.preparer_lot():
-            self.dus = ["relire", "traduire"]
             return analyse
-        if restes.get("traduire") and not leger and not self.en_panne("Traduction des faits communs"):  # faits communs en anglais, pour la lecture : après les vidéos
-            return "Traduction des faits communs", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "traduire"]
-        if restes.get("relire") and fond_permis and not self.en_panne("Recherche poussée"):  # anciens faits dits absents de la vidéo : après toutes les vidéos
-            return "Recherche poussée", [sys.executable, "-I", str(RACINE / "cycle" / "cycle_local.py"), "approfondir"]
         # plus rien d'autre à faire : la base commune passe même deux fois de suite
         if not self.en_panne("Base commune") and self.commune_a_faire(r):
             self.tour_perso = True
@@ -941,9 +932,7 @@ def test():
         t.a_faire_cycle = vrai_reste
         commune.a_faire = vraie_commune
         assert t.preparer_lot() == ["abcdefghijk"]
-        t.dus = ["relire", "traduire"]
         t.ajouter(["https://youtu.be/bbbbbbbbbbb"])
-        assert t.dus == []  # une vidéo collée passe avant les anciens faits et les traductions
         commune.a_faire, vrai_reste = lambda *a: True, t.a_faire_cycle
         t.a_faire_cycle = lambda r: {"tri": 5}
         assert [t.prochaine_etape({"yt2md": d, "profil": "complet"})[0] for _ in range(4)] == ["Base commune", "Tri par Qwen"] * 2  # chacun son tour
@@ -955,7 +944,6 @@ def test():
         assert t.prochaine_etape({"yt2md": d, "profil": "complet"})[0] == "Tri par Qwen"
         # plus de vidéo : une étape pour ses anciens faits, une pour la base commune, avec ou sans sujet
         t.a_faire_cycle, permis, t.preparer_lot = lambda r: {"relire": 2800}, t.preparer_lot, lambda *a: False
-        t.dus = []
         for buts in ({}, {"x": "y"}):
             assert (vu := [t.prochaine_etape({"yt2md": d, "profil": "complet", "buts": buts})[0] for _ in range(4)]) == ["Base commune", "Recherche poussée"] * 2, vu
         t.a_faire_cycle = lambda r: {}
@@ -969,15 +957,30 @@ def test():
         assert (t.dossier_travail(t.reglages()) / "ids_actifs.txt").read_text(encoding="utf-8").split() == ["bbbbbbbbbbb"]  # la question d'abord
         assert t.ajouter(["https://youtu.be/ccccccccccc", "https://youtu.be/abcdefghijk"], True) == 1 and t.premiers() == ["ccccccccccc", "abcdefghijk"]
         t.a_faire_cycle = lambda r: {"traduire": 5, "relire": 2, "sans_but": 7}
-        assert t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos"  # la traduction et les anciens faits : après les vidéos
-        assert t.dus == []  # vidéo demandée par la personne : ce n'est pas un paquet de la file
+        assert t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos"  # demandée en premier : devant les recherches et les traductions
         gardees, t.premiers = t.premiers, lambda: []
-        t.dus = []
-        suite = [t.prochaine_etape({"yt2md": d}) for _ in range(6)]
-        assert [x[1][-1] if x[0] != "Analyse des vidéos" else "vidéos" for x in suite] == ["vidéos", "anciens", "traduire"] * 2  # la file ne se vide jamais : chacun son tour
-        t.premiers, t.dus = gardees, ["relire", "traduire"]
-        assert t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos" and t.dus == ["relire", "traduire"]  # demandée : devant eux, et leur tour est gardé
-        t.dus = []
+        # une vidéo, puis toutes ses recherches et toutes les traductions, puis seulement la vidéo suivante
+        attend = {}
+        t.a_faire_cycle = lambda r: {**attend, "recherche": 0}
+        suite = []
+        for _ in range(12):
+            nom, cmd = t.prochaine_etape({"yt2md": d})
+            suite.append("vidéo" if nom == "Analyse des vidéos" else cmd[-1])
+            if suite[-1] == "vidéo":
+                assert len((t.dossier_travail(t.reglages()) / "ids_actifs.txt").read_text(encoding="utf-8").split()) == 1
+                attend.update(relire=3, traduire=2)
+            else:
+                attend[{"anciens": "relire"}.get(cmd[-1], cmd[-1])] -= 1
+        assert suite == ["vidéo", "anciens", "anciens", "anciens", "traduire", "traduire"] * 2, suite
+        t.a_faire_cycle = lambda r: {"relire": 3, "traduire": 2, "recherche": 4}
+        assert t.prochaine_etape({"yt2md": d})[1][-1] == "anciens"  # aucune nouvelle vidéo n'est cherchée non plus
+        t.pannes["Recherche poussée"] = time.time() + 60
+        assert t.prochaine_etape({"yt2md": d})[1][-1] == "traduire"
+        t.pannes["Traduction des faits communs"] = time.time() + 60
+        t.a_faire_cycle = lambda r: {"relire": 3, "traduire": 2}
+        assert t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos"  # en panne : mises de côté, les vidéos ne sont jamais bloquées
+        t.pannes.clear()
+        t.premiers = gardees
         t.a_faire_cycle = lambda r: {"approfondir": 9}
         assert t.prochaine_etape({"yt2md": d})[0] == "Recherche poussée"  # le savoir déjà là d'abord, même avant une vidéo demandée
         demandees, t.premiers = t.premiers, lambda: []
@@ -986,14 +989,13 @@ def test():
         t.a_faire_cycle = lambda r: {"approfondir": 9, "relire": 7000, "tri": 1}
         assert t.prochaine_etape({"yt2md": d})[0] == "Tri par Qwen"
         t.a_faire_cycle, t.tour_anciens = lambda r: {"approfondir": 0, "relire": 7000}, True
-        assert t.prochaine_etape({"yt2md": d})[1][-1] == "anciens"
-        assert t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos"  # puis les vidéos : les anciens ne les bloquent pas
+        assert [t.prochaine_etape({"yt2md": d})[1][-1] for _ in range(3)] == ["anciens"] * 3  # jusqu'au dernier, avant les vidéos
         t.premiers, t.tour_anciens = demandees, True
         assert t.premiers() and t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos" and t.tour_anciens  # vidéo demandée : d'abord, et le tour est gardé
         t.tour_anciens = False
         t.a_faire_cycle = lambda r: {"recherche": 3}
         assert t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos"  # demandées en premier : avant la recherche de vidéos
-        assert (t.dossier_travail(t.reglages()) / "ids_actifs.txt").read_text(encoding="utf-8").split() == ["ccccccccccc", "abcdefghijk"]
+        assert (t.dossier_travail(t.reglages()) / "ids_actifs.txt").read_text(encoding="utf-8").split() == ["ccccccccccc"]  # une à la fois, dans l'ordre demandé
         (t.file / "a_faire" / "ccccccccccc.txt").unlink()
         (t.file / "en_premier.txt").unlink()
         t.premiers, t.a_faire_cycle = lambda: [], lambda r: {"pauvres": 9, "approfondir": 9}
@@ -1005,13 +1007,6 @@ def test():
         t.tour_anciens = False
         nom, cmd = t.prochaine_etape({"yt2md": d})
         assert nom == "Lecture des documents" and cmd[-1] == "documents"
-        t.a_faire_cycle, t.dus = lambda r: {"approfondir": 0, "relire": 1506}, []
-        assert t.prochaine_etape({"yt2md": d})[0] == "Analyse des vidéos"  # les anciens faits à relire attendent la fin des vidéos
-        t.preparer_lot, t.dus = lambda *a: [], []
-        assert t.prochaine_etape({"yt2md": d})[1][-1] == "approfondir"
-        t.a_faire_cycle = lambda r: {"traduire": 5, "relire": 2}
-        assert t.prochaine_etape({"yt2md": d})[1][-1] == "traduire"  # plus de vidéo : la traduction, avant les anciens faits
-        del t.preparer_lot
         t.a_faire_cycle = lambda r: {"revoir": 2, "bouge": 1}
         assert t.prochaine_etape({"yt2md": d})[1][-1] == "revoir"  # un projet a bougé : avant les vidéos
         t.a_faire_cycle = lambda r: {"revoir": 2}
