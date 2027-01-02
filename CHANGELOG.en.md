@@ -4,7 +4,7 @@
 
 The most recent version is at the top. The installer is on the [releases](../../releases) page.
 
-## Upcoming
+## 0.9.89 — 2027-01-02
 
 - **More facts accepted from official documentation.** Part of Autodesk’s help (Maya, 3ds Max…) now counts as a publisher’s documentation. An answer placed under a simple trouble question, such as “Why can’t I record?”, is no longer set aside because of the “can’t” in the title. An item in a list introduced by “Do not do this:”, or a sentence under a title such as “How not to…?”, is no longer set aside: those words are kept in front of the fact, for example “Do not do this: open every port”. If you take part in the shared base and already had the sentence alone, the screen shows the complete version instead; nothing is deleted on your side.
 - **A clearer name under “Waiting for their turn”.** “Old facts to search again” becomes “Facts to search again”: they are often recent facts. This line counts unproven facts from topics you do not follow and old facts to reread; “Facts to search deeper” counts those from topics you follow. Only the name changes.

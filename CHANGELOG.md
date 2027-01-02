@@ -4,7 +4,7 @@ Français | [English](CHANGELOG.en.md)
 
 La plus récente est en haut. Le programme d'installation se trouve dans la page des [versions](../../releases).
 
-## À venir
+## 0.9.89 — 02/01/2027
 
 - **Plus de faits acceptés depuis les documentations officielles.** Une partie de l’aide d’Autodesk (Maya, 3ds Max…) compte maintenant comme une documentation d’éditeur. Une réponse placée sous une question de panne simple, comme « Pourquoi je n’arrive pas à enregistrer ? », n’est plus écartée à cause du « pas » du titre. Une ligne d’une liste précédée de « À ne pas faire : », ou une phrase sous un titre comme « Comment ne pas… ? », n’est plus écartée : ces mots sont gardés devant le fait, par exemple « À ne pas faire : ouvrir tous les ports ». Si tu participes à la base commune et que tu avais déjà la phrase seule, l’écran montre la version complète à sa place ; rien n’est effacé chez toi.
 - **Un nom plus juste dans « Attend son tour ».** « Anciens faits à rechercher » devient « Faits à chercher encore » : ce sont souvent des faits récents. Cette ligne compte les faits non prouvés des sujets que tu ne suis pas et d’anciens faits à relire ; « Faits à chercher plus loin » compte ceux des sujets que tu suis. Seul le nom change.
