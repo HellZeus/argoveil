@@ -353,8 +353,10 @@ def test():
             finally:
                 qwen_verif.pousser_un = vrai
             lien, commune.visibilite_lien = commune.visibilite_lien, lambda u, p="": "public" if "ouvert par défaut" in p else ""
-            assert echanger(pc["maison"], d) == (2, 0)
+            ecrire([{**x, "seconde": {"requete": "q"}} if x["id"] == "f1" else x for x in base().values()])
+            assert base()["f1"]["seconde"] and echanger(pc["maison"], d) == (2, 0)
             b = base()
+            assert "seconde" not in b["f1"], "l'autre machine a fait les deux recherches"
             assert (b["f1"]["statut"], b["f1"]["preuve"]) == ("verifie", "https://github.com/a/b") and "reessayer" not in b["f1"] and "parti" not in b["f1"]
             assert b["f2"]["statut"] == "non_verifie" and b["f2"]["approfondi"] and "reessayer" not in b["f2"]
             assert b["f3"]["prives_non"] and b["f3"]["reessayer"] and qwen_verif.a_pousser(b["f3"]), "aucune machine n'a pu : revient ici"
