@@ -496,7 +496,7 @@ _SUIVI = {
     "vidéo commune : plus demandée": "shared video: no longer requested",
     "vidéo commune : analyse en attente ou en cours": "shared video: analysis waiting or running",
     "vidéo commune : pas maintenant, tes vidéos passent d'abord": "shared video: not now, your videos come first",
-    "vidéo commune : pas maintenant, les recherches en attente passent d'abord": "shared video: not now, waiting searches come first",
+    "vidéo commune : pas maintenant, les recherches et traductions en attente passent d'abord": "shared video: not now, waiting searches and translations come first",
     "vidéo commune : aucune à analyser": "shared video: none to analyze",
     "vidéo commune : déjà analysée ici": "shared video: already analyzed here",
     "vidéo commune : pas visible par tout le monde, rendue": "shared video: not visible to everyone, returned",
